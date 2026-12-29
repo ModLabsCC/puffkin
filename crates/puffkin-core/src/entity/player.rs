@@ -5,8 +5,10 @@ use crate::world::loot::LootContextParameters;
 use crate::world::portal::TeleportTransition;
 pub mod advancement;
 pub mod bedrock_skin;
+pub(crate) mod bedrock_spawn;
 pub mod client_move;
 pub mod client_push;
+pub mod entity_texts;
 mod hand_over;
 mod shoulders;
 pub mod simulated_player;
@@ -53,11 +55,9 @@ use puffkin_protocol::bedrock::client::{
 use puffkin_protocol::bedrock::client::{
     SerializedAbilitiesDataSerializedLayer,
     add_player::CAddPlayer,
-    common::BuildPlatform,
     move_player::CMovePlayer as CBedrockMovePlayer,
     player_enchant_options::{BedrockEnchantOption, CPlayerEnchantOptions},
-    player_list::{CPlayerList, PlayerListEntry},
-    set_actor_data::PropertySyncData,
+    player_list::CPlayerList,
     update_attributes::{
         AttributeData as BedrockAttribute, CUpdateAttributes as CBedrockAttributes,
     },
@@ -883,6 +883,7 @@ pub struct Player {
     hidden_entities: Mutex<std::collections::HashSet<uuid::Uuid>>,
     /// Whether `hidden_entities` has any, for the entity tracker's many checks.
     hides_entities: AtomicBool,
+    entity_texts: entity_texts::OwnEntityTexts,
     pub advancements: Arc<Mutex<PlayerAdvancement>>,
     pending_kills: tokio::sync::RwLock<PendingKills>,
     /// Held during a respawn, so that only one runs at a time.
@@ -1132,6 +1133,7 @@ impl Player {
             respawn_location: AtomicCell::new(None),
             hidden_entities: Mutex::new(std::collections::HashSet::new()),
             hides_entities: AtomicBool::new(false),
+            entity_texts: entity_texts::OwnEntityTexts::default(),
             fishing_bobber: AtomicI32::new(-1),
             bedrock_skin,
             seen_credits: AtomicBool::new(false),
@@ -1457,19 +1459,12 @@ impl Player {
     pub fn bedrock_player_list(&self) -> CPlayerList {
         CPlayerList {
             action: CPlayerList::ACTION_ADD,
-            entries: vec![PlayerListEntry {
-                uuid: self.gameprofile.id,
-                entity_unique_id: VarLong(i64::from(self.entity_id())),
-                username: self.gameprofile.name.clone(),
-                xuid: String::new(),
-                platform_chat_id: String::new(),
-                build_platform: BuildPlatform::Unknown,
-                skin: self.bedrock_skin.shown(),
-                is_teacher: false,
-                is_host: false,
-                is_sub_client: self.client.bedrock().is_some_and(|c| c.is_sub_client()),
-                player_color: [0; 4],
-            }],
+            entries: vec![bedrock_spawn::list_entry(
+                self.get_entity(),
+                self.gameprofile.name.clone(),
+                self.bedrock_skin.shown(),
+                self.client.bedrock().is_some_and(|c| c.is_sub_client()),
+            )],
         }
     }
 
@@ -1492,46 +1487,15 @@ impl Player {
     /// Bedrock remote-player spawn -> the `PlayerList` entry must precede `AddPlayer`.
     #[must_use]
     pub fn bedrock_spawn_packets(&self, known_items: KnownItems) -> (CPlayerList, CAddPlayer) {
-        let entity = self.get_entity();
-        let entity_id = i64::from(self.entity_id());
-        let profile = &self.gameprofile;
-        let mut entity_data = entity.bedrock_metadata();
         // name tag only shows on the crosshair without this.
-        entity_data.set(
-            puffkin_protocol::bedrock::client::set_actor_data::entity_data_key::ALWAYS_SHOW_NAME_TAG,
-            puffkin_protocol::bedrock::client::set_actor_data::MetadataValue::Byte(1),
+        let shows_name = true;
+        let add_player = bedrock_spawn::add_player(
+            self.get_entity(),
+            self.gameprofile.name.clone(),
+            known_items.stack(&self.inventory.held_item()),
+            self.gamemode.load(),
+            shows_name,
         );
-        let add_player = CAddPlayer {
-            uuid: profile.id,
-            player_name: profile.name.clone(),
-            target_runtime_id: VarULong(entity_id as u64),
-            platform_chat_id: String::new(),
-            position: entity.pos.load().to_f32_lossy(),
-            velocity: entity.velocity.load().to_f32_lossy(),
-            rotation: Vector2::new(entity.pitch.load(), entity.yaw.load()),
-            y_head_rotation: entity.head_yaw.load(),
-            carried_item: known_items.stack(&self.inventory.held_item()),
-            player_game_type: self.gamemode.load().into(),
-            entity_data,
-            synced_properties: PropertySyncData::default(),
-            abilities_data: SerializedAbilitiesData {
-                target_player_raw_id: entity_id,
-                player_permissions: PlayerPermissionLevel::Visitor,
-                command_permissions: CommandPermissionLevel::Any,
-                layers: vec![SerializedAbilitiesDataSerializedLayer {
-                    serialized_layer: 0,
-                    abilities_set: 0,
-                    ability_value: 0,
-                    fly_speed: 0.05,
-                    vertical_fly_speed: 0.05,
-                    walk_speed: 0.1,
-                }],
-            },
-            actor_links: entity.bedrock_actor_links(),
-            passenger_of_block: None,
-            device_id: String::new(),
-            build_platform: BuildPlatform::Unknown,
-        };
         (self.bedrock_player_list(), add_player)
     }
 
@@ -5413,6 +5377,16 @@ impl Player {
     /// Hides an entity from this player or shows it again. A hidden player also leaves
     /// this player's tab list and voice chat.
     pub fn set_entity_hidden(&self, id: uuid::Uuid, hidden: bool) {
+        let entity = self.world().get_entity_by_uuid(id);
+        self.update_entity_hidden(id, entity.as_deref(), hidden);
+    }
+
+    /// [`Self::set_entity_hidden`] that also works with one of [`World::show_entity`].
+    pub fn hide_entity(&self, entity: &dyn EntityBase, hidden: bool) {
+        self.update_entity_hidden(entity.get_entity().entity_uuid, Some(entity), hidden);
+    }
+
+    fn update_entity_hidden(&self, id: uuid::Uuid, entity: Option<&dyn EntityBase>, hidden: bool) {
         if !self.mark_entity_hidden(id, hidden) {
             return;
         }
@@ -5424,11 +5398,9 @@ impl Player {
             World::set_tab_list_entry_shown(&other, self, !hidden);
         }
         if let Some(viewer) = world.get_player_by_uuid(self.gameprofile.id)
-            && let Some(entity) = world.get_entity_by_uuid(id)
+            && let Some(entity) = entity
         {
-            world
-                .entity_tracker
-                .update_viewer(&viewer, entity.as_ref(), &world);
+            world.entity_tracker.update_viewer(&viewer, entity, &world);
         }
         self.update_voice_visibility(id);
     }

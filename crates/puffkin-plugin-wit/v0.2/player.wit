@@ -838,6 +838,17 @@ interface player {
         log-to-console: bool,
     }
 
+    /// A text of an entity that can be a different one for each player.
+    @since(version = 0.2.1)
+    enum entity-text {
+        /// The name above it.
+        name,
+        /// The line below the name of a mannequin.
+        description,
+        /// The text of a text display.
+        display,
+    }
+
     /// A handle to a player on the server.
     resource player {
         /// Returns another handle to the same player, to keep or to pass on.
@@ -1307,6 +1318,22 @@ interface player {
         can-see: func(other: player) -> bool;
         /// Checks if this player can see another specified player.
         can-see-player: func(other: player) -> bool;
+
+        /// Hides an entity from this player only, also when it comes into view later. It ends when the
+        /// player leaves the server.
+        @since(version = 0.2.1)
+        hide-entity: func(entity: borrow<entity>);
+        /// Shows an entity again after `hide-entity`.
+        @since(version = 0.2.1)
+        show-entity: func(entity: borrow<entity>);
+        /// Whether an entity is not hidden from this player.
+        @since(version = 0.2.1)
+        can-see-entity: func(entity: borrow<entity>) -> bool;
+        /// Shows this player another text of an entity than everyone else, or with none the common one
+        /// again. It stays when the entity goes out of view and comes back, and ends when the player
+        /// leaves the server. Returns false if the entity has no such text.
+        @since(version = 0.2.1)
+        set-entity-text: func(entity: borrow<entity>, part: entity-text, text: option<text-component>) -> bool;
 
         /// Sets the tab list ping / latency indicator in milliseconds.
         set-tab-list-ping: func(latency-ms: s32);

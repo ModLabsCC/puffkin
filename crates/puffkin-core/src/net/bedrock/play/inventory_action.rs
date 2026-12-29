@@ -506,7 +506,10 @@ impl BedrockClient {
                 };
 
                 let world = player.world();
-                let Some(target) = world.get_entity_by_id(target_runtime_id) else {
+                let Some(target) = world
+                    .get_entity_by_id(target_runtime_id)
+                    .or_else(|| world.get_shown_entity(target_runtime_id))
+                else {
                     return;
                 };
                 if !player.can_interact_with_entity(target.as_ref(), 1.0) {
@@ -525,7 +528,8 @@ impl BedrockClient {
                     Hand::Right,
                 );
                 event = server.plugin_manager.fire_blocking(&server, event);
-                if event.cancelled || event.target.get_entity().is_removed() {
+                let target_entity = event.target.get_entity();
+                if event.cancelled || target_entity.is_removed() || target_entity.is_only_shown() {
                     return;
                 }
 

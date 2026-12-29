@@ -81,6 +81,7 @@ pub mod debug_profiler;
 mod key_store;
 pub mod perf_profiler;
 pub mod profiler;
+mod profiles;
 pub mod recipe;
 pub mod scheduler;
 pub mod seasonal_events;

@@ -195,6 +195,12 @@ impl TextDisplayEntity {
 }
 
 impl Frame {
+    pub fn with_text(&self, text: TextComponent) -> Self {
+        let mut frame = self.clone();
+        Arc::make_mut(&mut frame.content).text = text;
+        frame
+    }
+
     /// The shape for a player with this language, which goes away for a text without letters.
     pub fn shape(&self, id: i32, language: &str) -> PrimitiveShape {
         let locale = Locale::from_str(language).unwrap_or(Locale::EnUs);

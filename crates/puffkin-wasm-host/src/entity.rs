@@ -1,5 +1,6 @@
 use super::{AccessorExt, run_blocking};
 use crate::LockIgnorePoison;
+use crate::entity_data::EntityChange;
 use crate::puffkin::plugin::world::HostEntityWithStore;
 
 use std::sync::Arc;
@@ -17,7 +18,7 @@ use crate::{
         text::TextComponent,
         uuid::Uuid,
         world::{
-            BlockPos as WitBlockPos, BoundingBox as WitBoundingBox, Entity, HostEntity,
+            BlockPos as WitBlockPos, BoundingBox as WitBoundingBox, Entity, EntityData, HostEntity,
             LivingEntity as WitLivingEntity, Mob as WitMob,
             RayTraceBlockResult as WitRayTraceBlockResult,
             RayTraceEntityResult as WitRayTraceEntityResult, RaycastResult as WitRaycastResult,
@@ -27,6 +28,7 @@ use crate::{
     uuid::UuidExt,
     world::to_wasm_block_direction,
 };
+use puffkin_core::entity::r#type::change_entity_data;
 use puffkin_data::entity::EntityPose as InternalEntityPose;
 
 impl Host for PluginHostState {}
@@ -815,6 +817,20 @@ impl HostEntity for PluginHostState {
         Ok(base_entity.has_custom_data(&namespace, &key))
     }
 
+    fn is_only_shown(&mut self, this: Resource<Entity>) -> wasmtime::Result<bool> {
+        Ok(self.get(&this)?.get_entity().is_only_shown())
+    }
+
+    fn show_riding(
+        &mut self,
+        this: Resource<Entity>,
+        vehicle: Resource<Entity>,
+    ) -> wasmtime::Result<bool> {
+        let (rider, vehicle) = (self.get(&this)?.clone(), self.get(&vehicle)?.clone());
+        let world = vehicle.get_entity().world.load_full();
+        Ok(world.show_riding(&rider, &vehicle))
+    }
+
     fn as_living(
         &mut self,
         this: Resource<Entity>,
@@ -902,7 +918,10 @@ async fn teleport_entity(
         let entity = state.get(&entity)?.clone();
         Ok((entity, world))
     })?;
-    if entity.get_player().is_none() && !Arc::ptr_eq(&entity.get_entity().world.load(), &world) {
+    if entity.get_player().is_none()
+        && !entity.get_entity().is_only_shown()
+        && !Arc::ptr_eq(&entity.get_entity().world.load(), &world)
+    {
         return Err(wasmtime::Error::msg(
             "Cross-world teleport is not supported for non-player entities",
         ));
@@ -939,6 +958,19 @@ impl HostEntityWithStore<PluginHostState> for HasSelf<PluginHostState> {
         world: Resource<World>,
     ) -> wasmtime::Result<()> {
         teleport_entity(accessor, entity, pos, Some(yaw), Some(pitch), world).await
+    }
+
+    async fn set_data(
+        accessor: &Accessor<PluginHostState, Self>,
+        entity: Resource<Entity>,
+        data: EntityData,
+    ) -> wasmtime::Result<bool> {
+        let entity = accessor.get_res(&entity)?;
+        let change = EntityChange::read(accessor, data).await?;
+        run_blocking(accessor, move || {
+            change_entity_data(entity.as_ref(), |data| change.apply(data))
+        })
+        .await
     }
 
     async fn set_pose(

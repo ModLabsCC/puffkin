@@ -19,12 +19,13 @@ use crate::{
         self,
         plugin::{
             damage_types::DamageType as WitDamageType,
-            player::{Player, PlayerSkin, SkinParts},
+            player::{EntityText as WitEntityText, Player, PlayerSkin, SkinParts},
             statistics::{
                 CustomStatistic as WitCustomStatistic, StatisticCategory as WitStatisticCategory,
             },
+            text::TextComponent as WitTextComponent,
             uuid::Uuid,
-            world::World,
+            world::{Entity, World},
         },
     },
     uuid::UuidExt,
@@ -36,6 +37,7 @@ use puffkin_core::{
         player::{
             TitleMode,
             advancement::{AdvancementAward, PlayerAdvancement},
+            entity_texts::EntityText,
         },
     },
     net::DisconnectReason,
@@ -2249,6 +2251,61 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         let other = self.take(other)?;
         let player = self.get(&player)?;
         Ok(player.can_see(&other.gameprofile.id))
+    }
+
+    fn hide_entity(
+        &mut self,
+        player: Resource<Player>,
+        entity: Resource<Entity>,
+    ) -> wasmtime::Result<()> {
+        let entity = self.get(&entity)?.clone();
+        let player = self.get(&player)?.clone();
+        player.hide_entity(entity.as_ref(), true);
+        self.views.add_changed(&player, &entity);
+        Ok(())
+    }
+
+    fn show_entity(
+        &mut self,
+        player: Resource<Player>,
+        entity: Resource<Entity>,
+    ) -> wasmtime::Result<()> {
+        let entity = self.get(&entity)?;
+        let player = self.get(&player)?;
+        player.hide_entity(entity.as_ref(), false);
+        Ok(())
+    }
+
+    fn can_see_entity(
+        &mut self,
+        player: Resource<Player>,
+        entity: Resource<Entity>,
+    ) -> wasmtime::Result<bool> {
+        let entity = self.get(&entity)?.get_entity().entity_uuid;
+        Ok(self.get(&player)?.can_see(&entity))
+    }
+
+    fn set_entity_text(
+        &mut self,
+        player: Resource<Player>,
+        entity: Resource<Entity>,
+        part: WitEntityText,
+        text: Option<Resource<WitTextComponent>>,
+    ) -> wasmtime::Result<bool> {
+        let part = match part {
+            WitEntityText::Name => EntityText::Name,
+            WitEntityText::Description => EntityText::Description,
+            WitEntityText::Display => EntityText::Display,
+        };
+        let text = text.map(|text| self.take(text)).transpose()?;
+        let entity = self.get(&entity)?.clone();
+        let player = self.get(&player)?.clone();
+        let has_own_text = text.is_some();
+        let is_set = player.set_entity_text(entity.as_ref(), part, text);
+        if is_set && has_own_text {
+            self.views.add_changed(&player, &entity);
+        }
+        Ok(is_set)
     }
 
     fn set_tab_list_ping(

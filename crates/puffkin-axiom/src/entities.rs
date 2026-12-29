@@ -6,7 +6,7 @@ use puffkin_core::{
     entity::{
         EntityBase,
         placement::{hanging_yaw, set_placement, turn_hanging},
-        r#type::{load_entity_from_nbt, self_and_passengers},
+        r#type::{change_entity_data, load_entity_from_nbt, self_and_passengers},
     },
     plugin::player::player_teleport::TeleportCause,
     world::World,
@@ -389,17 +389,6 @@ pub fn manipulate(context: Context, reader: &mut &[u8]) -> Result<(), ReadingErr
     Ok(())
 }
 
-/// Saves the entity, changes that and loads it again.
-fn change_data(entity: &Arc<dyn EntityBase>, change: impl FnOnce(&mut NbtCompound)) {
-    let mut nbt = NbtCompound::new();
-    entity.write_nbt(&mut nbt);
-    let mut removed: Vec<Box<str>> = nbt.child_tags.keys().cloned().collect();
-    change(&mut nbt);
-    removed.retain(|key| !nbt.has(key));
-    entity.read_nbt_non_mut(&nbt);
-    entity.remove_nbt(&removed);
-}
-
 fn merge_data(
     client: ClientVersion,
     entity: &Arc<dyn EntityBase>,
@@ -409,7 +398,7 @@ fn merge_data(
     let base = entity.get_entity();
     let position = base.pos.load();
     let turns = changes.has("Rotation");
-    change_data(entity, |nbt| {
+    change_entity_data(entity.as_ref(), |nbt| {
         merge_from(client, nbt, changes);
         // Only a movement moves the entity.
         nbt.put("Pos", NbtTag::List(position_list(position)));
@@ -457,7 +446,7 @@ fn move_entity(entity: &Arc<dyn EntityBase>, world: &Arc<World>, movement: &Move
         return;
     };
     let mut turned = false;
-    change_data(entity, |nbt| {
+    change_entity_data(entity.as_ref(), |nbt| {
         turned = turn_hanging(base.entity_type, nbt, yaw - current_yaw);
         set_placement(nbt, position, yaw, pitch);
     });

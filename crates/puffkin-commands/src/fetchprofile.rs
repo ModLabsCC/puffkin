@@ -8,9 +8,7 @@ use puffkin_core::command::errors::error_types::CommandErrorType;
 use puffkin_core::command::node::dispatcher::CommandDispatcher;
 use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
 use puffkin_core::entity::EntityBase;
-use puffkin_core::net::authentication::{fetch_profile_by_uuid, lookup_profile_by_name};
-use puffkin_core::net::{GameProfile, offline_uuid};
-use puffkin_core::server::Server;
+use puffkin_core::net::GameProfile;
 use puffkin_data::translation;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
@@ -19,7 +17,6 @@ use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry
 use puffkin_util::text::click::ClickEvent;
 use puffkin_util::text::{TextComponent, color::NamedColor};
 use std::borrow::Cow;
-use std::sync::Arc;
 use uuid::Uuid;
 
 const DESCRIPTION: &str = "Fetches a player's profile.";
@@ -150,115 +147,6 @@ fn report_resolved_profile_nbt(
     source.send_feedback(msg, false);
 }
 
-async fn fetch_profile_by_name_helper(server: &Server, name: &str) -> Option<GameProfile> {
-    if let Some(player) = server.get_player_by_name(name) {
-        return Some(player.gameprofile.clone());
-    }
-
-    let cached_entry = server.data.user_cache.write().unwrap().get_by_name(name);
-
-    let auth_config = server
-        .advanced_config
-        .networking
-        .java
-        .authentication
-        .clone();
-    let mojang_res = lookup_profile_by_name(name, &auth_config)
-        .await
-        .ok()
-        .flatten();
-
-    if let Some((uuid, resolved_name)) = mojang_res {
-        server
-            .data
-            .user_cache
-            .write()
-            .unwrap()
-            .upsert(uuid, resolved_name.clone());
-        let auth_config_clone = server
-            .advanced_config
-            .networking
-            .java
-            .authentication
-            .clone();
-        let full_profile = fetch_profile_by_uuid(uuid, &auth_config_clone)
-            .await
-            .ok()
-            .flatten();
-
-        return Some(full_profile.unwrap_or_else(|| GameProfile {
-            id: uuid,
-            name: resolved_name,
-            properties: arc_swap::ArcSwap::new(Arc::new(vec![])),
-            profile_actions: None,
-        }));
-    }
-
-    if let Some(entry) = cached_entry {
-        return Some(GameProfile {
-            id: entry.uuid,
-            name: entry.name,
-            properties: arc_swap::ArcSwap::new(Arc::new(vec![])),
-            profile_actions: None,
-        });
-    }
-
-    if !server.advanced_config.networking.java.online_mode {
-        let uuid = offline_uuid(name);
-        let profile = GameProfile {
-            id: uuid,
-            name: name.to_string(),
-            properties: arc_swap::ArcSwap::new(Arc::new(vec![])),
-            profile_actions: None,
-        };
-        server
-            .data
-            .user_cache
-            .write()
-            .unwrap()
-            .upsert(uuid, name.to_string());
-        return Some(profile);
-    }
-
-    None
-}
-
-async fn fetch_profile_by_id_helper(server: &Server, id: Uuid) -> Option<GameProfile> {
-    if let Some(player) = server.get_player_by_uuid(id) {
-        return Some(player.gameprofile.clone());
-    }
-
-    let auth_config = server
-        .advanced_config
-        .networking
-        .java
-        .authentication
-        .clone();
-    let mojang_res = fetch_profile_by_uuid(id, &auth_config).await.ok().flatten();
-
-    if let Some(profile) = mojang_res {
-        server
-            .data
-            .user_cache
-            .write()
-            .unwrap()
-            .upsert(profile.id, profile.name.clone());
-        return Some(profile);
-    }
-
-    let cached_entry = server.data.user_cache.write().unwrap().get_by_uuid(id);
-    if let Some(entry) = cached_entry {
-        return Some(GameProfile {
-            id: entry.uuid,
-            name: entry.name,
-            properties: arc_swap::ArcSwap::new(Arc::new(vec![])),
-            profile_actions: None,
-        });
-    }
-
-    None
-}
-
 struct ResolveNameExecutor;
 
 impl CommandExecutor for ResolveNameExecutor {
@@ -270,7 +158,7 @@ impl CommandExecutor for ResolveNameExecutor {
 
         let name_component = TextComponent::text(name_owned.clone());
         tokio::spawn(async move {
-            let result = fetch_profile_by_name_helper(&server, &name_owned).await;
+            let result = server.fetch_profile_by_name(&name_owned).await;
             match result {
                 Some(profile) => {
                     report_resolved_profile(
@@ -304,7 +192,7 @@ impl CommandExecutor for ResolveIdExecutor {
 
         let id_component = TextComponent::text(id.to_string());
         tokio::spawn(async move {
-            let result = fetch_profile_by_id_helper(&server, id).await;
+            let result = server.fetch_profile_by_id(id).await;
             match result {
                 Some(profile) => {
                     report_resolved_profile(

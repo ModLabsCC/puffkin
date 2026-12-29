@@ -44,6 +44,7 @@ pub mod datapack;
 pub mod display;
 pub mod enchantment;
 pub mod entity;
+pub mod entity_data;
 pub mod events;
 pub mod forms;
 pub mod gametest;
@@ -69,6 +70,7 @@ pub mod state;
 pub mod status_effect;
 pub mod text;
 pub mod uuid;
+pub mod views;
 pub mod world;
 pub mod worldgen_worker;
 

@@ -52,6 +52,8 @@ use crate::entity::vehicle::minecart::{AbstractMinecart, MinecartType};
 use crate::entity::{Entity, EntityBase, mob};
 use crate::world::World;
 use puffkin_data::Block;
+use puffkin_data::data_component_impl::EquipmentSlot;
+use puffkin_data::item_stack::ItemStack;
 use puffkin_nbt::compound::NbtCompound;
 use tracing::{debug, warn};
 
@@ -289,6 +291,47 @@ pub fn load_static_entity_from_nbt(
         nbt,
         world,
     ))
+}
+
+/// Saves an entity, changes that and loads it again. Returns `false` for a player.
+pub fn change_entity_data(entity: &dyn EntityBase, change: impl FnOnce(&mut NbtCompound)) -> bool {
+    if entity.get_player().is_some() {
+        return false;
+    }
+    let mut data = NbtCompound::new();
+    entity.write_nbt_without_id(&mut data);
+    let mut removed: Vec<Box<str>> = data.child_tags.keys().cloned().collect();
+    change(&mut data);
+    removed.retain(|name| !data.has(name));
+    let living = entity.get_living_entity();
+    let worn = living.map(LivingEntity::snapshot_equipped_stacks);
+    entity.read_nbt_non_mut(&data);
+    entity.remove_nbt(&removed);
+    // The tick of a living entity finds new equipment, but an entity that is only shown has none.
+    if entity.get_entity().is_only_shown()
+        && let Some((living, worn)) = living.zip(worn)
+    {
+        living.send_equipment_changes(&changed_equipment(&worn, living));
+    }
+    true
+}
+
+/// The slots with another item than in `worn`.
+fn changed_equipment(
+    worn: &[(EquipmentSlot, ItemStack)],
+    living: &LivingEntity,
+) -> Vec<(EquipmentSlot, ItemStack)> {
+    let wears = living.snapshot_equipped_stacks();
+    let taken_off = (worn.iter())
+        .filter(|(slot, _)| !wears.iter().any(|(other, _)| other == slot))
+        .map(|(slot, _)| (slot.clone(), ItemStack::EMPTY.clone()));
+    (wears.iter())
+        .filter(|(slot, stack)| {
+            !(worn.iter()).any(|(other, old)| other == slot && stack.are_equal(old))
+        })
+        .cloned()
+        .chain(taken_off)
+        .collect()
 }
 
 #[must_use]

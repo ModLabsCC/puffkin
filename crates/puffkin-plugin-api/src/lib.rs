@@ -156,8 +156,9 @@ pub use wit::puffkin::plugin::player::{
 pub use wit::puffkin::plugin::scoreboard::{CollisionRule, NametagVisibility, TeamSettings};
 pub use wit::puffkin::plugin::server::Dimension;
 pub use wit::puffkin::plugin::world::{
-    Block, BlockDirection, BlockState, BlockStateInfo, Flammable, LivingEntity, Mob, PathNodeType,
-    RayTraceBlockResult, RayTraceEntityResult, RaycastResult, World, WorldBorder,
+    Block, BlockDirection, BlockState, BlockStateInfo, EntityData, EquipmentSlot, Flammable,
+    LivingEntity, Mob, PathNodeType, RayTraceBlockResult, RayTraceEntityResult, RaycastResult,
+    World, WorldBorder,
 };
 pub use worldgen::{ChunkGenerator, GeneratorManager, register_chunk_generator};
 

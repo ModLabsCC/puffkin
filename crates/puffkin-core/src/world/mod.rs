@@ -81,6 +81,7 @@ use crate::{
         Entity, EntityBase, RemovalReason,
         attributes::send_all_attributes_for_living,
         player::Player,
+        shown_seat_on,
         r#type::{load_entity_from_nbt, load_static_entity_from_nbt, self_and_passengers},
     },
     error::PuffkinError,
@@ -136,8 +137,8 @@ use puffkin_protocol::bedrock::client::start_game::{
     BlockProperty, CStartGame, ServerTelemetryData,
 };
 use puffkin_protocol::java::client::play::{
-    CBlockUpdate, CDisguisedChatMessage, CExplosion, CRespawn, CSetBlockDestroyStage, CWorldEvent,
-    PlayerSpawnData,
+    CBlockUpdate, CDisguisedChatMessage, CExplosion, CRespawn, CSetBlockDestroyStage,
+    CSetPassengers, CWorldEvent, PlayerSpawnData,
 };
 use puffkin_protocol::java::client::play::{
     CPlayerSpawnPosition, CRecipeBookAdd, CRecipeBookSettings, CSystemChatMessage, CUpdateRecipes,
@@ -3212,6 +3213,7 @@ impl World {
         for player in players.iter() {
             player.send_velocity_changes();
         }
+        self.entity_tracker.move_shown_riders(self);
         self.entity_tracker.update_all(self);
         self.waypoints.tick(self);
 
@@ -6340,6 +6342,12 @@ impl World {
             target_world
                 .entity_tracker
                 .respawn_entity(&(player.clone() as Arc<dyn EntityBase>), &target_world);
+            // Nothing rides the new player entity of the client yet
+            let riders = player.get_entity().current_passenger_ids();
+            if !riders.is_empty() {
+                let vehicle = VarInt(player.entity_id());
+                player.try_send_client_packet(&CSetPassengers::new(vehicle, &riders));
+            }
         } else {
             target_world.add_arriving_player(player);
             target_world
@@ -7663,6 +7671,60 @@ impl World {
         self.discard_entity(entity);
     }
 
+    /// Shows the players an entity that the world itself does not know. It does not tick, nothing
+    /// finds, touches or hurts it, and it is never saved. A click on it only fires the event.
+    pub fn show_entity(&self, entity: &Arc<dyn EntityBase>) {
+        let base = entity.get_entity();
+        if base.is_removed() {
+            return;
+        }
+        base.only_shown.store(true, Ordering::Relaxed);
+        entity.init_data_tracker();
+        self.entity_tracker.add_entity(entity, self);
+    }
+
+    /// Gets an entity of [`Self::show_entity`] by its ID.
+    pub fn get_shown_entity(&self, id: i32) -> Option<Arc<dyn EntityBase>> {
+        let tracked = self.entity_tracker.get_tracked_entity(id)?;
+        (tracked.entity.get_entity().is_only_shown()).then(|| tracked.entity.clone())
+    }
+
+    /// Lets an entity of [`Self::show_entity`] ride another one of this world on the screens. The
+    /// game knows nothing of it: that one has no more passengers than before. It moves along until
+    /// one of them is removed.
+    pub fn show_riding(&self, rider: &Arc<dyn EntityBase>, vehicle: &Arc<dyn EntityBase>) -> bool {
+        let base = vehicle.get_entity();
+        if !rider.get_entity().is_only_shown()
+            || base.is_removed()
+            || rider.get_entity().entity_id == base.entity_id
+            || !self.entity_tracker.add_shown_rider(rider, vehicle)
+        {
+            return false;
+        }
+        let seat = shown_seat_on(vehicle.as_ref(), rider.as_ref());
+        rider.get_entity().set_pos(base.pos.load() + seat);
+        self.broadcast_to_chunk(
+            base.chunk_pos.load(),
+            &CSetPassengers::new(VarInt(base.entity_id), &base.current_passenger_ids()),
+        );
+        true
+    }
+
+    /// Moves an entity of [`Self::show_entity`] to another world.
+    pub(crate) fn move_shown_entity(
+        &self,
+        entity: &Entity,
+        destination: &Arc<Self>,
+        set_position: impl FnOnce(),
+    ) -> Option<Arc<dyn EntityBase>> {
+        let entity = self.get_shown_entity(entity.entity_id)?;
+        self.entity_tracker.remove_entity(entity.as_ref(), self);
+        entity.get_entity().world.store(destination.clone());
+        set_position();
+        destination.entity_tracker.add_entity(&entity, destination);
+        Some(entity)
+    }
+
     /// Returns whether this call claimed the entity's removal.
     pub(crate) fn discard_entity(&self, entity: &dyn EntityBase) -> bool {
         self.remove_entity_with_reason(entity, RemovalReason::Discarded)
@@ -7674,7 +7736,10 @@ impl World {
         reason: RemovalReason,
     ) -> bool {
         // Entity::remove passes its base projection; retain the registered living owner.
-        let registered = self.get_entity_by_id(entity.get_entity().entity_id);
+        let id = entity.get_entity().entity_id;
+        let registered = self
+            .get_entity_by_id(id)
+            .or_else(|| self.get_shown_entity(id));
         let entity = registered.as_deref().unwrap_or(entity);
         let base_entity = entity.get_entity();
         if base_entity
@@ -7701,8 +7766,19 @@ impl World {
             base_entity.remove_passenger(passenger.get_entity().entity_id);
         }
 
-        self.spawn_state.load().remove_entity(self, entity);
+        let is_only_shown = base_entity.is_only_shown();
+        if !is_only_shown {
+            self.spawn_state.load().remove_entity(self, entity);
+        }
         self.entity_tracker.remove_entity(entity, self);
+        if reason.should_destroy() && entity.get_player().is_none() {
+            for player in self.players.load().iter() {
+                player.forget_entity(&base_entity.entity_uuid);
+            }
+        }
+        if is_only_shown {
+            return true;
+        }
         self.entities
             .remove(base_entity.entity_id, &self.entity_index);
         if let Some(mob) = entity.get_mob() {

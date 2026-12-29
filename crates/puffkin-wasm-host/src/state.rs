@@ -144,6 +144,8 @@ pub struct PluginHostState {
     pub name: Option<String>,
     /// Host filesystem data folder path for native WIT plugins (which do not run inside a WASI preopen).
     pub native_data_folder: Option<String>,
+    /// What only players see because of this plugin.
+    pub views: crate::views::Views,
     /// Where the runtime caches compiled Wasm, for modules the plugin hands to the server.
     pub cache_dir: Option<std::path::PathBuf>,
 }
@@ -172,6 +174,7 @@ impl PluginHostState {
             permissions: Vec::new(),
             name: None,
             native_data_folder: None,
+            views: crate::views::Views::default(),
             cache_dir: None,
         }
     }
