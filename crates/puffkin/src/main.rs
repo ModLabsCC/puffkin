@@ -43,6 +43,7 @@ mod game_test_server;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod idle_trim;
 mod licenses;
+mod watchdog;
 
 #[global_allocator]
 static ALLOCATOR: puffkin_profiler::alloc::ProfilingAllocator =

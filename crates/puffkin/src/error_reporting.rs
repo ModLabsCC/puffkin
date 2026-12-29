@@ -18,9 +18,13 @@ use std::{
 };
 
 use puffkin_config::SentryConfig;
-use puffkin_core::{build_info::commit, server::Server};
+use puffkin_core::{
+    build_info::commit,
+    server::{Server, ticker::Ticker},
+};
 use puffkin_profiler::{
     crash::{self, Crash},
+    dump::ThreadDump,
     report::Report,
 };
 use sentry::{
@@ -117,6 +121,21 @@ fn report_crash(crash: &Crash) {
     }
 }
 
+/// Reports a tick that does not end. Every thread can hold any lock.
+pub fn report_hanging_tick(threads: &[ThreadDump], description: String) {
+    if let Some(reporter) = REPORTER.get() {
+        let state = ask_server(reporter.started);
+        let threads_file = Attachment {
+            buffer: description.into_bytes(),
+            filename: "threads.txt".into(),
+            content_type: Some("text/plain".into()),
+            ty: None,
+        };
+        reporter.send(hanging_tick_event(threads), state, Some(threads_file));
+        flush();
+    }
+}
+
 /// Reports each packet ID once. Runs on a thread that handles packets, so it must not wait.
 fn report_rejected_packet(packet: i32, reason: &str) {
     static REPORTED: Mutex<BTreeSet<i32>> = Mutex::new(BTreeSet::new());
@@ -166,12 +185,16 @@ pub fn flush() {
 /// Only the first crash asks: the server stops after it, and asking can panic itself.
 fn state_of_server(started: Instant) -> Map<String, Context> {
     static ASKED: AtomicBool = AtomicBool::new(false);
+    if SERVER.get().is_none() || ASKED.swap(true, Ordering::Relaxed) {
+        return Map::new();
+    }
+    ask_server(started)
+}
+
+fn ask_server(started: Instant) -> Map<String, Context> {
     let Some(server) = SERVER.get().and_then(Weak::upgrade) else {
         return Map::new();
     };
-    if ASKED.swap(true, Ordering::Relaxed) {
-        return Map::new();
-    }
     within(STATE_TIMEOUT, move || {
         server_state::now(&server, started.elapsed())
     })
@@ -306,6 +329,25 @@ fn crash_event(crash: &Crash) -> Event<'static> {
         }]
         .into(),
         ..Event::default()
+    }
+}
+
+/// Shows the thread that does the work of the tick, or else the one that starts the ticks.
+fn hanging_tick_event(threads: &[ThreadDump]) -> Event<'static> {
+    let (thread, functions) = threads
+        .iter()
+        .find(|thread| thread.work.is_some())
+        .or_else(|| threads.iter().find(|it| it.name == Ticker::THREAD_NAME))
+        .map(|thread| (thread.name.clone(), thread.functions.clone()))
+        .unwrap_or_default();
+    Event {
+        // The server can still go on.
+        level: Level::Error,
+        ..crash_event(&Crash {
+            cause: "Hanging tick",
+            thread,
+            functions,
+        })
     }
 }
 
@@ -477,6 +519,68 @@ mod tests {
             r#""value":"in the thread Recursive""#,
             "endless_recursion",
             "thread_start",
+        ] {
+            assert!(report.contains(expected), "{expected} is not in {report}");
+        }
+    }
+
+    /// The test runs itself again, because a process has one reporter and one working directory.
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
+    #[test]
+    fn a_hanging_tick_is_saved_and_sent() {
+        use std::process::Command;
+
+        use puffkin_profiler::scope::{self, Phase, WorldId};
+
+        const NAME: &str = "error_reporting::tests::a_hanging_tick_is_saved_and_sent";
+        const DSN: &str = "PUFFKIN_TEST_HANG_DSN";
+        #[inline(never)]
+        fn never_ends() {
+            loop {
+                std::hint::spin_loop();
+            }
+        }
+
+        if let Ok(dsn) = std::env::var(DSN) {
+            super::enable(&SentryConfig {
+                dsn: Some(dsn),
+                ..SentryConfig::default()
+            });
+            thread::Builder::new()
+                .name("Simulation-0".into())
+                .spawn(|| {
+                    let _phase = scope::time(WorldId::NONE, Phase::Entities);
+                    never_ends();
+                })
+                .unwrap();
+            thread::sleep(Duration::from_millis(100));
+            crate::watchdog::report(Duration::from_secs(16), Duration::from_millis(50));
+            return;
+        }
+
+        let (address, receiver) = sentry();
+        let folder = tempfile::tempdir().unwrap();
+        let reported = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME, "--nocapture"])
+            .env(DSN, format!("http://key@{address}/1"))
+            .current_dir(&folder)
+            .output()
+            .unwrap();
+        assert!(reported.status.success(), "{reported:?}");
+
+        let sent = receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+        let mut saved = std::fs::read_dir(folder.path().join("crash-reports")).unwrap();
+        let saved = std::fs::read_to_string(saved.next().unwrap().unwrap().path()).unwrap();
+        for (expected, report) in [
+            (r#""type":"Hanging tick""#, &sent),
+            (r#""value":"in the thread Simulation-0""#, &sent),
+            ("never_ends", &sent),
+            ("Simulation-0 [server / entities]:", &sent),
+            ("Simulation-0 [server / entities]:", &saved),
+            ("takes 16.00 seconds so far (should be max 0.05)", &saved),
         ] {
             assert!(report.contains(expected), "{expected} is not in {report}");
         }

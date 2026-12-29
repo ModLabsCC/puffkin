@@ -71,10 +71,11 @@ The running server gets the token and the URL as environment variables, so plugi
 
 ## Crash reports
 
-When a build from ModLabsCC crashes, it sends a report to our Sentry at `mike.flwc.cc`. The log says so at the first start. A server that you build yourself sends nothing, unless you set `dsn`. For a panic, every build also writes the full report to `crash-reports/`. While the server runs normally, it only sends a report when a Bedrock client rejects a packet.
+When a build from ModLabsCC crashes, it sends a report to our Sentry at `mike.flwc.cc`. The log says so at the first start. A server that you build yourself sends nothing, unless you set `dsn`. For a panic or a tick that hangs, every build also writes the full report to `crash-reports/`. While the server runs normally, it only sends a report when a Bedrock client rejects a packet.
 
 - A report has the panic message or the kind of crash, the stack trace, where in the code it happened, the version and commit, the operating system and the processor architecture. It also says what the server was doing: uptime, TPS, the slowest ticks and what took the time, CPU, RAM and free storage, and how many players, entities and chunks each world had. Sentry also sees the IP address of the server. The host name, logs, chat, worlds, settings and player data are not included, but a panic message can quote the value that caused it.
 - On Linux, crashes that are no panics are reported too, such as a stack overflow. If the system kills the server, for example because the memory is full, it cannot report anything.
+- A server that hangs is reported too: when a single tick takes longer than 15 seconds, it writes what every thread is doing to `crash-reports/` and sends that with the report, usually once an hour at most. If the tick ends after all, the server goes on. Otherwise it [restarts itself](#when-the-server-hangs).
 - A Bedrock client that rejects a packet leaves the game. The report has the packet's ID and what the client says about it, at most once per packet ID until the server restarts, and never the player.
 - To turn reports off, set `enabled = false` under `[sentry]` in `puffkin.toml` and restart the server.
 - `lag = true` also reports lag. Whenever [automatic profiling](PROFILING.md) records a profile, Sentry gets the slowest functions, phases, entities and blocks from it. This is off by default.
@@ -92,6 +93,15 @@ On Linux, `/restart` or `SIGUSR2` replaces the running server with the executabl
 - Open containers close, and the item on the cursor returns to the inventory. The editor of [Axiom](#axiom) closes too, but keeps its history and clipboard.
 - Bedrock players, players on an older Java version and players who are still logging in have to join again. Voice chat reconnects by itself, but its groups are gone.
 - The server refuses and keeps running if the new executable is missing or cannot take over from this one.
+
+### When the server hangs
+
+A server counts as crashed when a single tick takes longer than a minute, like in vanilla. On Linux, Puffkin then restarts itself:
+
+- It saves first and takes the Java players along, as `/restart` does.
+- If the hanging tick blocks that for another minute, the server restarts anyway. Everyone has to join again, and the worlds and players are as in the last autosave.
+- If it hangs again within ten minutes, it saves and stops with exit code 1 instead. Other systems do that the first time, because a program cannot replace itself there.
+- `max_tick_time` in `puffkin.toml` changes the minute, in milliseconds. The [crash report](#crash-reports) comes after a quarter of it. `-1` turns both off.
 
 ## Resource packs
 

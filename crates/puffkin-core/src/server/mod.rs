@@ -122,6 +122,8 @@ pub struct DefaultGamemode {
 
 /// Vanilla `PlayerList.SEND_PLAYER_INFO_INTERVAL`.
 const SEND_PLAYER_INFO_INTERVAL: i32 = 600;
+/// How long tasks can go on after [`Server::abandon_tick`]. The one that ticks never ends.
+const ABANDONED_TASK_LIMIT: Duration = Duration::from_secs(3);
 
 /// Represents a Minecraft server instance.
 #[repr(C)]
@@ -235,7 +237,9 @@ pub struct Server {
     /// process.
     pub stop_token: CancellationToken,
     /// Cancelled after the last tick.
-    pub(crate) ticker_stopped: CancellationToken,
+    pub ticker_stopped: CancellationToken,
+    /// See [`Self::abandon_tick`].
+    tick_abandoned: CancellationToken,
     /// Set once shutdown closes admission, so the shutdown kick pass sees every admitted player.
     admission_closed: std::sync::RwLock<bool>,
     /// Name of every connected player, from before their data is loaded until it is saved again.
@@ -465,6 +469,7 @@ impl Server {
             tasks: TaskTracker::new(),
             stop_token: crate::STOP_INTERRUPT.child_token(),
             ticker_stopped: CancellationToken::new(),
+            tick_abandoned: CancellationToken::new(),
             admission_closed: std::sync::RwLock::new(false),
             sessions: std::sync::Mutex::default(),
             runtime: tokio::runtime::Handle::current(),
@@ -1875,6 +1880,12 @@ impl Server {
         self.stop_token.cancel();
     }
 
+    /// Lets the server stop although the current tick never ends.
+    pub fn abandon_tick(&self) {
+        self.ticker_stopped.cancel();
+        self.tick_abandoned.cancel();
+    }
+
     pub async fn shutdown(&self) {
         self.stop();
         self.management_hub.broadcast_server_stopping();
@@ -1884,8 +1895,14 @@ impl Server {
 
         self.tasks.close();
         debug!("Awaiting tasks for server");
-        self.tasks.wait().await;
-        debug!("Done awaiting tasks for server");
+        let abandoned = async {
+            self.tick_abandoned.cancelled().await;
+            tokio::time::sleep(ABANDONED_TASK_LIMIT).await;
+        };
+        tokio::select! {
+            () = self.tasks.wait() => debug!("Done awaiting tasks for server"),
+            () = abandoned => warn!("Stopping without the tick that hangs"),
+        }
 
         info!("Starting worlds");
         for world in self.worlds.load().iter() {

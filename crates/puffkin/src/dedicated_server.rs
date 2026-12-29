@@ -172,6 +172,7 @@ pub async fn run(options: DedicatedServerOptions) {
         exit(1);
     });
     crate::error_reporting::watch(&puffkin_server.server);
+    crate::watchdog::start(&puffkin_server.server);
     if puffkin_server.server.advanced_config.axiom.enabled {
         puffkin_axiom::register(&puffkin_server.server);
     }
