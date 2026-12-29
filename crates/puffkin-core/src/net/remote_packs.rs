@@ -36,11 +36,12 @@ const READ_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
 
 static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    puffkin_auth::client_builder()
-        .connect_timeout(CONNECT_TIMEOUT)
-        .read_timeout(READ_TIMEOUT)
-        .build()
-        .unwrap_or_default()
+    puffkin_auth::build_client(|builder| {
+        builder
+            .connect_timeout(CONNECT_TIMEOUT)
+            .read_timeout(READ_TIMEOUT)
+    })
+    .unwrap_or_default()
 });
 
 /// The packs that clients are offered. The first one goes on top.

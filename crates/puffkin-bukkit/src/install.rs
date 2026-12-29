@@ -101,11 +101,9 @@ pub async fn ensure(plugins: &Path, download: bool) -> Result<(), String> {
 
 pub async fn fetch(url: &str) -> Result<Vec<u8>, String> {
     let failed = |e: reqwest::Error| format!("{url}: {e}");
-    let client = reqwest::Client::builder()
-        .user_agent("Puffkin")
-        .timeout(TIMEOUT)
-        .build()
-        .map_err(failed)?;
+    let client =
+        puffkin_auth::build_client(|builder| builder.user_agent("Puffkin").timeout(TIMEOUT))
+            .map_err(failed)?;
     let mut response = client
         .get(url)
         .send()

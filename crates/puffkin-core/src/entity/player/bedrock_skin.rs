@@ -28,11 +28,12 @@ const TEXTURE_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// A redirect could lead to a host that the config does not allow.
 static TEXTURE_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    puffkin_auth::client_builder()
-        .timeout(TEXTURE_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .unwrap_or_default()
+    puffkin_auth::build_client(|builder| {
+        builder
+            .timeout(TEXTURE_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
+    })
+    .unwrap_or_default()
 });
 
 // Bit masks for the Java skin pixels that Bedrock requires to be opaque.

@@ -18,11 +18,14 @@ public final class FoodLevelChangeBridge extends Bridge {
         return made;
     }
 
-    public void write(int event, Event changed) {
+    public boolean write(int event, Event changed) {
         FoodLevelChangeEvent made = (FoodLevelChangeEvent) changed;
         wit.event.FoodLevelChangeEvent data = wit.event.Event.getFoodLevelChange(event);
+        if (data == null) {
+            return false;
+        }
         data.foodLevel = made.getFoodLevel();
         data.cancelled = made.isCancelled();
-        wit.event.Event.setFoodLevelChange(event, data);
+        return wit.event.Event.setFoodLevelChange(event, data);
     }
 }

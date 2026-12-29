@@ -303,9 +303,11 @@ impl CustomWasmGoal {
             return;
         };
         let goal_id = self.goal_id;
+        let callback = Callback::MobGoal(goal_id);
+        let plugin = Arc::clone(&self.plugin);
         let report = move |result| {
             if let Err(error) = result {
-                tracing::error!(goal_id, %error, "Wasm AI goal callback failed");
+                plugin.log_failure(callback, &error);
             }
         };
         let run = async {
@@ -370,8 +372,8 @@ impl CustomWasmGoal {
                 .await;
             let result = match started {
                 Ok(call) => {
-                    let callback = Callback::MobGoal(goal_id);
-                    self.plugin.finish_in_time(callback, call, report).await
+                    let late = report.clone();
+                    self.plugin.finish_in_time(callback, call, late).await
                 }
                 Err(error) => Some(Err(error)),
             };

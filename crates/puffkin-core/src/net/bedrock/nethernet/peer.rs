@@ -315,7 +315,7 @@ fn remove_component_two_candidates(sdp: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::loopback_peer;
+    use crate::test_support::{HANG_TIMEOUT, loopback_peer};
 
     #[tokio::test]
     async fn closed_sessions_are_released() -> Result<(), Box<dyn std::error::Error>> {
@@ -343,7 +343,7 @@ mod tests {
             }
             session.close().await;
         }
-        tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::time::timeout(HANG_TIMEOUT, async {
             while sessions.iter().any(|session| session.upgrade().is_some()) {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }

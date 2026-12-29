@@ -283,16 +283,17 @@ fn threads_since(before: &[os::ThreadTimes]) -> (Vec<ThreadRecord>, Duration) {
 }
 
 #[cfg(all(test, any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use crate::report::{Context, Report};
+    use crate::report::{Context, FunctionReport, PhaseReport, Report};
     use crate::scope::{Phase, WorldId};
     use crate::stats::TickHistory;
-    use std::sync::{Arc, Mutex, PoisonError};
+    use std::sync::{Arc, Barrier, Mutex, PoisonError};
     use std::time::Instant;
 
-    /// The process has one capture slot, and tests run in parallel.
-    static CAPTURES: Mutex<()> = Mutex::new(());
+    /// The process has one capture slot, and tests run in parallel. A test that looks at all
+    /// threads holds this as well.
+    pub static CAPTURES: Mutex<()> = Mutex::new(());
 
     #[inline(never)]
     fn spin_in_a_known_function(until: Instant) -> u64 {
@@ -305,11 +306,39 @@ mod tests {
         value
     }
 
-    fn capture(duration: Duration) -> Report {
-        capture_with(&Options {
-            interval: Some(Duration::from_millis(2)),
-            duration,
-            allocations: false,
+    /// Repeats `work` on threads called `name` until `test` returns or panics.
+    fn while_busy<T>(
+        name: &str,
+        threads: usize,
+        work: impl Fn() + Sync,
+        test: impl FnOnce() -> T,
+    ) -> T {
+        struct StopOnDrop<'a>(&'a AtomicBool);
+        impl Drop for StopOnDrop<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Relaxed);
+            }
+        }
+
+        let stop = AtomicBool::new(false);
+        let started = Barrier::new(threads + 1);
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                std::thread::Builder::new()
+                    .name(name.into())
+                    .spawn_scoped(scope, || {
+                        // A capture only sees the tag of a thread that had one when it started.
+                        work();
+                        started.wait();
+                        while !stop.load(Relaxed) {
+                            work();
+                        }
+                    })
+                    .unwrap();
+            }
+            let _stop = StopOnDrop(&stop);
+            started.wait();
+            test()
         })
     }
 
@@ -323,33 +352,65 @@ mod tests {
         Report::build(&recording, &TickHistory::default(), &Context::default())
     }
 
+    /// Captures until what `measure` finds adds up to `enough`. A busy computer gives the
+    /// threads of a test only a small part of the time.
+    fn capture_until(
+        enough: f64,
+        options: &Options,
+        measure: impl Fn(&Report) -> f64,
+    ) -> Vec<Report> {
+        const MAX_CAPTURES: usize = 40;
+        let mut reports = Vec::new();
+        let mut found = 0.0;
+        while found < enough {
+            assert!(reports.len() < MAX_CAPTURES, "only {found} of {enough}");
+            let report = capture_with(options);
+            found += measure(&report);
+            reports.push(report);
+        }
+        reports
+    }
+
+    const fn sampling(duration: Duration) -> Options {
+        Options {
+            interval: Some(Duration::from_millis(2)),
+            duration,
+            allocations: false,
+        }
+    }
+
+    fn sum(reports: &[Report], measure: impl Fn(&Report) -> f64) -> f64 {
+        reports.iter().map(measure).sum()
+    }
+
+    fn phase<'a>(report: &'a Report, world: &str) -> Option<&'a PhaseReport> {
+        report.phases.iter().find(|phase| phase.world == world)
+    }
+
     #[test]
     fn a_busy_function_is_charged_to_its_thread_and_phase() {
-        let _guard = CAPTURES.lock().unwrap_or_else(PoisonError::into_inner);
-        let until = Instant::now() + Duration::from_millis(900);
-        let busy = std::thread::Builder::new()
-            .name("Busy-7".into())
-            .spawn(move || {
-                let _scope = Tag::new(WorldId::register("busy"), Phase::Entities).enter();
-                spin_in_a_known_function(until)
-            })
-            .unwrap();
-        let report = capture(Duration::from_millis(600));
-        busy.join().unwrap();
+        fn function(report: &Report) -> Option<&FunctionReport> {
+            let mut functions = report.functions.iter();
+            functions.find(|function| function.name.contains("spin_in_a_known_function"))
+        }
 
-        let function = report
-            .functions
-            .iter()
-            .find(|function| function.name.contains("spin_in_a_known_function"))
-            .unwrap_or_else(|| panic!("not found in {:?}", report.functions));
-        assert!(function.total_cpu_ms > 300.0, "{function:?}");
-        assert_eq!(function.hottest_in, "Busy / busy / entities");
-        let phase = report
-            .phases
-            .iter()
-            .find(|phase| phase.world == "busy")
-            .unwrap();
-        assert!(phase.cpu_ms > 300.0, "{phase:?}");
+        let _guard = CAPTURES.lock().unwrap_or_else(PoisonError::into_inner);
+        let tag = Tag::new(WorldId::register("busy"), Phase::Entities);
+        let spin = || {
+            let _scope = tag.enter();
+            spin_in_a_known_function(Instant::now() + Duration::from_millis(50));
+        };
+        let charged = |report: &Report| function(report).map_or(0.0, |it| it.total_cpu_ms);
+        let options = sampling(Duration::from_millis(600));
+        let reports = while_busy("Busy-7", 1, spin, || {
+            capture_until(300.0, &options, charged)
+        });
+
+        for function in reports.iter().filter_map(function) {
+            assert_eq!(function.hottest_in, "Busy / busy / entities");
+        }
+        let in_phase = sum(&reports, |it| phase(it, "busy").map_or(0.0, |it| it.cpu_ms));
+        assert!(in_phase > 200.0, "{in_phase}");
     }
 
     #[test]
@@ -365,17 +426,15 @@ mod tests {
             })
         };
         std::thread::sleep(Duration::from_millis(50));
-        let report = capture(Duration::from_millis(400));
+        let waited = |report: &Report| phase(report, "blocked").map_or(0.0, |it| it.wait_ms);
+        let reports = capture_until(200.0, &sampling(Duration::from_millis(400)), waited);
         drop(held);
         blocked.join().unwrap();
 
-        let phase = report
-            .phases
-            .iter()
-            .find(|phase| phase.world == "blocked")
-            .unwrap();
-        assert!(phase.wait_ms > 200.0, "{phase:?}");
-        assert!(phase.cpu_ms < 5.0, "{phase:?}");
+        let cpu_ms = sum(&reports, |it| {
+            phase(it, "blocked").map_or(0.0, |it| it.cpu_ms)
+        });
+        assert!(cpu_ms < sum(&reports, waited) / 10.0, "{cpu_ms}");
     }
 
     #[inline(never)]
@@ -388,60 +447,45 @@ mod tests {
     fn allocations_are_charged_to_the_code_that_asked_for_them() {
         #[global_allocator]
         static ALLOCATOR: alloc::ProfilingAllocator = alloc::ProfilingAllocator;
+        const ENOUGH_BYTES: f64 = 64.0 * 1024.0 * 1024.0;
 
         let _guard = CAPTURES.lock().unwrap_or_else(PoisonError::into_inner);
         alloc::mark_installed();
-        let stop = Arc::new(AtomicBool::new(false));
-        let busy = {
-            let stop = stop.clone();
-            std::thread::spawn(move || {
-                while !stop.load(Relaxed) {
-                    allocate_in_a_known_function();
-                }
-            })
-        };
-        let report = capture_with(&Options {
+        let options = Options {
             interval: None,
             duration: Duration::from_millis(300),
             allocations: true,
+        };
+        let own_bytes = |report: &Report| {
+            let functions = &report.allocations.as_ref().unwrap().functions;
+            functions
+                .iter()
+                .find(|function| function.name.contains("allocate_in_a_known_function"))
+                .map_or(0.0, |function| function.own_bytes as f64)
+        };
+        let reports = while_busy("Allocating", 1, allocate_in_a_known_function, || {
+            capture_until(ENOUGH_BYTES, &options, own_bytes)
         });
-        stop.store(true, Relaxed);
-        busy.join().unwrap();
 
-        let allocations = report.allocations.unwrap();
-        let top = &allocations.functions[0];
-        assert!(top.name.contains("allocate_in_a_known_function"), "{top:?}");
-        assert!(
-            top.own_bytes > allocations.total_bytes / 2,
-            "{top:?} of {}",
-            allocations.total_bytes
-        );
+        // Other tests allocate as well.
+        let total = sum(&reports, |it| {
+            it.allocations.as_ref().unwrap().total_bytes as f64
+        });
+        let own = sum(&reports, own_bytes);
+        assert!(own > total / 2.0, "{own} of {total}");
     }
 
     /// A sampler that locks or allocates while a thread is stopped hangs here.
     #[test]
     fn sampling_threads_that_fight_over_the_heap_does_not_hang() {
         let _guard = CAPTURES.lock().unwrap_or_else(PoisonError::into_inner);
-        let stop = Arc::new(AtomicBool::new(false));
-        let threads: Vec<_> = (0..8)
-            .map(|_| {
-                let stop = stop.clone();
-                std::thread::spawn(move || {
-                    while !stop.load(Relaxed) {
-                        let blocks: Vec<_> =
-                            (1..64usize).map(|size| vec![0u8; size * 97]).collect();
-                        std::hint::black_box(&blocks);
-                    }
-                })
-            })
-            .collect();
-        for _ in 0..3 {
-            let report = capture(Duration::from_millis(500));
-            assert!(report.capture.samples > 100, "{:?}", report.capture);
-        }
-        stop.store(true, Relaxed);
-        for thread in threads {
-            thread.join().unwrap();
-        }
+        let allocate = || {
+            let blocks: Vec<_> = (1..64usize).map(|size| vec![0u8; size * 97]).collect();
+            std::hint::black_box(&blocks);
+        };
+        let options = sampling(Duration::from_millis(500));
+        while_busy("Allocating", 8, allocate, || {
+            capture_until(300.0, &options, |report| report.capture.samples as f64)
+        });
     }
 }

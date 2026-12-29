@@ -271,10 +271,7 @@ fn create_client(config: &SentryConfig) -> Option<Client> {
             .add_integration(ProcessStacktraceIntegration::new()),
     );
     // Sentry's own HTTP client panics if the system has no root certificates.
-    let http = match puffkin_auth::client_builder()
-        .timeout(REQUEST_TIMEOUT)
-        .build()
-    {
+    let http = match puffkin_auth::build_client(|builder| builder.timeout(REQUEST_TIMEOUT)) {
         Ok(http) => http,
         Err(err) => {
             warn!("Failed to report to Sentry: {err:?}");

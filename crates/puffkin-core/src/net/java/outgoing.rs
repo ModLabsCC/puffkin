@@ -979,6 +979,7 @@ async fn drain_on_close<W: AsyncWrite + Unpin + Send + 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::HANG_TIMEOUT;
     use std::pin::Pin;
     use std::task::{Context, Poll};
     struct RecordingWriter {
@@ -1779,7 +1780,7 @@ mod tests {
     async fn a_send_from_a_running_handler_does_not_wait_on_the_writer() {
         let (_done_tx, done_rx) = oneshot::channel();
         // Queued while the writer runs a transform: never completed until it returns.
-        let written = tokio::time::timeout(Duration::from_secs(1), wait_for_write(true, done_rx))
+        let written = tokio::time::timeout(HANG_TIMEOUT, wait_for_write(true, done_rx))
             .await
             .expect("must not wait on the writer");
         assert_eq!(written, Ok(true));

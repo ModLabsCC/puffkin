@@ -12,6 +12,14 @@
 //! hold locks or mutable borrows across `.await`. Callback futures need not be `Send`.
 //! Dropping a future does not undo host operations that have already completed.
 //!
+//! A plugin that computes for ten seconds without a pause is stopped and unloaded, because the
+//! server cannot go on in most callbacks. Split long work over several scheduled tasks.
+//!
+//! A plugin built as a native library is not stopped, and the server cannot see that it waits.
+//! While one of its callbacks waits, the server stands still, even in a scheduled task. Wait on a
+//! thread of your own, send the answer through a channel and pick it up in a scheduled task. End
+//! the thread in [`Plugin::on_unload`].
+//!
 //! ## Early Development Warning
 //! This SDK is in preview. Events are borrowed host resources that handlers read and edit
 //! through [`events::EventRef`].

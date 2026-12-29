@@ -78,11 +78,12 @@ impl SkinApi {
             _ => return Err(ApiError::InvalidUrl),
         };
         url.set_scheme(scheme).map_err(|()| ApiError::InvalidUrl)?;
-        let client = puffkin_auth::client_builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .http1_only()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?;
+        let client = puffkin_auth::build_client(|builder| {
+            builder
+                .connect_timeout(CONNECT_TIMEOUT)
+                .http1_only()
+                .redirect(reqwest::redirect::Policy::none())
+        })?;
         Ok(Self { url, client })
     }
 
