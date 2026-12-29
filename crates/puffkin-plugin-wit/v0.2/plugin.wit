@@ -45,6 +45,8 @@ world plugin {
     import walking;
     /// Provides handlers for single kinds of packets.
     import packet-listeners;
+    /// Provides placeholders in texts.
+    import placeholders;
     /// Provides outgoing WebSocket connections.
     import websocket;
     /// Provides Bedrock custom forms.

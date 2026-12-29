@@ -33,6 +33,7 @@ pub mod packet_filter;
 /// Plugins can request these permissions in their metadata to access specific
 /// host features.
 pub mod permissions;
+pub mod placeholders;
 mod reloading;
 mod unload;
 
@@ -81,7 +82,7 @@ pub fn caller_stands_still() -> bool {
 
 /// Bump this whenever the public plugin API or any event layout changes in a way
 /// that makes old binary plugins incompatible.
-pub const PLUGIN_API_VERSION: u32 = 39;
+pub const PLUGIN_API_VERSION: u32 = 40;
 
 pub(crate) const PLUGIN_DIR: &str = "./plugins";
 // Older decisions were keyed by a declared name or a separate read of the path.
@@ -169,6 +170,12 @@ pub trait DynEventHandler: Send + Sync {
 
     /// The packets that a handler of a packet event wants. `None` stands for all of them.
     fn packet_filter(&self) -> Option<&Arc<PacketFilter>> {
+        None
+    }
+
+    /// The placeholder that a handler of [`PlaceholderRequest`](placeholders::PlaceholderRequest)
+    /// fills in.
+    fn placeholder(&self) -> Option<&str> {
         None
     }
 }
@@ -2616,10 +2623,6 @@ impl PluginManager {
     }
 
     /// Runs handlers synchronously, returning immediately when none are registered.
-    #[expect(
-        clippy::expect_used,
-        reason = "The pinned future stores the event before returning."
-    )]
     pub fn fire_blocking<E: Payload + 'static>(&self, server: &Arc<Server>, event: E) -> E {
         let snapshot = self.handlers.load();
         let Some(handlers) = snapshot
@@ -2628,15 +2631,23 @@ impl PluginManager {
         else {
             return event;
         };
+        Self::stand_still_for(server, Self::dispatch_event(server, event, handlers))
+    }
 
+    /// Blocks this thread until the handlers that `dispatch` runs have finished.
+    #[expect(
+        clippy::expect_used,
+        reason = "The pinned future stores its result before returning."
+    )]
+    pub(crate) fn stand_still_for<T>(server: &Arc<Server>, dispatch: impl Future<Output = T>) -> T {
         let mut result = None;
         Self::block_on_dispatch(
             server,
             pin!(CALLER_STANDS_STILL.scope((), async {
-                result = Some(Self::dispatch_event(server, event, handlers).await);
+                result = Some(dispatch.await);
             })),
         );
-        result.expect("blocking dispatch returned the event")
+        result.expect("blocking dispatch returned")
     }
 
     fn block_on_dispatch(server: &Arc<Server>, dispatch: Pin<&mut dyn Future<Output = ()>>) {

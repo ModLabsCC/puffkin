@@ -58,6 +58,7 @@ mod pardonip;
 mod particle;
 mod perf;
 mod place;
+mod placeholder;
 mod playsound;
 mod plugin;
 mod plugins;
@@ -173,6 +174,7 @@ pub fn default_dispatcher(
     fetchprofile::register(&mut dispatcher, registry);
     worldborder::register(&mut dispatcher, registry);
     particle::register(&mut dispatcher, registry);
+    placeholder::register(&mut dispatcher, registry);
     playsound::register(&mut dispatcher, registry);
     fill::register(&mut dispatcher, registry);
     clear::register(&mut dispatcher, registry);

@@ -1,0 +1,23 @@
+/// Placeholders like `%shop_balance%` in texts.
+@since(version = 0.2.1)
+interface placeholders {
+    use player.{player};
+    use text.{text-component};
+
+    /// A text has a placeholder of this plugin.
+    record placeholder-request {
+        /// Who the text is for, if it is for one player.
+        player: option<player>,
+        /// What follows the name: `3` in `%shop_top_3%` for the placeholder `top`.
+        argument: option<string>,
+    }
+
+    /// Calls the event handler with this ID for the placeholder `%<plugin>_<name>%`, with the name of
+    /// this plugin in lower case. It takes the place of an earlier one with the same name.
+    /// `event.unregister-handler` removes it. Fails if a text can't have such a name.
+    register: func(handler-id: u32, name: string) -> result<_, string>;
+
+    /// Fills in the placeholders of a text: those of data packs, of all plugins and of the server.
+    /// What nobody knows stays as it is written, and so do placeholders in the values.
+    fill: async func(player: option<borrow<player>>, text: borrow<text-component>) -> text-component;
+}

@@ -21,7 +21,8 @@ pub mod statistics;
 pub use client_move::{ClientMove, ClientMoveOutcome};
 
 use core::f32;
-use std::collections::{HashMap, VecDeque};
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::f32::consts::TAU;
 use std::num::NonZero;
 use std::str::FromStr;
@@ -35,6 +36,7 @@ use crate::enchantment::EnchantmentHelper;
 use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag};
 use crate::entity::block_effects::passes_through;
 use crate::entity::passive::abstract_horse::player_jump_pending_scale;
+use crate::placeholder;
 use crate::plugin::api::events::enchantment::{EnchantItemEvent, PrepareItemEnchantEvent};
 use crate::world::scoreboard::{BedrockScoreboard, Scoreboard};
 use crate::world::waypoints::ShownWaypoints;
@@ -865,6 +867,8 @@ pub struct Player {
     pending_beacon_refunds: Mutex<Vec<ItemStack>>,
     pub player_screen_handler: Arc<std::sync::Mutex<PlayerScreenHandler>>,
     pub current_screen_handler: std::sync::Mutex<Arc<std::sync::Mutex<dyn ScreenHandler>>>,
+    /// The placeholders in items that have other values than those the client shows.
+    changed_placeholders: std::sync::Mutex<HashSet<String>>,
     pub screen_handler_sync_id: AtomicU8,
     pub screen_handler_listener: Arc<dyn ScreenHandlerListener>,
     pub inventory_changed: Arc<AtomicBool>,
@@ -1121,6 +1125,7 @@ impl Player {
             pending_beacon_refunds: Mutex::default(),
             player_screen_handler: player_screen_handler.clone(),
             current_screen_handler: std::sync::Mutex::new(player_screen_handler),
+            changed_placeholders: std::sync::Mutex::default(),
             screen_handler_sync_id: AtomicU8::new(0),
             screen_handler_listener: Arc::new(ScreenListener(inventory_changed.clone())),
             inventory_changed,
@@ -2962,7 +2967,7 @@ impl Player {
     }
 
     /// The language of the client, or English if the server does not know it.
-    fn locale(&self) -> Locale {
+    pub(crate) fn locale(&self) -> Locale {
         Locale::from_str(&self.config.load().locale).unwrap_or(Locale::EnUs)
     }
 
@@ -3588,6 +3593,7 @@ impl Player {
                     p.close_handled_screen();
                 }
             } else if let Ok(mut screen_handler) = current_screen_handler.try_lock() {
+                self.send_changed_placeholders(&mut *screen_handler);
                 screen_handler.send_content_updates();
             }
         }
@@ -8488,6 +8494,28 @@ impl Player {
         false
     }
 
+    /// Sends the items with one of these placeholders again in the next tick.
+    pub(crate) fn show_items_again(&self, changed: HashSet<String>) {
+        self.changed_placeholders
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(changed);
+    }
+
+    fn send_changed_placeholders(&self, screen_handler: &mut dyn ScreenHandler) {
+        let changed = std::mem::take(
+            &mut *self
+                .changed_placeholders
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        if !changed.is_empty() {
+            screen_handler
+                .get_behaviour_mut()
+                .send_again(|stack| has_placeholder(stack, &changed));
+        }
+    }
+
     fn screen_handler_addr(handler: &SharedScreenHandler) -> usize {
         Arc::as_ptr(handler).cast::<()>().addr()
     }
@@ -8634,6 +8662,31 @@ impl Player {
         screen_handler.update_sync_handler(self.screen_handler_sync_handler.clone());
     }
 
+    /// The name that the player gives the item in the open anvil. Clients also send the one it
+    /// already has, with what they show for its placeholders.
+    pub(crate) fn typed_item_name<'a>(self: &Arc<Self>, typed: &'a str) -> Cow<'a, str> {
+        let screen_handler = self
+            .current_screen_handler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let input_name = screen_handler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_any()
+            .downcast_ref::<puffkin_inventory::anvil::AnvilScreenHandler>()
+            .map(puffkin_inventory::anvil::AnvilScreenHandler::input_name);
+        let input_name = input_name.filter(|name| {
+            name.contains('%')
+                && self.world().server.upgrade().is_some_and(|server| {
+                    let name = TextComponent::text(name.clone());
+                    let shown = placeholder::fill_blocking(&server, Some(self), name);
+                    without_style_codes(&shown.get_text()) == without_style_codes(typed)
+                })
+        });
+        input_name.map_or(Cow::Borrowed(typed), Cow::Owned)
+    }
+
     pub fn on_rename_item(self: &Arc<Self>, packet: &SRenameItem<'_>) {
         self.update_last_action_time();
 
@@ -8647,6 +8700,7 @@ impl Player {
             server.plugin_manager.fire_blocking(&server, prepare_event);
         }
 
+        let name = self.typed_item_name(packet.item_name);
         let screen_handler_arc = self
             .current_screen_handler
             .lock()
@@ -8655,12 +8709,11 @@ impl Player {
         let mut screen_handler = screen_handler_arc
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-
         if let Some(anvil_handler) = screen_handler
             .as_any_mut()
             .downcast_mut::<puffkin_inventory::anvil::AnvilScreenHandler>()
         {
-            anvil_handler.set_item_name(packet.item_name, self.has_infinite_materials());
+            anvil_handler.set_item_name(&name, self.has_infinite_materials());
         }
     }
 
@@ -10901,6 +10954,30 @@ impl MessageCache {
         self.last_seen.0.push(signature.into());
         self.cache_signatures(&[signature.into()]);
     }
+}
+
+/// Bedrock clients send the codes of an item's name back.
+fn without_style_codes(text: &str) -> String {
+    let mut parts = text.split('§');
+    let first = parts.next().unwrap_or_default();
+    let others = parts.map(|part| {
+        let mut part = part.chars();
+        part.next();
+        part.as_str()
+    });
+    std::iter::once(first).chain(others).collect()
+}
+
+/// Whether a text of the stack, or of one in it, has one of these placeholders.
+fn has_placeholder(mut stack: ItemStack, names: &HashSet<String>) -> bool {
+    let mut found = false;
+    stack.change_shown_texts(&mut |text| {
+        text.fill_placeholders(&mut |name| {
+            found |= names.contains(name);
+            None
+        })
+    });
+    found
 }
 
 impl InventoryPlayer for Player {

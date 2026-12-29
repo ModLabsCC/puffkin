@@ -1,4 +1,5 @@
 pub mod nethernet;
+mod placeholders;
 pub mod play;
 pub(crate) mod recipe;
 pub mod skin;
@@ -77,6 +78,7 @@ pub mod mapped_items;
 pub mod versions;
 use self::level_chunk::CLevelChunk;
 use self::nethernet::NetherNetSession;
+use self::placeholders::{Placeholders, block_actor_with_placeholders};
 use crate::{
     entity::player::Player,
     net::{
@@ -165,6 +167,8 @@ pub struct BedrockStreamingPack {
 }
 
 type TranslatedPacket = (Option<Bytes>, Vec<Bytes>);
+/// The payload of a chunk and the packets for its texts with placeholders.
+type EncodedChunk = (Vec<u8>, Vec<Bytes>);
 
 /// Frames a raw Bedrock packet as `VarUInt(packet_id) + payload` for the outgoing queue.
 #[must_use]
@@ -434,11 +438,16 @@ impl BedrockClient {
                 return;
             };
             let mut interval = tokio::time::interval(std::time::Duration::from_millis(100));
+            let mut placeholders = Placeholders::default();
 
             loop {
-                let recv_result = tokio::select! {
+                let mut packet_batch = tokio::select! {
                     biased;
-                    res = packet_receiver.recv() => res,
+                    res = packet_receiver.recv() => Vec::from_iter(res),
+                    mut texts = placeholders.changed() => {
+                        texts.retain(|text| client.reserve_bytes(text.data.len()).is_some());
+                        texts
+                    }
                     _ = interval.tick() => {
                         if !client.tick_connection().await {
                             break;
@@ -446,16 +455,13 @@ impl BedrockClient {
                         continue;
                     }
                     () = client.close_token.cancelled() => {
-                        packet_receiver.try_recv().ok()
+                        Vec::from_iter(packet_receiver.try_recv().ok())
                     }
                 };
 
-                let Some(packet) = recv_result else {
+                if packet_batch.is_empty() {
                     break;
-                };
-
-                let mut packet_batch = Vec::with_capacity(MAX_BATCH_SIZE);
-                packet_batch.push(packet);
+                }
 
                 while packet_batch.len() < MAX_BATCH_SIZE {
                     match packet_receiver.try_recv() {
@@ -469,6 +475,7 @@ impl BedrockClient {
                     let packet_len = packet.data.len();
                     let (data, extras) = client.prepare_queued_packet(&packet).await;
                     for data in data.into_iter().chain(extras) {
+                        let data = placeholders.fill(&client, &packet, data).await;
                         let extra_bytes = data.len().saturating_sub(packet_len);
                         if extra_bytes != 0 && client.reserve_bytes(extra_bytes).is_none() {
                             break;
@@ -501,6 +508,18 @@ impl BedrockClient {
             }
             client.release_connection().await;
         });
+    }
+
+    /// This client or the one of another player on its connection.
+    fn with_id(self: &Arc<Self>, id: u64) -> Option<Arc<Self>> {
+        if self.id == id {
+            return Some(Arc::clone(self));
+        }
+        let subs = self
+            .sub_clients
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        subs.values().find(|client| client.id == id).cloned()
     }
 
     pub async fn prepare_queued_packet(&self, packet: &OutgoingPacket) -> TranslatedPacket {
@@ -750,7 +769,10 @@ impl BedrockClient {
                     &block_actors,
                 ) {
                     Ok((payload, blobs)) => {
-                        encoded_payloads.push((Vector2::new(chunk.x, chunk.z), Some(payload)));
+                        let actors = block_actors.into_iter();
+                        let texts = actors.filter_map(block_actor_with_placeholders).collect();
+                        let encoded = Some((payload, texts));
+                        encoded_payloads.push((Vector2::new(chunk.x, chunk.z), encoded));
                         new_blobs.extend(blobs);
                     }
                     Err(e) => {
@@ -807,16 +829,20 @@ impl BedrockClient {
 
     async fn translate_chunk_payloads(
         &self,
-        encoded_payloads: Vec<(Vector2<i32>, Option<Vec<u8>>)>,
+        encoded_payloads: Vec<(Vector2<i32>, Option<EncodedChunk>)>,
     ) -> Vec<(Vector2<i32>, Option<TranslatedPacket>)> {
         let mut translated_chunks = Vec::with_capacity(encoded_payloads.len());
-        for (pos, payload) in encoded_payloads {
-            let Some(framed) = payload.and_then(|p| frame_raw_packet(CLevelChunk::PACKET_ID, &p))
-            else {
+        for (pos, encoded) in encoded_payloads {
+            let Some((framed, texts)) = encoded.and_then(|(payload, texts)| {
+                Some((frame_raw_packet(CLevelChunk::PACKET_ID, &payload)?, texts))
+            }) else {
                 translated_chunks.push((pos, None));
                 continue;
             };
-            let translated = self.translate_outgoing_async(framed, true).await;
+            let mut translated = self.translate_outgoing_async(framed, true).await;
+            if translated.0.is_some() && self.is_current_protocol() {
+                translated.1.extend(texts);
+            }
             translated_chunks.push((pos, Some(translated)));
         }
         translated_chunks

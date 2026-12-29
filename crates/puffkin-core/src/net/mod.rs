@@ -38,6 +38,7 @@ pub use chunk_sender::{ChunkSendOutcome, ChunkSender, DeliveryFailure, JavaCommi
 pub mod java;
 pub mod lan_broadcast;
 pub mod packet_limiter;
+mod placeholders;
 pub use packet_limiter::PacketRateLimiter;
 pub mod management;
 mod proxy;

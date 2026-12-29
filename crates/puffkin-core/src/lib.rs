@@ -75,6 +75,7 @@ pub mod hot_restart;
 pub mod item;
 pub mod logging;
 pub mod net;
+pub mod placeholder;
 pub mod plugin;
 pub mod server;
 #[cfg(test)]

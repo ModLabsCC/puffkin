@@ -147,6 +147,7 @@ pub fn write_item_nbt(
 }
 
 /// Splits one 26.4 network NBT (type byte + nameless root) off `data`.
+#[must_use]
 pub fn split_network_nbt<'a>(data: &mut &'a [u8]) -> Option<&'a [u8]> {
     let tag_type = *data.first()?;
     let len = 1 + payload_len(data.get(1..)?, tag_type)?;

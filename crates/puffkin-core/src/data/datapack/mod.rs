@@ -13,6 +13,7 @@ mod item_modifier_loader;
 pub mod loot_table_loader;
 mod macro_function;
 pub mod number_provider;
+mod placeholder_loader;
 pub mod predicate_loader;
 pub mod recipe_loader;
 pub mod slot_source_loader;
@@ -122,6 +123,8 @@ pub struct DatapackManager {
     trade_registry: RwLock<TradeRegistry>,
     advancements: RwLock<HashMap<String, advancement_loader::DynamicAdvancementDefinition>>,
     predicates: RwLock<HashMap<String, serde_json::Value>>,
+    /// By the name that texts have between two `%`.
+    placeholders: RwLock<HashMap<String, TextComponent>>,
     item_modifiers: RwLock<HashMap<String, serde_json::Value>>,
     slot_sources: RwLock<HashMap<String, serde_json::Value>>,
     /// What clients get during configuration, once the first one joined.
@@ -312,6 +315,7 @@ impl DatapackManager {
             trade_registry: RwLock::new(TradeRegistry::new()),
             advancements: RwLock::new(HashMap::new()),
             predicates: RwLock::new(HashMap::new()),
+            placeholders: RwLock::new(HashMap::new()),
             item_modifiers: RwLock::new(HashMap::new()),
             slot_sources: RwLock::new(HashMap::new()),
             synced_registries: Mutex::new(None),
@@ -422,6 +426,7 @@ impl DatapackManager {
             advancement_loader::DynamicAdvancementDefinition,
         > = HashMap::new();
         let mut all_predicates: HashMap<String, serde_json::Value> = HashMap::new();
+        let mut all_placeholders: HashMap<String, TextComponent> = HashMap::new();
         let mut all_item_modifiers: HashMap<String, serde_json::Value> = HashMap::new();
         let mut all_slot_sources: HashMap<String, serde_json::Value> = HashMap::new();
         let mut pack_tags = tag_loader::PackTags::default();
@@ -439,6 +444,7 @@ impl DatapackManager {
             trade_registry: &mut all_trade_registry,
             advancements: &mut all_advancements,
             predicates: &mut all_predicates,
+            placeholders: &mut all_placeholders,
             item_modifiers: &mut all_item_modifiers,
             slot_sources: &mut all_slot_sources,
             tags: &mut pack_tags,
@@ -555,6 +561,10 @@ impl DatapackManager {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = all_predicates;
         *self
+            .placeholders
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = all_placeholders;
+        *self
             .item_modifiers
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = all_item_modifiers;
@@ -601,6 +611,26 @@ impl DatapackManager {
         let mut names: Vec<_> = guard.keys().cloned().collect();
         names.sort_unstable();
         names
+    }
+
+    /// What a pack has for the placeholder `<namespace>_<name>`.
+    #[must_use]
+    pub fn get_placeholder(&self, name: &str) -> Option<TextComponent> {
+        self.placeholders
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(name)
+            .cloned()
+    }
+
+    #[must_use]
+    pub fn placeholder_names(&self) -> Vec<String> {
+        self.placeholders
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .keys()
+            .cloned()
+            .collect()
     }
 
     #[must_use]
@@ -2081,6 +2111,7 @@ struct PackContentAccumulators<'a> {
     trade_registry: &'a mut TradeRegistry,
     advancements: &'a mut HashMap<String, advancement_loader::DynamicAdvancementDefinition>,
     predicates: &'a mut HashMap<String, serde_json::Value>,
+    placeholders: &'a mut HashMap<String, TextComponent>,
     item_modifiers: &'a mut HashMap<String, serde_json::Value>,
     slot_sources: &'a mut HashMap<String, serde_json::Value>,
     tags: &'a mut tag_loader::PackTags,
@@ -2104,6 +2135,7 @@ struct PackContentCounts {
     trade_tags: usize,
     advancements: usize,
     predicates: usize,
+    placeholders: usize,
     item_modifiers: usize,
     slot_sources: usize,
     tags: usize,
@@ -2218,7 +2250,7 @@ fn load_enabled_packs(
         let (description, pack_format, known_packs) = read_pack_mcmeta(&pack_path);
         let counts = load_pack_contents(&pack_path, id, acc);
         info!(
-            "Loaded {kind} '{name}': {item_count} item(s), {} recipe(s), {} function(s), {} test instance(s), {} damage type(s), {} int provider(s), {} float provider(s), {} loot table(s), {} structure(s), {} template pool(s), {} processor list(s), {} dynamic registry entry/entries, {} trade set(s), {} trade(s), {} advancement(s), {} predicate(s), {} tag(s)",
+            "Loaded {kind} '{name}': {item_count} item(s), {} recipe(s), {} function(s), {} test instance(s), {} damage type(s), {} int provider(s), {} float provider(s), {} loot table(s), {} structure(s), {} template pool(s), {} processor list(s), {} dynamic registry entry/entries, {} trade set(s), {} trade(s), {} advancement(s), {} predicate(s), {} placeholder(s), {} tag(s)",
             counts.recipes,
             counts.functions,
             counts.test_instances,
@@ -2234,6 +2266,7 @@ fn load_enabled_packs(
             counts.trades,
             counts.advancements,
             counts.predicates,
+            counts.placeholders,
             counts.tags,
         );
         loaded_packs_vec.push(LoadedDatapack {
@@ -2382,6 +2415,16 @@ fn load_pack_contents(
                         acc.predicates,
                     );
                 }
+            }
+
+            // Load placeholders
+            let placeholder_dir = ns_path.join("placeholder");
+            if placeholder_dir.is_dir() {
+                counts.placeholders += placeholder_loader::load_placeholders_from_dir(
+                    &namespace,
+                    &placeholder_dir,
+                    acc.placeholders,
+                );
             }
 
             // Load item modifiers
@@ -3480,6 +3523,7 @@ mod tests {
         let mut trade_registry = super::TradeRegistry::new();
         let mut advancements = std::collections::HashMap::new();
         let mut predicates = std::collections::HashMap::new();
+        let mut placeholders = std::collections::HashMap::new();
         let mut item_modifiers = std::collections::HashMap::new();
         let mut slot_sources = std::collections::HashMap::new();
         let mut tags = super::tag_loader::PackTags::default();
@@ -3496,6 +3540,7 @@ mod tests {
             trade_registry: &mut trade_registry,
             advancements: &mut advancements,
             predicates: &mut predicates,
+            placeholders: &mut placeholders,
             item_modifiers: &mut item_modifiers,
             slot_sources: &mut slot_sources,
             tags: &mut tags,
@@ -3626,6 +3671,7 @@ mod tests {
         let mut trade_registry = super::TradeRegistry::new();
         let mut advancements = std::collections::HashMap::new();
         let mut predicates = std::collections::HashMap::new();
+        let mut placeholders = std::collections::HashMap::new();
         let mut item_modifiers = std::collections::HashMap::new();
         let mut slot_sources = std::collections::HashMap::new();
         let mut tags = super::tag_loader::PackTags::default();
@@ -3643,6 +3689,7 @@ mod tests {
             trade_registry: &mut trade_registry,
             advancements: &mut advancements,
             predicates: &mut predicates,
+            placeholders: &mut placeholders,
             item_modifiers: &mut item_modifiers,
             slot_sources: &mut slot_sources,
             tags: &mut tags,
@@ -3709,6 +3756,7 @@ mod tests {
             let mut trade_registry = super::TradeRegistry::new();
             let mut advancements = std::collections::HashMap::new();
             let mut predicates = std::collections::HashMap::new();
+            let mut placeholders = std::collections::HashMap::new();
             let mut item_modifiers = std::collections::HashMap::new();
             let mut slot_sources = std::collections::HashMap::new();
             let mut tags = super::tag_loader::PackTags::default();
@@ -3726,6 +3774,7 @@ mod tests {
                 trade_registry: &mut trade_registry,
                 advancements: &mut advancements,
                 predicates: &mut predicates,
+                placeholders: &mut placeholders,
                 item_modifiers: &mut item_modifiers,
                 slot_sources: &mut slot_sources,
                 tags: &mut tags,

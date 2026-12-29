@@ -15,6 +15,7 @@ use crate::{
     plugin::{
         DynEventHandler, EventRoHandler, EventRwHandler, PluginManager, PluginMetadata,
         TypedEventBackgroundHandler, TypedEventRoHandler, TypedEventRwHandler,
+        placeholders::{PlaceholderHandler, PlaceholderRequest},
     },
     plugin_log,
     server::Server,
@@ -555,6 +556,42 @@ impl Context {
     pub fn register_event_dyn(&self, event_type: &'static str, handler: &Arc<dyn DynEventHandler>) {
         self.plugin_manager
             .register_dyn_if(event_type, handler, || !self.is_closed());
+    }
+
+    /// Registers the placeholder `%<plugin>_<name>%`.
+    ///
+    /// The handler sets the value in the [`PlaceholderRequest`] for each text with it. The name
+    /// can be followed by an argument, and the last placeholder with a name replaces the others.
+    ///
+    /// # Errors
+    /// The name can't be written between two `%`.
+    pub fn register_placeholder<H: EventRwHandler<PlaceholderRequest> + 'static>(
+        &self,
+        name: &str,
+        handler: Arc<H>,
+    ) -> Result<(), String> {
+        let handler = TypedEventRwHandler {
+            handler,
+            priority: EventPriority::Normal,
+            source: Some(self.metadata.name.clone()),
+            _phantom: std::marker::PhantomData,
+        };
+        self.register_placeholder_dyn(name, handler)
+    }
+
+    /// Like [`Self::register_placeholder`], for a handler of any kind.
+    ///
+    /// # Errors
+    /// The name can't be written between two `%`.
+    pub fn register_placeholder_dyn(
+        &self,
+        name: &str,
+        handler: impl DynEventHandler + 'static,
+    ) -> Result<(), String> {
+        let handler = PlaceholderHandler::new(&self.metadata.name, name, handler)?;
+        let handler: Arc<dyn DynEventHandler> = Arc::new(handler);
+        self.register_event_dyn(PlaceholderRequest::get_name_static(), &handler);
+        Ok(())
     }
 
     /// Registers a custom plugin loader that can load additional plugin types.

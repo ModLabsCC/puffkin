@@ -8,6 +8,7 @@ use puffkin_core::command::context::command_context::CommandContext;
 use puffkin_core::command::node::dispatcher::CommandDispatcher;
 use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
 use puffkin_core::command::resolve_component::resolve_component;
+use puffkin_core::placeholder;
 
 const DESCRIPTION: &str = "Send raw message to players.";
 const PERMISSION: &str = "minecraft:command.tellraw";
@@ -21,6 +22,7 @@ impl CommandExecutor for TellRawExecutor {
 
         for target in &targets {
             let text = resolve_component(&context.source, &message, Some(target.as_ref()))?;
+            let text = placeholder::fill_blocking(context.source.server(), Some(target), text);
             target.send_system_message(&text);
         }
 

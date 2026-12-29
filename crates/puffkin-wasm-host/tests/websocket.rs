@@ -7,13 +7,15 @@
 // The Android emulator job has no cargo to build the fixture with
 #![cfg(not(target_os = "android"))]
 
-use std::{error::Error, path::PathBuf, process::Command, sync::Arc};
+mod fixture;
+
+use std::{error::Error, sync::Arc};
 
 use futures::{SinkExt, StreamExt};
 use puffkin_config::AdvancedConfiguration;
 use puffkin_core::{content::Content, plugin::PluginId, server::Server};
 use puffkin_test_support::{HANG_TIMEOUT, server_with};
-use puffkin_wasm_host::{LinkFn, WasmPluginLoader};
+use puffkin_wasm_host::WasmPluginLoader;
 use tempfile::TempDir;
 use tokio::{
     net::{TcpListener, TcpStream},
@@ -29,35 +31,8 @@ use tokio_tungstenite::{
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
-const LINKS: &[LinkFn] = &[
-    puffkin_wasm_link_events::link,
-    puffkin_wasm_link_player::link,
-    puffkin_wasm_link_world::link,
-];
 const PERMISSION: &str = "http.outbound";
 const MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;
-
-fn build_fixture() -> TestResult<PathBuf> {
-    let target_dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("component-fixture");
-    let status = Command::new(env!("CARGO"))
-        .args([
-            "build",
-            "--package",
-            "puffkin-plugin-api",
-            "--locked",
-            "--example",
-            "websocket_fixture",
-            "--target",
-            "wasm32-wasip3",
-            "--target-dir",
-        ])
-        .arg(&target_dir)
-        .status()?;
-    if !status.success() {
-        return Err("building the fixture failed".into());
-    }
-    Ok(target_dir.join("wasm32-wasip3/debug/examples/websocket_fixture.wasm"))
-}
 
 /// A server with the plugin, and something for it to connect to.
 struct Setup {
@@ -72,10 +47,10 @@ impl Setup {
         let folder = tempfile::tempdir()?;
         // The host caches compiled plugins next to them, and other tests run at the same time.
         let path = folder.path().join("fixture.wasm");
-        std::fs::copy(build_fixture()?, &path)?;
+        std::fs::copy(fixture::build("websocket_fixture")?, &path)?;
         let server = server_with(&folder, Content::EMPTY, configure).await?;
         let manager = &server.plugin_manager;
-        let loader = Arc::new(WasmPluginLoader::new(LINKS));
+        let loader = Arc::new(WasmPluginLoader::new(fixture::LINKS));
         manager.add_loader(&server, loader).await;
         let plugin = manager.try_load_plugin(&server, &path).await?;
         Ok(Self {

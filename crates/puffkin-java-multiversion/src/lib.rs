@@ -22,7 +22,10 @@ pub use packet::translator::{
     ChunkTranslator, PlayTranslator, connection_packet_from_current, connection_packet_to_current,
     play_packet_answer, play_packet_to_current,
 };
-pub use translate::{inventory::read_item_for_version, item::write_item_for_version};
+pub use translate::{
+    block::section_updates, entity_data::skip_entity_value, inventory::read_item_for_version,
+    item::write_item_for_version, nbt::split_network_nbt, trade::skip_item_cost,
+};
 
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_util::version::JavaMinecraftVersion;
