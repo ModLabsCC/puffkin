@@ -1,3 +1,4 @@
+use std::borrow::Borrow;
 use std::sync::Arc;
 
 use puffkin_data::entity::{EntityType, MobCategory};
@@ -5,6 +6,7 @@ use puffkin_data::tag::{self, Tag, Taggable};
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::vector3::Vector3;
 
+use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase};
 use crate::world::{World, tick_graph};
 
@@ -71,7 +73,8 @@ impl TargetMatch {
         matches!(self, Self::Type(t) if t == &EntityType::PLAYER)
     }
 
-    /// Nearest matching entity in `area` that passes `accept`.
+    /// Nearest matching entity in `area` that passes `accept`, which must not change anything:
+    /// nobody asks it about the entities behind the nearest one.
     /// Players live in their own list, so it is searched whenever they can match.
     pub fn find_nearest(
         self,
@@ -79,52 +82,35 @@ impl TargetMatch {
         area: &SearchArea,
         accept: impl Fn(&dyn EntityBase) -> bool,
     ) -> Option<Arc<dyn EntityBase>> {
-        let dist = |entity: &dyn EntityBase| {
-            entity
-                .get_entity()
-                .pos
-                .load()
-                .squared_distance_to_vec(&area.origin)
-        };
-        let player = self
-            .matches(&EntityType::PLAYER)
-            .then(|| {
-                let players = if area.players_anywhere {
-                    world.players.load_full().to_vec()
-                } else {
-                    world.get_players_at_box(&area.area)
-                };
-                players
-                    .into_iter()
-                    .filter(|player| {
-                        let accepted = accept(player.as_ref());
-                        if accepted && area.players_anywhere {
-                            tick_graph::check_reached(player.entity_id());
-                        }
-                        accepted
-                    })
-                    .min_by(|a, b| dist(a.as_ref()).total_cmp(&dist(b.as_ref())))
-                    .map(|player| player as Arc<dyn EntityBase>)
+        let player = if !self.matches(&EntityType::PLAYER) {
+            None
+        } else if area.players_anywhere {
+            let players = world.players.load();
+            area.nearest(players.iter(), |player: &Player| accept(player))
+                .map(|(distance, player)| (distance, player.clone()))
+                .inspect(|(_, player)| tick_graph::check_reached(player.entity_id()))
+        } else {
+            area.nearest(world.get_players_at_box(&area.area), |player: &Player| {
+                accept(player)
             })
-            .flatten();
+        };
+        let player = player.map(|(distance, player)| (distance, player as Arc<dyn EntityBase>));
         if self.is_player() {
-            return player;
+            return player.map(|(_, player)| player);
         }
-        // The spatial index keeps list order, so ties go to the first like vanilla.
-        let entity = world
-            .get_entities_of_type_at_box(&area.area, |entity_type| self.matches(entity_type))
-            .into_iter()
-            .filter(|entity| accept(entity.as_ref()))
-            .min_by(|a, b| dist(a.as_ref()).total_cmp(&dist(b.as_ref())));
+        let entity = area.nearest(
+            world.get_entities_of_type_at_box(&area.area, |entity_type| self.matches(entity_type)),
+            |entity: &dyn EntityBase| accept(entity),
+        );
         match (player, entity) {
-            (Some(player), Some(entity)) => {
-                Some(if dist(player.as_ref()) <= dist(entity.as_ref()) {
+            (Some((to_player, player)), Some((to_entity, entity))) => {
+                Some(if to_player <= to_entity {
                     player
                 } else {
                     entity
                 })
             }
-            (player, entity) => player.or(entity),
+            (player, entity) => player.or(entity).map(|(_, nearest)| nearest),
         }
     }
 }
@@ -166,6 +152,27 @@ impl SearchArea {
     pub const fn players_anywhere(mut self) -> Self {
         self.players_anywhere = true;
         self
+    }
+
+    /// The nearest of `candidates` that passes `accept`, and its squared distance. The near ones
+    /// are asked first, because the answer often takes a ray through the blocks.
+    fn nearest<E: EntityBase + ?Sized, T: Borrow<Arc<E>>>(
+        &self,
+        candidates: impl IntoIterator<Item = T>,
+        accept: impl Fn(&E) -> bool,
+    ) -> Option<(f64, T)> {
+        let mut candidates: Vec<_> = candidates
+            .into_iter()
+            .map(|candidate| {
+                let pos = candidate.borrow().get_entity().pos.load();
+                (pos.squared_distance_to_vec(&self.origin), candidate)
+            })
+            .collect();
+        // Stable, so ties go to the first in list order like vanilla.
+        candidates.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+        candidates
+            .into_iter()
+            .find(|(_, candidate)| accept(candidate.borrow()))
     }
 
     #[must_use]
@@ -238,5 +245,60 @@ impl TargetMatch {
 impl From<&'static EntityType> for TargetMatch {
     fn from(entity_type: &'static EntityType) -> Self {
         Self::Type(entity_type)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::entity::interaction::InteractionEntity;
+    use crate::test_support::world;
+    use rand::{RngExt, SeedableRng, rngs::StdRng};
+
+    /// Few places for many entities, so that most distances occur more than once.
+    #[tokio::test]
+    async fn the_nearest_accepted_entity_wins_and_ties_go_to_the_first()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let mut random = StdRng::seed_from_u64(7);
+        let area = SearchArea {
+            origin: Vector3::new(0.0, 64.0, 0.0),
+            area: BoundingBox::new(Vector3::new(-9.0, 60.0, -9.0), Vector3::new(9.0, 70.0, 9.0)),
+            players_anywhere: false,
+        };
+        for _ in 0..50 {
+            let entities: Vec<Arc<dyn EntityBase>> = (0..20)
+                .map(|_| {
+                    let [x, z] = [0, 1].map(|_| f64::from(random.random_range(-2..=2)));
+                    InteractionEntity::new(Entity::new(
+                        world.clone(),
+                        Vector3::new(x, 64.0, z),
+                        &EntityType::INTERACTION,
+                    )) as Arc<dyn EntityBase>
+                })
+                .collect();
+            let accepted: Vec<i32> = entities
+                .iter()
+                .map(|entity| entity.get_entity().entity_id)
+                .filter(|_| random.random_bool(0.3))
+                .collect();
+            let accepts =
+                |entity: &dyn EntityBase| accepted.contains(&entity.get_entity().entity_id);
+            let distance = |entity: &Arc<dyn EntityBase>| {
+                let pos = entity.get_entity().pos.load();
+                pos.squared_distance_to_vec(&area.origin)
+            };
+            let expected = entities
+                .iter()
+                .filter(|entity| accepts(entity.as_ref()))
+                .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+                .map(|entity| entity.get_entity().entity_id);
+            world.entities.store(Arc::new(entities.clone()));
+            let found = TargetMatch::Any.find_nearest(&world, &area, accepts);
+            assert_eq!(found.map(|entity| entity.get_entity().entity_id), expected);
+        }
+        world.level.shutdown().await;
+        Ok(())
     }
 }
