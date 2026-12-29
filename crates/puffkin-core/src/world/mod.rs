@@ -6654,7 +6654,7 @@ impl World {
     }
 
     /// Whether a plugin listens to the event.
-    pub(crate) fn is_observed<E: Payload + 'static>(&self) -> bool {
+    pub fn is_observed<E: Payload + 'static>(&self) -> bool {
         has_handlers::<E>(&self.plugin_handlers)
     }
 
@@ -9511,6 +9511,9 @@ impl World {
         let state_id = self.get_block_state_id(position);
         if Block::from_state_id(state_id) != block {
             return None;
+        }
+        if !self.is_observed::<E>() {
+            return Some(event);
         }
         if let Some(server) = self.server.upgrade() {
             event = server.plugin_manager.fire_blocking(&server, event);
