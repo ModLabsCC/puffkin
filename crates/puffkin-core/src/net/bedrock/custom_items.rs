@@ -117,7 +117,7 @@ impl KnownItems {
 
     /// Items with a look from a pack are their base again.
     #[must_use]
-    pub fn without_packs(self) -> Self {
+    pub const fn without_packs(self) -> Self {
         Self {
             mapped: None,
             ..self

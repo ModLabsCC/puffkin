@@ -248,7 +248,7 @@ impl RemotePacks {
             report(&self.list_url, result, list_problem);
             problems.extend(list_problem.clone());
         }
-        current.items = self.combine(items);
+        current.items = self.combine(&items);
         self.found.send_if_modified(|found| {
             let changed = found.as_deref() != Some(&current);
             if changed {
@@ -312,7 +312,12 @@ impl RemotePacks {
             }
             result => result?,
         }
-        let url = format!("{base}/serve/{name}.mappings.zip");
+        let Some(bedrock) = &lookup.bedrock else {
+            return Ok(());
+        };
+        // Every build for Bedrock has its own id, so this is like the hash above
+        let build = bedrock.value.pack.uuid;
+        let url = format!("{base}/serve/{name}.mappings.zip?{build}");
         match fetch(&url, &mut lookup.items, anew, read_items).await {
             Err(PackError::Missing) => {
                 lookup.items = None;
@@ -324,7 +329,7 @@ impl RemotePacks {
 
     /// Keeps the last answer while the items stay the same, because it is never freed: packets
     /// for players who joined with it are made with it.
-    fn combine(&self, items: Vec<Items>) -> Option<&'static MappedItems> {
+    fn combine(&self, items: &[Items]) -> Option<&'static MappedItems> {
         let known = self.known();
         let new = MappedItems::new(items.iter().map(|items| &**items));
         if new.items.is_empty() {
@@ -567,7 +572,7 @@ mod tests {
     use axum::{
         Router,
         body::Bytes,
-        extract::{Path, State},
+        extract::{Path, RawQuery, State},
         http::HeaderMap,
         response::IntoResponse,
         routing::get,
@@ -604,9 +609,12 @@ mod tests {
         async fn answer(
             State(web): State<Self>,
             Path(path): Path<String>,
+            RawQuery(query): RawQuery,
             headers: HeaderMap,
         ) -> axum::response::Response {
-            let file = web.files.lock().unwrap().get(&path).cloned();
+            let files = web.files.lock().unwrap().clone();
+            let exact = query.and_then(|query| files.get(&format!("{path}?{query}")));
+            let file = exact.or_else(|| files.get(&path)).cloned();
             let Some((data, etag)) = file else {
                 return StatusCode::NOT_FOUND.into_response();
             };
@@ -754,7 +762,13 @@ mod tests {
         assert_eq!(names().await, ["remote_test:wand"]);
 
         let sky = look("minecraft:paper", "remote_test:note");
-        web.put("serve/sky.mappings.zip", sky, Some("\"1\""));
+        web.put("serve/sky.mappings.zip", "PK from a cache", None);
+        let build = Uuid::from_u128(5);
+        web.put(
+            &format!("serve/sky.mappings.zip?{build}"),
+            sky,
+            Some("\"1\""),
+        );
         assert!(remote.refresh(false).await.is_empty());
         assert_eq!(names().await, ["remote_test:note", "remote_test:wand"]);
         let first = remote.current().await;

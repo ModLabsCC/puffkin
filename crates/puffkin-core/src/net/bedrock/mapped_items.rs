@@ -1,6 +1,7 @@
-//! Items that look different because of a resource pack. On Java the pack itself decides that. On
-//! Bedrock each look is an item of its own, and the item mappings of Geyser, which `PackForge`
-//! writes with a pack, say when to show it.
+//! Items that look different because of a resource pack.
+//!
+//! On Java the pack itself decides that. On Bedrock each look is an item of its own, and the item
+//! mappings of Geyser, which `PackForge` writes with a pack, say when to show it.
 
 use std::{
     collections::{HashMap, HashSet},
