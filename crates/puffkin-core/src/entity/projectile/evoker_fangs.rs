@@ -55,7 +55,10 @@ impl EntityBase for EvokerFangsEntity {
         let entity = &self.entity;
         let world = entity.world.load();
 
-        let warmup = self.warmup_delay_ticks.fetch_sub(1, Ordering::Relaxed) - 1;
+        let warmup = self
+            .warmup_delay_ticks
+            .fetch_sub(1, Ordering::Relaxed)
+            .wrapping_sub(1);
         if warmup < 0 {
             if warmup == -8 {
                 let bb = entity.bounding_box.load().expand(0.2, 0.0, 0.2);
