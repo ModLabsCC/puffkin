@@ -30,9 +30,12 @@ public final class AsyncPlayerChatBridge extends Bridge {
         return made;
     }
 
-    public void write(int event, Event changed) {
+    public boolean write(int event, Event changed) {
         AsyncPlayerChatEvent made = (AsyncPlayerChatEvent) changed;
         PlayerChatEvent data = wit.event.Event.getPlayerChat(event);
+        if (data == null) {
+            return false;
+        }
         Set<Player> recipients = made.getRecipients();
         int[] everyone = wit.server.Server.getAllPlayers(RunningServer.handle());
         data.recipients = new int[0];
@@ -45,6 +48,6 @@ public final class AsyncPlayerChatBridge extends Bridge {
         }
         data.message = made.getMessage();
         data.cancelled = made.isCancelled() || recipients.isEmpty();
-        wit.event.Event.setPlayerChat(event, data);
+        return wit.event.Event.setPlayerChat(event, data);
     }
 }

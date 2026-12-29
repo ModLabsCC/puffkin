@@ -18,9 +18,12 @@ public final class WeatherChangeBridge extends Bridge {
         return made;
     }
 
-    public void write(int event, Event changed) {
+    public boolean write(int event, Event changed) {
         wit.event.WeatherChangeEvent data = wit.event.Event.getWeatherChange(event);
+        if (data == null) {
+            return false;
+        }
         data.cancelled = ((WeatherChangeEvent) changed).isCancelled();
-        wit.event.Event.setWeatherChange(event, data);
+        return wit.event.Event.setWeatherChange(event, data);
     }
 }

@@ -10,5 +10,6 @@ public abstract class Bridge {
     /** Null when Bukkit has no event for what happened. */
     public abstract Event read(int event);
 
-    public abstract void write(int event, Event changed);
+    /** False when the event is over, so that nothing can change it any more. */
+    public abstract boolean write(int event, Event changed);
 }

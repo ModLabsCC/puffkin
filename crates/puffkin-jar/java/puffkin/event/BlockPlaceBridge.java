@@ -20,11 +20,14 @@ public final class BlockPlaceBridge extends Bridge {
         return made;
     }
 
-    public void write(int event, Event changed) {
+    public boolean write(int event, Event changed) {
         BlockPlaceEvent made = (BlockPlaceEvent) changed;
         ((BlockAt) made.getBlock()).settle();
         wit.event.BlockPlaceEvent data = wit.event.Event.getBlockPlace(event);
+        if (data == null) {
+            return false;
+        }
         data.cancelled = made.isCancelled();
-        wit.event.Event.setBlockPlace(event, data);
+        return wit.event.Event.setBlockPlace(event, data);
     }
 }
