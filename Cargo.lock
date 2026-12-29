@@ -3557,6 +3557,7 @@ dependencies = [
  "flate2",
  "libc",
  "log",
+ "puffkin-auth",
  "puffkin-command",
  "puffkin-config",
  "puffkin-core",

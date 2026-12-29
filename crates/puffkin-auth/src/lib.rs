@@ -6,5 +6,5 @@
 pub mod client;
 pub mod jwt;
 
-pub use client::{client, client_builder};
+pub use client::build_client;
 pub use p384;

@@ -10,6 +10,7 @@ license.workspace = true
 doctest = false
 
 [dependencies]
+puffkin-auth.workspace = true
 puffkin-jar.workspace = true
 puffkin-command.workspace = true
 puffkin-config.workspace = true
