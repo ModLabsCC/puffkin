@@ -2,7 +2,7 @@
 
 `servers.py` runs the same tests on several servers and writes [servers.json](servers.json). `ci/status.py` takes the median of each number from there, and [puffcube.net/puffkin](https://puffcube.net/puffkin) shows them. Never change servers.json by hand.
 
-For now these are Vanilla and Puffkin. `servers.py` also knows Paper, Folia, BlazeFolia, Pumpkin and Soulshale.
+For now these are Vanilla and Puffkin. `servers.py` also knows Paper, Folia, Pumpkin and Soulshale.
 
 ## Run it
 
@@ -25,7 +25,7 @@ Choose `--cpus` so that each one is a core of its own (`lscpu -e`). The test pla
 - Every server gets four cores. On the node, the server and the players have 10 GiB of memory together. Java servers run as `java -Xmx6G -jar server.jar nogui`. The launchers unpack themselves once before the first test.
 - Settings stay as they come, apart from the seed (42), a view and simulation distance of 10, creative mode, flying, easy difficulty, 300 slots, and no accounts, whitelist or spawn protection. Puffkin also gets `mode = "optimized"` for redstone, because Puffcube sets that for every server unless the owner turns it off. The redstone test fails if that mode is off, or if its redstone does not run at 20 ticks a second like in vanilla.
 - Every test starts the server in a new folder with a new world.
-- [`puffkin-bench-bots`](../tools/puffkin-bench-bots) plays the players. It speaks the protocol of 26.3 and 26.4 and shares no code with Puffkin. Folia and BlazeFolia are at 26.3.
+- [`puffkin-bench-bots`](../tools/puffkin-bench-bots) plays the players. It speaks the protocol of 26.3 and 26.4 and shares no code with Puffkin. Folia is at 26.3.
 - `noise` in servers.json is how much of the server's four cores other programs used during the test, with 1 for all of them. A test waits until that is below a limit (`--noise`), which is 0.25 on the node because other services run there all the time. All tests together wait at most 5 minutes. A test that was disturbed runs once more, and the quieter one counts.
 - A server that crashes, throws players out or runs out of time gets `problem` instead of numbers. It counts as failed if that happens in at least half of its runs.
 - Each test has its own time limit, which is in the table and in `SCENARIOS`. After that, the server is killed and the next test starts. A test that ran out of time is not tried again in the same run.
@@ -51,8 +51,8 @@ The six scenes and the idea behind them come from the benchmarks of [Soulshale](
 
 ## Reading the numbers
 
-- `mspt` is the mean time per tick from `tick query`, and `p95` the time that 95 of 100 ticks stay under. Folia and BlazeFolia have no such command, so theirs comes from `tps` and is the busiest region's. They have no `p95`.
-- `tps` comes from the game time that players receive, on Folia and BlazeFolia from the slowest region.
+- `mspt` is the mean time per tick from `tick query`, and `p95` the time that 95 of 100 ticks stay under. Folia has no such command, so its number comes from `tps` and is the busiest region's. It has no `p95`.
+- `tps` comes from the game time that players receive, on Folia from the slowest region.
 - Vanilla handles what players send before each tick and leaves that out of `mspt`. With 200 players that is most of its work, so its `tps` is far lower than `mspt` suggests. Compare `tps` there.
 - A server that leaves out part of the game has less to do in a tick. Look at [the parity](../PARITY.md) before calling it faster.
 - Test players do not build, fight or trade. Do not plan the limits of a real server with these numbers.

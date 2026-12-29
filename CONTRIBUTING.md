@@ -16,7 +16,7 @@ ModLabsCC develops Puffkin entirely with AI. Agents can take a change from inves
 
 Use generated game data and preserve plugin events, cancellation, packet ordering and saved-world compatibility. Run formatting, Clippy and relevant tests for Rust changes. Validate links and structured files for documentation changes. Check the [release checklist](RELEASE_CHECKLIST.md) before making readiness claims.
 
-For performance changes, use [reproducible benchmarks](benchmarks/README.md). Include the revision, build profile, workload and baselines. Confirm clients received their full views and simulation stayed healthy.
+For performance changes, compare two builds with [`puffkin-perf`](PROFILING.md#automated-runs). Include the revision, build profile, workload and baselines. Confirm clients received their full views and simulation stayed healthy.
 
 - **Working with Tokio and Rayon:**
   When dealing with CPU-intensive tasks, it's recommended to utilize Rayon's thread pool (`rayon::spawn`), parallel iterators, or similar mechanisms instead of the Tokio runtime. However, it's crucial to avoid blocking the Tokio runtime on Rayon calls. Instead, use asynchronous methods like `tokio::sync::mpsc` to transfer data between the two runtimes. Refer to `puffkin_world::level::Level::fetch_chunks` for an example of this approach.
