@@ -114,6 +114,20 @@ fn instance_funcs(
         .collect()
 }
 
+/// Each version of Rust brings its own version of WASI, and so do the crates
+fn imported_versions(engine: &Engine, component: &Component, interface: &str) -> Vec<String> {
+    let ty = component.component_type();
+    let is_version = |name: &str| {
+        name.strip_prefix(interface)
+            .is_some_and(|version| version.starts_with('@'))
+    };
+    ty.imports(engine)
+        .map(|(name, _)| name)
+        .filter(|name| is_version(name))
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
 fn is_async(funcs: &[(String, bool)], name: &str) -> bool {
     funcs
         .iter()
@@ -298,17 +312,21 @@ async fn instantiate(
         .expect("failed to define send-ipc-message");
 
     // Recipe builders use HashMap; a deterministic WASI hash seed keeps the fixture reproducible.
-    linker
-        .instance("wasi:random/insecure-seed@0.3.0")
-        .expect("WASI seed")
-        .func_wrap("get-insecure-seed", |_, (): ()| Ok(((1u64, 2u64),)))
-        .expect("hash seed");
+    for name in imported_versions(engine, component, "wasi:random/insecure-seed") {
+        linker
+            .instance(&name)
+            .expect("WASI seed")
+            .func_wrap("get-insecure-seed", |_, (): ()| Ok(((1u64, 2u64),)))
+            .expect("hash seed");
+    }
     // The clock stands still: a click is told from the one before it by the time
-    linker
-        .instance("wasi:clocks/monotonic-clock@0.3.0")
-        .expect("WASI clock")
-        .func_wrap("now", |_, (): ()| Ok((1_000_000_000u64,)))
-        .expect("time");
+    for name in imported_versions(engine, component, "wasi:clocks/monotonic-clock") {
+        linker
+            .instance(&name)
+            .expect("WASI clock")
+            .func_wrap("now", |_, (): ()| Ok((1_000_000_000u64,)))
+            .expect("time");
+    }
     install_sdk_host(&mut linker);
     install_menu_host(&mut linker).expect("menu host");
     install_item_host(&mut linker).expect("item host");
