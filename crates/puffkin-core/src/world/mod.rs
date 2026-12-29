@@ -3458,6 +3458,8 @@ impl World {
     }
 
     pub fn register_block_change(&self, position: BlockPos, block_state_id: BlockStateId) {
+        // Plugins write to the chunk themselves and only call this.
+        self.count_block_change(&position);
         self.lock_unsent_changes().insert(&position, block_state_id);
     }
 
@@ -7980,7 +7982,6 @@ impl World {
         if is_set.flatten().is_none() {
             return false;
         }
-        self.count_block_change(position);
         self.register_block_change(*position, block_state_id);
         true
     }
