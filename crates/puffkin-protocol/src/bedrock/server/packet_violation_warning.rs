@@ -2,10 +2,13 @@
 
 use puffkin_macros::packet;
 
-use crate::{codec::var_int::VarInt, serial::PacketRead};
+use crate::{
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Sent by the client to report malformed or unexpected packets received from the server.
-#[derive(Debug, PacketRead)]
+#[derive(Debug, PacketRead, PacketWrite)]
 #[packet(156)]
 pub struct SPacketViolationWarning {
     // TODO: enum PacketViolationType

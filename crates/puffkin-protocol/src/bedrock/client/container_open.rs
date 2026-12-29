@@ -3,10 +3,13 @@
 use puffkin_macros::packet;
 use puffkin_util::math::position::BlockPos;
 
-use crate::{codec::var_long::VarLong, serial::PacketWrite};
+use crate::{
+    codec::var_long::VarLong,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Sent by the server to open an inventory container screen (chest, furnace, anvil) on the client.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(46)]
 pub struct CContainerOpen {
     /// Window ID assigned to the opened container session.

@@ -2,12 +2,12 @@
 
 use crate::{
     codec::{var_int::VarInt, var_ulong::VarULong},
-    serial::PacketWrite,
+    serial::{PacketRead, PacketWrite},
 };
 use puffkin_macros::packet;
 
 /// Displays or dismisses the end-game rolling credits screen.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(75)]
 pub struct CShowCredits {
     /// Runtime entity identifier of the player viewing the credits.

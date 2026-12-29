@@ -3468,7 +3468,8 @@ impl Player {
                 ClientPlatform::Bedrock(client) => {
                     let cancelled = if server_arc
                         .plugin_manager
-                        .has_handlers::<crate::plugin::server::packet::PacketReceivedEvent>(
+                        .wants_packet_of::<crate::plugin::server::packet::PacketReceivedEvent>(
+                        self, packet.id,
                     ) {
                         let mut event = crate::plugin::server::packet::PacketReceivedEvent::new(
                             player_arc.clone(),

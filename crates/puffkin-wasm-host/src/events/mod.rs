@@ -12,7 +12,8 @@ use wasmtime::component::Resource;
 use crate::puffkin::{
     self,
     plugin::event::{
-        AreaCrossing, Event as WasmEvent, EventPriority as WasmEventPriority, EventType,
+        AreaCrossing, ClientboundPacket, Event as WasmEvent, EventPriority as WasmEventPriority,
+        EventType, RawPacket, ReceivedPacketChange, SentPacketChange, ServerboundPacket,
         TeleportDetails,
     },
 };
@@ -73,7 +74,7 @@ impl puffkin::plugin::event::Host for PluginHostState {
 /// The event a handler works on, until the server takes it back.
 pub type SharedEvent = Arc<Mutex<Option<QueuedEvent>>>;
 
-fn lock_event(event: &SharedEvent) -> MutexGuard<'_, Option<QueuedEvent>> {
+pub(crate) fn lock_event(event: &SharedEvent) -> MutexGuard<'_, Option<QueuedEvent>> {
     event.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -233,6 +234,45 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         value.pitch = data.pitch;
         value.cause = player::from_wasm_teleport_cause(data.cause);
         Ok(Ok(()))
+    }
+
+    fn sent_packet(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<(Resource<puffkin::plugin::player::Player>, ClientboundPacket), ()>>
+    {
+        self.sent_packet(&event)
+    }
+
+    fn received_packet(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<(Resource<puffkin::plugin::player::Player>, ServerboundPacket), ()>>
+    {
+        self.received_packet(&event)
+    }
+
+    fn packet_bytes(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<(Resource<puffkin::plugin::player::Player>, RawPacket), ()>> {
+        self.packet_bytes(&event)
+    }
+
+    fn change_sent_packet(
+        &mut self,
+        event: Resource<WasmEvent>,
+        change: SentPacketChange,
+    ) -> wasmtime::Result<Result<(), String>> {
+        self.change_sent(&event, change)
+    }
+
+    fn change_received_packet(
+        &mut self,
+        event: Resource<WasmEvent>,
+        change: ReceivedPacketChange,
+    ) -> wasmtime::Result<Result<(), String>> {
+        self.change_received(&event, change)
     }
 
     fn crossed_area(

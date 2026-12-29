@@ -1,10 +1,13 @@
 // Last verified for v2169
 
-use crate::{codec::var_int::VarInt, serial::PacketWrite};
+use crate::{
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 use puffkin_macros::packet;
 
 /// Configures and displays a scoreboard objective in a specific UI slot.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(107)]
 pub struct CSetDisplayObjective {
     /// Slot location where the objective is presented (`sidebar`, `list`, or `belowname`).

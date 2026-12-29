@@ -27,7 +27,10 @@ use std::{
 use wit_encoder::{Interface, Package, PackageName};
 
 pub const WIT_OUT_DIR: &str = "../../crates/puffkin-plugin-wit/v0.2";
+/// The interfaces with a type for each packet, which stay as they were released.
+const PACKET_WITS: [&str; 2] = ["java-packets.wit", "bedrock-packets.wit"];
 pub const MAPPING_OUT_DIR: &str = "../../crates/puffkin-wasm-host/src";
+pub const PLUGIN_API_PACKETS: &str = "../../crates/puffkin-plugin-api/src/packets/kinds.rs";
 pub const WORLDGEN_API_BIOMES: &str = "../../crates/puffkin-worldgen-api/src/biome.rs";
 
 fn package_name() -> PackageName {
@@ -82,6 +85,10 @@ pub fn main() {
     let mapping_path = Path::new(MAPPING_OUT_DIR).join("generated_packets.rs");
     fs::write(&mapping_path, mapping).expect("Failed to write packet mapping");
 
+    println!("Generating SDK packet kinds");
+    fs::write(PLUGIN_API_PACKETS, packet_mapping::build_kinds())
+        .expect("Failed to write SDK packet kinds");
+
     println!("Generating worldgen SDK biomes");
     fs::write(WORLDGEN_API_BIOMES, biome::build_worldgen_api())
         .expect("Failed to write worldgen SDK biomes");
@@ -89,6 +96,11 @@ pub fn main() {
 
 fn write_generated_wit(new_code: &str, out_file: &str) {
     let path = Path::new(WIT_OUT_DIR).join(out_file);
+
+    // Another case for a packet would break all plugins that are already compiled
+    if path.exists() && PACKET_WITS.contains(&out_file) {
+        return;
+    }
 
     if path.exists()
         && let Ok(existing_code) = fs::read_to_string(&path)

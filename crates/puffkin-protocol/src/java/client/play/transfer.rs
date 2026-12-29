@@ -1,6 +1,5 @@
-use crate::ClientPacket;
-use crate::VarInt;
-use crate::ser::NetworkWriteExt;
+use crate::ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt};
+use crate::{ClientPacket, ServerPacket, VarInt};
 use puffkin_data::packet::clientbound::play::TRANSFER;
 use puffkin_macros::java_packet;
 use puffkin_util::version::JavaMinecraftVersion;
@@ -30,5 +29,19 @@ impl ClientPacket for CTransfer<'_> {
             write.write_var_int(&VarInt(0))?;
         }
         Ok(())
+    }
+}
+
+impl<'a> ServerPacket<'a> for CTransfer<'a> {
+    fn read(
+        read: &mut &'a [u8],
+        version: &JavaMinecraftVersion,
+    ) -> Result<Self, crate::ReadingError> {
+        let host = read.get_str_borrowed()?;
+        let port = read.get_var_int()?;
+        if *version >= JavaMinecraftVersion::V_26_4 {
+            read.get_var_int()?;
+        }
+        Ok(Self { host, port })
     }
 }

@@ -27,6 +27,7 @@ pub mod api;
 pub mod cache;
 pub(crate) mod data_pack;
 pub mod loader;
+pub mod packet_filter;
 /// Constants for plugin permissions.
 ///
 /// Plugins can request these permissions in their metadata to access specific
@@ -36,6 +37,7 @@ mod reloading;
 mod unload;
 
 use data_pack::PluginPack;
+use packet_filter::PacketFilter;
 use unload::{UnloadGuard, release_library};
 
 use crate::{
@@ -76,7 +78,7 @@ pub fn caller_stands_still() -> bool {
 
 /// Bump this whenever the public plugin API or any event layout changes in a way
 /// that makes old binary plugins incompatible.
-pub const PLUGIN_API_VERSION: u32 = 38;
+pub const PLUGIN_API_VERSION: u32 = 39;
 
 pub(crate) const PLUGIN_DIR: &str = "./plugins";
 // Older decisions were keyed by a declared name or a separate read of the path.
@@ -159,6 +161,11 @@ pub trait DynEventHandler: Send + Sync {
 
     /// Returns the ID the plugin gave this handler, when it has one.
     fn handler_id(&self) -> Option<u32> {
+        None
+    }
+
+    /// The packets that a handler of a packet event wants. `None` stands for all of them.
+    fn packet_filter(&self) -> Option<&Arc<PacketFilter>> {
         None
     }
 }

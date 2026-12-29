@@ -2,10 +2,10 @@
 
 use puffkin_macros::packet;
 
-use crate::serial::PacketWrite;
+use crate::serial::{PacketRead, PacketWrite};
 
 /// Sent by the server in response to [`SRequestNetworkSettings`](crate::bedrock::server::request_network_settings::SRequestNetworkSettings) to configure packet compression and client throttling.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(143)]
 pub struct CNetworkSettings {
     /// Byte size threshold above which packet payloads are compressed. If zero, packets are uncompressed.

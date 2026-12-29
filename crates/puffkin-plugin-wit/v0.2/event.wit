@@ -454,6 +454,32 @@ interface event {
         cancelled: bool
     }
 
+    /// A packet that a handler from `packet-listeners` puts into the place of another.
+    variant new-sent-packet {
+        typed(clientbound-packet),
+        raw(raw-packet),
+    }
+
+    variant new-received-packet {
+        typed(serverbound-packet),
+        raw(raw-packet),
+    }
+
+    record sent-packet-change {
+        /// Without it, a packet that another handler cancelled stays cancelled.
+        cancel: bool,
+        /// Sent in place of the packet. None keeps it.
+        replacement: option<new-sent-packet>,
+        /// Sent right after the packet, even when it is cancelled.
+        after: list<new-sent-packet>,
+    }
+
+    record received-packet-change {
+        cancel: bool,
+        /// Handled in place of the packet. None keeps it.
+        replacement: option<new-received-packet>,
+    }
+
     enum java-connection-state {
         handshake,
         status,
@@ -2400,6 +2426,16 @@ interface event {
 
         /// For handlers from `areas.register-crossing-handler`.
         crossed-area: func() -> result<area-crossing>;
+
+        /// For handlers from `packet-listeners`. Fails if the server cannot read the packet.
+        sent-packet: func() -> result<tuple<player, clientbound-packet>>;
+        received-packet: func() -> result<tuple<player, serverbound-packet>>;
+        /// For handlers from `packet-listeners`, in both directions.
+        packet-bytes: func() -> result<tuple<player, raw-packet>>;
+        /// Fails and changes nothing if a value does not fit into its packet, or if the packet is for
+        /// the other edition.
+        change-sent-packet: func(change: sent-packet-change) -> result<_, string>;
+        change-received-packet: func(change: received-packet-change) -> result<_, string>;
 
         get-player-respawn: func() -> result<player-respawn-event>;
         set-player-respawn: func(data: player-respawn-event) -> result;

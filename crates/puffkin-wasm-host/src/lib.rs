@@ -59,6 +59,8 @@ pub mod java_dialogs;
 pub mod living_entity;
 pub mod logging;
 pub mod mob;
+mod packet_listeners;
+mod packet_values;
 pub mod permission;
 pub mod player;
 pub mod plugin;
@@ -1180,6 +1182,7 @@ link_interfaces!(
     java_dialogs,
     java_packets,
     logging,
+    packet_listeners,
     particles,
     permission,
     potions,

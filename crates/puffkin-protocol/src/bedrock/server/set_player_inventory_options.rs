@@ -1,10 +1,13 @@
 // Last verified for v2169
 
-use crate::{codec::var_int::VarInt, serial::PacketRead};
+use crate::{
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 use puffkin_macros::packet;
 
 /// Sent by the client to sync inventory UI layout options and selected crafting tabs.
-#[derive(PacketRead)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(307)]
 pub struct SSetPlayerInventoryOptions {
     // TODO: enum InventoryLeftTabIndex

@@ -623,6 +623,18 @@ fn event_type_to_name(event_type: EventType) -> &'static str {
     }
 }
 
+pub(crate) const fn from_wit_priority(
+    priority: EventPriority,
+) -> puffkin_core::plugin::EventPriority {
+    match priority {
+        EventPriority::Highest => puffkin_core::plugin::EventPriority::Highest,
+        EventPriority::High => puffkin_core::plugin::EventPriority::High,
+        EventPriority::Normal => puffkin_core::plugin::EventPriority::Normal,
+        EventPriority::Low => puffkin_core::plugin::EventPriority::Low,
+        EventPriority::Lowest => puffkin_core::plugin::EventPriority::Lowest,
+    }
+}
+
 impl PluginHostState {
     pub(crate) fn register_event_handler(
         &self,
@@ -632,14 +644,7 @@ impl PluginHostState {
         event_priority: EventPriority,
         blocking: bool,
     ) -> wasmtime::Result<()> {
-        let priority = match event_priority {
-            EventPriority::Highest => puffkin_core::plugin::EventPriority::Highest,
-            EventPriority::High => puffkin_core::plugin::EventPriority::High,
-            EventPriority::Normal => puffkin_core::plugin::EventPriority::Normal,
-            EventPriority::Low => puffkin_core::plugin::EventPriority::Low,
-            EventPriority::Lowest => puffkin_core::plugin::EventPriority::Lowest,
-        };
-
+        let priority = from_wit_priority(event_priority);
         let event_name = event_type_to_name(event_type);
         let handler: Arc<dyn DynEventHandler> =
             Arc::new(self.event_handler(context, handler_id, event_name, priority, blocking)?);

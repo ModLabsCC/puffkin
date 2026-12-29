@@ -1,10 +1,10 @@
 use puffkin_macros::packet;
 use puffkin_util::math::position::BlockPos;
 
-use crate::serial::PacketWrite;
+use crate::serial::{PacketRead, PacketWrite};
 
 /// Sent by the server to open the sign text editor on the Bedrock client.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(303)]
 pub struct COpenSign {
     /// Position of the sign being edited.

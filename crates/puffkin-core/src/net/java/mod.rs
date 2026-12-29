@@ -148,20 +148,21 @@ fn can_bundle_motion_extras(current_format: bool, extras: &[Bytes]) -> bool {
 }
 
 struct OutgoingEvent {
-    player: Arc<Player>,
+    event: PacketSentEvent,
     server: Arc<Server>,
-    /// Whether the handlers rewrite the packet for an older client.
-    translates: bool,
 }
 
-fn packet_sent_event(player: Arc<Player>, data: &Bytes) -> Option<PacketSentEvent> {
+/// Splits a packet into its ID and its payload.
+#[must_use]
+pub fn split_packet(data: &Bytes) -> Option<(i32, Bytes)> {
     let mut reader = data.as_ref();
     let packet_id = reader.get_var_int().ok()?.0;
-    let payload = data.slice(data.len() - reader.len()..);
-    Some(PacketSentEvent::new_raw(player, packet_id, payload))
+    Some((packet_id, data.slice(data.len() - reader.len()..)))
 }
 
-fn finish_outgoing_event(data: Bytes, event: PacketSentEvent, translates: bool) -> Transformed {
+fn finish_outgoing_event(data: Bytes, event: PacketSentEvent) -> Transformed {
+    let is_changed = split_packet(&data)
+        .is_none_or(|(id, payload)| id != event.packet_id || payload != event.payload);
     let extras = event
         .extra_packets
         .into_iter()
@@ -169,7 +170,7 @@ fn finish_outgoing_event(data: Bytes, event: PacketSentEvent, translates: bool) 
         .collect();
     let packet = if event.cancelled {
         None
-    } else if translates {
+    } else if is_changed {
         frame_packet(event.packet_id, &event.payload)
     } else {
         Some(data)
@@ -763,7 +764,7 @@ impl JavaClient {
         if self.close_token.is_cancelled() {
             return None;
         }
-        let transform = self.outgoing_transform(observe);
+        let transform = self.outgoing_transform(&packet_data, observe);
         let packet_len = self.reserve_bytes(packet_data.len())?;
         Some((packet_data, packet_len, transform))
     }
@@ -773,17 +774,15 @@ impl JavaClient {
         reserve_bytes(&self.pending_bytes, &self.close_token, self.id, packet_len)
     }
 
-    /// `PacketSentEvent` for clients a plugin translates for: it gets the current id + payload
-    /// and rewrites both. A cancelled packet is dropped; the extra packets a handler added are
+    /// `PacketSentEvent` with the current id + payload, if a handler wants this packet. Handlers
+    /// can rewrite both. A cancelled packet is dropped; the extra packets a handler added are
     /// sent either way.
     ///
-    /// For all other clients the event is fired as a read-only observation
-    /// (cancellable) for packets in the play state when `observe` is set, so packet-level
-    /// plugins (anti-cheats, protocol libraries) see every outbound packet. `observe` is
-    /// `false` for packets a plugin injected itself, to avoid echoing them back.
-    fn outgoing_event(&self, observe: bool) -> Option<OutgoingEvent> {
-        let translates = self.translated_by_plugin;
-        if !translates
+    /// A client that a plugin translates for gets it for every packet, all others only in the
+    /// play state when `observe` is set. `observe` is `false` for packets a plugin injected
+    /// itself, to avoid echoing them back.
+    fn outgoing_event(&self, data: &Bytes, observe: bool) -> Option<OutgoingEvent> {
+        if !self.translated_by_plugin
             && (!observe || !matches!(self.connection_state.load(), ConnectionState::Play))
         {
             return None;
@@ -791,34 +790,24 @@ impl JavaClient {
         let player = self.player.load_full();
         let player = player.as_ref().clone()?;
         let server = player.world().server.upgrade()?;
-        if !server.plugin_manager.has_handlers::<PacketSentEvent>() {
+        let (id, payload) = split_packet(data)?;
+        if !(server.plugin_manager).wants_packet_of::<PacketSentEvent>(&player, id) {
             return None;
         }
 
         Some(OutgoingEvent {
-            player,
+            event: PacketSentEvent::new_raw(player, id, payload),
             server,
-            translates,
         })
     }
 
     /// Defers packet events to the writer so tick-time enqueues never wait on plugins.
-    fn outgoing_transform(&self, observe: bool) -> Option<Transform> {
-        let outgoing = self.outgoing_event(observe)?;
+    fn outgoing_transform(&self, data: &Bytes, observe: bool) -> Option<Transform> {
+        let OutgoingEvent { event, server } = self.outgoing_event(data, observe)?;
         Some(Box::new(move |data| {
             Box::pin(async move {
-                let Some(event) = packet_sent_event(outgoing.player, &data) else {
-                    return Transformed {
-                        packet: Some(data),
-                        extras: Vec::new(),
-                    };
-                };
-                let event = outgoing
-                    .server
-                    .plugin_manager
-                    .fire(&outgoing.server, event)
-                    .await;
-                finish_outgoing_event(data, event, outgoing.translates)
+                let event = server.plugin_manager.fire(&server, event).await;
+                finish_outgoing_event(data, event)
             })
         }))
     }
@@ -835,7 +824,7 @@ impl JavaClient {
         if self.close_token.is_cancelled() {
             return;
         }
-        let first = self.outgoing_transform(true);
+        let first = self.outgoing_transform(&data, true);
         if first.is_none() && power.is_none() {
             if let Some(len) = self.reserve_bytes(data.len()) {
                 self.queue_outgoing(OutgoingPacket::normal(data), len);
@@ -844,7 +833,7 @@ impl JavaClient {
         }
         let version = self.version.load();
         let current_format = !self.translated_by_plugin;
-        let second = power.as_ref().and_then(|_| self.outgoing_transform(true));
+        let second = (power.as_ref()).and_then(|power| self.outgoing_transform(power, true));
         let group = if power.is_some() {
             PacketGroup::Bundle {
                 observed: first.is_some() || second.is_some(),
@@ -1224,7 +1213,7 @@ impl JavaClient {
 
     pub fn try_kick(&self, reason: &TextComponent) {
         if let Some(data) = self.serialize_disconnect(reason) {
-            let transform = self.outgoing_transform(false);
+            let transform = self.outgoing_transform(&data, false);
             let packet_len = data.len();
             let _ = self.pending_bytes.fetch_add(packet_len, Ordering::AcqRel);
             // The writer drains and flushes it after `close()`
@@ -1489,7 +1478,8 @@ impl JavaClient {
         let event_payload;
         let (packet_id, mut payload) = if server
             .plugin_manager
-            .has_handlers::<crate::plugin::server::packet::PacketReceivedEvent>(
+            .wants_packet_of::<crate::plugin::server::packet::PacketReceivedEvent>(
+            player, packet.id,
         ) {
             let mut event = crate::plugin::server::packet::PacketReceivedEvent::new(
                 player.clone(),

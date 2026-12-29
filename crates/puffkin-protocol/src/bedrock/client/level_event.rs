@@ -4,10 +4,13 @@ use puffkin_data::particle::Particle;
 use puffkin_macros::packet;
 use puffkin_util::math::vector3::Vector3;
 
-use crate::{codec::var_int::VarInt, serial::PacketWrite};
+use crate::{
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Broadcasts visual or auditory level-wide events, such as particles or block breaking.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(25)]
 pub struct CLevelEvent {
     /// Identifier corresponding to the specific level event action.

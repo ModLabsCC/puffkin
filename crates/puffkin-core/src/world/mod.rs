@@ -88,6 +88,7 @@ use crate::{
     net::{ClientPlatform, bedrock::BedrockClient, java::JavaClient, voice_chat},
     plugin::{
         block::block_break::BlockBreakEvent,
+        packet_filter::PacketEdition,
         player::{
             player_change_world::PlayerChangeWorldEvent, player_join::PlayerJoinEvent,
             player_leave::PlayerLeaveEvent, player_respawn::PlayerRespawnEvent,
@@ -2121,10 +2122,10 @@ impl World {
         players: impl Iterator<Item = &'a Arc<Player>>,
     ) {
         // All viewers belong to the same server. Check the live registry once per broadcast.
-        let observe = self
-            .server
-            .upgrade()
-            .is_none_or(|server| server.plugin_manager.has_handlers::<PacketSentEvent>());
+        let observe = self.server.upgrade().is_none_or(|server| {
+            let id = P::to_id(CURRENT_MC_VERSION);
+            (server.plugin_manager).wants_packet::<PacketSentEvent>(PacketEdition::Java, id)
+        });
         Self::broadcast_java(
             packet,
             players.filter_map(|player| player.client.java()),
@@ -3334,7 +3335,7 @@ impl World {
             .island_schedule
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let plans = !entity_islands::plugins_observe_entity_ticks(plugins)
+        let plans = !entity_islands::plugins_observe_entity_ticks(plugins, players)
             && !tickable.iter().any(|entity| {
                 entity
                     .get_mob()
@@ -7243,6 +7244,7 @@ impl World {
 
                 if let Some(server) = self.server.upgrade() {
                     player.leave_areas(&server).await;
+                    server.plugin_manager.forget_packets_of(player);
                     event = server.plugin_manager.fire(&server, event).await;
 
                     let continues = player.client.java().is_some_and(JavaClient::is_detached);

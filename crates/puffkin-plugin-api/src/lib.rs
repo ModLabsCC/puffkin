@@ -46,6 +46,7 @@ pub mod menu;
 pub mod messages;
 pub mod mobs;
 pub mod npc;
+pub mod packets;
 pub mod permissions;
 pub mod persistent_data;
 pub mod question;
