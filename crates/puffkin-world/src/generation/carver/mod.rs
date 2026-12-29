@@ -1,7 +1,10 @@
 pub mod canyon;
 pub mod cave;
 pub mod mask;
+pub mod reach;
 
+use self::mask::CarvingMask;
+use self::reach::ReachFinder;
 use crate::ProtoChunk;
 use crate::biome::BiomeSupplier;
 use crate::generation::generator::VanillaGenerator;
@@ -11,14 +14,59 @@ use puffkin_data::carver::{CarverAdditionalConfig, CarverConfig};
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::random::{RandomGenerator, RandomImpl};
 
+/// Vanilla's `applyCarvers` looks for carvers in this many chunks to each side.
+const CARVER_RADIUS: i32 = 8;
+
 pub trait CarverOutput {
-    fn carve(&mut self, x: usize, y: i32, z: usize);
-    fn min_y(&self) -> i32;
-    fn max_y(&self) -> i32;
+    /// Whether what is left of a tunnel can still get there.
+    fn can_reach(&self, x: f64, z: f64, step: i32, total_steps: i32, thickness: f32) -> bool;
+
+    fn carve_ellipsoid(
+        &mut self,
+        x: f64,
+        y: f64,
+        z: f64,
+        horizontal_radius: f64,
+        vertical_radius: f64,
+        skip_checker: impl Fn(f64, f64, f64, i32) -> bool,
+    );
+}
+
+/// Collects the blocks of one chunk that carvers remove.
+pub struct ChunkCarving {
+    pub chunk_pos: Vector2<i32>,
+    pub mask: CarvingMask,
+}
+
+impl CarverOutput for ChunkCarving {
+    fn can_reach(&self, x: f64, z: f64, step: i32, total_steps: i32, thickness: f32) -> bool {
+        can_reach(&self.chunk_pos, x, z, step, total_steps, thickness)
+    }
+
+    fn carve_ellipsoid(
+        &mut self,
+        x: f64,
+        y: f64,
+        z: f64,
+        horizontal_radius: f64,
+        vertical_radius: f64,
+        skip_checker: impl Fn(f64, f64, f64, i32) -> bool,
+    ) {
+        carve_ellipsoid(
+            &self.chunk_pos,
+            x,
+            y,
+            z,
+            horizontal_radius,
+            vertical_radius,
+            &mut self.mask,
+            skip_checker,
+        );
+    }
 }
 
 #[must_use]
-pub fn can_reach(
+fn can_reach(
     chunk_pos: &Vector2<i32>,
     x: f64,
     z: f64,
@@ -36,19 +84,16 @@ pub fn can_reach(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn carve_ellipsoid<O, S>(
+fn carve_ellipsoid(
     chunk_pos: &Vector2<i32>,
     x: f64,
     y: f64,
     z: f64,
     horizontal_radius: f64,
     vertical_radius: f64,
-    output: &mut O,
-    skip_checker: S,
-) where
-    O: CarverOutput + ?Sized,
-    S: Fn(f64, f64, f64, i32) -> bool,
-{
+    mask: &mut CarvingMask,
+    skip_checker: impl Fn(f64, f64, f64, i32) -> bool,
+) {
     let center_x = (chunk_pos.x << 4) as f64 + 8.0;
     let center_z = (chunk_pos.y << 4) as f64 + 8.0;
     let max_delta = 16.0 + horizontal_radius * 2.0;
@@ -62,8 +107,8 @@ pub fn carve_ellipsoid<O, S>(
 
     let min_x_index = (((x - horizontal_radius).floor() as i32 - chunk_min_x) - 1).max(0) as usize;
     let max_x_index = ((x + horizontal_radius).floor() as i32 - chunk_min_x).clamp(0, 15) as usize;
-    let min_y = ((y - vertical_radius).floor() as i32 - 1).max(output.min_y());
-    let max_y = ((y + vertical_radius).floor() as i32 + 1).min(output.max_y());
+    let min_y = ((y - vertical_radius).floor() as i32 - 1).max(mask.min_y());
+    let max_y = ((y + vertical_radius).floor() as i32 + 1).min(mask.max_y());
     let min_z_index = (((z - horizontal_radius).floor() as i32 - chunk_min_z) - 1).max(0) as usize;
     let max_z_index = ((z + horizontal_radius).floor() as i32 - chunk_min_z).clamp(0, 15) as usize;
 
@@ -79,7 +124,7 @@ pub fn carve_ellipsoid<O, S>(
                 for world_y in (min_y + 1..=max_y).rev() {
                     let yd = (world_y as f64 - 0.5 - y) / vertical_radius;
                     if !skip_checker(xd, yd, zd, world_y) {
-                        output.carve(x_index, world_y, z_index);
+                        mask.set(x_index, world_y, z_index);
                     }
                 }
             }
@@ -92,14 +137,57 @@ pub trait Carver {
     fn carve(
         &self,
         config: &CarverConfig,
-        output: &mut dyn CarverOutput,
+        output: &mut impl CarverOutput,
         random: &mut RandomGenerator,
-        chunk_pos: &Vector2<i32>,
         carver_chunk_pos: &Vector2<i32>,
         min_gen_y: i16,
         gen_depth: u16,
         legacy_random_source: bool,
     );
+}
+
+/// Runs the carvers that start in a chunk.
+fn carve_from(
+    carver_chunk_pos: Vector2<i32>,
+    carvers: &[&CarverConfig],
+    generator: &VanillaGenerator,
+    output: &mut impl CarverOutput,
+) {
+    let heights = generator.heights();
+    let min_gen_y = heights.min_y as i16;
+    let gen_depth = heights.height;
+    let legacy_random_source = generator.settings.legacy_random_source;
+    for (index, &config) in carvers.iter().enumerate() {
+        let seed = get_large_feature_seed(
+            generator.random_config.seed + index as u64,
+            carver_chunk_pos.x,
+            carver_chunk_pos.y,
+        );
+        let mut random = new_carver_random(seed, legacy_random_source);
+        if !should_carve(config, &mut random) {
+            continue;
+        }
+        match config.additional {
+            CarverAdditionalConfig::Cave(_) => cave::CaveCarver.carve(
+                config,
+                output,
+                &mut random,
+                &carver_chunk_pos,
+                min_gen_y,
+                gen_depth,
+                legacy_random_source,
+            ),
+            CarverAdditionalConfig::Canyon(_) => canyon::CanyonCarver.carve(
+                config,
+                output,
+                &mut random,
+                &carver_chunk_pos,
+                min_gen_y,
+                gen_depth,
+                legacy_random_source,
+            ),
+        }
+    }
 }
 
 /// The blocks of a chunk that carvers remove, if there are any.
@@ -111,11 +199,7 @@ pub fn generate_carving_mask(
         return None;
     }
 
-    // Vanilla applyCarvers uses a range of 8 chunks (17x17 area)
-    let radius = 8;
-    let chunk_x = chunk.x;
-    let chunk_z = chunk.z;
-    let chunk_pos = Vector2::new(chunk_x, chunk_z);
+    let chunk_pos = Vector2::new(chunk.x, chunk.z);
 
     let supplier: &dyn BiomeSupplier = &generator.biome_supplier;
     let mut multi_noise_sampler = generator
@@ -124,78 +208,52 @@ pub fn generate_carving_mask(
         .then(|| MultiNoiseSampler::generate(&generator.base_router.multi_noise));
 
     let heights = generator.heights();
-    let min_gen_y = heights.min_y as i16;
-    let gen_depth = heights.height;
     let protected_blocks_on_top = 7;
-    let min_y = min_gen_y as i32 + 1;
+    let min_y = heights.min_y + 1;
     let world_top = heights.world_min_y + heights.world_height;
-    let max_y = (heights.min_y + i32::from(gen_depth)).min(world_top) - 1 - protected_blocks_on_top;
-    let mut mask = mask::CarvingMask::new(min_y, max_y);
+    let max_y =
+        (heights.min_y + i32::from(heights.height)).min(world_top) - 1 - protected_blocks_on_top;
+    let mut carving = ChunkCarving {
+        chunk_pos,
+        mask: CarvingMask::new(min_y, max_y),
+    };
 
-    let cave_carver = cave::CaveCarver;
-    let canyon_carver = canyon::CanyonCarver;
-
-    for dx in -radius..=radius {
-        for dz in -radius..=radius {
-            let carver_x = chunk_x + dx;
-            let carver_z = chunk_z + dz;
-            let carver_chunk_pos = Vector2::new(carver_x, carver_z);
-
-            let carvers = generator.uniform_carvers.unwrap_or_else(|| {
-                multi_noise_sampler.as_mut().map_or(&[][..], |sampler| {
-                    supplier
-                        .biome(
-                            biome_coords::from_block(section_coords::section_to_block(carver_x)),
-                            0,
-                            biome_coords::from_block(section_coords::section_to_block(carver_z)),
-                            sampler,
-                        )
-                        .carvers
-                })
-            });
-
-            for (index, &config) in carvers.iter().enumerate() {
-                let seed = get_large_feature_seed(
-                    generator.random_config.seed + index as u64,
-                    carver_x,
-                    carver_z,
-                );
-                let mut carver_random =
-                    new_carver_random(seed, generator.settings.legacy_random_source);
-
-                if should_carve(config, &mut carver_random) {
-                    match config.additional {
-                        CarverAdditionalConfig::Cave(_) => {
-                            cave_carver.carve(
-                                config,
-                                &mut mask,
-                                &mut carver_random,
-                                &chunk_pos,
-                                &carver_chunk_pos,
-                                min_gen_y,
-                                gen_depth,
-                                generator.settings.legacy_random_source,
-                            );
-                        }
-                        CarverAdditionalConfig::Canyon(_) => {
-                            canyon_carver.carve(
-                                config,
-                                &mut mask,
-                                &mut carver_random,
-                                &chunk_pos,
-                                &carver_chunk_pos,
-                                min_gen_y,
-                                gen_depth,
-                                generator.settings.legacy_random_source,
-                            );
-                        }
-                    }
+    let reaches = generator
+        .uniform_carvers
+        .map(|carvers| (carvers, generator.carver_reach.around(chunk_pos)));
+    for dx in -CARVER_RADIUS..=CARVER_RADIUS {
+        for dz in -CARVER_RADIUS..=CARVER_RADIUS {
+            let carver_chunk_pos = chunk_pos.add_raw(dx, dz);
+            if let Some((carvers, reaches)) = &reaches {
+                let reach = reaches.get(carver_chunk_pos, || {
+                    let mut finder = ReachFinder {
+                        carver_chunk_pos,
+                        reach: reach::CarverReach::default(),
+                    };
+                    carve_from(carver_chunk_pos, carvers, generator, &mut finder);
+                    finder.reach
+                });
+                if reach.contains(Vector2::new(-dx, -dz)) {
+                    carve_from(carver_chunk_pos, carvers, generator, &mut carving);
                 }
+                continue;
             }
+            let Some(sampler) = &mut multi_noise_sampler else {
+                continue;
+            };
+            let block_x = section_coords::section_to_block(carver_chunk_pos.x);
+            let block_z = section_coords::section_to_block(carver_chunk_pos.y);
+            let biome = supplier.biome(
+                biome_coords::from_block(block_x),
+                0,
+                biome_coords::from_block(block_z),
+                sampler,
+            );
+            carve_from(carver_chunk_pos, biome.carvers, generator, &mut carving);
         }
     }
 
-    (!mask.is_empty()).then_some(mask)
+    (!carving.mask.is_empty()).then_some(carving.mask)
 }
 
 fn should_carve(config: &CarverConfig, random: &mut RandomGenerator) -> bool {
