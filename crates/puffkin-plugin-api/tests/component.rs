@@ -492,6 +492,12 @@ fn install_sdk_host(linker: &mut Linker<Arc<State>>) {
             },
         )
         .expect("context server");
+    context
+        .func_wrap(
+            "[method]context.get-data-folder",
+            |_, (_context,): (Resource<ContextResource>,)| Ok(("data".to_owned(),)),
+        )
+        .expect("data folder");
     let mut event = interface!("event", "event" => EventResource);
     event
         .func_new(

@@ -17,15 +17,20 @@
 //! through [`events::EventRef`].
 //!
 
+// The derives name this crate the way a plugin does
+#[cfg(test)]
+extern crate self as puffkin_plugin_api;
+
 use std::sync::{Arc, OnceLock};
 
-pub use puffkin_plugin_macros::data_pack;
+pub use puffkin_plugin_macros::{Settings, data_pack};
 pub use registry::LocalBoxFuture;
 
 pub mod block;
 pub mod datapack;
 pub mod enchantment;
 mod ext;
+pub mod files;
 pub mod forms;
 pub mod inventory;
 pub mod item;
@@ -37,6 +42,7 @@ pub mod permissions;
 pub mod persistent_data;
 pub mod question;
 pub mod recipe;
+pub mod settings;
 pub mod team;
 
 pub mod ai;
@@ -136,6 +142,7 @@ pub use recipe::{
     RegistrableRecipe, ShapedRecipeBuilder, ShapelessRecipeBuilder,
 };
 pub use screens_wit::Screen;
+pub use settings::Settings;
 pub use skin::Skin;
 pub use statistics_wit::{CustomStatistic, StatisticCategory};
 pub use team::{PlayerTeamExt, ScoreboardTeamExt, Team, TeamSettingsBuilder};
@@ -310,7 +317,7 @@ pub mod runtime {
         Arc, Context, IpcMessage, PLUGIN, Plugin, PluginId, PluginMetadata, Result, plugin,
     };
     use crate::{
-        Event, Server, ai, commands, events,
+        Event, Server, ai, commands, events, files,
         host::{
             command::{
                 CommandError, CommandSender, CommandSuggestions, ConsumedArgs, SuggestionRequest,
@@ -336,6 +343,7 @@ pub mod runtime {
     }
 
     pub async fn on_load(context: Context) -> Result<()> {
+        files::set_folder(context.get_data_folder());
         plugin().on_load(context).await
     }
 

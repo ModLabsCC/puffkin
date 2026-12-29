@@ -6,10 +6,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod settings;
+
 use proc_macro::TokenStream;
 use proc_macro2::Literal;
 use quote::quote;
-use syn::{Error, LitStr, parse_macro_input};
+use syn::{DeriveInput, Error, LitStr, parse_macro_input};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 /// Puts the data pack in a folder of the plugin's project into the plugin file.
@@ -34,6 +36,18 @@ pub fn data_pack(input: TokenStream) -> TokenStream {
     let folder = parse_macro_input!(input as LitStr);
     embed(&folder)
         .unwrap_or_else(|message| Error::new(folder.span(), message).into_compile_error())
+        .into()
+}
+
+/// Makes a file with settings out of a struct, see the module `settings`.
+///
+/// `#[default(...)]` on a field says what it starts with, and `#[settings(file = "...")]` on the
+/// struct which file it is in. An enum becomes a value for such a file.
+#[proc_macro_derive(Settings, attributes(default, settings))]
+pub fn derive_settings(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    settings::derive(&input)
+        .unwrap_or_else(Error::into_compile_error)
         .into()
 }
 
