@@ -503,7 +503,7 @@ impl ClientPacket for CRecipeBookAdd<'_> {
         let dynamic_count = self
             .dynamic_recipes
             .iter()
-            .filter(|r| matches!(r, DynamicRecipe::Crafting(_) | DynamicRecipe::Cooking(_)))
+            .filter(|r| r.is_in_recipe_book())
             .count();
         let total = crafting_count + RECIPES_COOKING.len() + dynamic_count;
 

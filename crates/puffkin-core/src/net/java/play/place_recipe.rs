@@ -18,6 +18,7 @@ impl JavaClient {
         };
         use puffkin_data::screen::WindowType;
         use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
+        use puffkin_protocol::codec::recipe::OwnedCookingRecipeType;
 
         let target_id = packet.recipe_display_id.0 as usize;
         let use_max = packet.use_max_items;
@@ -45,6 +46,13 @@ impl JavaClient {
             .count();
         let cooking_display_count = RECIPES_COOKING.len();
         let dynamic_recipes = server.recipe_manager.get_dynamic_recipes();
+        // The display IDs of added recipes follow those of the built-in ones.
+        let dynamic_recipe = target_id
+            .checked_sub(crafting_display_count + cooking_display_count)
+            .and_then(|index| {
+                let mut displayed = dynamic_recipes.iter().filter(|r| r.is_in_recipe_book());
+                displayed.nth(index)
+            });
 
         let (window_type, grid_width, crafting_inv) = {
             let screen_handler_arc = player
@@ -88,19 +96,29 @@ impl JavaClient {
         let mut ingredient_slots: Vec<Option<GenericIngredient<'_>>> = vec![None; grid_size];
 
         if is_cooking_window {
-            if target_id < crafting_display_count
-                || target_id >= crafting_display_count + cooking_display_count
-            {
-                return;
-            }
-            let cooking_recipe = &RECIPES_COOKING[target_id - crafting_display_count];
-            let ingredient = match (window_type, cooking_recipe) {
-                (Some(WindowType::Furnace), CookingRecipeType::Smelting(r))
-                | (Some(WindowType::BlastFurnace), CookingRecipeType::Blasting(r))
-                | (Some(WindowType::Smoker), CookingRecipeType::Smoking(r)) => &r.ingredient,
-                _ => return,
+            let ingredient = if let Some(DynamicRecipe::Cooking(cooking)) = dynamic_recipe {
+                match (window_type, cooking) {
+                    (Some(WindowType::Furnace), OwnedCookingRecipeType::Smelting(r))
+                    | (Some(WindowType::BlastFurnace), OwnedCookingRecipeType::Blasting(r))
+                    | (Some(WindowType::Smoker), OwnedCookingRecipeType::Smoking(r)) => {
+                        GenericIngredient::Dynamic(&r.ingredient)
+                    }
+                    _ => return,
+                }
+            } else {
+                let built_in = target_id
+                    .checked_sub(crafting_display_count)
+                    .and_then(|index| RECIPES_COOKING.get(index));
+                match (window_type, built_in) {
+                    (Some(WindowType::Furnace), Some(CookingRecipeType::Smelting(r)))
+                    | (Some(WindowType::BlastFurnace), Some(CookingRecipeType::Blasting(r)))
+                    | (Some(WindowType::Smoker), Some(CookingRecipeType::Smoking(r))) => {
+                        GenericIngredient::Vanilla(&r.ingredient)
+                    }
+                    _ => return,
+                }
             };
-            ingredient_slots[0] = Some(GenericIngredient::Vanilla(ingredient));
+            ingredient_slots[0] = Some(ingredient);
         } else if target_id < crafting_display_count {
             // Crafting recipe
             let mut counter = 0usize;
@@ -155,13 +173,7 @@ impl JavaClient {
                 _ => return,
             }
         } else {
-            if target_id < crafting_display_count + cooking_display_count {
-                return;
-            }
-            // TODO: `CRecipeBookAdd` numbers only the crafting and cooking recipes, this index counts
-            // all of them. Dynamic cooking recipes cannot be placed at all.
-            let dynamic_id = target_id - crafting_display_count - cooking_display_count;
-            let Some(DynamicRecipe::Crafting(crafting)) = dynamic_recipes.get(dynamic_id) else {
+            let Some(DynamicRecipe::Crafting(crafting)) = dynamic_recipe else {
                 return;
             };
 

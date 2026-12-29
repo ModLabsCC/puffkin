@@ -169,7 +169,7 @@ impl CommandExecutor for RecipeTakeExecutor {
 
         let displayable_recipes: Vec<_> = all_recipes
             .iter()
-            .filter(|r| matches!(r, DynamicRecipe::Crafting(_) | DynamicRecipe::Cooking(_)))
+            .filter(|r| r.is_in_recipe_book())
             .collect();
 
         let is_all = recipe_str == "*";
