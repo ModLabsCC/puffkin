@@ -8,6 +8,7 @@ ModLabsCC develops Puffkin entirely with AI. Agents can take a change from inves
 2. Keep code, discussions and reports in the private Puffkin repository. Use `origin/main` as the default base. [Upstream](UPSTREAM.md) is a reference for inherited code and comparative benchmarks.
 3. Make focused changes. Use signed, scoped conventional commits. Push, open a PR or update issues only as authorized by the task. Follow repository permissions and branch protections.
 4. Report what changed, how it was verified and which risks remain. Distinguish automated tests, bot sessions and real-client observations. Include relevant captures when available.
+5. Jenkins checks `main` and every pull request from a branch of this repository. It skips those from forks, because their code would run on our build machine. Read the whole change first, then push it to a branch here.
 
 ## Coding guidelines
 
