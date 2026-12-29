@@ -46,14 +46,7 @@ impl<'a> EnvironmentAttributes<'a> {
 
                 // Weather modifier (WeatherAttributes.RAIN and THUNDER)
                 if self.world.dimension.has_skylight {
-                    let (rain_level, thunder_level) = {
-                        let weather = self
-                            .world
-                            .weather
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        (weather.rain_level, weather.thunder_level)
-                    };
+                    let (rain_level, thunder_level) = self.world.weather.published().levels();
                     level = Self::apply_weather_sky_light(level, rain_level, thunder_level);
                 }
                 level.clamp(0.0, 15.0)
