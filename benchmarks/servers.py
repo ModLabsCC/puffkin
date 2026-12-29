@@ -29,12 +29,10 @@ SERVERS = {
     "vanilla": ("Vanilla", 779, "java"),
     "paper": ("Paper", 779, "java"),
     "folia": ("Folia", 777, "java"),
-    "blazefolia": ("BlazeFolia", 777, "java"),
     "pumpkin": ("Pumpkin", 779, "pumpkin"),
     "soulshale": ("Soulshale", 779, "native"),
     "puffkin": ("Puffkin", 779, "pumpkin"),
 }
-REGIONS = ("folia", "blazefolia")
 MINECRAFT = {777: "26.3", 779: "26.4.1"}
 
 PROPERTIES = f"""accepts-transfers=false
@@ -374,7 +372,7 @@ class Server:
         return re.sub(r"\x1b\[[\d;]*m|§.", "", self.log[start:])
 
     def ticks(self):
-        if self.engine in REGIONS:
+        if self.engine == "folia":
             return region_report(self.answer("tps server 32"))
         return tick_query(self.answer("tick query"))
 
