@@ -29,6 +29,7 @@ pub use registry::LocalBoxFuture;
 pub mod block;
 pub mod datapack;
 pub mod enchantment;
+mod entity_data;
 mod ext;
 pub mod files;
 pub mod forms;
@@ -317,7 +318,8 @@ fn plugin() -> Arc<dyn ErasedPlugin> {
 #[doc(hidden)]
 pub mod runtime {
     use super::{
-        Arc, Context, IpcMessage, PLUGIN, Plugin, PluginId, PluginMetadata, Result, plugin,
+        Arc, Context, IpcMessage, OnceLock, PLUGIN, Plugin, PluginId, PluginMetadata, Result,
+        plugin,
     };
     use crate::{
         Event, Server, ai, commands, events, files,
@@ -345,8 +347,15 @@ pub mod runtime {
         plugin().metadata()
     }
 
+    static SERVER: OnceLock<Server> = OnceLock::new();
+
+    pub(crate) fn server() -> Result<&'static Server> {
+        Ok(SERVER.get().ok_or("The server takes until on_load")?)
+    }
+
     pub async fn on_load(context: Context) -> Result<()> {
         files::set_folder(context.get_data_folder());
+        SERVER.get_or_init(|| context.get_server());
         plugin().on_load(context).await
     }
 

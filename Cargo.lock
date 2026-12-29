@@ -4025,6 +4025,7 @@ dependencies = [
  "toml_edit",
  "tracing",
  "tracing-serde-structured",
+ "wasip3",
  "wasmtime",
  "wit-bindgen 0.64.1",
 ]
@@ -6276,6 +6277,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b67efb37e106e55ce722a510d6b5f9c17f083e5fc79afc2badeb12cc313d9487"
 dependencies = [
  "wit-bindgen 0.57.1",
+]
+
+[[package]]
+name = "wasip3"
+version = "0.12.0+wasi-0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eeddccb172ad3ad04b91e6ee908d1e28d9bfaaf0d8d102e6c29433ddaffe13ea"
+dependencies = [
+ "wit-bindgen 0.64.1",
 ]
 
 [[package]]
