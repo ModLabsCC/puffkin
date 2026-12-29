@@ -299,7 +299,7 @@ impl Shown {
             }
             .into(),
             Self::Item { stack, .. } => {
-                let mut item = known_items.stack(stack);
+                let mut item = known_items.without_packs().stack(stack);
                 if item.block_runtime_id.0 != 0
                     && let Some(state) = ItemLook::block_state(stack.get_item())
                 {
@@ -554,12 +554,16 @@ mod tests {
 
     use puffkin_data::{Block, entity::EntityType};
     use rand::{RngExt, SeedableRng, rngs::StdRng};
+    use serde_json::json;
 
     use super::{
         super::molang::{BedrockClient, Matrix},
         *,
     };
-    use crate::entity::Entity;
+    use crate::{
+        entity::Entity,
+        net::bedrock::mapped_items::{self, MappedItems},
+    };
 
     /// Issue #91: the corners of a block are off by less than this many blocks.
     const MAX_ERROR: f64 = 0.001;
@@ -917,6 +921,21 @@ mod tests {
             viewer.client.distance = distance;
             assert_eq!(viewer.client.is_visible(), is_visible);
         }
+    }
+
+    #[test]
+    fn a_look_from_a_pack_is_not_shown() {
+        let look = json!([{ "bedrock_identifier": "test:tray", "model": "minecraft:paper" }]);
+        let file = mapped_items::tests::zipped(&json!({ "minecraft:paper": look }));
+        let (items, _) = mapped_items::read(&file).unwrap();
+        let mapped: &'static MappedItems = Box::leak(Box::new(MappedItems::new([&*items])));
+        let known_items = KnownItems::new(&[], Some(mapped));
+
+        let stack = ItemStack::new(1, &Item::PAPER);
+        let paper = KnownItems::default().stack(&stack).id;
+        assert_ne!(known_items.stack(&stack).id, paper);
+        let shown = Shown::Item { stack, context: 0 };
+        assert_eq!(shown.item(known_items).id, paper);
     }
 
     #[test]

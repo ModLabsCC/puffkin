@@ -135,6 +135,28 @@ Put resource packs for Java players as `.zip` files into `resource_packs/`, next
 - Packs for Bedrock players are in the same folder but still have to be listed under `[resource_pack.bedrock]`.
 - Bedrock players are also offered a small pack that the server makes itself. It shows [displays and the pictures of custom items](docs/bedrock-displays.md).
 
+### Packs from PackForge or a link
+
+Packs can also stay where they are built. List them in `puffkin.toml`, the top one first:
+
+```toml
+[[resource_pack.packs]]
+packforge = "my-pack"
+required = true
+
+[[resource_pack.packs]]
+url = "https://example.com/pack.zip"
+bedrock_url = "https://example.com/pack.mcpack"
+```
+
+- `packforge` is the name of a pack on [PackForge](https://packforge.cc). Java and Bedrock players each get the build for their game. No plugin is needed. `packforge_url` under `[resource_pack]` is for a PackForge of your own.
+- The server looks for new versions every 30 seconds and offers them to Java players who are already in the game. Bedrock players get them the next time they join.
+- Items that get another look from a PackForge pack have it for Bedrock players too, through the item mappings that PackForge makes with its Bedrock build. [What is missing](docs/bedrock-displays.md#items-from-packforge)
+- `url` needs no hash, because the server downloads the pack once to work it out. Set `sha1` to skip that. The server only notices another file behind the same link if its web server sends an `ETag` or `Last-Modified` header, or after `/resourcepack reload`.
+- These packs go below those in `resource_packs/`. If a pack cannot be looked up, players get the version found last, and the log says why.
+- `list_url` is the address of a JSON list with more packs. Hosts use it to give several servers the same packs.
+- `/resourcepack` shows the packs of the server, `/resourcepack reload` looks for new versions right away, and `/resourcepack send <players>` offers the packs again. The permission is `puffkin:command.resourcepack`.
+
 ## Voice chat
 
 Java players with [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) 2.6.x can talk to each other without a server plugin or any setup. Voice uses UDP on the same port number as Java, so firewalls and hosts have to forward that port for UDP as well as TCP.

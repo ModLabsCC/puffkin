@@ -364,10 +364,13 @@ fn write_value(
 ) -> Option<()> {
     use MetaDataType as M;
     if let Some(registry) = variant_registry(serializer) {
-        let id = read.get_var_int().ok()?.0;
-        return out
-            .write_var_int(&VarInt(remap_registry_id(registry, id, version)))
-            .ok();
+        let id = remap_registry_id(registry, read.get_var_int().ok()?.0, version);
+        // 0 was an inline variant
+        let counts_from_one = serializer == M::WOLF_VARIANT.id
+            && version >= JavaMinecraftVersion::V_1_21
+            && version < JavaMinecraftVersion::V_1_21_5;
+        let id = VarInt(id + i32::from(counts_from_one));
+        return out.write_var_int(&id).ok();
     }
     match serializer {
         id if id == M::BYTE.id || id == M::BOOLEAN.id => copy(read, 1, out),
@@ -829,6 +832,22 @@ mod tests {
                 translated(entity, &health, version),
                 [7, 2, 0x41, 0x20, 0, 0, u8::MAX]
             );
+        }
+    }
+
+    #[test]
+    fn wolf_variants_count_from_one_between_1_21_and_1_21_4() {
+        let id = tracked_data::wolf::DATA_VARIANT_ID.id.0;
+        let variant = [(id, MetaDataType::WOLF_VARIANT, vec![2])];
+        for (version, offset) in [
+            (JavaMinecraftVersion::V_1_20_5, 0),
+            (JavaMinecraftVersion::V_1_21, 1),
+            (JavaMinecraftVersion::V_1_21_4, 1),
+            (JavaMinecraftVersion::V_1_21_5, 0),
+        ] {
+            let known = remap_registry_id("wolf_variant", 2, version) as u8;
+            let out = translated(&EntityType::WOLF, &variant, version);
+            assert_eq!(out[2..], [known + offset, u8::MAX], "{version}");
         }
     }
 

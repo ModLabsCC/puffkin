@@ -195,8 +195,8 @@ pub struct JavaClient {
     pub server_address: String,
     /// The port used to connect to the server, sent in the handshake.
     pub server_port: u16,
-    /// The resource packs the client was told to load in the configuration phase.
-    pub resource_packs: Vec<Uuid>,
+    /// The resource packs the client was told to load.
+    pub resource_packs: tokio::sync::Mutex<Vec<Uuid>>,
     /// The current connection state of the client (e.g., Handshaking, Status, Play).
     pub connection_state: AtomicCell<ConnectionState>,
     /// The client's IP address. Direct field (lock-free).
@@ -270,6 +270,8 @@ pub struct JavaClient {
     pub sent_raw_packets: AtomicBool,
     /// What this client still shows from before a hot restart, until its player has joined.
     pub resumed: std::sync::Mutex<Option<Box<PlaySession>>>,
+    /// See [`Self::hold_until_login`].
+    awaiting_login: AtomicBool,
 }
 
 impl JavaClient {
@@ -287,7 +289,7 @@ impl JavaClient {
             config: ArcSwap::from_pointee(config),
             server_address: pending.server_address,
             server_port: pending.server_port,
-            resource_packs: pending.resource_packs,
+            resource_packs: pending.resource_packs.into(),
             address: pending.address,
             connection_state: pending.connection_state,
             close_token: pending.close_token,
@@ -325,7 +327,27 @@ impl JavaClient {
             detached: Arc::new(AtomicBool::new(false)),
             sent_raw_packets: AtomicBool::new(false),
             resumed: std::sync::Mutex::new(pending.resumed),
+            awaiting_login: AtomicBool::new(false),
         }
+    }
+
+    /// Drops everything but a kick until [`Self::send_login`]. A joining player is in the
+    /// player list of their world before their client has a world, and it disconnects at the
+    /// first packet that needs one.
+    pub(crate) fn hold_until_login(&self) {
+        self.awaiting_login.store(true, Ordering::Release);
+    }
+
+    pub(crate) async fn send_login<P: ClientPacket>(&self, packet: &P) {
+        let written = self.serialize_packet(packet).ok().and_then(|data| {
+            let len = reserve_bytes(&self.pending_bytes, &self.close_token, self.id, data.len())?;
+            let transform = self.outgoing_transform(true);
+            let (written_tx, written_rx) = oneshot::channel();
+            let packet = OutgoingPacket::high_priority(data, written_tx).with_transform(transform);
+            self.queue_outgoing(packet, len).then_some(written_rx)
+        });
+        self.awaiting_login.store(false, Ordering::Release);
+        self.wait_for_queued(written, false).await;
     }
 
     /// Whether the connection leaves this process instead of ending.
@@ -769,8 +791,12 @@ impl JavaClient {
         Some((packet_data, packet_len, transform))
     }
 
-    /// Adds `packet_len` to the pending bytes. `None` (and the connection closed) on overflow.
+    /// Adds `packet_len` to the pending bytes. `None` before the login packet, and on overflow,
+    /// which closes the connection.
     fn reserve_bytes(&self, packet_len: usize) -> Option<usize> {
+        if self.awaiting_login.load(Ordering::Acquire) {
+            return None;
+        }
         reserve_bytes(&self.pending_bytes, &self.close_token, self.id, packet_len)
     }
 
@@ -1237,6 +1263,7 @@ impl JavaClient {
 
     pub async fn kick_explicit(&self, reason: &TextComponent, send_packet: bool) {
         if send_packet && let Some(data) = self.serialize_disconnect(reason) {
+            self.awaiting_login.store(false, Ordering::Release);
             // Stalled peer: never flushes -> Close anyway.
             let _ = tokio::time::timeout(
                 DISCONNECT_FLUSH_TIMEOUT,
@@ -2003,7 +2030,10 @@ mod tests {
     use crate::entity::EntityBase;
     use crate::plugin::{BoxFuture, EventRwHandler, api::events::EventPriority};
     use crate::test_support::{HANG_TIMEOUT, java_sound_recipient, server, wait_for_java_packets};
-    use puffkin_data::{dimension::Dimension, packet::clientbound::play::KEEP_ALIVE};
+    use puffkin_data::{
+        dimension::Dimension,
+        packet::clientbound::play::{DISCONNECT, KEEP_ALIVE},
+    };
     use puffkin_protocol::java::{client::play::CKeepAlive, packet_decoder::TCPNetworkDecoder};
     use puffkin_world::chunk::ChunkData;
     use std::time::Duration;
@@ -2131,6 +2161,36 @@ mod tests {
         };
         let spawn = client.await_spawn(&player, &server, spawn);
         assert!(!timeout(HANG_TIMEOUT, spawn).await?);
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn nothing_reaches_a_client_before_the_login_packet()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, mut peer) = java_sound_recipient(&server, &world, "LoginTest")?;
+        let client = player.client.java().ok_or("Expected Java client")?;
+        wait_for_java_packets(&player, &mut peer).await?;
+
+        client.hold_until_login();
+        assert!(!client.try_send_packet(&CKeepAlive::new(1)));
+        // Any packet can stand in for the login packet.
+        client.send_login(&CKeepAlive::new(2)).await;
+        assert!(client.try_send_packet(&CKeepAlive::new(3)));
+        let mut decoder = TCPNetworkDecoder::new(&mut peer);
+        for id in [2i64, 3] {
+            let packet = timeout(Duration::from_secs(3), decoder.get_raw_packet()).await??;
+            assert_eq!(packet.payload.as_ref(), id.to_be_bytes());
+        }
+
+        // A plugin can turn a player away before the login packet.
+        client.hold_until_login();
+        client.kick(TextComponent::text("Full")).await;
+        let packet = timeout(Duration::from_secs(3), decoder.get_raw_packet()).await??;
+        assert_eq!(packet.id, DISCONNECT.0);
         server.shutdown().await;
         Ok(())
     }

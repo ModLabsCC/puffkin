@@ -73,6 +73,7 @@ pub mod built_in_pack;
 pub mod custom_items;
 pub mod level_chunk;
 pub mod login;
+pub mod mapped_items;
 pub mod versions;
 use self::level_chunk::CLevelChunk;
 use self::nethernet::NetherNetSession;
@@ -83,6 +84,7 @@ use crate::{
         PacketRateLimiter,
         chunk_sender::{ChunkSendOutcome, DeliveryFailure},
         decrement_pending_bytes,
+        remote_packs::BedrockPacks,
     },
     plugin::{
         api::events::world::chunk_send::ChunkSend,
@@ -212,6 +214,8 @@ pub struct BedrockClient {
     pub skin_login: ArcSwapOption<skin::SkinLogin>,
     /// The pack that the client got when it joined.
     pub built_in_pack: ArcSwapOption<built_in_pack::BuiltInPack>,
+    /// The other packs that the client was offered.
+    pub offered_packs: ArcSwap<BedrockPacks>,
     skin_changes: std::sync::Mutex<skin::SkinChanges>,
     server: std::sync::Weak<Server>,
     /// All Bedrock clients
@@ -300,6 +304,7 @@ impl BedrockClient {
             version: AtomicCell::new(BedrockMinecraftVersion::Unknown),
             client_data: ArcSwap::new(Arc::new(None)),
             built_in_pack: ArcSwapOption::empty(),
+            offered_packs: ArcSwap::default(),
             skin_login: ArcSwapOption::empty(),
             skin_changes: std::sync::Mutex::default(),
             server,
@@ -371,6 +376,7 @@ impl BedrockClient {
             version: AtomicCell::new(self.version.load()),
             client_data: ArcSwap::new(Arc::new(None)),
             built_in_pack: ArcSwapOption::new(self.built_in_pack.load_full()),
+            offered_packs: ArcSwap::new(self.offered_packs.load_full()),
             skin_login: ArcSwapOption::empty(),
             skin_changes: std::sync::Mutex::default(),
             server: self.server.clone(),
@@ -851,12 +857,11 @@ impl BedrockClient {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// The custom items that the client can show.
+    /// The custom items and looks that the client can show.
     pub fn known_items(&self) -> custom_items::KnownItems {
         let pack = self.built_in_pack.load();
-        pack.as_ref().map_or_else(Default::default, |pack| {
-            custom_items::KnownItems::new(&pack.items)
-        })
+        let items = pack.as_ref().map_or(&[][..], |pack| &pack.items);
+        custom_items::KnownItems::new(items, self.offered_packs.load().items)
     }
 
     pub(crate) fn is_current_protocol(&self) -> bool {

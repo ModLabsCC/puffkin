@@ -5190,8 +5190,9 @@ impl World {
         }
 
         let pack = client.built_in_pack.load_full();
-        let custom_items = pack.map(|pack| custom_items::definitions(&pack.items));
-        let custom_items = custom_items.unwrap_or_default();
+        let custom_items = pack.as_ref().map_or(&[][..], |pack| &pack.items);
+        let mapped_items = client.offered_packs.load().items;
+        let custom_items = custom_items::definitions(custom_items, mapped_items);
         let item_registry = CItemRegistry {
             items: BedrockItem::ALL_BEDROCK_ITEMS
                 .iter()
@@ -5518,7 +5519,7 @@ impl World {
             };
             // Send the login packet for our new player
             client
-                .send_packet(&CLogin::new(
+                .send_login(&CLogin::new(
                     entity_id,
                     base_config.hardcore,
                     &dimensions,
@@ -5800,9 +5801,8 @@ impl World {
         // A resumed client still shows the weather of the previous process.
         self.send_weather(player, session.is_some());
 
-        if client.version.load() < JavaMinecraftVersion::V_1_20_2 {
-            client.send_resource_pack(server).await;
-        }
+        // Clients without a configuration phase, and packs that changed since then
+        client.update_resource_packs(server).await;
 
         let player_bossbars = server
             .bossbars

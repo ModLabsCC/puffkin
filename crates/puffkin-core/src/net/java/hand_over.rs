@@ -129,7 +129,7 @@ mod linux {
                 address: self.address,
                 server_address: self.server_address.clone(),
                 server_port: self.server_port,
-                resource_packs: self.resource_packs.clone(),
+                resource_packs: self.resource_packs.try_lock().ok()?.clone(),
                 brand: self.brand.load().as_ref().clone(),
                 decoder,
                 encoder,

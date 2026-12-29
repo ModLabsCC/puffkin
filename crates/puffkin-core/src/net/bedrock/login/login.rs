@@ -141,24 +141,24 @@ impl BedrockClient {
         }
 
         self.enqueue_client_packet(&CPlayStatus::LoginSuccess).await;
-        let br_config = &server.advanced_config.resource_pack.bedrock;
 
-        let mut entries = Vec::new();
-        if br_config.enabled {
-            for pack in &br_config.packs {
-                entries.push(PackInfoData {
-                    pack_id_version: PackIdVersion::new(pack.uuid, pack.version.clone()),
-                    pack_size: pack.size,
-                    cdn_url: pack.download_url.clone(),
-                    content_key: pack.content_key.clone(),
-                    subpack_name: pack.sub_pack_name.clone(),
-                    content_identity: pack.content_id.clone(),
-                    has_scripts: pack.has_scripts,
-                    is_addon_pack: pack.addon_pack,
-                    is_ray_tracing_capable: pack.rtx_enabled,
-                });
+        let offered = Arc::new(server.bedrock_resource_packs().await);
+        self.offered_packs.store(offered.clone());
+        let entries = offered.packs.iter().map(|offered| {
+            let pack = &offered.pack;
+            PackInfoData {
+                pack_id_version: PackIdVersion::new(pack.uuid, pack.version.clone()),
+                pack_size: pack.size,
+                cdn_url: pack.download_url.clone(),
+                content_key: pack.content_key.clone(),
+                subpack_name: pack.sub_pack_name.clone(),
+                content_identity: pack.content_id.clone(),
+                has_scripts: pack.has_scripts,
+                is_addon_pack: pack.addon_pack,
+                is_ray_tracing_capable: pack.rtx_enabled,
             }
-        }
+        });
+        let mut entries: Vec<_> = entries.collect();
 
         self.built_in_pack.store(built_in_pack());
         if let Some(pack) = self.built_in_pack.load_full() {
@@ -176,7 +176,7 @@ impl BedrockClient {
         }
 
         let packs_info = CResourcePacksInfo {
-            resource_pack_required: br_config.force,
+            resource_pack_required: offered.required,
             has_addon_packs: false,
             has_scripts: false,
             force_disable_vibrant_visuals: false,

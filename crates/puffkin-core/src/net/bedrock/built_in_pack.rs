@@ -48,7 +48,7 @@ impl BuiltInPack {
     fn build(items: Vec<&'static Item>) -> io::Result<Self> {
         let pictures: BTreeMap<_, _> = items
             .iter()
-            .filter_map(|item| Some((icon(item), item.custom?.picture.as_deref()?)))
+            .filter_map(|item| Some((icon(item.registry_key), item.custom?.picture.as_deref()?)))
             .collect();
         let path = |icon: &str| format!("textures/items/{icon}");
         let textures: serde_json::Map<_, _> = pictures
