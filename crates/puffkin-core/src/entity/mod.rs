@@ -2993,27 +2993,13 @@ impl Entity {
             self.bounding_box
                 .store(self.current_bounding_box(new_position, &self.entity_dimension.load()));
 
-            let floor_x = new_position.x.floor() as i32;
-            let floor_y = new_position.y.floor() as i32;
-            let floor_z = new_position.z.floor() as i32;
+            let block_pos = BlockPos::floored_v(new_position);
+            if block_pos != old_block_pos {
+                self.block_pos.store(block_pos);
 
-            let block_pos = self.block_pos.load();
-            let block_pos_vec = block_pos.0;
-            if floor_x != block_pos_vec.x
-                || floor_y != block_pos_vec.y
-                || floor_z != block_pos_vec.z
-            {
-                let new_block_pos = Vector3::new(floor_x, floor_y, floor_z);
-                self.block_pos.store(BlockPos(new_block_pos));
-
-                let chunk_pos = self.chunk_pos.load();
-                if get_section_cord(floor_x) != chunk_pos.x
-                    || get_section_cord(floor_z) != chunk_pos.y
-                {
-                    self.chunk_pos.store(Vector2::new(
-                        get_section_cord(new_block_pos.x),
-                        get_section_cord(new_block_pos.z),
-                    ));
+                let chunk_pos = block_pos.chunk_position();
+                if chunk_pos != self.chunk_pos.load() {
+                    self.chunk_pos.store(chunk_pos);
                 }
             }
             if let Some(behavior) = &self.behavior {
