@@ -40,6 +40,7 @@ pub mod logging;
 pub mod menu;
 pub mod messages;
 pub mod mobs;
+pub mod npc;
 pub mod permissions;
 pub mod persistent_data;
 pub mod question;
@@ -54,6 +55,7 @@ pub mod events;
 pub mod gametest;
 mod registry;
 pub mod scheduler;
+mod shown;
 pub mod skin;
 pub mod worldgen;
 
@@ -137,6 +139,7 @@ pub use mobs::{
     Shulker, ShulkerData, Slime, SlimeData, Villager, VillagerData, VillagerProfession, Wolf,
     WolfData, Zombie, ZombieData,
 };
+pub use npc::{Npc, NpcPose, SpawnedNpc};
 pub use persistent_data::PersistentDataHolder;
 pub use potions_wit::PotionType;
 pub use question::Question;
