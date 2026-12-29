@@ -408,6 +408,7 @@ where
         let policy_name = P::NAME;
         let reentry = Arc::clone(&shared.reentry);
         store.task_group_hook(reentry.task_group_hook());
+        reentry.limit_computing(&mut store);
         let task_guard = DriverTaskGuard::new(Arc::clone(&lifecycle), accepting);
 
         tracing::debug!(

@@ -24,6 +24,7 @@ use puffkin_core::{
     },
     server::Server,
 };
+use puffkin_plugin_runtime::failure_reason;
 
 fn map_command_result(
     state: &mut PluginHostState,
@@ -51,8 +52,11 @@ fn map_command_result(
 fn command_result(result: wasmtime::Result<CommandExecutorResult>) -> CommandExecutorResult {
     result.map_err(|error| {
         DISPATCHER_PARSE_EXCEPTION.create_without_context(
-            TextComponent::text(format!("Wasm command failed with following error: {error}"))
-                .color(Color::Named(NamedColor::Red)),
+            TextComponent::text(format!(
+                "Wasm command failed with following error: {}",
+                failure_reason(&error)
+            ))
+            .color(Color::Named(NamedColor::Red)),
         )
     })?
 }
@@ -119,21 +123,31 @@ impl CommandExecutor for WasmCommandExecutor {
                     })
                 })
                 .await;
+            let input = context.input.clone();
+            let plugin = Arc::clone(&self.plugin);
+            let finish = move |result: wasmtime::Result<CommandExecutorResult>| {
+                if let Err(error) = &result {
+                    let name = input.split(' ').next().unwrap_or_default();
+                    plugin.log_failure(format_args!("the command /{name}"), error);
+                }
+                command_result(result)
+            };
             let call = match started {
                 Ok(call) => call,
-                Err(error) => return command_result(Err(error)),
+                Err(error) => return finish(Err(error)),
             };
             let source = Arc::clone(&context.source);
             let input = context.input.clone();
+            let finish_late = finish.clone();
             let report_late = move |result| {
-                if let Err(error) = command_result(result) {
+                if let Err(error) = finish_late(result) {
                     CommandDispatcher::send_error_to_source(&*source, error, &input);
                 }
             };
             self.plugin
                 .finish_in_time(Callback::Command(handler_id), call, report_late)
                 .await
-                .map_or(Ok(0), command_result)
+                .map_or(Ok(0), finish)
         })
     }
 }

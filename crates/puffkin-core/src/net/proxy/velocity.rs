@@ -162,7 +162,7 @@ pub fn receive_velocity_plugin_response(
 
 #[cfg(test)]
 mod tests {
-    use std::{error::Error, sync::Weak, time::Duration};
+    use std::{error::Error, sync::Weak};
 
     use puffkin_data::packet::CURRENT_MC_VERSION;
     use puffkin_protocol::{
@@ -173,7 +173,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::net::PacketRateLimiter;
+    use crate::{net::PacketRateLimiter, test_support::HANG_TIMEOUT};
 
     const SECRET: &str = "test-velocity-secret";
     const PLAYER_ID: Uuid = Uuid::from_u128(0x12345678_1234_5678_9abc_123456789abc);
@@ -212,8 +212,7 @@ mod tests {
         velocity_login(&mut connection).await;
 
         let mut decoder = TCPNetworkDecoder::new(BufReader::new(client));
-        let packet =
-            tokio::time::timeout(Duration::from_secs(5), decoder.get_raw_packet()).await??;
+        let packet = tokio::time::timeout(HANG_TIMEOUT, decoder.get_raw_packet()).await??;
         assert_eq!(packet.id, CLoginPluginRequest::to_id(CURRENT_MC_VERSION));
         let mut payload = &packet.payload[..];
         let message_id = payload.get_var_int()?.0;

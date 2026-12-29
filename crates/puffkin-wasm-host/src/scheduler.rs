@@ -243,7 +243,7 @@ fn run_task(server: &Arc<Server>, task: &ScheduledTask) {
             })
             .await
         {
-            tracing::error!(handler_id, %error, "Wasm scheduled task failed");
+            plugin.log_failure("a task", &error);
         }
     });
 }

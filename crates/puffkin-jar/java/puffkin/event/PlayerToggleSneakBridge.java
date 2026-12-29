@@ -18,9 +18,12 @@ public final class PlayerToggleSneakBridge extends Bridge {
         return made;
     }
 
-    public void write(int event, Event changed) {
+    public boolean write(int event, Event changed) {
         wit.event.PlayerToggleSneakEvent data = wit.event.Event.getPlayerToggleSneak(event);
+        if (data == null) {
+            return false;
+        }
         data.cancelled = ((PlayerToggleSneakEvent) changed).isCancelled();
-        wit.event.Event.setPlayerToggleSneak(event, data);
+        return wit.event.Event.setPlayerToggleSneak(event, data);
     }
 }

@@ -119,7 +119,10 @@ public final class Events implements PluginManager {
                     + " to " + RunningServer.plugin.getDescription().getFullName(), thrown);
             }
         }
-        group.bridge.write(event, made);
+        if (!group.bridge.write(event, made)) {
+            Log.write(Level.WARNING, null, made.getEventName() + " was over before the plugin "
+                + "finished with it, because it waited too long. Its changes were ignored", null);
+        }
     }
 
     public void clear() {

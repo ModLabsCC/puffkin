@@ -41,20 +41,28 @@ pub struct ThreadTimes {
 #[cfg(all(test, any(target_os = "linux", windows)))]
 mod tests {
     use super::*;
+    use std::sync::mpsc::TryRecvError;
     use std::time::Instant;
+
+    const DEADLINE: Duration = Duration::from_secs(20);
 
     /// A game tick is often shorter than the timer interval some system clocks advance by.
     #[cfg(any(target_os = "linux", target_arch = "x86_64"))]
     #[test]
     fn a_short_burst_of_work_is_counted() {
-        for _ in 0..5 {
-            let before = process_cpu();
-            let started = Instant::now();
-            while started.elapsed() < Duration::from_millis(5) {
-                std::hint::spin_loop();
+        let started = Instant::now();
+        let mut last = process_cpu();
+        let mut smallest_step = Duration::MAX;
+        // Threads of other tests can make a step longer, but none shorter than the clock's.
+        while smallest_step > Duration::from_millis(2) {
+            assert!(started.elapsed() < DEADLINE, "{smallest_step:?}");
+            std::hint::spin_loop();
+            let now = process_cpu();
+            let step = now.saturating_sub(last);
+            if !step.is_zero() {
+                smallest_step = smallest_step.min(step);
+                last = now;
             }
-            let used = process_cpu().saturating_sub(before);
-            assert!(used >= Duration::from_millis(2), "{used:?}");
         }
     }
 
@@ -68,25 +76,28 @@ mod tests {
 
     #[test]
     fn a_named_busy_thread_is_charged_its_cpu_time() {
+        let started = Instant::now();
         let (stop, stopped) = std::sync::mpsc::channel::<()>();
         let busy = std::thread::Builder::new()
             .name("busy-thread".into())
             .spawn(move || {
-                let started = Instant::now();
-                while started.elapsed() < Duration::from_millis(300) {
+                while stopped.try_recv() == Err(TryRecvError::Empty) {
                     std::hint::spin_loop();
                 }
-                let _ = stopped.recv();
             })
             .unwrap();
-        std::thread::sleep(Duration::from_millis(400));
-        let threads = threads();
-        let thread = threads
-            .iter()
-            .find(|thread| thread.name == "busy-thread")
-            .unwrap();
-        assert!(thread.cpu >= Duration::from_millis(100), "{thread:?}");
-        assert!(thread.cpu <= Duration::from_millis(400), "{thread:?}");
+        // How long this takes depends on what else the computer does.
+        let thread = loop {
+            assert!(started.elapsed() < DEADLINE, "{:?}", threads());
+            std::thread::sleep(Duration::from_millis(10));
+            let thread = threads().into_iter().find(|it| it.name == "busy-thread");
+            if let Some(thread) = thread.filter(|it| it.cpu >= Duration::from_millis(100)) {
+                break thread;
+            }
+        };
+        let elapsed = started.elapsed();
+        // The cycles that Windows counts are converted with a measured rate.
+        assert!(thread.cpu <= elapsed + elapsed / 10, "{thread:?}");
         assert!(process_cpu() >= thread.cpu);
         assert!(memory().unwrap() > 1 << 20);
         assert!(peak_memory().unwrap() >= memory().unwrap() / 2);

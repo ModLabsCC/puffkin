@@ -1,3 +1,4 @@
+use puffkin_plugin_runtime::{failure_message, failure_reason};
 use std::{
     any::Any,
     collections::HashMap,
@@ -41,9 +42,9 @@ pub enum PluginInitError {
     ComponentCacheWriteFailed(std::io::Error),
     #[error("Failed to instantiate plugin: {0}")]
     InstantiationFailed(wasmtime::Error),
-    #[error("Calling `init_plugin` failed: {0}")]
+    #[error("Calling `init_plugin` failed: {}", failure_message(.0))]
     CallInitPluginFailed(wasmtime::Error),
-    #[error("Calling `get_metadata` failed: {0}")]
+    #[error("Calling `get_metadata` failed: {}", failure_message(.0))]
     CallGetMetadataFailed(wasmtime::Error),
     #[error(
         "Invalid plugin name {0:?}: only ASCII letters, digits, '_' and '-' are allowed (max 64)"
@@ -301,13 +302,24 @@ impl WasmPlugin {
         };
         self.left_behind().insert(callback, progress);
         if !still_waits && !is_notification {
-            let name = self.name.get().map_or("unknown", String::as_str);
+            let name = self.display_name();
             tracing::warn!(
                 "Plugin {name} waits for something outside the server in {callback}, going on without it"
             );
         }
         drop(tokio::spawn(async move { late(call.result().await) }));
         None
+    }
+
+    /// Logs that a call failed. `callback` tells what the plugin was doing.
+    pub fn log_failure(&self, callback: impl fmt::Display, error: &wasmtime::Error) {
+        let name = self.display_name();
+        let reason = failure_reason(error);
+        tracing::error!("Plugin {name} failed in {callback}: {reason}");
+    }
+
+    fn display_name(&self) -> &str {
+        self.name.get().map_or("unknown", String::as_str)
     }
 
     fn left_behind(&self) -> std::sync::MutexGuard<'_, HashMap<Callback, CallProgress>> {

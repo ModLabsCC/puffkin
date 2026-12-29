@@ -1,6 +1,31 @@
 use std::{fmt, sync::Arc};
 
 use tokio::sync::watch;
+use wasmtime::WasmBacktrace;
+
+/// The whole `error`, with its cause before the backtrace, which is long.
+#[must_use]
+pub fn failure_message(error: &wasmtime::Error) -> String {
+    let backtrace = error
+        .downcast_ref::<WasmBacktrace>()
+        .map(ToString::to_string);
+    let causes = error
+        .chain()
+        .map(ToString::to_string)
+        .filter(|message| Some(message) != backtrace.as_ref());
+    let causes = causes.collect::<Vec<_>>().join(": ");
+    match backtrace {
+        Some(backtrace) => format!("{causes}\n{backtrace}"),
+        None => causes,
+    }
+}
+
+/// Why a call failed, in one line. The driver logs the backtrace.
+#[must_use]
+pub fn failure_reason(error: &wasmtime::Error) -> String {
+    let message = failure_message(error);
+    message.lines().next().unwrap_or_default().to_owned()
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DriverError {
