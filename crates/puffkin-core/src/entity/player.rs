@@ -303,6 +303,7 @@ impl BedrockPlayer<'_> {
         self.client_data().map(|d| d.graphics_mode)
     }
 }
+use crate::net::bedrock::custom_items::KnownItems;
 use crate::net::bedrock::play::{
     bedrock_inventory_slot, bedrock_player_inventory_slot,
     item_stack_request::ENCHANT_OPTION_NETWORK_ID, send_bedrock_inventory_slot,
@@ -1490,7 +1491,7 @@ impl Player {
 
     /// Bedrock remote-player spawn -> the `PlayerList` entry must precede `AddPlayer`.
     #[must_use]
-    pub fn bedrock_spawn_packets(&self) -> (CPlayerList, CAddPlayer) {
+    pub fn bedrock_spawn_packets(&self, known_items: KnownItems) -> (CPlayerList, CAddPlayer) {
         let entity = self.get_entity();
         let entity_id = i64::from(self.entity_id());
         let profile = &self.gameprofile;
@@ -1509,7 +1510,7 @@ impl Player {
             velocity: entity.velocity.load().to_f32_lossy(),
             rotation: Vector2::new(entity.pitch.load(), entity.yaw.load()),
             y_head_rotation: entity.head_yaw.load(),
-            carried_item: (&self.inventory.held_item()).into(),
+            carried_item: known_items.stack(&self.inventory.held_item()),
             player_game_type: self.gamemode.load().into(),
             entity_data,
             synced_properties: PropertySyncData::default(),
@@ -10015,22 +10016,23 @@ impl EntityBase for Player {
         client: &crate::net::bedrock::BedrockClient,
         send: &mut dyn FnMut(bytes::Bytes),
     ) {
-        let (player_list, add_player) = self.bedrock_spawn_packets();
+        let known_items = client.known_items();
+        let (player_list, add_player) = self.bedrock_spawn_packets(known_items);
         let main_hand = puffkin_protocol::bedrock::client::CMobEquipment {
             target_runtime_id: (self.entity_id() as u64).into(),
-            item: (&self.inventory.held_item()).into(),
+            item: known_items.stack(&self.inventory.held_item()),
             slot: 0,
             selected_slot: 0,
             container_id: 0,
         };
         let off_hand = puffkin_protocol::bedrock::client::CMobEquipment {
             target_runtime_id: (self.entity_id() as u64).into(),
-            item: (&self.inventory.get_slot(PlayerInventory::OFF_HAND_SLOT)).into(),
+            item: known_items.stack(&self.inventory.get_slot(PlayerInventory::OFF_HAND_SLOT)),
             slot: 0,
             selected_slot: 0,
             container_id: 119,
         };
-        let armor = self.living_entity.bedrock_armor_packet(&[]);
+        let armor = self.living_entity.bedrock_armor_packet(&[], known_items);
         for data in [
             client.serialize_packet(&player_list),
             client.serialize_packet(&add_player),
@@ -10972,6 +10974,7 @@ impl InventoryPlayer for Player {
                 };
                 use puffkin_protocol::codec::var_uint::VarUInt;
 
+                let known_items = bedrock.known_items();
                 let window_id = packet.window_id.0 as u32;
                 if window_id == 0 {
                     // Java's player screen also contains crafting, armor, and off-hand
@@ -10983,7 +10986,7 @@ impl InventoryPlayer for Player {
                         .read()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .iter()
-                        .map(NetworkItemStackDescriptor::from)
+                        .map(|stack| known_items.stack(stack))
                         .collect();
                     let inv_packet = CInventoryContent {
                         container_id: VarUInt(0),
@@ -11001,13 +11004,11 @@ impl InventoryPlayer for Player {
                     let armor_slots = if packet.slot_data.len() >= 9 {
                         packet.slot_data[5..9]
                             .iter()
-                            .map(|stack| NetworkItemStackDescriptor::from(&*stack.0))
+                            .map(|stack| known_items.stack(&stack.0))
                             .collect()
                     } else {
                         (0..4)
-                            .map(|i| {
-                                NetworkItemStackDescriptor::from(&self.inventory.get_slot(39 - i))
-                            })
+                            .map(|i| known_items.stack(&self.inventory.get_slot(39 - i)))
                             .collect()
                     };
                     let armor_packet = CInventoryContent {
@@ -11024,11 +11025,9 @@ impl InventoryPlayer for Player {
                     }
 
                     let offhand_desc = if packet.slot_data.len() > 45 {
-                        NetworkItemStackDescriptor::from(&*packet.slot_data[45].0)
+                        known_items.stack(&packet.slot_data[45].0)
                     } else {
-                        NetworkItemStackDescriptor::from(
-                            &self.inventory.get_slot(PlayerInventory::OFF_HAND_SLOT),
-                        )
+                        known_items.stack(&self.inventory.get_slot(PlayerInventory::OFF_HAND_SLOT))
                     };
                     let offhand_packet = CInventoryContent {
                         container_id: VarUInt(119),
@@ -11079,7 +11078,7 @@ impl InventoryPlayer for Player {
                         packet.slot_data.len().saturating_sub(trailing_slots);
                     let slots = packet.slot_data[..container_slot_count]
                         .iter()
-                        .map(|stack| NetworkItemStackDescriptor::from(&*stack.0))
+                        .map(|stack| known_items.stack(&stack.0))
                         .collect();
                     let bedrock_packet = CInventoryContent {
                         container_id: VarUInt(window_id),
@@ -11115,7 +11114,7 @@ impl InventoryPlayer for Player {
                                     dynamic_id: None,
                                 }),
                                 storage_item: None,
-                                item: NetworkItemStackDescriptor::from(&*stack.0),
+                                item: known_items.stack(&stack.0),
                             };
                             if let Ok(data) = bedrock.serialize_packet(&bedrock_packet) {
                                 bedrock.try_enqueue_packet(data);
@@ -11144,7 +11143,7 @@ impl InventoryPlayer for Player {
             ClientPlatform::Bedrock(bedrock) => {
                 use puffkin_protocol::bedrock::{
                     client::inventory_slot::CInventorySlot,
-                    network_item::{ContainerName, FullContainerName, NetworkItemStackDescriptor},
+                    network_item::{ContainerName, FullContainerName},
                 };
                 use puffkin_protocol::codec::var_uint::VarUInt;
 
@@ -11155,7 +11154,7 @@ impl InventoryPlayer for Player {
                     }
                 } else {
                     let slot_idx = packet.slot as usize;
-                    let item_desc = NetworkItemStackDescriptor::from(&*packet.slot_data.0);
+                    let item_desc = bedrock.known_items().stack(&packet.slot_data.0);
 
                     let trailing_slots = if window_type == Some(WindowType::Crafter3x3) {
                         PlayerInventory::MAIN_SIZE + 1
@@ -11223,7 +11222,7 @@ impl InventoryPlayer for Player {
                 };
                 use puffkin_protocol::codec::var_uint::VarUInt;
 
-                let item_desc = NetworkItemStackDescriptor::from(&*packet.stack.0);
+                let item_desc = bedrock.known_items().stack(&packet.stack.0);
                 let bedrock_packet = CInventoryContent {
                     container_id: VarUInt(59),
                     slots: vec![item_desc],

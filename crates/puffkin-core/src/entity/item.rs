@@ -12,7 +12,6 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag::Taggable;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::client::CAddItemActor;
-use puffkin_protocol::bedrock::network_item::ItemStackWrapper;
 use puffkin_protocol::bedrock::server::actor_event::{ActorEventID, SActorEvent};
 use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use puffkin_protocol::codec::var_int::VarInt;
@@ -1012,7 +1011,7 @@ impl EntityBase for ItemEntity {
             let packet = CAddItemActor {
                 target_actor_id: VarLong(runtime_id as i64),
                 target_runtime_id: VarULong(runtime_id),
-                item: ItemStackWrapper::from(&*item_stack),
+                item: client.known_items().wrapped_stack(&item_stack),
                 position: self.bedrock_pos().to_f32_lossy(),
                 velocity: entity.velocity.load().to_f32_lossy(),
                 entity_data: entity.bedrock_metadata(),

@@ -1179,20 +1179,13 @@ impl TextComponentBase {
     pub fn to_bedrock_style_codes(&self) -> String {
         let mut text = String::new();
 
-        if let Some(color) = &self.style.color {
-            match color {
-                Color::Named(named) => {
-                    let _ = write!(text, "§{}", named.to_legacy_char());
-                }
-                Color::Rgb(_rgb) => {
-                    // Bedrock doesn't strictly support Java's §x hex format.
-                    // Most Bedrock implementations fallback to Gray or ignore it.
-                }
-                Color::Reset => {
-                    // Explicitly handle the Reset variant
-                    text.push_str("§r");
-                }
+        // Bedrock has no codes for custom colors
+        match self.style.color.map(|color| color.downsample()) {
+            Some(Color::Named(named)) => {
+                let _ = write!(text, "§{}", named.to_legacy_char());
             }
+            Some(Color::Reset) => text.push_str("§r"),
+            Some(Color::Rgb(_)) | None => {}
         }
 
         if self.style.bold == Some(true) {
@@ -1225,8 +1218,14 @@ impl TextComponentBase {
 
     #[must_use]
     pub fn to_bedrock_legacy(&self, locale: Locale) -> String {
+        self.to_bedrock_legacy_inside("", locale)
+    }
+
+    /// `inherited` has the codes of the components around this one.
+    fn to_bedrock_legacy_inside(&self, inherited: &str, locale: Locale) -> String {
         // 1. Inject Bedrock formatting codes
         let mut text = self.to_bedrock_style_codes();
+        let codes = format!("{inherited}{text}");
 
         // 2. Resolve Content
         match &*self.content {
@@ -1238,11 +1237,10 @@ impl TextComponentBase {
             } => {
                 let translation =
                     get_bedrock_translation(translate, bedrock_translate.as_deref(), locale);
-                let parent_codes = text.clone();
                 text.push_str(&substitute_translation(&translation, with.clone(), |sub| {
-                    let rendered = sub.to_bedrock_legacy(locale);
+                    let rendered = sub.to_bedrock_legacy_inside(&codes, locale);
                     if rendered.contains('§') {
-                        format!("{rendered}§r{parent_codes}")
+                        format!("{rendered}§r{codes}")
                     } else {
                         rendered
                     }
@@ -1267,8 +1265,11 @@ impl TextComponentBase {
         }
 
         // 3. Recursively append extra components
-        for child in &self.extra {
-            text.push_str(&child.to_bedrock_legacy(locale));
+        for (index, child) in self.extra.iter().enumerate() {
+            if index > 0 {
+                text.push_str(&codes);
+            }
+            text.push_str(&child.to_bedrock_legacy_inside(&codes, locale));
             // Bedrock styles bleed into subsequent text. We append a reset code
             // to ensure child styles are properly isolated from one another.
             text.push_str("§r");

@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Displays to compare between a Java and a Bedrock client",
+    "min_format": 129,
+    "max_format": 129
+  }
+}

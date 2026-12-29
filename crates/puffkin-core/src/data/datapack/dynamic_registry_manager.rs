@@ -961,7 +961,7 @@ mod tests {
 
     #[test]
     fn clients_get_entries_with_items_they_know() {
-        custom_item::add("registry_test:ruby", &Item::EMERALD, Vec::new()).unwrap();
+        custom_item::add("registry_test:ruby", &Item::EMERALD, Vec::new(), None).unwrap();
         let dialog = serde_json::json!({"body": [{"item": {"id": "registry_test:ruby"}}]});
         let dialog = RegistryEntryData {
             entry_id: "test:shop".to_owned(),

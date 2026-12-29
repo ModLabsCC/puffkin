@@ -21,7 +21,6 @@ use puffkin_protocol::{
         },
         network_item::{
             ContainerName, FullContainerName, NetworkItemDescriptor, NetworkItemStackDescriptor,
-            stack_from_bedrock,
         },
         server::{
             actor_event::{ActorEventID, SActorEvent},
@@ -60,7 +59,10 @@ use puffkin_inventory::Inventory;
 use crate::{
     block::{BlockHitResult, registry::BlockActionResult},
     entity::{EntityBase, player::Player},
-    net::{DisconnectReason, bedrock::BedrockClient},
+    net::{
+        DisconnectReason,
+        bedrock::{BedrockClient, custom_items::stack_from_client},
+    },
     plugin::player::{
         item_held::PlayerItemHeldEvent,
         player_chat::PlayerChatEvent,
@@ -80,20 +82,14 @@ fn descriptor_to_stack(desc: &NetworkItemDescriptor) -> ItemStack {
     if desc.id.0 == 0 || desc.stack_size == 0 {
         ItemStack::EMPTY.clone()
     } else {
-        stack_from_bedrock(desc.id.0 as i16, desc.aux_value.0).map_or_else(
-            || {
-                tracing::warn!(
-                    "Failed to map bedrock item id {} and data {} to Java item",
-                    desc.id.0,
-                    desc.aux_value.0
-                );
-                ItemStack::EMPTY.clone()
-            },
-            |mut stack| {
-                stack.item_count = desc.stack_size as u8;
-                stack
-            },
-        )
+        stack_from_client(desc).unwrap_or_else(|| {
+            tracing::warn!(
+                "Failed to map bedrock item id {} and data {} to Java item",
+                desc.id.0,
+                desc.aux_value.0
+            );
+            ItemStack::EMPTY.clone()
+        })
     }
 }
 
@@ -195,7 +191,7 @@ pub(crate) fn send_bedrock_inventory_slot(
     if container_name == ContainerName::Offhand {
         bedrock.try_enqueue_client_packet(&CInventoryContent {
             container_id: VarUInt(container_id),
-            slots: vec![NetworkItemStackDescriptor::from(stack)],
+            slots: vec![bedrock.known_items().stack(stack)],
             full_container_name: FullContainerName {
                 container_name,
                 dynamic_id: None,
@@ -213,7 +209,7 @@ pub(crate) fn send_bedrock_inventory_slot(
             dynamic_id: None,
         }),
         storage_item: None,
-        item: NetworkItemStackDescriptor::from(stack),
+        item: bedrock.known_items().stack(stack),
     });
 }
 
