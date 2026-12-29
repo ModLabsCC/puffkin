@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::io::{Error, ErrorKind, Read, Write};
 use std::num::NonZero;
 
@@ -303,6 +304,8 @@ pub fn bedrock_enchantment_id(name: &str) -> Option<i16> {
 }
 
 const OPAQUE: i32 = 0xFF << 24;
+/// The client writes names of stacks in italics, which Java only does for custom names.
+const NAME_PREFIX: &str = "§r";
 
 /// The name of an item that isn't the one of its base, which the client uses otherwise.
 fn own_item_name(stack: &ItemStack) -> Option<&ItemNameImpl> {
@@ -314,15 +317,30 @@ fn own_item_name(stack: &ItemStack) -> Option<&ItemNameImpl> {
 
 /// Converts the item's name, lore, enchantments, dye and trim to Bedrock item NBT.
 fn bedrock_item_nbt(stack: &ItemStack) -> Nbt {
-    let legacy_text = |text: &TextComponent| text.0.to_bedrock_legacy(Locale::EnUs);
+    // Strings of this NBT cannot be longer. All texts share it, as an item can have 256 lines.
+    let mut room = usize::from(u16::MAX) - NAME_PREFIX.len();
+    let mut legacy_text = |text: &TextComponent| {
+        if room == 0 {
+            return String::new();
+        }
+        let mut text = text.0.to_bedrock_legacy(Locale::EnUs);
+        if text.len() > room {
+            text.truncate(text.floor_char_boundary(room));
+            room = 0;
+        }
+        room -= text.len().min(room);
+        text
+    };
     let mut root = NbtCompound::new();
 
     let mut display = NbtCompound::new();
     if let Some(custom_name) = stack.get_data_component::<CustomNameImpl>() {
         display.put_string("Name", legacy_text(&custom_name.name));
     } else if let Some(name) = own_item_name(stack) {
-        // The client writes names of stacks in italics, which Java only does for custom names
-        display.put_string("Name", format!("§r{}", legacy_text(&name.text())));
+        display.put_string(
+            "Name",
+            format!("{NAME_PREFIX}{}", legacy_text(&name.text())),
+        );
     }
     let enchantments = stack
         .get_data_component::<EnchantmentsImpl>()
@@ -339,12 +357,12 @@ fn bedrock_item_nbt(stack: &ItemStack) -> Nbt {
     let added = enchantments
         .clone()
         .filter(|(enchantment, _)| !enchantment.is_built_in())
-        .map(|(enchantment, level)| legacy_text(&enchantment.get_fullname(*level)));
+        .map(|(enchantment, level)| Cow::Owned(enchantment.get_fullname(*level)));
     let lore = stack.get_data_component::<LoreImpl>();
-    let lore = lore.iter().flat_map(|lore| &lore.lines).map(legacy_text);
+    let lore = lore.iter().flat_map(|lore| &lore.lines).map(Cow::Borrowed);
     let lines: Vec<_> = added
         .chain(lore)
-        .map(|line| NbtTag::String(line.into()))
+        .map(|line| NbtTag::String(legacy_text(&line).into()))
         .collect();
     if !lines.is_empty() {
         display.put_list("Lore", lines);
@@ -1014,6 +1032,20 @@ mod tests {
         assert_eq!(name(&stack).as_deref(), Some("§rRuby"));
         stack.set_custom_name("Mine".to_owned());
         assert_eq!(name(&stack).as_deref(), Some("Mine"));
+    }
+
+    #[test]
+    fn long_item_texts_fit_into_bedrocks_nbt() {
+        let mut stack = ItemStack::new(1, &Item::GOLDEN_APPLE);
+        let long = TextComponent::text("§".repeat(40_000));
+        stack.set_data_component(ItemNameImpl::Text(long.clone()));
+        stack.set_data_component(LoreImpl {
+            lines: vec![long; 256],
+        });
+        let extra_data = NetworkItemStackDescriptor::from(&stack).extra_data;
+
+        assert!(extra_data.len() < 70_000);
+        assert!(read_user_data(extra_data, false).is_ok());
     }
 
     #[test]
