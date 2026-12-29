@@ -34,12 +34,15 @@ for number in range(11):
     add(f"dragon_phase_{number}", *dragon(number))
 
 
-@situation
-def portals():
+def nether_portal(*first):
     frame = ["fill 4 -60 5 7 -56 5 obsidian", "fill 5 -59 5 6 -57 5 nether_portal[axis=x]"]
-    actions = [*commands(1, *frame), *commands(3, "summon pig 5.5 -59 5.5", "tp steve 6.5 -59 5.5")]
+    actions = [*commands(1, *first, *frame), *commands(3, "summon pig 5.5 -59 5.5", "tp steve 6.5 -59 5.5")]
     views = [{"dimension": "minecraft:the_nether", "region": [[-20, 30, -20], [20, 100, 20]]}]
     return 160, actions, {"dimensions": True, "views": views, "entities": [steve(client=True, game_mode="survival")]}
+
+
+add("portals", *nether_portal())
+add("portals_closed_by_rule", *nether_portal("gamerule allow_entering_nether_using_portals false"))
 
 
 @situation

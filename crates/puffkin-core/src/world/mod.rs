@@ -1887,6 +1887,16 @@ impl World {
         }
     }
 
+    /// Vanilla `ServerLevel.isAllowedToEnterPortal`.
+    pub fn is_allowed_to_enter_portal(&self, to_world: &Self) -> bool {
+        to_world.dimension != Dimension::THE_NETHER
+            || self
+                .level_info
+                .load()
+                .game_rules
+                .allow_entering_nether_using_portals
+    }
+
     /// Vanilla `GameRules.set`. Returns whether `value` was applied.
     pub fn set_game_rule(&self, rule: &GameRule, value: GameRuleValue<i64, bool>) -> bool {
         let current_info = self.level_info.load();
