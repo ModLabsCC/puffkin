@@ -250,7 +250,7 @@ impl TextComponentBase {
                 }
                 ClickEvent::ShowDialog { dialog } => {
                     click_tag.put_string("action", "show_dialog".to_string());
-                    click_tag.put("dialog", dialog.to_nbt());
+                    click_tag.put("dialog", dialog.dialog_for_client().to_nbt());
                 }
                 ClickEvent::Custom { id, payload } => {
                     click_tag.put_string("action", "custom".to_string());
@@ -721,7 +721,8 @@ impl TextComponentBase {
                         "action".to_string(),
                         serde_json::Value::String("show_dialog".to_string()),
                     );
-                    click_map.insert("dialog".to_string(), dialog.0.as_ref().clone());
+                    let dialog = dialog.dialog_for_client().into_owned();
+                    click_map.insert("dialog".to_string(), *dialog.0);
                 }
                 ClickEvent::Custom { id, payload } => {
                     click_map.insert(

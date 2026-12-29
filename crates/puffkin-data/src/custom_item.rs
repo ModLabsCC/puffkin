@@ -11,6 +11,7 @@ use std::sync::{LazyLock, RwLock};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::text::TextComponent;
+use puffkin_util::text::click::DIALOG_FOR_CLIENTS;
 use puffkin_util::text::hover::{ITEM_FOR_CLIENTS, ItemComponents};
 
 use crate::data_component::DataComponent;
@@ -91,6 +92,7 @@ static ITEMS: LazyLock<RwLock<Items>> = LazyLock::new(|| {
     let mut items = Items::default();
     items.add(MISSING, &Item::PAPER, patch).unwrap();
     let _ = ITEM_FOR_CLIENTS.set(show_item);
+    let _ = DIALOG_FOR_CLIENTS.set(show_items);
     RwLock::new(items)
 });
 
@@ -197,6 +199,48 @@ pub fn show_block_entity(nbt: &mut NbtCompound) {
             _ => {}
         }
     }
+}
+
+/// Turns the custom items that a dialog or an entry of a registry names into what clients know,
+/// and tells if there were any. A client leaves over any other.
+pub fn show_items(nbt: &mut NbtCompound) -> bool {
+    let mut changed = false;
+    for (key, value) in &mut nbt.child_tags {
+        let names = matches!(&**key, "items" | "supported_items" | "primary_items");
+        changed |= match value {
+            NbtTag::String(name) if names => show_name(name),
+            NbtTag::String(name) if &**key == "item" => {
+                let mut item = NbtCompound::new();
+                item.put_string("id", name.to_string());
+                let custom = change_nbt(&mut item, show_to_client);
+                if custom {
+                    *value = NbtTag::Compound(item);
+                }
+                custom
+            }
+            NbtTag::Compound(inside) => {
+                (&**key == "item" && change_nbt(inside, show_to_client)) || show_items(inside)
+            }
+            NbtTag::List(values) => values.iter_mut().fold(false, |changed, value| {
+                changed
+                    | match value {
+                        NbtTag::String(name) if names => show_name(name),
+                        NbtTag::Compound(inside) => show_items(inside),
+                        _ => false,
+                    }
+            }),
+            _ => false,
+        };
+    }
+    changed
+}
+
+fn show_name(name: &mut Box<str>) -> bool {
+    let custom = Item::from_registry_key(name).filter(|item| item.custom.is_some());
+    if let Some(item) = custom {
+        *name = item.base().full_name().into();
+    }
+    custom.is_some()
 }
 
 /// What the tooltip of the item `name` shows, see [`ITEM_FOR_CLIENTS`].
@@ -587,7 +631,50 @@ mod tests {
     }
 
     #[test]
+    fn dialogs_and_registry_entries_show_the_base() {
+        ruby("test:listed");
+        let shown = |json: serde_json::Value| {
+            let nbt = puffkin_util::text::hover::json_to_nbt(&json);
+            let mut nbt = nbt.extract_compound().unwrap().clone();
+            let changed = show_items(&mut nbt);
+            (changed, nbt)
+        };
+        let (changed, enchantment) = shown(serde_json::json!({
+            "supported_items": ["test:listed", "minecraft:stick"],
+            "primary_items": "test:listed",
+            "exclusive_set": "test:listed",
+        }));
+        assert!(changed);
+        assert_eq!(
+            enchantment.get_list("supported_items").unwrap(),
+            ["minecraft:apple", "minecraft:stick"].map(|name| NbtTag::String(name.into()))
+        );
+        assert_eq!(
+            enchantment.get_string("primary_items"),
+            Some("minecraft:apple")
+        );
+        assert_eq!(enchantment.get_string("exclusive_set"), Some("test:listed"));
+
+        let body = |item: serde_json::Value| shown(serde_json::json!({"body": [{"item": item}]}));
+        for item in [
+            serde_json::json!("test:listed"),
+            serde_json::json!({"id": "test:listed", "count": 3}),
+        ] {
+            let (changed, dialog) = body(item);
+            assert!(changed);
+            let body = dialog.get_list("body").unwrap()[0].extract_compound();
+            let item = body.unwrap().get_compound("item").unwrap();
+            let stack = ItemStack::read_item_stack(item).unwrap();
+            assert_eq!(stack.item, &Item::APPLE);
+            assert_eq!(stack.translated_name(), name("Ruby").text());
+        }
+        assert!(!body(serde_json::json!({"id": "minecraft:stick"})).0);
+        assert!(!shown(serde_json::json!({"items": "#test:gems"})).0);
+    }
+
+    #[test]
     fn text_shows_the_base() {
+        use puffkin_util::text::click::{ClickEvent, ClickPayload};
         use puffkin_util::text::hover::HoverEvent;
 
         ruby("test:in_text");
@@ -618,6 +705,18 @@ mod tests {
         );
         assert_eq!(hover("test:not_in_text").item, &Item::PAPER);
         assert_eq!(hover("minecraft:stick").item, &Item::STICK);
+
+        let click = TextComponent::text("x").click_event(ClickEvent::ShowDialog {
+            dialog: ClickPayload(Box::new(
+                serde_json::json!({"body": {"item": "test:in_text"}}),
+            )),
+        });
+        let version = crate::packet::CURRENT_MC_VERSION;
+        let nbt = format!("{:?}", click.0.to_nbt_tag_for_version(&version));
+        assert!(nbt.contains(r#""minecraft:apple""#), "{nbt}");
+        let json = click.0.to_json_value_for_version(&version);
+        let item = &json["click_event"]["dialog"]["body"]["item"];
+        assert_eq!(item["id"], "minecraft:apple");
     }
 
     #[test]

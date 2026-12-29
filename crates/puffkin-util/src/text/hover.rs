@@ -45,7 +45,7 @@ impl ItemComponents {
     }
 }
 
-fn nbt_to_json(tag: &puffkin_nbt::tag::NbtTag) -> serde_json::Value {
+pub(super) fn nbt_to_json(tag: &puffkin_nbt::tag::NbtTag) -> serde_json::Value {
     use puffkin_nbt::tag::NbtTag;
     match tag {
         NbtTag::End => serde_json::Value::Null,
