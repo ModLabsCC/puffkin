@@ -1779,6 +1779,7 @@ impl ProtoChunk {
                     biome_step,
                 ));
 
+                let mut lookup = multi.chunk_lookup();
                 let biomes_per_section = biome_coords::from_block(CHUNK_DIM as i32);
                 for i in bottom_section..=top_section {
                     let start_block_y = section_coords::section_to_block(i);
@@ -1786,12 +1787,13 @@ impl ProtoChunk {
                     for x in 0..biomes_per_section {
                         for y in 0..biomes_per_section {
                             for z in 0..biomes_per_section {
-                                let biome = multi.biome(
+                                let climate = multi_noise_sampler.sample(
                                     start_biome_x + x,
                                     start_biome_y + y,
                                     start_biome_z + z,
-                                    multi_noise_sampler,
                                 );
+                                let column = (x * biomes_per_section + z) as usize;
+                                let biome = lookup.biome(column, &climate);
                                 let index = self.local_biome_pos_to_biome_index(
                                     x,
                                     start_biome_y + y - min_biome_y,
