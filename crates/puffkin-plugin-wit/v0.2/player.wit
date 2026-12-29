@@ -840,6 +840,8 @@ interface player {
 
     /// A handle to a player on the server.
     resource player {
+        /// Returns another handle to the same player, to keep or to pass on.
+        clone: func () -> player;
         /// Returns the player as an entity.
         as-entity: func () -> entity;
         /// Returns the player's unique UUID as a string.

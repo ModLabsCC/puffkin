@@ -36,11 +36,17 @@
 //!
 //! # Where to look
 //!
-//! * [`EventHandler`] is the trait you implement
+//! * [`Context::listen`] and [`Context::listen_mut`] take a closure
+//! * [`EventHandler`] is the trait for handlers that need more, such as another priority
 //! * [`Context::register_event_handler`] registers it and explains `blocking`
 //! * [`unregister_event_handler`] drops a handler again
 
-use std::{fmt, marker::PhantomData, sync::Arc};
+use std::{
+    fmt,
+    marker::PhantomData,
+    ops::{Deref, DerefMut},
+    sync::Arc,
+};
 
 pub use crate::host::event::{Event, EventPriority, EventType, TeleportCause, TeleportDetails};
 use crate::{
@@ -225,6 +231,95 @@ impl<E: EventKind, H: EventHandler<E>> ErasedEventHandler for HandlerWrapper<E, 
     }
 }
 
+/// The event a closure of [`Context::listen_mut`] may change
+///
+/// It reads and writes like the record itself. The server only gets it back if something in it was
+/// borrowed mutably, so a handler that leaves most events alone does not pay for a second call
+pub struct EventMut<E> {
+    data: E,
+    changed: bool,
+}
+
+impl<E> Deref for EventMut<E> {
+    type Target = E;
+
+    fn deref(&self) -> &E {
+        &self.data
+    }
+}
+
+impl<E> DerefMut for EventMut<E> {
+    fn deref_mut(&mut self) -> &mut E {
+        self.changed = true;
+        &mut self.data
+    }
+}
+
+struct Watcher<E, F> {
+    handler: F,
+    _kind: PhantomData<fn() -> E>,
+}
+
+impl<E, F> ErasedEventHandler for Watcher<E, F>
+where
+    E: EventKind,
+    F: AsyncFn(Server, E) + Send + Sync,
+{
+    fn handle_erased<'a>(&'a self, server: Server, event: &'a Event) -> LocalBoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Ok(data) = E::get(event) {
+                (self.handler)(server, data).await;
+            }
+        })
+    }
+}
+
+struct Editor<E, F> {
+    handler: F,
+    _kind: PhantomData<fn() -> E>,
+}
+
+impl<E, F> ErasedEventHandler for Editor<E, F>
+where
+    E: EventKind,
+    F: AsyncFn(Server, &mut EventMut<E>) + Send + Sync,
+{
+    fn handle_erased<'a>(&'a self, server: Server, event: &'a Event) -> LocalBoxFuture<'a, ()> {
+        Box::pin(async move {
+            let Ok(data) = E::get(event) else { return };
+            let mut data = EventMut {
+                data,
+                changed: false,
+            };
+            (self.handler)(server, &mut data).await;
+            if data.changed && data.data.set(event).is_err() {
+                tracing::warn!(
+                    "A change to {:?} came too late, because its handler waited for too long",
+                    E::EVENT_TYPE
+                );
+            }
+        })
+    }
+}
+
+struct RawHandler<F>(F);
+
+impl<F: AsyncFn(&Event) + Send + Sync> ErasedEventHandler for RawHandler<F> {
+    fn handle_erased<'a>(&'a self, _server: Server, event: &'a Event) -> LocalBoxFuture<'a, ()> {
+        Box::pin((self.0)(event))
+    }
+}
+
+/// Listens for this crate itself, which has no [`Context`] when it needs an event
+pub(crate) fn listen_raw(
+    event_type: EventType,
+    blocking: bool,
+    handler: impl AsyncFn(&Event) + Send + Sync + 'static,
+) {
+    let id = EVENT_HANDLERS.register(Arc::new(RawHandler(handler)));
+    crate::host::event::register_handler(id, event_type, EventPriority::Normal, blocking);
+}
+
 pub(crate) async fn dispatch(event_id: u32, server: Server, event: &Event) {
     // The registry lock is released before the handler runs
     if let Some(handler) = EVENT_HANDLERS.get(event_id) {
@@ -266,10 +361,77 @@ impl Context {
         E: EventKind + 'static,
         H: EventHandler<E>,
     {
-        let id = EVENT_HANDLERS.register(Arc::new(HandlerWrapper {
+        let handler = Arc::new(HandlerWrapper {
             handler,
             _kind: PhantomData::<fn() -> E>,
-        }));
+        });
+        self.register_erased::<E>(handler, event_priority, blocking)
+    }
+
+    /// Calls a closure for every event of one kind and returns its handler id
+    ///
+    /// The closure gets the event as it was, and the server does not wait for it. To change or
+    /// cancel an event, use [`listen_mut`](Self::listen_mut)
+    ///
+    /// The priority is [`EventPriority::Normal`]. [`unregister_event_handler`] takes the id
+    ///
+    /// # Examples
+    ///
+    /// ```rust,ignore
+    /// context.listen::<PlayerJoinEvent>(async |_server, join| {
+    ///     let text = TextComponent::text("Good to see you!");
+    ///     join.player.send_system_message(text, false);
+    /// });
+    /// ```
+    pub fn listen<E: EventKind + 'static>(
+        &self,
+        handler: impl AsyncFn(Server, E) + Send + Sync + 'static,
+    ) -> u32 {
+        let handler = Arc::new(Watcher {
+            handler,
+            _kind: PhantomData::<fn() -> E>,
+        });
+        self.register_erased::<E>(handler, EventPriority::Normal, false)
+    }
+
+    /// Calls a closure that can change or cancel every event of one kind and returns its handler id
+    ///
+    /// The server waits for the closure and then takes over what it changed. If the closure waits
+    /// for something outside the server, the [module docs](self) say when that is too late. The
+    /// change is lost then, and the log says so
+    ///
+    /// Write it as `async |server, event| { .. }`. The event is borrowed, so `|server, event| async
+    /// move { .. }` does not compile here
+    ///
+    /// The priority is [`EventPriority::Normal`]. [`unregister_event_handler`] takes the id
+    ///
+    /// # Examples
+    ///
+    /// ```rust,ignore
+    /// context.listen_mut::<PlayerChatEvent>(async |_server, chat| {
+    ///     if !chat.player.has_permission("chat.send".into()).await {
+    ///         chat.cancelled = true;
+    ///     }
+    /// });
+    /// ```
+    pub fn listen_mut<E: EventKind + 'static>(
+        &self,
+        handler: impl AsyncFn(Server, &mut EventMut<E>) + Send + Sync + 'static,
+    ) -> u32 {
+        let handler = Arc::new(Editor {
+            handler,
+            _kind: PhantomData::<fn() -> E>,
+        });
+        self.register_erased::<E>(handler, EventPriority::Normal, true)
+    }
+
+    fn register_erased<E: EventKind>(
+        &self,
+        handler: Arc<dyn ErasedEventHandler>,
+        event_priority: EventPriority,
+        blocking: bool,
+    ) -> u32 {
+        let id = EVENT_HANDLERS.register(handler);
         self.register_event(id, E::EVENT_TYPE, event_priority, blocking);
         id
     }
@@ -279,12 +441,12 @@ impl Context {
 ///
 /// The handler, and everything its struct owns, is released; a dispatch already running keeps its
 /// own handle and finishes
-///
-/// The WIT has no `unregister-event`, so the host is not told: it keeps dispatching to the
-/// id until the plugin unloads, and each of those calls now does nothing. For a blocking handler
-/// that is a round trip with no effect
 pub fn unregister_event_handler(handler_id: u32) -> bool {
-    EVENT_HANDLERS.take(handler_id).is_some()
+    let was_registered = EVENT_HANDLERS.take(handler_id).is_some();
+    if was_registered {
+        crate::host::event::unregister_handler(handler_id);
+    }
+    was_registered
 }
 
 // Implements `EventKind` for each record and re-exports it from this module

@@ -6,11 +6,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod settings;
+
 use proc_macro::TokenStream;
 use proc_macro2::Literal;
 use quote::quote;
-use syn::{Error, LitStr, parse_macro_input};
+use syn::{DeriveInput, Error, LitStr, parse_macro_input};
 use zip::{ZipWriter, write::SimpleFileOptions};
+
+const NOT_UNICODE: &str = "a file name is not valid Unicode";
 
 /// Puts the data pack in a folder of the plugin's project into the plugin file.
 ///
@@ -37,9 +41,59 @@ pub fn data_pack(input: TokenStream) -> TokenStream {
         .into()
 }
 
-fn embed(folder: &LitStr) -> Result<proc_macro2::TokenStream, String> {
+/// The languages in a folder of the plugin's project, for `Messages::new`.
+///
+/// The path starts at the folder of the plugin's `Cargo.toml`. Every `.toml` file in the folder is
+/// a language and has its name, such as `en_us.toml`.
+///
+/// Changes to a file rebuild the plugin. Cargo does not notice new files, so save a source file
+/// after adding one.
+#[proc_macro]
+pub fn languages(input: TokenStream) -> TokenStream {
+    let folder = parse_macro_input!(input as LitStr);
+    embed_languages(&folder)
+        .unwrap_or_else(|message| Error::new(folder.span(), message).into_compile_error())
+        .into()
+}
+
+fn embed_languages(folder: &LitStr) -> Result<proc_macro2::TokenStream, String> {
+    let root = in_project(folder)?;
+    let mut files = Vec::new();
+    collect_files(&root, &mut files).map_err(|error| format!("{}: {error}", root.display()))?;
+    files.retain(|file| {
+        file.extension()
+            .is_some_and(|extension| extension == "toml")
+    });
+    if files.is_empty() {
+        return Err(format!("there is no language in {}", root.display()));
+    }
+    files.sort();
+    let names = files.iter().map(|file| file.file_stem()?.to_str());
+    let names = names.collect::<Option<Vec<_>>>().ok_or(NOT_UNICODE)?;
+    let paths = files.iter().map(|file| file.to_str());
+    let paths = paths.collect::<Option<Vec<_>>>().ok_or(NOT_UNICODE)?;
+    Ok(quote!(&[#((#names, ::core::include_str!(#paths))),*]))
+}
+
+fn in_project(folder: &LitStr) -> Result<PathBuf, String> {
     let project = env::var_os("CARGO_MANIFEST_DIR").ok_or("CARGO_MANIFEST_DIR is not set")?;
-    let root = Path::new(&project).join(folder.value());
+    Ok(Path::new(&project).join(folder.value()))
+}
+
+/// Makes a file with settings out of a struct, see the module `settings`.
+///
+/// `#[default(...)]` on a field says what it starts with, and `#[settings(file = "...")]` on the
+/// struct which file it is in. An enum becomes a value for such a file.
+#[proc_macro_derive(Settings, attributes(default, settings))]
+pub fn derive_settings(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    settings::derive(&input)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+fn embed(folder: &LitStr) -> Result<proc_macro2::TokenStream, String> {
+    let root = in_project(folder)?;
     if !root.join("data").is_dir() {
         return Err(format!("there is no data folder in {}", root.display()));
     }
@@ -51,7 +105,7 @@ fn embed(folder: &LitStr) -> Result<proc_macro2::TokenStream, String> {
     let zip = Literal::byte_string(&zip);
     let paths = files
         .iter()
-        .map(|file| file.to_str().ok_or("a file name is not valid Unicode"))
+        .map(|file| file.to_str().ok_or(NOT_UNICODE))
         .collect::<Result<Vec<_>, _>>()?;
     // Cargo rebuilds the plugin when an included file changes. The constant has a name so a second
     // pack does not compile: the linker would join the two.

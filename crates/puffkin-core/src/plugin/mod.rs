@@ -76,7 +76,7 @@ pub fn caller_stands_still() -> bool {
 
 /// Bump this whenever the public plugin API or any event layout changes in a way
 /// that makes old binary plugins incompatible.
-pub const PLUGIN_API_VERSION: u32 = 36;
+pub const PLUGIN_API_VERSION: u32 = 37;
 
 pub(crate) const PLUGIN_DIR: &str = "./plugins";
 // Older decisions were keyed by a declared name or a separate read of the path.
@@ -154,6 +154,11 @@ pub trait DynEventHandler: Send + Sync {
 
     /// Returns the plugin that registered this handler, when applicable.
     fn source(&self) -> Option<&str> {
+        None
+    }
+
+    /// Returns the ID the plugin gave this handler, when it has one.
+    fn handler_id(&self) -> Option<u32> {
         None
     }
 }
@@ -2330,6 +2335,20 @@ impl PluginManager {
 
     /// Takes a plugin's handlers off the map and returns them.
     pub fn unregister_handlers(&self, source: &str) -> Vec<Arc<dyn DynEventHandler>> {
+        self.take_handlers(|handler| handler.source() == Some(source))
+    }
+
+    /// Takes the handler that a plugin registered with this ID off the map.
+    pub fn unregister_handler(&self, source: &str, handler_id: u32) {
+        self.take_handlers(|handler| {
+            handler.handler_id() == Some(handler_id) && handler.source() == Some(source)
+        });
+    }
+
+    fn take_handlers(
+        &self,
+        is_taken: impl Fn(&dyn DynEventHandler) -> bool,
+    ) -> Vec<Arc<dyn DynEventHandler>> {
         let mut removed = Vec::new();
         self.handlers.rcu(|handlers| {
             // rcu retries on a concurrent change, only the last attempt counts
@@ -2337,7 +2356,7 @@ impl PluginManager {
             let mut new_handlers = (**handlers).clone();
             new_handlers.retain(|_, handlers| {
                 handlers.retain(|handler| {
-                    let keep = handler.source() != Some(source);
+                    let keep = !is_taken(&**handler);
                     if !keep {
                         removed.push(Arc::clone(handler));
                     }
