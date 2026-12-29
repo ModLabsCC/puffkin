@@ -27,6 +27,8 @@ pub use puffkin_plugin_macros::{Settings, data_pack, languages};
 pub use registry::LocalBoxFuture;
 
 pub mod block;
+pub mod cooldown;
+pub mod countdown;
 pub mod datapack;
 pub mod enchantment;
 mod entity_data;
@@ -115,6 +117,8 @@ pub use wit::puffkin::plugin::{
 // Convenience re-exports of commonly-used plugin types so plugin authors can
 // name them directly (e.g. build an `ItemStack` for a GUI or `/give`).
 pub use block::{BlockStateTypeExt, BlockTypeExt, IntoBlockKey};
+pub use cooldown::Cooldowns;
+pub use countdown::{Countdown, RunningCountdown};
 pub use damage_types_wit::DamageType;
 pub use datapack::{DatapackInfo, DatapackManager, EnablePosition};
 pub use display::{
