@@ -1,6 +1,5 @@
 """Checks what the website gets to see. Run: python3 -m unittest discover -s ci"""
 
-import json
 import unittest
 
 import status
@@ -115,7 +114,7 @@ class StatusTests(unittest.TestCase):
                 status.read(PARITY, STATUS.replace(old, new))
 
     def test_understands_the_real_files(self):
-        got = json.loads(status.main())
+        got = status.files()
         self.assertGreater(got["parity"]["scenarios"]["matches"], 0)
         self.assertGreater(len(got["parity"]["categories"]), 10)
         self.assertIn("puffkin", [server["id"] for server in got["benchmarks"]["servers"]])
