@@ -1,6 +1,5 @@
-use crate::ClientPacket;
-use crate::VarInt;
-use crate::ser::NetworkWriteExt;
+use crate::ser::{NetworkReadExt, NetworkWriteExt};
+use crate::{ClientPacket, ServerPacket, VarInt};
 use puffkin_data::packet::clientbound::play::{ANIMATE, SWING_ANIMATION};
 use puffkin_macros::java_packet;
 use puffkin_util::version::JavaMinecraftVersion;
@@ -48,6 +47,30 @@ impl ClientPacket for CEntityAnimation {
         };
         write.write_u8(animation)?;
         Ok(())
+    }
+}
+
+impl<'a> ServerPacket<'a> for CEntityAnimation {
+    fn read(
+        read: &mut &'a [u8],
+        version: &JavaMinecraftVersion,
+    ) -> Result<Self, crate::ReadingError> {
+        let entity_id = read.get_var_int()?;
+        let animation = read.get_u8()?;
+        let animation = if *version >= JavaMinecraftVersion::V_26_3 {
+            match animation {
+                0 => 2, // Leave bed
+                1 => 4, // Critical effect
+                2 => 5, // Magic critical effect
+                other => other,
+            }
+        } else {
+            animation
+        };
+        Ok(Self {
+            entity_id,
+            animation,
+        })
     }
 }
 

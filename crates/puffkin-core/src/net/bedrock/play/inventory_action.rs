@@ -1,6 +1,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::item::registry::should_try_block_placement;
+use crate::world::areas::rule;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_protocol::bedrock::server::inventory_transaction::HandSlot;
 
@@ -506,7 +507,10 @@ impl BedrockClient {
                 };
 
                 let world = player.world();
-                let Some(target) = world.get_entity_by_id(target_runtime_id) else {
+                let Some(target) = world
+                    .get_entity_by_id(target_runtime_id)
+                    .or_else(|| world.get_shown_entity(target_runtime_id))
+                else {
                     return;
                 };
                 if !player.can_interact_with_entity(target.as_ref(), 1.0) {
@@ -525,12 +529,16 @@ impl BedrockClient {
                     Hand::Right,
                 );
                 event = server.plugin_manager.fire_blocking(&server, event);
-                if event.cancelled || event.target.get_entity().is_removed() {
+                let target_entity = event.target.get_entity();
+                if event.cancelled || target_entity.is_removed() || target_entity.is_only_shown() {
                     return;
                 }
 
                 match event.action {
                     ActionType::Interact | ActionType::InteractAt => {
+                        if !player.areas_allow(rule::USE, target_entity.pos.load()) {
+                            return;
+                        }
                         let mut stack = player.inventory().held_item();
                         let item_id = stack.item.id;
                         let before = stack.clone();

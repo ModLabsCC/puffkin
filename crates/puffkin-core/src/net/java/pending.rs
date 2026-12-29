@@ -940,7 +940,7 @@ impl PendingConnection {
             ResourcePackResponseResult::ReloadFailed => Some("Failed to reload resource pack"),
         };
         if let Some(reason) = failure
-            && server.advanced_config.resource_pack.java.force
+            && server.requires_resource_pack(self.awaited_resource_packs[index])
         {
             self.kick(TextComponent::text(reason)).await;
             return;

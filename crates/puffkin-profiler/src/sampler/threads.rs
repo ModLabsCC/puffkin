@@ -31,6 +31,12 @@ const MAX_FRAMES: usize = 256;
 /// costs the thread itself some time, which would otherwise get it sampled again and again.
 const IDLE_SHARE: u64 = 64;
 
+/// How long a thread can take to show its stack. It has to run for that, but not in an
+/// uninterruptible kernel call.
+const SAMPLE_TIMEOUT: Duration = Duration::from_millis(5);
+/// A dump also needs the threads that wait for a processor on a busy computer.
+const DUMP_TIMEOUT: Duration = Duration::from_millis(100);
+
 /// How long a dump watches which threads run.
 const DUMP_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -155,6 +161,11 @@ impl Sampler {
     }
 
     fn visit(&mut self, with_idle: bool, mut report: impl FnMut(ThreadRef<'_>, Stack<'_>)) {
+        let timeout = if with_idle {
+            DUMP_TIMEOUT
+        } else {
+            SAMPLE_TIMEOUT
+        };
         let mut targets = std::mem::take(&mut self.targets);
         for target in &mut targets {
             let tag = || {
@@ -178,9 +189,11 @@ impl Sampler {
             // The tag read while the thread is stopped belongs to the copied stack.
             let mut stopped_tag = Tag::default();
             let copying = COPYING.lock().unwrap_or_else(PoisonError::into_inner);
-            let copied = self.copier.copy(&target.thread, &mut self.copy, || {
-                stopped_tag = tag();
-            });
+            let copied = self
+                .copier
+                .copy(&target.thread, &mut self.copy, timeout, || {
+                    stopped_tag = tag();
+                });
             drop(copying);
             // The copy itself can cost the thread time, which must not count as progress.
             target.clock = target.thread.cpu_clock().unwrap_or(clock);
@@ -242,7 +255,7 @@ unsafe fn is_in_syscall(ip: u64) -> bool {
     #[cfg(target_arch = "x86_64")]
     const SYSCALL: [u8; 2] = [0x0F, 0x05];
     #[cfg(target_arch = "aarch64")]
-    const SYSCALL: [u8; 4] = 0xD400_0001_u32.to_le_bytes();
+    const SYSCALL: [u8; 4] = 0xD400_0001u32.to_le_bytes();
 
     let length = SYSCALL.len() as u64;
     let is_syscall = |address: u64| {
@@ -292,6 +305,52 @@ mod tests {
         stop.store(true, Relaxed);
         sleeper.join().unwrap();
         assert!(running <= ROUNDS / 5, "running in {running} rounds");
+    }
+
+    /// On a busy computer it takes a while until a thread runs and can show its stack.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_dump_waits_for_a_thread_that_answers_late() {
+        const DELAY: Duration = Duration::from_millis(20);
+        let stop = Arc::new(AtomicBool::new(false));
+        let late = {
+            let stop = stop.clone();
+            std::thread::Builder::new()
+                .name("Late".into())
+                .spawn(move || {
+                    // SAFETY: Zeroes are a valid signal set, and the calls only change this thread.
+                    unsafe {
+                        let mut signal: libc::sigset_t = std::mem::zeroed();
+                        libc::sigemptyset(&raw mut signal);
+                        libc::sigaddset(&raw mut signal, libc::SIGPROF);
+                        while !stop.load(Relaxed) {
+                            libc::pthread_sigmask(
+                                libc::SIG_BLOCK,
+                                &raw const signal,
+                                std::ptr::null_mut(),
+                            );
+                            let mut pending: libc::sigset_t = std::mem::zeroed();
+                            libc::sigpending(&raw mut pending);
+                            if libc::sigismember(&raw const pending, libc::SIGPROF) == 1 {
+                                std::thread::sleep(DELAY);
+                                libc::pthread_sigmask(
+                                    libc::SIG_UNBLOCK,
+                                    &raw const signal,
+                                    std::ptr::null_mut(),
+                                );
+                            }
+                        }
+                    }
+                })
+                .unwrap()
+        };
+        std::thread::sleep(DELAY);
+        let mut is_found = false;
+        let mut sampler = Sampler::new().unwrap();
+        sampler.dump(|thread, _| is_found |= thread.name == "Late");
+        stop.store(true, Relaxed);
+        late.join().unwrap();
+        assert!(is_found);
     }
 
     /// Wasm plugins run on coroutine stacks.

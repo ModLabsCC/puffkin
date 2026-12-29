@@ -1,5 +1,5 @@
 use std::sync::{
-    Arc, Mutex,
+    Arc, Mutex, Weak,
     atomic::{AtomicBool, AtomicU8, Ordering},
 };
 
@@ -7,14 +7,20 @@ use puffkin_data::{
     attributes::Attributes,
     data_component::DataComponent,
     data_component_impl::{DataComponentImpl, ProfileImpl},
-    entity::EntityPose,
+    entity::{EntityPose, MovementEmission},
     tracked_data,
 };
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::{text::TextComponent, version::JavaMinecraftVersion};
 
-use crate::entity::{Entity, EntityBase, living::LivingEntity};
+use crate::{
+    entity::{Entity, EntityBase, living::LivingEntity, player::entity_texts::EntityTexts},
+    net::bedrock::BedrockClient,
+};
+
+mod bedrock;
+pub mod walking;
 
 pub const ALL_LAYERS: u8 = 0x7F;
 const MAIN_HAND_LEFT: u8 = 0;
@@ -63,12 +69,15 @@ pub struct MannequinEntity {
     immovable: AtomicBool,
     description: Mutex<TextComponent>,
     hide_description: AtomicBool,
+    bedrock_skin: Mutex<bedrock::BedrockSkin>,
+    walker: walking::Walker,
+    this: Weak<Self>,
 }
 
 impl MannequinEntity {
     #[must_use]
     pub fn new(entity: Entity) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new_cyclic(|this| Self {
             living_entity: LivingEntity::new(entity),
             profile: Mutex::new(ProfileImpl::default()),
             layers_mask: AtomicU8::new(ALL_LAYERS),
@@ -76,6 +85,9 @@ impl MannequinEntity {
             immovable: AtomicBool::new(false),
             description: Mutex::new(default_description()),
             hide_description: AtomicBool::new(false),
+            bedrock_skin: Mutex::default(),
+            walker: walking::Walker::default(),
+            this: this.clone(),
         })
     }
 
@@ -91,10 +103,13 @@ impl MannequinEntity {
         self.living_entity
             .entity
             .set_synced_data(tracked_data::mannequin::DATA_PROFILE, profile.clone());
-        *self
-            .profile
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = profile;
+        let previous = std::mem::replace(
+            &mut *(self.profile.lock()).unwrap_or_else(std::sync::PoisonError::into_inner),
+            profile,
+        );
+        if previous != self.get_profile() {
+            self.show_bedrock_skin();
+        }
     }
 
     #[must_use]
@@ -169,6 +184,7 @@ impl MannequinEntity {
             tracked_data::mannequin::DATA_DESCRIPTION,
             self.get_description(),
         );
+        self.sync_bedrock_text();
     }
 }
 
@@ -191,12 +207,56 @@ impl EntityBase for MannequinEntity {
         self.sync_description();
     }
 
+    fn bedrock_name(&self, own: &EntityTexts) -> Option<String> {
+        self.bedrock_text(own)
+    }
+
+    /// The position of a Bedrock player is at the eyes.
+    fn bedrock_y_offset(&self) -> f64 {
+        f64::from(self.living_entity.entity.entity_type.eye_height)
+    }
+
+    fn send_bedrock_spawn_packets(
+        &self,
+        client: &BedrockClient,
+        send: &mut dyn FnMut(bytes::Bytes),
+    ) {
+        self.send_bedrock_player(client, send);
+    }
+
     fn is_immobile(&self) -> bool {
         self.get_immovable() || self.living_entity.is_dead_or_dying()
     }
 
     fn is_effective_ai(&self) -> bool {
-        !self.get_immovable()
+        !self.get_immovable() && !self.is_walking()
+    }
+
+    fn sets_own_speed(&self) -> bool {
+        self.is_walking()
+    }
+
+    fn is_pushed_by_fluids(&self) -> bool {
+        !self.is_walking()
+    }
+
+    /// One that stands has no gravity if it is an NPC, but on its way it falls like everyone.
+    fn get_gravity(&self) -> f64 {
+        if self.living_entity.entity.has_no_gravity() && !self.is_walking() {
+            0.0
+        } else {
+            self.get_default_gravity()
+        }
+    }
+
+    /// Nothing in the world notices the steps of one that only players see.
+    fn movement_emission(&self) -> MovementEmission {
+        let entity = &self.living_entity.entity;
+        if entity.is_only_shown() {
+            MovementEmission::Sounds
+        } else {
+            entity.entity_type.movement_emission
+        }
     }
 
     fn get_default_gravity(&self) -> f64 {

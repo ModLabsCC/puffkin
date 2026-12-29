@@ -4,11 +4,17 @@ use crate::block::registry::BlockActionResult;
 use crate::world::loot::LootContextParameters;
 use crate::world::portal::TeleportTransition;
 pub mod advancement;
+mod areas;
 pub mod bedrock_skin;
+pub(crate) mod bedrock_spawn;
+pub mod camera;
 pub mod client_move;
 pub mod client_push;
+pub mod entity_texts;
 mod hand_over;
+pub mod screen_texts;
 mod shoulders;
+pub mod sidebar;
 pub mod simulated_player;
 pub mod statistics;
 
@@ -53,11 +59,9 @@ use puffkin_protocol::bedrock::client::{
 use puffkin_protocol::bedrock::client::{
     SerializedAbilitiesDataSerializedLayer,
     add_player::CAddPlayer,
-    common::BuildPlatform,
     move_player::CMovePlayer as CBedrockMovePlayer,
     player_enchant_options::{BedrockEnchantOption, CPlayerEnchantOptions},
-    player_list::{CPlayerList, PlayerListEntry},
-    set_actor_data::PropertySyncData,
+    player_list::CPlayerList,
     update_attributes::{
         AttributeData as BedrockAttribute, CUpdateAttributes as CBedrockAttributes,
     },
@@ -359,11 +363,11 @@ use puffkin_protocol::java::client::play::{
     CEntityAnimation, CEntityPositionSync, CEntityVelocity, CGameEvent, CHurtAnimation,
     CItemCooldown, CMapItemData, COpenBook, COpenMountScreen, COpenScreen, COpenSignEditor,
     CParticle, CPlayServerLinks, CPlayerAbilities, CPlayerInfoUpdate, CPlayerPosition,
-    CPlayerSpawnPosition, CRespawn, CSetCamera, CSetContainerContent, CSetContainerProperty,
-    CSetContainerSlot, CSetCursorItem, CSetExperience, CSetHealth, CSetPlayerInventory,
-    CSetSelectedSlot, CSoundEffect, CStopSound, CSubtitle, CSystemChatMessage, CTabList,
-    CTitleAnimation, CTitleText, CUnloadChunk, CUpdateTime, GameEvent, InitChat, MapIcon, MapPatch,
-    PlayerAction, PlayerInfoFlags, PlayerSpawnData, PreviousMessage, Statistic,
+    CPlayerSpawnPosition, CRespawn, CSetContainerContent, CSetContainerProperty, CSetContainerSlot,
+    CSetCursorItem, CSetExperience, CSetHealth, CSetPlayerInventory, CSetSelectedSlot,
+    CSoundEffect, CStopSound, CSubtitle, CSystemChatMessage, CTitleAnimation, CTitleText,
+    CUnloadChunk, CUpdateTime, GameEvent, InitChat, MapIcon, MapPatch, PlayerAction,
+    PlayerInfoFlags, PlayerSpawnData, PreviousMessage, Statistic,
 };
 use puffkin_protocol::java::server::play::{
     SClickSlot, SContainerButtonClick, SRenameItem, SlotActionType,
@@ -883,6 +887,10 @@ pub struct Player {
     hidden_entities: Mutex<std::collections::HashSet<uuid::Uuid>>,
     /// Whether `hidden_entities` has any, for the entity tracker's many checks.
     hides_entities: AtomicBool,
+    entity_texts: entity_texts::OwnEntityTexts,
+    sidebars: std::sync::Mutex<sidebar::PlayerSidebars>,
+    screen_texts: std::sync::Mutex<screen_texts::ScreenTexts>,
+    area_visit: std::sync::Mutex<areas::AreaVisit>,
     pub advancements: Arc<Mutex<PlayerAdvancement>>,
     pending_kills: tokio::sync::RwLock<PendingKills>,
     /// Held during a respawn, so that only one runs at a time.
@@ -1132,6 +1140,10 @@ impl Player {
             respawn_location: AtomicCell::new(None),
             hidden_entities: Mutex::new(std::collections::HashSet::new()),
             hides_entities: AtomicBool::new(false),
+            entity_texts: entity_texts::OwnEntityTexts::default(),
+            sidebars: std::sync::Mutex::default(),
+            screen_texts: std::sync::Mutex::default(),
+            area_visit: std::sync::Mutex::default(),
             fishing_bobber: AtomicI32::new(-1),
             bedrock_skin,
             seen_credits: AtomicBool::new(false),
@@ -1253,7 +1265,7 @@ impl Player {
             .tab_list_footer
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = footer.clone();
-        self.try_send_client_packet(&CTabList::new(header, footer));
+        self.send_tab_list_header_footer();
     }
 
     pub fn apply_use_cooldown(&self, stack: &ItemStack) {
@@ -1457,19 +1469,12 @@ impl Player {
     pub fn bedrock_player_list(&self) -> CPlayerList {
         CPlayerList {
             action: CPlayerList::ACTION_ADD,
-            entries: vec![PlayerListEntry {
-                uuid: self.gameprofile.id,
-                entity_unique_id: VarLong(i64::from(self.entity_id())),
-                username: self.gameprofile.name.clone(),
-                xuid: String::new(),
-                platform_chat_id: String::new(),
-                build_platform: BuildPlatform::Unknown,
-                skin: self.bedrock_skin.shown(),
-                is_teacher: false,
-                is_host: false,
-                is_sub_client: self.client.bedrock().is_some_and(|c| c.is_sub_client()),
-                player_color: [0; 4],
-            }],
+            entries: vec![bedrock_spawn::list_entry(
+                self.get_entity(),
+                self.gameprofile.name.clone(),
+                self.bedrock_skin.shown(),
+                self.client.bedrock().is_some_and(|c| c.is_sub_client()),
+            )],
         }
     }
 
@@ -1492,46 +1497,15 @@ impl Player {
     /// Bedrock remote-player spawn -> the `PlayerList` entry must precede `AddPlayer`.
     #[must_use]
     pub fn bedrock_spawn_packets(&self, known_items: KnownItems) -> (CPlayerList, CAddPlayer) {
-        let entity = self.get_entity();
-        let entity_id = i64::from(self.entity_id());
-        let profile = &self.gameprofile;
-        let mut entity_data = entity.bedrock_metadata();
         // name tag only shows on the crosshair without this.
-        entity_data.set(
-            puffkin_protocol::bedrock::client::set_actor_data::entity_data_key::ALWAYS_SHOW_NAME_TAG,
-            puffkin_protocol::bedrock::client::set_actor_data::MetadataValue::Byte(1),
+        let shows_name = true;
+        let add_player = bedrock_spawn::add_player(
+            self.get_entity(),
+            self.gameprofile.name.clone(),
+            known_items.stack(&self.inventory.held_item()),
+            self.gamemode.load(),
+            shows_name,
         );
-        let add_player = CAddPlayer {
-            uuid: profile.id,
-            player_name: profile.name.clone(),
-            target_runtime_id: VarULong(entity_id as u64),
-            platform_chat_id: String::new(),
-            position: entity.pos.load().to_f32_lossy(),
-            velocity: entity.velocity.load().to_f32_lossy(),
-            rotation: Vector2::new(entity.pitch.load(), entity.yaw.load()),
-            y_head_rotation: entity.head_yaw.load(),
-            carried_item: known_items.stack(&self.inventory.held_item()),
-            player_game_type: self.gamemode.load().into(),
-            entity_data,
-            synced_properties: PropertySyncData::default(),
-            abilities_data: SerializedAbilitiesData {
-                target_player_raw_id: entity_id,
-                player_permissions: PlayerPermissionLevel::Visitor,
-                command_permissions: CommandPermissionLevel::Any,
-                layers: vec![SerializedAbilitiesDataSerializedLayer {
-                    serialized_layer: 0,
-                    abilities_set: 0,
-                    ability_value: 0,
-                    fly_speed: 0.05,
-                    vertical_fly_speed: 0.05,
-                    walk_speed: 0.1,
-                }],
-            },
-            actor_links: entity.bedrock_actor_links(),
-            passenger_of_block: None,
-            device_id: String::new(),
-            build_platform: BuildPlatform::Unknown,
-        };
         (self.bedrock_player_list(), add_player)
     }
 
@@ -1816,6 +1790,9 @@ impl Player {
 
     #[expect(clippy::too_many_lines)]
     pub fn attack(&self, victim: &Arc<dyn EntityBase>) {
+        if !self.may_break_entity(victim.as_ref()) {
+            return;
+        }
         let world = self.world();
         let Some(server) = world.server.upgrade() else {
             return;
@@ -2965,18 +2942,28 @@ impl Player {
                 );
             }
             TitleMode::ActionBar => {
-                self.client.try_enqueue_packet_editioned(
-                    &CActionBar::new(text),
-                    &puffkin_protocol::bedrock::client::set_title::CSetTitle::new(
-                        puffkin_protocol::bedrock::client::TitleType::Actionbar,
-                        text.clone().get_text(),
-                        0,
-                        0,
-                        0,
-                    ),
-                );
+                self.cover_action_bar();
+                self.send_action_bar(text);
             }
         }
+    }
+
+    fn send_action_bar(&self, text: &TextComponent) {
+        self.client.try_enqueue_packet_editioned(
+            &CActionBar::new(text),
+            &puffkin_protocol::bedrock::client::set_title::CSetTitle::new(
+                puffkin_protocol::bedrock::client::TitleType::Actionbar,
+                text.0.to_bedrock_legacy(self.locale()),
+                0,
+                0,
+                0,
+            ),
+        );
+    }
+
+    /// The language of the client, or English if the server does not know it.
+    fn locale(&self) -> Locale {
+        Locale::from_str(&self.config.load().locale).unwrap_or(Locale::EnUs)
     }
 
     pub fn send_title_animation(&self, fade_in: i32, stay: i32, fade_out: i32) {
@@ -3482,7 +3469,8 @@ impl Player {
                 ClientPlatform::Bedrock(client) => {
                     let cancelled = if server_arc
                         .plugin_manager
-                        .has_handlers::<crate::plugin::server::packet::PacketReceivedEvent>(
+                        .wants_packet_of::<crate::plugin::server::packet::PacketReceivedEvent>(
+                        self, packet.id,
                     ) {
                         let mut event = crate::plugin::server::packet::PacketReceivedEvent::new(
                             player_arc.clone(),
@@ -3531,6 +3519,8 @@ impl Player {
     pub fn tick(&self) {
         self.tick_client_load_timeout();
         self.tick_counter.fetch_add(1, Ordering::Relaxed);
+        self.tick_screen_texts();
+        self.tick_areas();
 
         if self.living_entity.health.load() <= 0.0 {
             self.reset_mining();
@@ -3616,10 +3606,13 @@ impl Player {
                             crate::world::chunker::update_position(&p);
                         }
                     }
+                    if let ClientPlatform::Bedrock(client) = self.client.as_ref() {
+                        self.move_bedrock_camera(client, target.as_ref());
+                    }
                 } else {
                     // Target no longer exists, reset camera back to player
                     self.camera_target_id.store(None);
-                    self.try_send_client_packet(&CSetCamera::new(self.entity_id().into()));
+                    self.send_camera(self.entity_id());
                 }
             }
         }
@@ -4591,17 +4584,17 @@ impl Player {
     pub fn set_camera_entity_id(&self, target_id: i32) {
         if target_id == self.entity_id() {
             self.camera_target_id.store(None);
-            self.try_send_client_packet(&CSetCamera::new(self.entity_id().into()));
+            self.send_camera(self.entity_id());
         } else {
             self.camera_target_id.store(Some(target_id));
-            self.try_send_client_packet(&CSetCamera::new(target_id.into()));
+            self.send_camera(target_id);
         }
     }
 
     /// Resets the player's camera back to their own perspective.
     pub fn reset_camera(&self) {
         self.camera_target_id.store(None);
-        self.try_send_client_packet(&CSetCamera::new(self.entity_id().into()));
+        self.send_camera(self.entity_id());
     }
 
     /// Gets the entity ID of the entity that the player's camera is currently attached to,
@@ -5413,6 +5406,16 @@ impl Player {
     /// Hides an entity from this player or shows it again. A hidden player also leaves
     /// this player's tab list and voice chat.
     pub fn set_entity_hidden(&self, id: uuid::Uuid, hidden: bool) {
+        let entity = self.world().get_entity_by_uuid(id);
+        self.update_entity_hidden(id, entity.as_deref(), hidden);
+    }
+
+    /// [`Self::set_entity_hidden`] that also works with one of [`World::show_entity`].
+    pub fn hide_entity(&self, entity: &dyn EntityBase, hidden: bool) {
+        self.update_entity_hidden(entity.get_entity().entity_uuid, Some(entity), hidden);
+    }
+
+    fn update_entity_hidden(&self, id: uuid::Uuid, entity: Option<&dyn EntityBase>, hidden: bool) {
         if !self.mark_entity_hidden(id, hidden) {
             return;
         }
@@ -5424,11 +5427,9 @@ impl Player {
             World::set_tab_list_entry_shown(&other, self, !hidden);
         }
         if let Some(viewer) = world.get_player_by_uuid(self.gameprofile.id)
-            && let Some(entity) = world.get_entity_by_uuid(id)
+            && let Some(entity) = entity
         {
-            world
-                .entity_tracker
-                .update_viewer(&viewer, entity.as_ref(), &world);
+            world.entity_tracker.update_viewer(&viewer, entity, &world);
         }
         self.update_voice_visibility(id);
     }
@@ -6966,7 +6967,7 @@ impl Player {
         } else {
             !self.has_client_loaded()
         };
-        if invulnerable {
+        if invulnerable || self.is_safe_in_area(&damage_type, source, cause) {
             return false;
         }
         if !self.get_entity().is_invulnerable_to(&damage_type, cause)
@@ -7573,7 +7574,7 @@ impl Player {
 
         if gamemode != GameMode::Spectator && self.camera_target_id.load().is_some() {
             self.camera_target_id.store(None);
-            self.try_send_client_packet(&CSetCamera::new(self.entity_id().into()));
+            self.send_camera(self.entity_id());
         }
 
         self.living_entity.entity.invulnerable.store(
@@ -7924,9 +7925,11 @@ impl Player {
     }
 
     pub fn send_system_message_raw(&self, text: &TextComponent, overlay: bool) {
+        if overlay {
+            self.cover_action_bar();
+        }
         let je_packet = CSystemChatMessage::new(text, overlay);
-        let locale = Locale::from_str(&self.config.load().locale).unwrap_or(Locale::EnUs);
-        let be_packet = World::component_to_bedrock_text(text, locale);
+        let be_packet = World::component_to_bedrock_text(text, self.locale());
         self.try_enqueue_packet_editioned(&je_packet, &be_packet);
     }
 

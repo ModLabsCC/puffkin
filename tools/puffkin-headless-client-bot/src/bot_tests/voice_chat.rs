@@ -23,7 +23,11 @@ use puffkin_protocol::{
     ser::NetworkReadSliceExt,
 };
 use puffkin_util::GameMode;
-use tokio::{net::UdpSocket, task::JoinSet, time::timeout};
+use tokio::{
+    net::UdpSocket,
+    task::JoinSet,
+    time::{MissedTickBehavior, timeout},
+};
 
 use crate::bot::HeadlessBot;
 
@@ -394,21 +398,27 @@ pub async fn run_voice_chat_test(
     relay: &VoiceRelay,
     summary_lines: &mut Vec<String>,
 ) -> Result<(), String> {
-    // Plugin messages are handled in the tick.
-    let ticker = async {
+    // Plugin messages are handled in the tick. It has its own task, as slow ticks would otherwise
+    // keep the bots and the relay from running.
+    let mut ticker = JoinSet::new();
+    let ticked_server = server.clone();
+    ticker.spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_millis(50));
+        interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
         loop {
             interval.tick().await;
-            server.tick();
+            ticked_server.tick();
+        }
+    });
+    let result = tokio::select! {
+        result = check_voice_chat(server, addr) => result,
+        result = relay.run(addr) => Err(format!("voice_chat: the relay stopped: {result:?}")),
+        Some(result) = ticker.join_next() => {
+            Err(format!("voice_chat: the ticker stopped: {result:?}"))
         }
     };
-    tokio::select! {
-        result = check_voice_chat(server, addr) => result?,
-        result = relay.run(addr) => {
-            return Err(format!("voice_chat: the relay stopped: {result:?}"));
-        }
-        () = ticker => {}
-    }
+    ticker.shutdown().await;
+    result?;
     summary_lines.push("[PASS] bot:voice_chat".to_string());
     Ok(())
 }

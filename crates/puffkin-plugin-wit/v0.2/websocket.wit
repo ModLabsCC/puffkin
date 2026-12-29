@@ -1,0 +1,31 @@
+/// Outgoing WebSocket connections.
+@since(version = 0.2.1)
+interface websocket {
+    variant websocket-message {
+        text(string),
+        binary(list<u8>),
+    }
+
+    /// Closes when it is dropped, at the latest when the plugin has unloaded.
+    resource websocket {
+        /// Connects to a `ws://` or `wss://` address. Needs the permission `http.outbound`.
+        ///
+        /// The headers go along with the request, such as `User-Agent`. Fails if there is no
+        /// connection after 10 seconds.
+        connect: static async func(url: string, headers: list<tuple<string, string>>) -> result<websocket, string>;
+
+        /// Sends a message of up to 4 MiB. Works while `receive` waits.
+        send: async func(message: websocket-message) -> result<_, string>;
+
+        /// Waits for the next message. None once the connection is closed, and when the plugin
+        /// unloads.
+        ///
+        /// Fails once if the connection breaks or the other side sends more than 4 MiB at once,
+        /// which closes it. The server answers pings by itself, but only keeps 16 messages that
+        /// nobody received and does not read on before that.
+        receive: async func() -> result<option<websocket-message>, string>;
+
+        /// Closes the connection. A waiting `receive` then ends with none.
+        close: async func();
+    }
+}

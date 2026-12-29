@@ -31,6 +31,15 @@ fn main() -> io::Result<()> {
     println!("cargo::rustc-env=GIT_HASH_FULL={git_hash_full}");
     println!("cargo::rustc-env=GIT_COMMIT_TIME={git_commit_time}");
 
+    // CI counts the releases. Cargo.toml only has the first version of a series.
+    println!("cargo::rerun-if-env-changed=PUFFKIN_RELEASE");
+    let mut version = env!("CARGO_PKG_VERSION").to_owned();
+    if let (Ok(release), Some((_, games))) = (env::var("PUFFKIN_RELEASE"), version.split_once('+'))
+    {
+        version = format!("{release}+{games}");
+    }
+    println!("cargo::rustc-env=PUFFKIN_VERSION={version}");
+
     // Only builds for others need the file from ci/licenses.py.
     println!("cargo::rerun-if-env-changed=PUFFKIN_LICENSES");
     let licenses = match env::var("PUFFKIN_LICENSES") {

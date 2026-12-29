@@ -5,6 +5,8 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
+use super::redstone_computers::rotated;
+
 pub async fn test_dispenser_and_dropper(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 6).await?;
     test.build_floor(6, 6, &Block::STONE).await?;
@@ -15,7 +17,8 @@ pub async fn test_dispenser_and_dropper(test: GameTestContext) -> GameTestResult
 
     let mut dropper_props = DispenserLikeProperties::default(&Block::DROPPER);
     dropper_props.facing = Facing::East;
-    test.set_block(&dropper_pos, dropper_props.to_state_id(&Block::DROPPER))
+    let dropper = dropper_props.to_state_id(&Block::DROPPER);
+    test.set_block(&dropper_pos, rotated(&test, dropper).await?)
         .await?;
     test.set_block_default(&chest_pos, &Block::CHEST).await?;
     test.set_container_item(&dropper_pos, 0, "minecraft:emerald", 3)
@@ -27,11 +30,9 @@ pub async fn test_dispenser_and_dropper(test: GameTestContext) -> GameTestResult
 
     let mut dispenser_props = DispenserLikeProperties::default(&Block::DISPENSER);
     dispenser_props.facing = Facing::East;
-    test.set_block(
-        &dispenser_pos,
-        dispenser_props.to_state_id(&Block::DISPENSER),
-    )
-    .await?;
+    let dispenser = dispenser_props.to_state_id(&Block::DISPENSER);
+    test.set_block(&dispenser_pos, rotated(&test, dispenser).await?)
+        .await?;
     for offset in [
         BlockPos::new(3, 1, 4),
         BlockPos::new(2, 1, 3),
@@ -89,7 +90,8 @@ pub async fn test_crafter_crafts_into_chest(test: GameTestContext) -> GameTestRe
     crafter_props.orientation = Orientation::EastUp;
     crafter_props.triggered = false;
     crafter_props.crafting = false;
-    test.set_block(&crafter_pos, crafter_props.to_state_id(&Block::CRAFTER))
+    let crafter = crafter_props.to_state_id(&Block::CRAFTER);
+    test.set_block(&crafter_pos, rotated(&test, crafter).await?)
         .await?;
     test.set_block_default(&chest_pos, &Block::CHEST).await?;
 

@@ -2,11 +2,11 @@ use crate::{
     ServerPacket, VarInt,
     ser::{NetworkReadExt, ReadingError},
 };
-use puffkin_data::packet::serverbound::play::DEBUG_SAMPLE_SUBSCRIPTION;
+use puffkin_data::packet::serverbound::play::DEBUG_SUBSCRIPTION_REQUEST;
 use puffkin_macros::java_packet;
 use puffkin_util::version::JavaMinecraftVersion;
 
-#[java_packet(DEBUG_SAMPLE_SUBSCRIPTION)]
+#[java_packet(DEBUG_SUBSCRIPTION_REQUEST)]
 pub struct SDebugSampleSubscription {
     pub sample_type: VarInt,
 }

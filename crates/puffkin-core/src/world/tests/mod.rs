@@ -33,7 +33,7 @@ async fn gateway_result_only_completes_the_original_use() -> Result<(), Box<dyn 
         entity.base_tick(caller);
     };
     let wait_for_exit = async || {
-        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::time::timeout(HANG_TIMEOUT, async {
             while world.pending_portal_teleports.is_empty() {
                 tokio::task::yield_now().await;
             }
@@ -117,7 +117,7 @@ fn will_tick_this_tick_sees_only_ticks_not_run_yet() {
     assert_eq!(buffer.len(), 3);
 }
 
-use crate::test_support::{set_test_ticket, wait_until};
+use crate::test_support::{HANG_TIMEOUT, set_test_ticket, wait_until};
 use puffkin_data::{
     Block,
     block_properties::{ChestLikeProperties, ChestType, HorizontalFacing},
@@ -1196,7 +1196,6 @@ async fn passive_cadence_selects_persistent_categories_by_world_age()
 async fn stale_block_entity_snapshot_cannot_undo_a_save_or_removal()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::block::entities::{BlockEntity, chest::ChestBlockEntity};
-    use crate::test_support::HANG_TIMEOUT;
     use puffkin_world::chunk::ChunkData;
     use std::{
         any::Any,
@@ -1521,7 +1520,7 @@ async fn chest_items_survive_chunk_unload_after_clean_save()
 
     // Persist the initial empty chest so `chunk.is_dirty()` becomes false.
     world.save().await?;
-    wait_until(std::time::Duration::from_secs(5), || {
+    wait_until(HANG_TIMEOUT, || {
         world
             .level
             .read_chunk_sync(&chunk_pos, |chunk| !chunk.is_dirty())
@@ -1537,7 +1536,7 @@ async fn chest_items_survive_chunk_unload_after_clean_save()
     set_test_ticket(&world, chunk_pos, false);
     world.level.should_unload.store(true, Ordering::Relaxed);
     world.level.level_channel.notify();
-    wait_until(std::time::Duration::from_secs(5), || {
+    wait_until(HANG_TIMEOUT, || {
         !world.level.is_chunk_loaded(&chunk_pos) && !world.block_entities.contains_key(&chunk_pos)
     })
     .await?;
@@ -1588,7 +1587,7 @@ async fn dragon_fight_periodic_autosave() -> Result<(), Box<dyn std::error::Erro
 
     let end = &world.level.level_folder.dim_folder;
     let path = minecraft_data_dir(end).join(SAVE_FILE);
-    wait_until(std::time::Duration::from_secs(5), || path.exists()).await?;
+    wait_until(HANG_TIMEOUT, || path.exists()).await?;
     let saved = read_saved_data(end, SAVE_FILE)?.ok_or("missing fight save")?;
     assert_eq!(saved.get_bool("previously_killed"), Some(true));
     Ok(())
@@ -1624,7 +1623,7 @@ async fn world_border_survives_a_reload_after_autosave() -> Result<(), Box<dyn s
     world.tick_environment();
 
     let path = minecraft_data_dir(&world.level.level_folder.dim_folder).join("world_border.dat");
-    wait_until(std::time::Duration::from_secs(5), || path.exists()).await?;
+    wait_until(HANG_TIMEOUT, || path.exists()).await?;
     world.level.shutdown().await;
 
     let reloaded = world_in_dimension(&folder, Dimension::THE_NETHER);
@@ -1699,7 +1698,7 @@ async fn chest_items_persist_on_autosave_when_only_chest_modified()
     let chest = Arc::new(ChestBlockEntity::new(chest_pos));
     world.add_block_entity(chest.clone());
     world.save().await?;
-    wait_until(std::time::Duration::from_secs(5), || {
+    wait_until(HANG_TIMEOUT, || {
         world
             .level
             .read_chunk_sync(&chunk_pos, |chunk| !chunk.is_dirty())
@@ -1713,7 +1712,7 @@ async fn chest_items_persist_on_autosave_when_only_chest_modified()
     // Trigger the periodic autosave flag without calling `World::save()`.
     world.level.should_save.store(true, Ordering::Relaxed);
     world.level.level_channel.notify();
-    wait_until(std::time::Duration::from_secs(5), || {
+    wait_until(HANG_TIMEOUT, || {
         !chest.is_dirty()
             && world
                 .level
@@ -1770,16 +1769,13 @@ async fn player_disconnect_releases_tickets_and_persists_chest_on_unload()
     let chunk_pos = Vector2::new(0, 0);
     let chest_pos = BlockPos::new(0, 64, 0);
     super::chunker::update_position(&player);
-    wait_until(std::time::Duration::from_secs(5), || {
-        world.level.is_chunk_watched(&chunk_pos)
-    })
-    .await?;
+    wait_until(HANG_TIMEOUT, || world.level.is_chunk_watched(&chunk_pos)).await?;
     world.level.get_or_fetch_chunk(chunk_pos, |_| ()).await;
 
     let chest = Arc::new(ChestBlockEntity::new(chest_pos));
     world.add_block_entity(chest.clone());
     world.save().await?;
-    wait_until(std::time::Duration::from_secs(5), || {
+    wait_until(HANG_TIMEOUT, || {
         world
             .level
             .read_chunk_sync(&chunk_pos, |chunk| !chunk.is_dirty())
@@ -1794,7 +1790,7 @@ async fn player_disconnect_releases_tickets_and_persists_chest_on_unload()
 
     world.level.should_unload.store(true, Ordering::Relaxed);
     world.level.level_channel.notify();
-    wait_until(std::time::Duration::from_secs(5), || {
+    wait_until(HANG_TIMEOUT, || {
         !world.level.is_chunk_loaded(&chunk_pos) && !world.block_entities.contains_key(&chunk_pos)
     })
     .await?;

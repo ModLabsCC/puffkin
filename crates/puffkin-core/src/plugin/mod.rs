@@ -27,6 +27,7 @@ pub mod api;
 pub mod cache;
 pub(crate) mod data_pack;
 pub mod loader;
+pub mod packet_filter;
 /// Constants for plugin permissions.
 ///
 /// Plugins can request these permissions in their metadata to access specific
@@ -35,7 +36,9 @@ pub mod permissions;
 mod reloading;
 mod unload;
 
+use api::tasks::PluginTasks;
 use data_pack::PluginPack;
+use packet_filter::PacketFilter;
 use unload::{UnloadGuard, release_library};
 
 use crate::{
@@ -69,6 +72,8 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// Whether the event handled by this task came from [`PluginManager::fire_blocking`], so a
 /// server thread stands still until the handler returns.
+///
+/// Always false in a native plugin, whose copy of Tokio does not know the server's tasks.
 #[must_use]
 pub fn caller_stands_still() -> bool {
     CALLER_STANDS_STILL.try_with(|()| ()).is_ok()
@@ -76,7 +81,7 @@ pub fn caller_stands_still() -> bool {
 
 /// Bump this whenever the public plugin API or any event layout changes in a way
 /// that makes old binary plugins incompatible.
-pub const PLUGIN_API_VERSION: u32 = 38;
+pub const PLUGIN_API_VERSION: u32 = 39;
 
 pub(crate) const PLUGIN_DIR: &str = "./plugins";
 // Older decisions were keyed by a declared name or a separate read of the path.
@@ -161,12 +166,18 @@ pub trait DynEventHandler: Send + Sync {
     fn handler_id(&self) -> Option<u32> {
         None
     }
+
+    /// The packets that a handler of a packet event wants. `None` stands for all of them.
+    fn packet_filter(&self) -> Option<&Arc<PacketFilter>> {
+        None
+    }
 }
 
 /// A trait for handling specific events.
 ///
 /// These handlers are the non-blocking variant (ran concurrently), and
 /// are given read-only access to the event (conforming to the `Event` trait).
+/// The server still waits for them, see [`tasks`].
 pub trait EventRoHandler<E: Payload>: Send + Sync {
     /// Asynchronously handles an event of type `E`.
     ///
@@ -179,6 +190,7 @@ pub trait EventRoHandler<E: Payload>: Send + Sync {
 ///
 /// These handlers are the blocking variant (ran sequentially), and are allowed
 /// to both read AND write the event (conforming to the `Event` trait).
+/// The server waits for them, see [`tasks`].
 pub trait EventRwHandler<E: Payload>: Send + Sync {
     /// Asynchronously handles a blocking event of type `E`.
     ///
@@ -286,6 +298,55 @@ where
 
     fn source(&self) -> Option<&str> {
         self.source.as_deref()
+    }
+}
+
+/// A handler that works on its own copy of an event, so that nobody waits for it.
+pub(crate) struct TypedEventBackgroundHandler<E, H>
+where
+    E: Payload + Clone + 'static,
+    H: EventRoHandler<E>,
+{
+    pub(crate) handler: Arc<H>,
+    pub(crate) tasks: PluginTasks,
+    pub(crate) source: String,
+    pub(crate) _phantom: std::marker::PhantomData<E>,
+}
+
+impl<E, H> DynEventHandler for TypedEventBackgroundHandler<E, H>
+where
+    E: Payload + Clone + 'static,
+    H: EventRoHandler<E> + 'static,
+{
+    fn handle_dyn<'a>(&'a self, server: &'a Arc<Server>, event: QueuedEvent) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let Some(payload) = event.read::<E>().cloned() else {
+                tracing::error!(
+                    "A handler for `{}` failed. Unable to read access to event. Skipped.",
+                    E::get_name_static()
+                );
+                return;
+            };
+
+            let handler = Arc::clone(&self.handler);
+            let server = Arc::clone(server);
+            drop(
+                self.tasks
+                    .spawn(async move { handler.handle(&server, &payload).await }),
+            );
+        })
+    }
+
+    fn is_blocking(&self) -> bool {
+        false
+    }
+
+    fn get_priority(&self) -> &EventPriority {
+        &EventPriority::Normal
+    }
+
+    fn source(&self) -> Option<&str> {
+        Some(&self.source)
     }
 }
 
@@ -1152,6 +1213,7 @@ impl PluginManager {
         let loader_clone = loader.clone();
         let task_server = Arc::clone(&server);
 
+        context.start_areas();
         let task = server.spawn_task(async move {
             // A panic must still reach the failure path, or the plugin stays Loading forever
             let result = INITIALIZING_PLUGIN
@@ -1258,6 +1320,7 @@ impl PluginManager {
                     context.unregister_commands();
                     context.unregister_permissions();
                     context.unregister_worldgen_overlays();
+                    context.stop_areas();
                     // Unloading too: an owner unload its on_unload waits on gives up right away
                     let mut unloading =
                         UNLOADING_PLUGINS.try_with(Clone::clone).unwrap_or_default();
@@ -1276,6 +1339,7 @@ impl PluginManager {
                     context.unregister_commands();
                     context.unregister_permissions();
                     context.unregister_worldgen_overlays();
+                    context.stop_areas();
                     self_ref_clone.pin_owner(&context, owner.as_deref());
                     // The instance's code lives in the library, so drop it before unloading
                     drop(instance);
@@ -1301,7 +1365,7 @@ impl PluginManager {
                             None,
                             &loader_clone,
                             data,
-                            context.has_commands(),
+                            &context,
                             children_unloading,
                         )
                         .await

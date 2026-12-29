@@ -4,7 +4,7 @@ use puffkin_core::block::{
     BlockBehaviour, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, OnLandedUponArgs, OnPlaceArgs,
     OnScheduledTickArgs, PathComputationType, RandomTickArgs, turn_to_dirt,
 };
-use puffkin_core::world::World;
+use puffkin_core::world::{World, areas::rule};
 use puffkin_data::block_properties::FarmlandLikeProperties;
 use puffkin_data::tag;
 use puffkin_data::tag::Taggable;
@@ -67,7 +67,7 @@ impl BlockBehaviour for FarmlandBlock {
         {
             let can_trample = args.entity.get_player().map_or_else(
                 || args.world.level_info.load().game_rules.mob_griefing,
-                |player| !args.world.is_in_spawn_protection(player, &pos),
+                |player| args.world.may_change_block(rule::BREAK, player, &pos),
             );
             let dim = entity.entity_dimension.load();
             if can_trample && dim.width * dim.width * dim.height > 0.512 {

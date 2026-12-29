@@ -1,0 +1,66 @@
+/// Parts of a world with their own rules, which the server checks without calling a plugin.
+@since(version = 0.2.1)
+interface areas {
+    use common.{position};
+    use player.{player};
+    use uuid.{uuid};
+    use %world.{%world};
+
+    record area {
+        /// Unique among the areas of this plugin in a world.
+        name: string,
+        low: position,
+        /// The first position that is not in it anymore.
+        high: position,
+        /// The x and z of the corners of an outline. A box has none.
+        corners: list<tuple<f64, f64>>,
+        /// Where several overlap, the one with the highest order decides, and the smallest one of
+        /// those.
+        order: s32,
+        /// Whether something is allowed. Another area decides about what is not in here. The server
+        /// itself follows build, break, use, pvp, damage and mobs.
+        rules: list<tuple<string, bool>>,
+        /// Those who may do everything that the rules forbid a player to do.
+        members: list<uuid>,
+        /// Makes everyone who has it a member.
+        permission: option<string>,
+        /// Whether it is there again after a restart, once this plugin runs.
+        is-saved: bool,
+    }
+
+    record area-crossing {
+        player: player,
+        /// The world of the area, which the player can have left.
+        %world: %world,
+        area: area,
+        /// Whether the player is in the area now.
+        entered: bool,
+    }
+
+    /// Adds areas or replaces those with the same names. If one has no size, it returns the name of
+    /// that one and adds none of them.
+    set-areas: func(world-ref: borrow<%world>, areas: list<area>) -> result<_, string>;
+
+    /// Returns whether this plugin had an area with this name.
+    remove-area: func(world-ref: borrow<%world>, name: string) -> bool;
+
+    /// The area of this plugin with a name.
+    get-area: func(world-ref: borrow<%world>, name: string) -> option<area>;
+
+    /// All areas of this plugin.
+    get-areas: func(world-ref: borrow<%world>) -> list<area>;
+
+    /// The areas of this plugin at a position, the one that decides first.
+    get-areas-at: func(world-ref: borrow<%world>, position: position) -> list<area>;
+
+    /// Everyone who is in an area of this plugin.
+    get-players: func(world-ref: borrow<%world>, name: string) -> list<player>;
+
+    /// What the areas of all plugins say about a rule at a position. With a player, everything is
+    /// allowed to the members of the area that decides.
+    get-rule: func(world-ref: borrow<%world>, position: position, rule: string, player: option<borrow<player>>) -> option<bool>;
+
+    /// Calls the event handler with this ID when a player enters, or leaves, an area of this plugin.
+    /// `event.unregister-handler` stops that.
+    register-crossing-handler: func(handler-id: u32, entering: bool);
+}

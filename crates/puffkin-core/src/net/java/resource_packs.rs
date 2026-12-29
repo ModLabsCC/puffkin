@@ -1,4 +1,4 @@
-//! The resource packs of Java players: the one from the settings and those in `resource_packs/`,
+//! The resource packs of Java players: those from the settings and those in `resource_packs/`,
 //! which clients download over HTTP from the Java port.
 
 use std::{
@@ -20,8 +20,8 @@ use axum::{
 use hyper::{body::Incoming, server::conn::http1, service::service_fn};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
-use puffkin_protocol::java::client::play::CAddResourcePack;
-use puffkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::java::client::play::{CAddResourcePack, CRemoveResourcePack};
+use puffkin_util::{text::TextComponent, version::JavaMinecraftVersion};
 use sha1::{Digest, Sha1};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::io::ReaderStream;
@@ -29,12 +29,15 @@ use tracing::{debug, error, info, warn};
 use uuid::Uuid;
 
 use super::JavaClient;
-use crate::server::Server;
+use crate::{
+    net::remote_packs::{JavaPack, RemotePack},
+    server::Server,
+};
 
 const RESOURCE_PACK_DIR: &str = "resource_packs";
 
 /// `DownloadedPackSource.MAX_PACK_SIZE_BYTES`. Clients refuse larger packs.
-const MAX_PACK_SIZE_BYTES: u64 = 262_144_000;
+pub(crate) const MAX_PACK_SIZE_BYTES: u64 = 262_144_000;
 
 const MAX_PACK_METADATA_BYTES: u64 = 1024 * 1024;
 
@@ -55,16 +58,30 @@ pub struct OfferedPack {
     pub id: Uuid,
     pub url: String,
     pub sha1: String,
+    pub required: bool,
 }
 
 impl OfferedPack {
-    fn new(url: String, sha1: String) -> Self {
+    /// Another version of a pack has another id.
+    fn new(url: String, sha1: String, required: bool) -> Self {
         Self {
-            id: Uuid::new_v3(&Uuid::NAMESPACE_DNS, url.as_bytes()),
+            id: Uuid::new_v3(&Uuid::NAMESPACE_DNS, format!("{url}#{sha1}").as_bytes()),
             url,
             sha1,
+            required,
         }
     }
+
+    fn remote(pack: &RemotePack, force: bool) -> Option<Self> {
+        let JavaPack { url, sha1 } = pack.java.clone()?;
+        Some(Self::new(url, sha1, force || pack.required))
+    }
+}
+
+/// The packs for a client. Each one goes on top of those before it.
+pub struct OfferedPacks {
+    pub packs: Vec<OfferedPack>,
+    pub prompt: Option<TextComponent>,
 }
 
 /// Tells whether a file changed, without reading it.
@@ -301,18 +318,27 @@ impl Server {
         }
     }
 
-    /// The resource packs for a client that joined with this address. Each one goes on top of
-    /// those before it.
+    /// The resource packs for a client that joined with this address.
     pub(crate) async fn java_resource_packs(
         &self,
         version: JavaMinecraftVersion,
         server_address: &str,
         server_port: u16,
-    ) -> Vec<OfferedPack> {
+    ) -> OfferedPacks {
         let config = &self.advanced_config.resource_pack.java;
         let mut packs = Vec::new();
         if config.enabled {
-            packs.push(OfferedPack::new(config.url.clone(), config.sha1.clone()));
+            let (url, sha1) = (config.url.clone(), config.sha1.clone());
+            packs.push(OfferedPack::new(url, sha1, config.force));
+        }
+        let mut prompt = config.prompt();
+        if let Some(remote) = self.remote_packs.get() {
+            let remote = remote.current().await;
+            let remote_packs = remote.packs.iter().rev();
+            packs.extend(remote_packs.filter_map(|pack| OfferedPack::remote(pack, config.force)));
+            if !remote.prompt.is_empty() {
+                prompt = Some(TextComponent::from_mini_message(&remote.prompt));
+            }
         }
         if let Some(folder) = self.resource_packs.get() {
             let base = if config.folder_url.is_empty() {
@@ -324,34 +350,73 @@ impl Server {
                 // The hash keeps caches on the way from answering with an older file
                 let name = utf8_percent_encode(&pack.name, URL_ESCAPED);
                 let url = format!("{base}/{name}?{}", pack.sha1);
-                OfferedPack::new(url, pack.sha1)
+                OfferedPack::new(url, pack.sha1, config.force)
             }));
         }
         // Older clients replace their pack with each new one
         if version < JavaMinecraftVersion::V_1_20_3 {
             packs.drain(..packs.len().saturating_sub(1));
         }
-        packs
+        OfferedPacks { packs, prompt }
+    }
+
+    /// Whether a player has to leave who does not load this pack. Clients before 1.20.3 do not say
+    /// which one they mean.
+    pub(crate) fn requires_resource_pack(&self, id: Uuid) -> bool {
+        let force = self.advanced_config.resource_pack.java.force;
+        force
+            || self.remote_packs.get().is_some_and(|remote| {
+                let packs = remote.known();
+                let mut packs = packs.packs.iter();
+                packs.any(|pack| {
+                    OfferedPack::remote(pack, force)
+                        .is_some_and(|pack| pack.required && (id.is_nil() || id == pack.id))
+                })
+            })
+    }
+
+    /// Tells the players in the game which packs changed. Bedrock clients only load packs when
+    /// they join.
+    pub async fn update_resource_packs(&self) {
+        for player in self.get_all_players() {
+            if let Some(client) = player.client.java() {
+                client.update_resource_packs(self).await;
+            }
+        }
     }
 }
 
 impl JavaClient {
-    /// Sends the resource pack to a client that has no configuration phase.
-    pub(crate) async fn send_resource_pack(&self, server: &Server) {
-        let config = &server.advanced_config.resource_pack.java;
-        let packs = server
-            .java_resource_packs(self.version.load(), &self.server_address, self.server_port)
+    /// Sends the packs that the client does not have yet, and takes away those that are gone.
+    pub async fn update_resource_packs(&self, server: &Server) {
+        let version = self.version.load();
+        let mut known = self.resource_packs.lock().await;
+        let OfferedPacks { packs, prompt } = server
+            .java_resource_packs(version, &self.server_address, self.server_port)
             .await;
-        for pack in packs {
-            self.send_packet(&CAddResourcePack::new(
-                &pack.id,
-                &pack.url,
-                &pack.sha1,
-                config.force,
-                config.prompt(),
-            ))
-            .await;
+        let pairs = known.iter().zip(&packs);
+        let unchanged = pairs.take_while(|(id, pack)| **id == pack.id).count();
+        // A client puts every pack it is sent on top
+        for pack in &packs[unchanged..] {
+            let OfferedPack { id, url, sha1, .. } = pack;
+            let packet = CAddResourcePack::new(id, url, sha1, pack.required, prompt.clone());
+            self.send_packet(&packet).await;
         }
+        // After the new ones, so that the client only loads its resources once
+        if version >= JavaMinecraftVersion::V_1_20_3 {
+            for id in &known[unchanged..] {
+                if packs.iter().all(|pack| pack.id != *id) {
+                    self.send_packet(&CRemoveResourcePack::new(Some(id))).await;
+                }
+            }
+        }
+        *known = packs.into_iter().map(|pack| pack.id).collect();
+    }
+
+    /// Sends all packs again, for example if a download failed.
+    pub async fn resend_resource_packs(&self, server: &Server) {
+        self.resource_packs.lock().await.clear();
+        self.update_resource_packs(server).await;
     }
 }
 
@@ -359,12 +424,19 @@ impl JavaClient {
 mod tests {
     use std::{io::Write, net::Ipv4Addr, sync::Arc};
 
+    use puffkin_config::resource_pack::{LinkedPack, ResourcePackConfig};
     use puffkin_data::packet::CURRENT_MC_VERSION;
+    use puffkin_protocol::{
+        ConnectionState, java::packet_decoder::TCPNetworkDecoder, packet::MultiVersionJavaPacket,
+    };
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
     use super::*;
-    use crate::net::{PacketRateLimiter, java::pending::PendingConnection};
+    use crate::net::{
+        GameProfile, PacketRateLimiter, PlayerConfig, java::pending::PendingConnection,
+        remote_packs::RemotePacks,
+    };
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -426,7 +498,7 @@ mod tests {
         let packs = server
             .java_resource_packs(CURRENT_MC_VERSION, "localhost", 25565)
             .await;
-        let [pack] = &packs[..] else {
+        let [pack] = &packs.packs[..] else {
             return Err("expected one pack".into());
         };
         let target = pack
@@ -460,6 +532,87 @@ mod tests {
         let file = fs::read(&path)?;
         assert!(response.ends_with(&file));
         assert_eq!(pack.sha1, hex::encode(Sha1::digest(&file)));
+
+        for world in server.worlds.load().iter() {
+            world.level.shutdown().await;
+        }
+        Ok(())
+    }
+
+    /// Every pack that is sent goes on top, so those above a changed one have to follow it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn players_in_the_game_get_what_changed() -> TestResult {
+        let world = tempfile::tempdir()?;
+        let server = crate::test_support::server(&world).await?;
+        let packs = ["top", "changed", "base"].map(|name| LinkedPack {
+            url: format!("https://example.com/{name}.zip"),
+            sha1: "a".repeat(40),
+            required: name == "changed",
+            ..Default::default()
+        });
+        let remote = RemotePacks::new(&ResourcePackConfig {
+            packs: packs.into(),
+            ..Default::default()
+        })
+        .ok_or("no packs")?;
+        remote.refresh(false).await;
+        assert!(server.remote_packs.set(remote).is_ok());
+
+        let offered = server
+            .java_resource_packs(CURRENT_MC_VERSION, "localhost", 25565)
+            .await;
+        let [base, changed, top] = [0, 1, 2].map(|index| offered.packs[index].id);
+        assert!(server.requires_resource_pack(changed));
+        assert!(!server.requires_resource_pack(top));
+        let older = Uuid::from_u128(1);
+
+        let push = CAddResourcePack::to_id(CURRENT_MC_VERSION);
+        let pop = CRemoveResourcePack::to_id(CURRENT_MC_VERSION);
+        for (version, known, expected) in [
+            (
+                CURRENT_MC_VERSION,
+                vec![base, older, top],
+                vec![(push, changed), (push, top), (pop, older)],
+            ),
+            (CURRENT_MC_VERSION, vec![base, changed, top], vec![]),
+            // Has room for one pack
+            (JavaMinecraftVersion::V_1_20_2, vec![top], vec![]),
+        ] {
+            let (transport, peer) = tokio::io::duplex(1 << 16);
+            let (read, write) = tokio::io::split(transport);
+            let mut pending = PendingConnection::from_transport(
+                Box::new(read),
+                Box::new(write),
+                (Ipv4Addr::LOCALHOST, 0).into(),
+                0,
+                PacketRateLimiter::new(false, 0.0, 0.0),
+                Arc::downgrade(&server),
+            );
+            pending.version.store(version);
+            pending.connection_state.store(ConnectionState::Play);
+            pending.resource_packs = known;
+            let profile = GameProfile {
+                id: Uuid::nil(),
+                name: "Steve".to_string(),
+                properties: arc_swap::ArcSwap::default(),
+                profile_actions: None,
+            };
+            let mut client = JavaClient::from_pending(pending, profile, PlayerConfig::default());
+            client.start_outgoing_packet_task();
+            client.update_resource_packs(&server).await;
+            client.update_resource_packs(&server).await;
+            client.close();
+            client.await_tasks().await;
+            drop(client);
+
+            let mut peer = TCPNetworkDecoder::new(peer);
+            let mut sent = Vec::new();
+            while let Ok(packet) = peer.get_raw_packet().await {
+                let id = &packet.payload[usize::from(packet.id == pop)..][..16];
+                sent.push((packet.id, Uuid::from_slice(id)?));
+            }
+            assert_eq!(sent, expected);
+        }
 
         for world in server.worlds.load().iter() {
             world.level.shutdown().await;

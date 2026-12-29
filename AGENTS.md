@@ -25,7 +25,7 @@ Puffkin is to become the ultimate Minecraft server for server hosts and network 
 
 ## Layout
 
-Crates live in `crates/` and are named after what they do (`puffkin-world` for chunks and generation, `puffkin-protocol` for packets, and so on). `crates/puffkin-core` is the server itself and `crates/puffkin` is the binary. `crates/puffkin-wasm-host` is the Wasm plugin host. The bindings it implements are generated in `crates/puffkin-plugin-bindings`, which builds next to the server instead of after it. The `crates/puffkin-wasm-link-*` crates add the largest interfaces to the linker, so that their code compiles at the same time as the host. `crates/puffkin-axiom` is the server side of the Axiom mod. `crates/puffkin-bedrock-skins` shows the skins of Bedrock players to Java players, in 3D to those with the mod Customizable Player Models. `crates/puffkin-schematics` reads schematic files and is `/schematic`. `assets/` holds the extracted vanilla data and `tools/puffkin-codegen` turns it into `puffkin-data`. The server is GPL-3.0; the plugin crates have their own licenses (see Plugin API below).
+Crates live in `crates/` and are named after what they do (`puffkin-world` for chunks and generation, `puffkin-protocol` for packets, and so on). `crates/puffkin-core` is the server itself and `crates/puffkin` is the binary. `crates/puffkin-wasm-host` is the Wasm plugin host. The bindings it implements are generated in `crates/puffkin-plugin-bindings`, which builds next to the server instead of after it. The `crates/puffkin-wasm-link-*` crates add the largest interfaces to the linker, so that their code compiles at the same time as the host. `crates/puffkin-axiom` is the server side of the Axiom mod. `crates/puffkin-bedrock-skins` shows the skins of Bedrock players to Java players, in 3D to those with the mod Customizable Player Models. `crates/puffkin-schematics` reads schematic files and is `/schematic`. `crates/puffkin-updates` installs new releases. `assets/` holds the extracted vanilla data and `tools/puffkin-codegen` turns it into `puffkin-data`. The server is GPL-3.0; the plugin crates have their own licenses (see Plugin API below).
 
 The game's content is in crates on top of `puffkin-core`, so that a change to one block doesn't rebuild the server. Each may use the ones above it:
 
@@ -182,7 +182,9 @@ Maintainers and CodeRabbit read every diff line by line, and they read ports nex
 
 ### Commits
 
+- Commit as the person you work for, as author and as committer. Claude sessions in the cloud start with Claude's own Git identity, and `--author` changes only the author, so set `user.name` and `user.email` before the first commit. Don't name the tool in commits or PR descriptions, also not as a co-author or with a session link. Jenkins rejects commits by Claude, because nobody can correct `main` afterwards.
 - Use conventional commits with a scope, subject line only. Put details in the PR description, not in a commit body.
+- The title of a pull request has the same form. It goes into the [release notes](CONTRIBUTING.md#releases) and decides the next version, because every passing build of `main` is a release.
 - Features that need play testing land as ordered commits, one per stage, so each stage can be tested and reverted on its own.
 - Fold fixes into the commit they belong to (amend or fixup and rebase before handover). Don't stack "fix review comments" commits on top. Only rewrite your own commits, and only before anyone else has them. Never rewrite or force push work you didn't create or a branch someone else uses.
 - Check the working tree before you start. Uncommitted changes you didn't make belong to someone else, so don't discard, stash-and-forget, reformat or commit them.

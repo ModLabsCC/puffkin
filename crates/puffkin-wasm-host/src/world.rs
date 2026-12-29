@@ -1,6 +1,7 @@
 use super::{AccessorExt, block_on_callback, in_active_context, run_blocking};
 use crate::LockIgnorePoison;
 use crate::RequireServer;
+use crate::entity_data::EntityChange;
 
 use puffkin_data::block_properties::NoteblockInstrument as InternalNoteblockInstrument;
 use puffkin_data::block_state::PistonBehavior;
@@ -80,6 +81,7 @@ use puffkin_core::block::entities::trial_spawner::TrialSpawnerBlockEntity as Int
 use puffkin_core::block::entities::vault::VaultBlockEntity as InternalVaultBlockEntity;
 use puffkin_core::entity::mob::equipment::EQUIPMENT_REGISTRY;
 use puffkin_core::entity::mob::spawn::{EntitySpawnReason, finalize_spawn};
+use puffkin_core::entity::r#type::{load_entity, self_and_passengers};
 use puffkin_core::world::explosion::ExplosionInteraction;
 use puffkin_data::game_rules::{GameRule, GameRuleValue};
 
@@ -1055,10 +1057,7 @@ impl puffkin::plugin::world::HostWorld for PluginHostState {
         count: i32,
     ) -> wasmtime::Result<()> {
         let world_ref = self.get(&world)?;
-        let particle_data =
-            puffkin_data::particle::Particle::from_id(particle as u16).ok_or_else(|| {
-                wasmtime::Error::msg(format!("Unknown particle ID: {}", particle as u16))
-            })?;
+        let particle_data = from_wit_particle(particle)?;
         world_ref.spawn_particle(
             puffkin_util::math::vector3::Vector3::new(pos.0, pos.1, pos.2),
             // Java `CParticle` encodes `offset` as `f32` while WIT uses `position` (`f64`).
@@ -1111,10 +1110,7 @@ impl puffkin::plugin::world::HostWorld for PluginHostState {
         data: Vec<u8>,
     ) -> wasmtime::Result<()> {
         let world_ref = self.get(&world)?;
-        let particle_data =
-            puffkin_data::particle::Particle::from_id(particle as u16).ok_or_else(|| {
-                wasmtime::Error::msg(format!("Unknown particle ID: {}", particle as u16))
-            })?;
+        let particle_data = from_wit_particle(particle)?;
         let packet = puffkin_protocol::java::client::play::CParticle::new(
             force,
             false,
@@ -1987,6 +1983,63 @@ impl puffkin::plugin::world::HostWorldWithStore<PluginHostState> for HasSelf<Plu
         let spawned_entity = Arc::clone(&entity);
         run_blocking(accessor, move || world.spawn_entity(spawned_entity)).await?;
         accessor.add_res(entity)
+    }
+
+    async fn spawn_entity_with_data(
+        accessor: &Accessor<PluginHostState, Self>,
+        world: Resource<World>,
+        entity_type: puffkin::plugin::entity_types::EntityType,
+        pos: WitPosition,
+        data: puffkin::plugin::world::EntityData,
+    ) -> wasmtime::Result<Option<Resource<puffkin::plugin::world::Entity>>> {
+        let world = accessor.with(|mut host| world_from_state(host.get(), &world))?;
+        let entity_type = super::entity::from_wit_entity_type(entity_type)?;
+        let pos = super::events::from_wasm_position(pos);
+        let data = EntityChange::read(accessor, data).await?.into_nbt();
+        let entity = run_blocking(accessor, move || {
+            let entity = load_entity(entity_type, pos, &data, &world);
+            let mut entities = self_and_passengers(&entity).into_iter();
+            let spawned = entities
+                .next()
+                .is_some_and(|entity| world.spawn_entity(entity));
+            if spawned {
+                for passenger in entities {
+                    world.spawn_entity(passenger);
+                }
+            }
+            spawned.then_some(entity)
+        })
+        .await?;
+        entity.map(|entity| accessor.add_res(entity)).transpose()
+    }
+
+    async fn show_entity(
+        accessor: &Accessor<PluginHostState, Self>,
+        world: Resource<World>,
+        entity_type: puffkin::plugin::entity_types::EntityType,
+        pos: WitPosition,
+        data: puffkin::plugin::world::EntityData,
+    ) -> wasmtime::Result<Resource<puffkin::plugin::world::Entity>> {
+        let world = accessor.with(|mut host| world_from_state(host.get(), &world))?;
+        let entity_type = super::entity::from_wit_entity_type(entity_type)?;
+        let pos = super::events::from_wasm_position(pos);
+        let data = EntityChange::read(accessor, data).await?.into_nbt();
+        let entities = run_blocking(accessor, move || {
+            let entities = self_and_passengers(&load_entity(entity_type, pos, &data, &world));
+            for entity in &entities {
+                world.show_entity(entity);
+            }
+            entities
+        })
+        .await?;
+        accessor.with(|mut host| {
+            let state = host.get();
+            for entity in &entities {
+                state.views.add_shown_entity(entity);
+            }
+            let entity = entities.into_iter().next();
+            state.add(entity.ok_or_else(|| wasmtime::Error::msg("No entity to show"))?)
+        })
     }
 
     async fn strike_lightning(
@@ -3317,6 +3370,13 @@ impl puffkin_world::generation::generator::CustomChunkGenerator for WasmChunkGen
         self.invoke_phase(puffkin::plugin::world::GenerationPhase::Features, chunk);
         chunk.stage = puffkin_world::chunk_system::StagedChunkEnum::Features;
     }
+}
+
+pub(crate) fn from_wit_particle(
+    particle: puffkin::plugin::particles::Particle,
+) -> wasmtime::Result<puffkin_data::particle::Particle> {
+    puffkin_data::particle::Particle::from_id(particle as u16)
+        .ok_or_else(|| wasmtime::Error::msg(format!("Unknown particle ID: {}", particle as u16)))
 }
 
 pub(crate) fn from_wit_sound(

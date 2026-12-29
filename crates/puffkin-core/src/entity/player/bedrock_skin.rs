@@ -28,11 +28,12 @@ const TEXTURE_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// A redirect could lead to a host that the config does not allow.
 static TEXTURE_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    puffkin_auth::client_builder()
-        .timeout(TEXTURE_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .unwrap_or_default()
+    puffkin_auth::build_client(|builder| {
+        builder
+            .timeout(TEXTURE_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
+    })
+    .unwrap_or_default()
 });
 
 // Bit masks for the Java skin pixels that Bedrock requires to be opaque.
@@ -102,14 +103,14 @@ impl BedrockSkin {
 
 /// `Standard_Custom` is a shared placeholder. Give fallback skins a stable, per-player
 /// identity so Bedrock never sees duplicate skin IDs.
-fn default_skin(player: Uuid) -> Skin {
+pub(crate) fn default_skin(player: Uuid) -> Skin {
     let mut skin = Skin::steve();
     skin.skin_id = format!("puffkin:{player}");
     skin.full_id.clone_from(&skin.skin_id);
     skin
 }
 
-fn textures(properties: &[Property]) -> Option<&Property> {
+pub(crate) fn textures(properties: &[Property]) -> Option<&Property> {
     properties.iter().find(|p| &*p.name == "textures")
 }
 
@@ -266,7 +267,7 @@ fn parse_textures(property: &Property) -> Option<Textures> {
 }
 
 /// Returns `None` if the textures have no skin.
-async fn fetch_skin(
+pub(crate) async fn fetch_skin(
     property: &Property,
     config: &TextureConfig,
 ) -> Result<Option<Skin>, TextureError> {
@@ -405,7 +406,7 @@ pub fn decode_png(bytes: &[u8], max_side: u32) -> Option<(u32, u32, Vec<u8>)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{
         content::Content,
@@ -449,7 +450,7 @@ mod tests {
     }
 
     /// Answers with a black texture, 64 pixels high for `/skin` and 32 for the rest.
-    async fn serve_textures() -> std::io::Result<String> {
+    pub async fn serve_textures() -> std::io::Result<String> {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
         let url = format!("http://localhost:{}", listener.local_addr()?.port());
         tokio::spawn(async move {
@@ -479,7 +480,7 @@ mod tests {
         Ok(url)
     }
 
-    fn textures_property(json: &str) -> Property {
+    pub fn textures_property(json: &str) -> Property {
         Property {
             name: "textures".into(),
             value: BASE64_STANDARD.encode(json).into(),
@@ -487,7 +488,7 @@ mod tests {
         }
     }
 
-    async fn join(
+    pub async fn join(
         server: &Arc<Server>,
         world: &Arc<World>,
         name: &str,

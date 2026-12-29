@@ -19,15 +19,21 @@ use crate::{
         self,
         plugin::{
             damage_types::DamageType as WitDamageType,
-            player::{Player, PlayerSkin, SkinParts},
+            player::{
+                EntityText as WitEntityText, ParticleShape as WitParticleShape, Player, PlayerSkin,
+                ScreenText as WitScreenText, SkinParts, TextPart as WitTextPart,
+            },
+            scoreboard::Sidebar as WitSidebar,
             statistics::{
                 CustomStatistic as WitCustomStatistic, StatisticCategory as WitStatisticCategory,
             },
+            text::TextComponent as WitTextComponent,
             uuid::Uuid,
-            world::World,
+            world::{Entity, World},
         },
     },
     uuid::UuidExt,
+    world::from_wit_particle,
 };
 use puffkin_core::plugin::api::gui::PluginScreenHandler;
 use puffkin_core::{
@@ -36,9 +42,12 @@ use puffkin_core::{
         player::{
             TitleMode,
             advancement::{AdvancementAward, PlayerAdvancement},
+            entity_texts::EntityText,
+            screen_texts::{ScreenText, TextPart},
         },
     },
     net::DisconnectReason,
+    world::particles::ParticleShape,
 };
 use puffkin_inventory::player::player_inventory::PlayerInventory;
 use puffkin_protocol::Property;
@@ -1140,6 +1149,33 @@ impl puffkin::plugin::player::Host for PluginHostState {
 
         Ok(players)
     }
+
+    fn show_particles(
+        &mut self,
+        world: Resource<puffkin::plugin::world::World>,
+        shape: WitParticleShape,
+        players: Option<Vec<Resource<Player>>>,
+    ) -> wasmtime::Result<()> {
+        let world = self.get(&world)?;
+        let shape = ParticleShape {
+            particle: from_wit_particle(shape.particle)?,
+            options: shape.options,
+            spread: shape.spread.into(),
+            speed: shape.speed,
+            count: shape.count,
+            far: shape.far,
+            places: shape.places.into_iter().map(Into::into).collect(),
+        };
+        let Some(players) = players else {
+            world.show_particles(&shape, world.players.load().iter());
+            return Ok(());
+        };
+        let players: Vec<_> = (players.iter())
+            .map(|player| self.get(player))
+            .collect::<wasmtime::Result<_>>()?;
+        world.show_particles(&shape, players);
+        Ok(())
+    }
 }
 use crate::events::from_wasm_hand;
 use puffkin_inventory::Clearable;
@@ -1150,6 +1186,15 @@ use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use puffkin_protocol::java::client::play::CSetContainerSlot;
 
 use crate::puffkin::plugin::item_stack::ItemStack as WitHostItemStack;
+
+const fn screen_text(text: WitScreenText) -> ScreenText {
+    match text {
+        WitScreenText::ActionBar => ScreenText::ActionBar,
+        WitScreenText::BossBar => ScreenText::BossBar,
+        WitScreenText::TabListHeader => ScreenText::TabListHeader,
+        WitScreenText::TabListFooter => ScreenText::TabListFooter,
+    }
+}
 
 impl puffkin::plugin::player::HostPlayer for PluginHostState {
     fn get_inventory(
@@ -1552,10 +1597,7 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         max_speed: f32,
     ) -> wasmtime::Result<()> {
         let player = self.get(&player)?;
-        let particle_data =
-            puffkin_data::particle::Particle::from_id(particle as u16).ok_or_else(|| {
-                wasmtime::Error::msg(format!("Unknown particle ID: {}", particle as u16))
-            })?;
+        let particle_data = from_wit_particle(particle)?;
         player.spawn_particles(
             particle_data,
             puffkin_util::math::vector3::Vector3::new(pos.0, pos.1, pos.2),
@@ -2251,6 +2293,61 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         Ok(player.can_see(&other.gameprofile.id))
     }
 
+    fn hide_entity(
+        &mut self,
+        player: Resource<Player>,
+        entity: Resource<Entity>,
+    ) -> wasmtime::Result<()> {
+        let entity = self.get(&entity)?.clone();
+        let player = self.get(&player)?.clone();
+        player.hide_entity(entity.as_ref(), true);
+        self.views.add_changed(&player, &entity);
+        Ok(())
+    }
+
+    fn show_entity(
+        &mut self,
+        player: Resource<Player>,
+        entity: Resource<Entity>,
+    ) -> wasmtime::Result<()> {
+        let entity = self.get(&entity)?;
+        let player = self.get(&player)?;
+        player.hide_entity(entity.as_ref(), false);
+        Ok(())
+    }
+
+    fn can_see_entity(
+        &mut self,
+        player: Resource<Player>,
+        entity: Resource<Entity>,
+    ) -> wasmtime::Result<bool> {
+        let entity = self.get(&entity)?.get_entity().entity_uuid;
+        Ok(self.get(&player)?.can_see(&entity))
+    }
+
+    fn set_entity_text(
+        &mut self,
+        player: Resource<Player>,
+        entity: Resource<Entity>,
+        part: WitEntityText,
+        text: Option<Resource<WitTextComponent>>,
+    ) -> wasmtime::Result<bool> {
+        let part = match part {
+            WitEntityText::Name => EntityText::Name,
+            WitEntityText::Description => EntityText::Description,
+            WitEntityText::Display => EntityText::Display,
+        };
+        let text = text.map(|text| self.take(text)).transpose()?;
+        let entity = self.get(&entity)?.clone();
+        let player = self.get(&player)?.clone();
+        let has_own_text = text.is_some();
+        let is_set = player.set_entity_text(entity.as_ref(), part, text);
+        if is_set && has_own_text {
+            self.views.add_changed(&player, &entity);
+        }
+        Ok(is_set)
+    }
+
     fn set_tab_list_ping(
         &mut self,
         player: Resource<Player>,
@@ -2461,6 +2558,79 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         let component = self.take(text)?;
         let player = self.get(&player)?;
         player.show_title(&component, &TitleMode::ActionBar);
+        Ok(())
+    }
+
+    fn show_text_part(
+        &mut self,
+        player: Resource<Player>,
+        shown_in: WitScreenText,
+        part: WitTextPart,
+    ) -> wasmtime::Result<()> {
+        let text = self.take(part.text)?;
+        let player = self.get(&player)?.clone();
+        let owner = self.name.clone().unwrap_or_default();
+        self.views.add_player_with_parts(&player, &owner);
+        let part = TextPart {
+            owner,
+            name: part.name,
+            place: part.place,
+            ticks: part.ticks,
+            text,
+        };
+        player.show_text_part(screen_text(shown_in), part);
+        Ok(())
+    }
+
+    fn remove_text_part(
+        &mut self,
+        player: Resource<Player>,
+        shown_in: WitScreenText,
+        name: String,
+    ) -> wasmtime::Result<()> {
+        let owner = self.name.as_deref().unwrap_or_default();
+        (self.get(&player)?).remove_text_part(screen_text(shown_in), owner, &name);
+        Ok(())
+    }
+
+    fn show_sidebar(
+        &mut self,
+        player: Resource<Player>,
+        sidebar: Resource<WitSidebar>,
+    ) -> wasmtime::Result<()> {
+        self.get(&player)?.show_sidebar(self.get(&sidebar)?);
+        Ok(())
+    }
+
+    fn hide_sidebar(
+        &mut self,
+        player: Resource<Player>,
+        sidebar: Resource<WitSidebar>,
+    ) -> wasmtime::Result<()> {
+        self.get(&player)?.hide_sidebar(self.get(&sidebar)?);
+        Ok(())
+    }
+
+    fn set_sidebar_lines(
+        &mut self,
+        player: Resource<Player>,
+        sidebar: Resource<WitSidebar>,
+        lines: Vec<Resource<WitTextComponent>>,
+    ) -> wasmtime::Result<()> {
+        let lines = self.take_all(lines)?;
+        (self.get(&sidebar)?).set_lines_for(self.get(&player)?, lines);
+        Ok(())
+    }
+
+    fn set_sidebar_line(
+        &mut self,
+        player: Resource<Player>,
+        sidebar: Resource<WitSidebar>,
+        index: u32,
+        line: Option<Resource<WitTextComponent>>,
+    ) -> wasmtime::Result<()> {
+        let line = line.map(|line| self.take(line)).transpose()?;
+        (self.get(&sidebar)?).set_line_for(self.get(&player)?, index as usize, line);
         Ok(())
     }
 
@@ -3058,10 +3228,7 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         data: Vec<u8>,
     ) -> wasmtime::Result<()> {
         let player = self.get(&player)?;
-        let particle_data =
-            puffkin_data::particle::Particle::from_id(particle as u16).ok_or_else(|| {
-                wasmtime::Error::msg(format!("Unknown particle ID: {}", particle as u16))
-            })?;
+        let particle_data = from_wit_particle(particle)?;
         if let Some(client) = player.client.java() {
             let packet = puffkin_protocol::java::client::play::CParticle::new(
                 force,
@@ -3193,10 +3360,12 @@ impl puffkin::plugin::player::HostPlayerWithStore<PluginHostState> for HasSelf<P
             ))
         })?;
 
-        let command_str = command.strip_prefix('/').unwrap_or(&command);
-        let dispatcher = server.command_dispatcher.load();
-        let source = player.get_command_source(&server);
-        dispatcher.handle_command(&source, command_str);
+        run_blocking(accessor, move || {
+            let command = command.strip_prefix('/').unwrap_or(&command);
+            let dispatcher = server.command_dispatcher.load();
+            dispatcher.handle_command(&player.get_command_source(&server), command);
+        })
+        .await?;
         Ok(true)
     }
 
@@ -3213,25 +3382,26 @@ impl puffkin::plugin::player::HostPlayerWithStore<PluginHostState> for HasSelf<P
             ))
         })?;
 
-        if let Some(command) = message.strip_prefix('/') {
-            let dispatcher = server.command_dispatcher.load();
-            let source = player.get_command_source(&server);
-            dispatcher.handle_command(&source, command);
-        } else {
-            let config = &server.advanced_config;
-            let decorated = puffkin_util::text::TextComponent::chat_decorated(
-                &config.chat.format,
-                &player.gameprofile.name,
-                &message,
-            );
-            server.broadcast_message(
-                &decorated,
-                &puffkin_util::text::TextComponent::text(player.gameprofile.name.clone()),
-                0,
-                None,
-            );
-        }
-        Ok(())
+        run_blocking(accessor, move || {
+            if let Some(command) = message.strip_prefix('/') {
+                let dispatcher = server.command_dispatcher.load();
+                dispatcher.handle_command(&player.get_command_source(&server), command);
+            } else {
+                let config = &server.advanced_config;
+                let decorated = puffkin_util::text::TextComponent::chat_decorated(
+                    &config.chat.format,
+                    &player.gameprofile.name,
+                    &message,
+                );
+                server.broadcast_message(
+                    &decorated,
+                    &puffkin_util::text::TextComponent::text(player.gameprofile.name.clone()),
+                    0,
+                    None,
+                );
+            }
+        })
+        .await
     }
 
     async fn send_equipment_change(

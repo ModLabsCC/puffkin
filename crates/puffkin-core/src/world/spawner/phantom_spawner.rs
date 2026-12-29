@@ -68,7 +68,8 @@ impl PhantomSpawner {
                 spawn_state,
                 Fluid::of_block_state(spawn_state.id),
                 &EntityType::PHANTOM,
-            ) {
+            ) || !world.may_mob_appear(&spawn_pos)
+            {
                 continue;
             }
             let group_size = 1 + random.next_bounded_i32(difficulty.base_difficulty as i32 + 1);

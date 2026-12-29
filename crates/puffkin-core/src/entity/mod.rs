@@ -20,7 +20,7 @@ use arc_swap::ArcSwap;
 use bytes::BufMut;
 use crossbeam::atomic::AtomicCell;
 use living::LivingEntity;
-use player::Player;
+use player::{Player, entity_texts::EntityTexts};
 use projectile_deflection::ProjectileDeflection;
 use puffkin_data::BlockState;
 use puffkin_data::block_state::PistonBehavior;
@@ -70,6 +70,7 @@ use puffkin_util::math::{
 use puffkin_util::random::RandomSource;
 use puffkin_util::text::TextComponent;
 use puffkin_util::text::hover::HoverEvent;
+use puffkin_util::translation::Locale;
 use puffkin_util::version::JavaMinecraftVersion;
 use puffkin_util::wide_cell::WideCell;
 use std::collections::HashSet;
@@ -143,6 +144,9 @@ pub const LEASH_RESTORE_TIMEOUT: i32 = 100;
 
 /// The maximum number of scoreboard tags an entity can carry, matching Vanilla.
 pub const MAX_SCOREBOARD_TAGS: usize = 1024;
+
+/// Holds [`Entity::look_range`] in the data of an entity.
+const LOOK_RANGE_KEY: &str = "puffkin:look_range";
 
 /// Vanilla `MoverType`, for the movers that move differently.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1036,6 +1040,11 @@ pub trait EntityBase: Send + Sync + std::any::Any {
             .is_some_and(LivingEntity::is_dead_or_dying)
     }
 
+    /// Whether it moves with [`LivingEntity::get_speed`] and not with the speed of its attribute.
+    fn sets_own_speed(&self) -> bool {
+        self.get_mob().is_some()
+    }
+
     fn is_effective_ai(&self) -> bool {
         self.get_mob()
             .is_none_or(|mob| !mob.get_mob_entity().is_no_ai())
@@ -1290,6 +1299,14 @@ pub trait EntityBase: Send + Sync + std::any::Any {
                 })
             },
             |mob| mob.mob_java_spawn_metadata(version),
+        )
+    }
+
+    /// The name above the entity for a Bedrock player with these texts of their own.
+    fn bedrock_name(&self, own: &EntityTexts) -> Option<String> {
+        (own.name.as_ref()).map_or_else(
+            || self.get_entity().bedrock_custom_name(),
+            |name| Some(name.0.to_bedrock_legacy(Locale::EnUs)),
         )
     }
 
@@ -1928,14 +1945,29 @@ fn broadcast_passengers(
 
 /// Where `passenger` sits, relative to the position of `vehicle`.
 pub fn seat_on(vehicle: &dyn EntityBase, passenger: &dyn EntityBase) -> Option<Vector3<f64>> {
-    let passenger_entity = passenger.get_entity();
+    let passenger_id = passenger.get_entity().entity_id;
     let index = vehicle
         .get_entity()
         .passengers
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .iter()
-        .position(|other| other.get_entity().entity_id == passenger_entity.entity_id)?;
+        .position(|other| other.get_entity().entity_id == passenger_id)?;
+    seat_at(vehicle, passenger, index)
+}
+
+/// [`seat_on`] for a rider of [`World::show_riding`], which clients put behind the passengers.
+pub fn shown_seat_on(vehicle: &dyn EntityBase, rider: &dyn EntityBase) -> Vector3<f64> {
+    let passengers = vehicle.get_entity().passengers.lock();
+    let index = (passengers.unwrap_or_else(std::sync::PoisonError::into_inner)).len();
+    seat_at(vehicle, rider, index).unwrap_or_default()
+}
+
+fn seat_at(
+    vehicle: &dyn EntityBase,
+    passenger: &dyn EntityBase,
+    index: usize,
+) -> Option<Vector3<f64>> {
     let seat = vehicle
         .passenger_attachment_point(passenger, index)
         .or_else(|| default_passenger_attachment_point(vehicle, index))?;
@@ -1943,7 +1975,7 @@ pub fn seat_on(vehicle: &dyn EntityBase, passenger: &dyn EntityBase) -> Option<V
         .vehicle_attachment_point(vehicle)
         .unwrap_or_else(|| {
             let (own, own_scale) = attachments_of(passenger);
-            attachment_point(own.vehicle, own_scale, passenger_entity.yaw.load())
+            attachment_point(own.vehicle, own_scale, passenger.get_entity().yaw.load())
         });
     Some(seat - offset)
 }
@@ -2119,6 +2151,11 @@ pub struct Entity {
     /// True if the entity was in powder snow during the previous tick.
     pub was_in_powder_snow: AtomicBool,
     pub removal_reason: AtomicCell<Option<RemovalReason>>,
+    /// Whether only the players know the entity, see [`World::show_entity`].
+    pub(crate) only_shown: AtomicBool,
+    /// How near players have to be so that the entity looks at them, for each player on their own
+    /// screen. It does not if this is 0. Not a part of vanilla.
+    pub look_range: AtomicCell<f64>,
     // The passengers that entity has
     pub passengers: std::sync::Mutex<Vec<Arc<dyn EntityBase>>>,
     pub(crate) tracking_pairing_lock: std::sync::Mutex<()>,
@@ -2528,6 +2565,8 @@ impl Entity {
             is_in_powder_snow: AtomicBool::new(false),
             was_in_powder_snow: AtomicBool::new(false),
             removal_reason: AtomicCell::new(None),
+            only_shown: AtomicBool::new(false),
+            look_range: AtomicCell::new(0.0),
             passengers: std::sync::Mutex::new(Vec::new()),
             tracking_pairing_lock: std::sync::Mutex::new(()),
             vehicle: std::sync::Mutex::new(None),
@@ -2659,11 +2698,8 @@ impl Entity {
             );
         }
 
-        if let Some(name) = &**self.custom_name.load() {
-            metadata.set(
-                entity_data_key::NAME,
-                MetadataValue::String(name.clone().get_text()),
-            );
+        if let Some(name) = self.bedrock_custom_name() {
+            metadata.set(entity_data_key::NAME, MetadataValue::String(name));
             if self.custom_name_visible.load(Ordering::Relaxed) {
                 metadata.set_flag(
                     entity_data_key::FLAGS,
@@ -2679,6 +2715,13 @@ impl Entity {
         }
 
         metadata
+    }
+
+    pub(crate) fn bedrock_custom_name(&self) -> Option<String> {
+        let name = self.custom_name.load();
+        (**name)
+            .as_ref()
+            .map(|name| name.0.to_bedrock_legacy(Locale::EnUs))
     }
 
     #[must_use]
@@ -2781,7 +2824,7 @@ impl Entity {
         let mut bedrock_meta = SyncedActorDataList::new();
         bedrock_meta.set(
             entity_data_key::NAME,
-            MetadataValue::String(name.clone().get_text()),
+            MetadataValue::String(name.0.to_bedrock_legacy(Locale::EnUs)),
         );
         let visible = self.custom_name_visible.load(Ordering::Relaxed);
         bedrock_meta.set_flag(
@@ -5211,20 +5254,11 @@ impl Entity {
                 pending.send(&tracked, Some(bedrock_meta));
                 return;
             }
-            let packet = CSetActorData {
-                target_runtime_id: VarULong(self.entity_id as u64),
-                actor_data: SyncedActorDataList(bedrock_meta.0.clone()),
-                synced_properties: PropertySyncData {
-                    int_entries_list: std::collections::HashMap::new(),
-                    float_entries_list: std::collections::HashMap::new(),
-                },
-                tick: VarULong(0),
-            };
-            tracked.send_to_tracking_players_bedrock(&packet, &world);
-            if let Some(client) = self_bedrock
-                && let Ok(packet_data) = client.serialize_packet(&packet)
-            {
-                client.try_enqueue_packet(packet_data);
+            tracked.send_actor_data(bedrock_meta, &world);
+            if let Some(client) = self_bedrock {
+                let actor_data = SyncedActorDataList(bedrock_meta.0.clone());
+                let packet = TrackedEntity::actor_data_packet(self.entity_id, actor_data);
+                client.try_enqueue_client_packet(&packet);
             }
             return;
         }
@@ -5264,7 +5298,7 @@ impl Entity {
 
     fn send_java_metadata_packet(&self, world: &World, packet: &CSetEntityMetadata) {
         if let Some(tracked) = world.entity_tracker.get_tracked_entity(self.entity_id) {
-            tracked.send_to_tracking_players(packet, world);
+            tracked.send_metadata(packet, world);
             if let Some(player) = tracked.entity.get_player() {
                 player.try_send_client_packet(packet);
             } else if self.entity_type == &EntityType::PLAYER
@@ -5624,6 +5658,12 @@ impl Entity {
     ) -> Option<Teleported> {
         let current_world = self.world.load_full();
         if !Arc::ptr_eq(&current_world, world) {
+            if self.is_only_shown() {
+                let entity = current_world.move_shown_entity(self, world, || {
+                    self.apply_teleport_transform(position, yaw, pitch);
+                });
+                return entity.map(Teleported::ToWorld);
+            }
             return self
                 .transfer_to_world(&current_world, world, position, yaw, pitch, cause, false)
                 .map(Teleported::ToWorld);
@@ -5923,6 +5963,12 @@ impl Entity {
 
     pub fn get_eye_y(&self) -> f64 {
         self.pos.load().y + f64::from(self.entity_dimension.load().eye_height)
+    }
+
+    /// Whether only the players know the entity, see [`World::show_entity`].
+    #[must_use]
+    pub fn is_only_shown(&self) -> bool {
+        self.only_shown.load(Relaxed)
     }
 
     pub fn is_removed(&self) -> bool {
@@ -7075,10 +7121,7 @@ impl Entity {
             .is_some_and(|p| p.get_entity().entity_id == passenger_entity_id);
         let link_type = if is_controlling { 1 } else { 2 };
 
-        let passenger_ids: Vec<VarInt> = passengers
-            .iter()
-            .map(|p| VarInt(p.get_entity().entity_id))
-            .collect();
+        let passenger_ids = vehicle_entity.shown_passenger_ids(&passengers);
         drop(passengers);
 
         position_rider(vehicle.as_ref(), passenger.as_ref());
@@ -7155,6 +7198,25 @@ impl Entity {
         drop(passengers);
     }
 
+    /// The passengers that Java players see, with those of [`World::show_riding`].
+    pub(crate) fn shown_passenger_ids(&self, passengers: &[Arc<dyn EntityBase>]) -> Vec<VarInt> {
+        let mut ids = (self.world.load().entity_tracker).shown_rider_ids(self.entity_id);
+        // The first one steers
+        ids.splice(
+            ..0,
+            passengers
+                .iter()
+                .map(|passenger| VarInt(passenger.get_entity().entity_id)),
+        );
+        ids
+    }
+
+    pub(crate) fn current_passenger_ids(&self) -> Vec<VarInt> {
+        let passengers =
+            (self.passengers.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.shown_passenger_ids(&passengers)
+    }
+
     fn write_passengers(&self, nbt: &mut NbtCompound) {
         let passengers = self
             .passengers
@@ -7192,10 +7254,7 @@ impl Entity {
             });
         let is_last_passenger = passengers.is_empty();
 
-        let passenger_ids: Vec<VarInt> = passengers
-            .iter()
-            .map(|passenger| VarInt(passenger.get_entity().entity_id))
-            .collect();
+        let passenger_ids = self.shown_passenger_ids(&passengers);
         drop(passengers);
 
         let be_unlink = puffkin_protocol::bedrock::client::CSetActorLink {
@@ -7274,10 +7333,7 @@ impl Entity {
                 });
             let is_last_passenger = passengers.is_empty();
 
-            let passenger_ids: Vec<VarInt> = passengers
-                .iter()
-                .map(|p| VarInt(p.get_entity().entity_id))
-                .collect();
+            let passenger_ids = self.shown_passenger_ids(&passengers);
             (removed_passenger, passenger_ids, is_last_passenger)
         };
 
@@ -7631,6 +7687,10 @@ impl Entity {
         if self.has_visual_fire.load(Relaxed) {
             nbt.put_bool("HasVisualFire", true);
         }
+        let look_range = self.look_range.load();
+        if look_range > 0.0 {
+            nbt.put_double(LOOK_RANGE_KEY, look_range);
+        }
 
         let tags = self
             .scoreboard_tags
@@ -7755,6 +7815,8 @@ impl Entity {
             .store(nbt.get_int("TicksFrozen").unwrap_or(0), Relaxed);
         self.has_visual_fire
             .store(nbt.get_bool("HasVisualFire").unwrap_or(false), Relaxed);
+        self.look_range
+            .store(nbt.get_numeric_double(LOOK_RANGE_KEY).unwrap_or(0.0));
 
         let custom_data = nbt
             .get_compound("data")

@@ -1,7 +1,10 @@
-use crate::{codec::var_ulong::VarULong, serial::PacketWrite};
+use crate::{
+    codec::var_ulong::VarULong,
+    serial::{PacketRead, PacketWrite},
+};
 use puffkin_macros::packet;
 use puffkin_util::math::vector3::Vector3;
-use std::io::{Error, Write};
+use std::io::{Error, Read, Write};
 
 /// Sent by the server to update a player's movement, teleport, or view angle.
 #[derive(Debug)]
@@ -89,5 +92,29 @@ impl PacketWrite for CMovePlayer {
         }
         self.tick.write(writer)?;
         Ok(())
+    }
+}
+
+impl PacketRead for CMovePlayer {
+    fn read<R: Read>(reader: &mut R) -> Result<Self, Error> {
+        let mut packet = Self {
+            player_runtime_id: VarULong::read(reader)?,
+            position: Vector3::read(reader)?,
+            pitch: f32::read(reader)?,
+            yaw: f32::read(reader)?,
+            head_yaw: f32::read(reader)?,
+            mode: u8::read(reader)?,
+            on_ground: bool::read(reader)?,
+            riding_runtime_id: VarULong::read(reader)?,
+            teleport_cause: 0,
+            teleport_source_entity_type: 0,
+            tick: VarULong(0),
+        };
+        if bool::read(reader)? {
+            packet.teleport_cause = i32::read(reader)?;
+            packet.teleport_source_entity_type = i32::read(reader)?;
+        }
+        packet.tick = VarULong::read(reader)?;
+        Ok(packet)
     }
 }

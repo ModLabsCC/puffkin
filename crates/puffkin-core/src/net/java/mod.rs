@@ -150,20 +150,21 @@ fn can_bundle_motion_extras(current_format: bool, extras: &[Bytes]) -> bool {
 }
 
 struct OutgoingEvent {
-    player: Arc<Player>,
+    event: PacketSentEvent,
     server: Arc<Server>,
-    /// Whether the handlers rewrite the packet for an older client.
-    translates: bool,
 }
 
-fn packet_sent_event(player: Arc<Player>, data: &Bytes) -> Option<PacketSentEvent> {
+/// Splits a packet into its ID and its payload.
+#[must_use]
+pub fn split_packet(data: &Bytes) -> Option<(i32, Bytes)> {
     let mut reader = data.as_ref();
     let packet_id = reader.get_var_int().ok()?.0;
-    let payload = data.slice(data.len() - reader.len()..);
-    Some(PacketSentEvent::new_raw(player, packet_id, payload))
+    Some((packet_id, data.slice(data.len() - reader.len()..)))
 }
 
-fn finish_outgoing_event(data: Bytes, event: PacketSentEvent, translates: bool) -> Transformed {
+fn finish_outgoing_event(data: Bytes, event: PacketSentEvent) -> Transformed {
+    let is_changed = split_packet(&data)
+        .is_none_or(|(id, payload)| id != event.packet_id || payload != event.payload);
     let extras = event
         .extra_packets
         .into_iter()
@@ -171,7 +172,7 @@ fn finish_outgoing_event(data: Bytes, event: PacketSentEvent, translates: bool) 
         .collect();
     let packet = if event.cancelled {
         None
-    } else if translates {
+    } else if is_changed {
         frame_packet(event.packet_id, &event.payload)
     } else {
         Some(data)
@@ -196,8 +197,8 @@ pub struct JavaClient {
     pub server_address: String,
     /// The port used to connect to the server, sent in the handshake.
     pub server_port: u16,
-    /// The resource packs the client was told to load in the configuration phase.
-    pub resource_packs: Vec<Uuid>,
+    /// The resource packs the client was told to load.
+    pub resource_packs: tokio::sync::Mutex<Vec<Uuid>>,
     /// The current connection state of the client (e.g., Handshaking, Status, Play).
     pub connection_state: AtomicCell<ConnectionState>,
     /// The client's IP address. Direct field (lock-free).
@@ -271,6 +272,8 @@ pub struct JavaClient {
     pub sent_raw_packets: AtomicBool,
     /// What this client still shows from before a hot restart, until its player has joined.
     pub resumed: std::sync::Mutex<Option<Box<PlaySession>>>,
+    /// See [`Self::hold_until_login`].
+    awaiting_login: AtomicBool,
 }
 
 impl JavaClient {
@@ -288,7 +291,7 @@ impl JavaClient {
             config: ArcSwap::from_pointee(config),
             server_address: pending.server_address,
             server_port: pending.server_port,
-            resource_packs: pending.resource_packs,
+            resource_packs: pending.resource_packs.into(),
             address: pending.address,
             connection_state: pending.connection_state,
             close_token: pending.close_token,
@@ -326,7 +329,27 @@ impl JavaClient {
             detached: Arc::new(AtomicBool::new(false)),
             sent_raw_packets: AtomicBool::new(false),
             resumed: std::sync::Mutex::new(pending.resumed),
+            awaiting_login: AtomicBool::new(false),
         }
+    }
+
+    /// Drops everything but a kick until [`Self::send_login`]. A joining player is in the
+    /// player list of their world before their client has a world, and it disconnects at the
+    /// first packet that needs one.
+    pub(crate) fn hold_until_login(&self) {
+        self.awaiting_login.store(true, Ordering::Release);
+    }
+
+    pub(crate) async fn send_login<P: ClientPacket>(&self, packet: &P) {
+        let written = self.serialize_packet(packet).ok().and_then(|data| {
+            let len = reserve_bytes(&self.pending_bytes, &self.close_token, self.id, data.len())?;
+            let transform = self.outgoing_transform(&data, true);
+            let (written_tx, written_rx) = oneshot::channel();
+            let packet = OutgoingPacket::high_priority(data, written_tx).with_transform(transform);
+            self.queue_outgoing(packet, len).then_some(written_rx)
+        });
+        self.awaiting_login.store(false, Ordering::Release);
+        self.wait_for_queued(written, false).await;
     }
 
     /// Whether the connection leaves this process instead of ending.
@@ -765,27 +788,29 @@ impl JavaClient {
         if self.close_token.is_cancelled() {
             return None;
         }
-        let transform = self.outgoing_transform(observe);
+        let transform = self.outgoing_transform(&packet_data, observe);
         let packet_len = self.reserve_bytes(packet_data.len())?;
         Some((packet_data, packet_len, transform))
     }
 
-    /// Adds `packet_len` to the pending bytes. `None` (and the connection closed) on overflow.
+    /// Adds `packet_len` to the pending bytes. `None` before the login packet, and on overflow,
+    /// which closes the connection.
     fn reserve_bytes(&self, packet_len: usize) -> Option<usize> {
+        if self.awaiting_login.load(Ordering::Acquire) {
+            return None;
+        }
         reserve_bytes(&self.pending_bytes, &self.close_token, self.id, packet_len)
     }
 
-    /// `PacketSentEvent` for clients a plugin translates for: it gets the current id + payload
-    /// and rewrites both. A cancelled packet is dropped; the extra packets a handler added are
+    /// `PacketSentEvent` with the current id + payload, if a handler wants this packet. Handlers
+    /// can rewrite both. A cancelled packet is dropped; the extra packets a handler added are
     /// sent either way.
     ///
-    /// For all other clients the event is fired as a read-only observation
-    /// (cancellable) for packets in the play state when `observe` is set, so packet-level
-    /// plugins (anti-cheats, protocol libraries) see every outbound packet. `observe` is
-    /// `false` for packets a plugin injected itself, to avoid echoing them back.
-    fn outgoing_event(&self, observe: bool) -> Option<OutgoingEvent> {
-        let translates = self.translated_by_plugin;
-        if !translates
+    /// A client that a plugin translates for gets it for every packet, all others only in the
+    /// play state when `observe` is set. `observe` is `false` for packets a plugin injected
+    /// itself, to avoid echoing them back.
+    fn outgoing_event(&self, data: &Bytes, observe: bool) -> Option<OutgoingEvent> {
+        if !self.translated_by_plugin
             && (!observe || !matches!(self.connection_state.load(), ConnectionState::Play))
         {
             return None;
@@ -793,34 +818,24 @@ impl JavaClient {
         let player = self.player.load_full();
         let player = player.as_ref().clone()?;
         let server = player.world().server.upgrade()?;
-        if !server.plugin_manager.has_handlers::<PacketSentEvent>() {
+        let (id, payload) = split_packet(data)?;
+        if !(server.plugin_manager).wants_packet_of::<PacketSentEvent>(&player, id) {
             return None;
         }
 
         Some(OutgoingEvent {
-            player,
+            event: PacketSentEvent::new_raw(player, id, payload),
             server,
-            translates,
         })
     }
 
     /// Defers packet events to the writer so tick-time enqueues never wait on plugins.
-    fn outgoing_transform(&self, observe: bool) -> Option<Transform> {
-        let outgoing = self.outgoing_event(observe)?;
+    fn outgoing_transform(&self, data: &Bytes, observe: bool) -> Option<Transform> {
+        let OutgoingEvent { event, server } = self.outgoing_event(data, observe)?;
         Some(Box::new(move |data| {
             Box::pin(async move {
-                let Some(event) = packet_sent_event(outgoing.player, &data) else {
-                    return Transformed {
-                        packet: Some(data),
-                        extras: Vec::new(),
-                    };
-                };
-                let event = outgoing
-                    .server
-                    .plugin_manager
-                    .fire(&outgoing.server, event)
-                    .await;
-                finish_outgoing_event(data, event, outgoing.translates)
+                let event = server.plugin_manager.fire(&server, event).await;
+                finish_outgoing_event(data, event)
             })
         }))
     }
@@ -837,7 +852,7 @@ impl JavaClient {
         if self.close_token.is_cancelled() {
             return;
         }
-        let first = self.outgoing_transform(true);
+        let first = self.outgoing_transform(&data, true);
         if first.is_none() && power.is_none() {
             if let Some(len) = self.reserve_bytes(data.len()) {
                 self.queue_outgoing(OutgoingPacket::normal(data), len);
@@ -846,7 +861,7 @@ impl JavaClient {
         }
         let version = self.version.load();
         let current_format = !self.translated_by_plugin;
-        let second = power.as_ref().and_then(|_| self.outgoing_transform(true));
+        let second = (power.as_ref()).and_then(|power| self.outgoing_transform(power, true));
         let group = if power.is_some() {
             PacketGroup::Bundle {
                 observed: first.is_some() || second.is_some(),
@@ -1247,7 +1262,7 @@ impl JavaClient {
 
     pub fn try_kick(&self, reason: &TextComponent) {
         if let Some(data) = self.serialize_disconnect(reason) {
-            let transform = self.outgoing_transform(false);
+            let transform = self.outgoing_transform(&data, false);
             let packet_len = data.len();
             let _ = self.pending_bytes.fetch_add(packet_len, Ordering::AcqRel);
             // The writer drains and flushes it after `close()`
@@ -1271,6 +1286,7 @@ impl JavaClient {
 
     pub async fn kick_explicit(&self, reason: &TextComponent, send_packet: bool) {
         if send_packet && let Some(data) = self.serialize_disconnect(reason) {
+            self.awaiting_login.store(false, Ordering::Release);
             // Stalled peer: never flushes -> Close anyway.
             let _ = tokio::time::timeout(
                 DISCONNECT_FLUSH_TIMEOUT,
@@ -1512,7 +1528,8 @@ impl JavaClient {
         let event_payload;
         let (packet_id, mut payload) = if server
             .plugin_manager
-            .has_handlers::<crate::plugin::server::packet::PacketReceivedEvent>(
+            .wants_packet_of::<crate::plugin::server::packet::PacketReceivedEvent>(
+            player, packet.id,
         ) {
             let mut event = crate::plugin::server::packet::PacketReceivedEvent::new(
                 player.clone(),
@@ -2035,8 +2052,11 @@ mod tests {
     use super::*;
     use crate::entity::EntityBase;
     use crate::plugin::{BoxFuture, EventRwHandler, api::events::EventPriority};
-    use crate::test_support::{java_sound_recipient, server, wait_for_java_packets};
-    use puffkin_data::{dimension::Dimension, packet::clientbound::play::KEEP_ALIVE};
+    use crate::test_support::{HANG_TIMEOUT, java_sound_recipient, server, wait_for_java_packets};
+    use puffkin_data::{
+        dimension::Dimension,
+        packet::clientbound::play::{DISCONNECT, KEEP_ALIVE},
+    };
     use puffkin_protocol::java::{client::play::CKeepAlive, packet_decoder::TCPNetworkDecoder};
     use puffkin_world::chunk::ChunkData;
     use std::time::Duration;
@@ -2132,10 +2152,9 @@ mod tests {
             .register_blocking(handler.clone(), EventPriority::Normal, None);
         player.do_tick(&server);
 
-        let deadline = Duration::from_secs(3);
         for pos in [center, next] {
-            timeout(deadline, handler.entered.notified()).await?;
-            let ready = timeout(deadline, async {
+            timeout(HANG_TIMEOUT, handler.entered.notified()).await?;
+            let ready = timeout(HANG_TIMEOUT, async {
                 while !player.chunk_sender.lock().unwrap().is_chunk_ready(&pos) {
                     tokio::time::sleep(Duration::from_millis(1)).await;
                 }
@@ -2164,7 +2183,37 @@ mod tests {
             false
         };
         let spawn = client.await_spawn(&player, &server, spawn);
-        assert!(!timeout(Duration::from_secs(3), spawn).await?);
+        assert!(!timeout(HANG_TIMEOUT, spawn).await?);
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn nothing_reaches_a_client_before_the_login_packet()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, mut peer) = java_sound_recipient(&server, &world, "LoginTest")?;
+        let client = player.client.java().ok_or("Expected Java client")?;
+        wait_for_java_packets(&player, &mut peer).await?;
+
+        client.hold_until_login();
+        assert!(!client.try_send_packet(&CKeepAlive::new(1)));
+        // Any packet can stand in for the login packet.
+        client.send_login(&CKeepAlive::new(2)).await;
+        assert!(client.try_send_packet(&CKeepAlive::new(3)));
+        let mut decoder = TCPNetworkDecoder::new(&mut peer);
+        for id in [2i64, 3] {
+            let packet = timeout(Duration::from_secs(3), decoder.get_raw_packet()).await??;
+            assert_eq!(packet.payload.as_ref(), id.to_be_bytes());
+        }
+
+        // A plugin can turn a player away before the login packet.
+        client.hold_until_login();
+        client.kick(TextComponent::text("Full")).await;
+        let packet = timeout(Duration::from_secs(3), decoder.get_raw_packet()).await??;
+        assert_eq!(packet.id, DISCONNECT.0);
         server.shutdown().await;
         Ok(())
     }
@@ -2194,10 +2243,9 @@ mod tests {
             .plugin_manager
             .register_blocking(handler.clone(), EventPriority::Normal, None);
 
-        let deadline = Duration::from_secs(3);
         assert!(client.try_send_packet(&CKeepAlive::new(BLOCKING_KEEP_ALIVE_ID)));
-        timeout(deadline, handler.entered.notified()).await?;
-        timeout(deadline, world.send_center_chunk(&player)).await?;
+        timeout(HANG_TIMEOUT, handler.entered.notified()).await?;
+        timeout(HANG_TIMEOUT, world.send_center_chunk(&player)).await?;
         assert!(!player.chunk_sender.lock().unwrap().is_chunk_sent(&center));
 
         handler.resume.notify_one();
@@ -2207,18 +2255,18 @@ mod tests {
                 .try_enqueue_raw_packet_direct(KEEP_ALIVE.0, &BLOCKING_KEEP_ALIVE_ID.to_be_bytes())
         );
         let mut decoder = TCPNetworkDecoder::new(&mut peer);
-        let packet = timeout(deadline, decoder.get_raw_packet()).await??;
+        let packet = timeout(HANG_TIMEOUT, decoder.get_raw_packet()).await??;
         assert_eq!(packet.id, KEEP_ALIVE.0);
         assert_eq!(
             packet.payload.as_ref(),
             BLOCKING_KEEP_ALIVE_ID.to_be_bytes()
         );
 
-        timeout(deadline, world.send_center_chunk(&player)).await?;
+        timeout(HANG_TIMEOUT, world.send_center_chunk(&player)).await?;
         assert!(!player.chunk_sender.lock().unwrap().is_chunk_sent(&center));
 
         handler.cancel_chunk.store(false, Ordering::Relaxed);
-        timeout(deadline, world.send_center_chunk(&player)).await?;
+        timeout(HANG_TIMEOUT, world.send_center_chunk(&player)).await?;
         assert!(player.chunk_sender.lock().unwrap().is_chunk_sent(&center));
         server.shutdown().await;
         Ok(())
@@ -2232,14 +2280,13 @@ mod tests {
         let (player, _peer) = java_sound_recipient(&server, &world, "LeftWorldTest")?;
         let client = player.client.java().ok_or("Expected Java client")?;
         let chunks = [ChunkData::empty_sync(0, 0)];
-        let deadline = Duration::from_secs(3);
 
         // As a world change does while the chunk is still loading
         let left = player.chunk_send_epoch.fetch_add(1, Ordering::Relaxed);
-        let outcome = timeout(deadline, client.send_chunks(&chunks, Some(left))).await?;
+        let outcome = timeout(HANG_TIMEOUT, client.send_chunks(&chunks, Some(left))).await?;
         assert!(outcome.sent.is_empty());
 
-        let outcome = timeout(deadline, client.send_chunks(&chunks, Some(left + 1))).await?;
+        let outcome = timeout(HANG_TIMEOUT, client.send_chunks(&chunks, Some(left + 1))).await?;
         assert_eq!(outcome.sent, [Vector2::new(0, 0)]);
         server.shutdown().await;
         Ok(())
@@ -2273,10 +2320,9 @@ mod tests {
             .plugin_manager
             .register_blocking(chunk_sends.clone(), EventPriority::Normal, None);
 
-        let deadline = Duration::from_secs(3);
         assert!(client.try_send_packet(&CKeepAlive::new(BLOCKING_KEEP_ALIVE_ID)));
-        timeout(deadline, blocker.entered.notified()).await?;
-        timeout(deadline, world.send_center_chunk(&player)).await?;
+        timeout(HANG_TIMEOUT, blocker.entered.notified()).await?;
+        timeout(HANG_TIMEOUT, world.send_center_chunk(&player)).await?;
         assert!(!player.chunk_sender.lock().unwrap().is_chunk_sent(&center));
         // The chunk stays pending, so the batch path fires `ChunkSend` for it later.
         assert_eq!(chunk_sends.0.load(Ordering::Relaxed), 0);

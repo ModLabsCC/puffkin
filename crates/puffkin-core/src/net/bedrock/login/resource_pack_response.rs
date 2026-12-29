@@ -2,6 +2,9 @@
 use super::*;
 use bytes::Bytes;
 use puffkin_config::resource_pack::BedrockPack;
+use tracing::{error, warn};
+
+use crate::net::remote_packs::{RemoteBedrockPack, download_pack};
 
 const BEDROCK_PACK_CHUNK_SIZE: u32 = 1024 * 1024;
 
@@ -21,6 +24,32 @@ fn resolve_pack_path(pack: &BedrockPack) -> Option<std::path::PathBuf> {
         },
         |path| path.is_file().then(|| path.clone()),
     )
+}
+
+/// The file of a pack, for a client that does not download it itself.
+async fn read_pack(offered: &RemoteBedrockPack) -> Option<Bytes> {
+    let id = offered.pack.uuid;
+    if let Some(path) = resolve_pack_path(&offered.pack) {
+        return tokio::fs::read(&path)
+            .await
+            .inspect_err(|err| error!("Failed to read resource pack {}: {err}", path.display()))
+            .ok()
+            .map(Bytes::from);
+    }
+    let url = if offered.mirror_url.is_empty() {
+        &offered.pack.download_url
+    } else {
+        &offered.mirror_url
+    };
+    if url.is_empty() {
+        warn!("The file of the Bedrock resource pack {id} is missing");
+        return None;
+    }
+    download_pack(url)
+        .await
+        .inspect_err(|err| warn!("Failed to download the Bedrock resource pack {id}: {err}"))
+        .ok()
+        .map(Bytes::from)
 }
 
 impl BedrockClient {
@@ -46,26 +75,17 @@ impl BedrockClient {
                     packet.pack_ids.len(),
                     packet.pack_ids
                 );
-                self.handle_status_send_packs(&packet.pack_ids, server)
-                    .await;
+                self.handle_status_send_packs(&packet.pack_ids).await;
             }
             SResourcePackClientResponse::STATUS_HAVE_ALL_PACKS => {
                 debug!("Bedrock: SResourcePackResponse::STATUS_HAVE_ALL_PACKS");
-                let br_config = &server.advanced_config.resource_pack.bedrock;
-                // Convert your config packs into protocol stack entries
-                let mut resource_packs: Vec<_> = if br_config.enabled {
-                    br_config
-                        .packs
-                        .iter()
-                        .map(|pack| PackInstanceId {
-                            pack_id: pack.uuid.to_string(),
-                            version: pack.version.clone(),
-                            sub_pack_name: String::new(),
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
+                let offered = self.offered_packs.load_full();
+                let resource_packs = offered.packs.iter().map(|offered| PackInstanceId {
+                    pack_id: offered.pack.uuid.to_string(),
+                    version: offered.pack.version.clone(),
+                    sub_pack_name: String::new(),
+                });
+                let mut resource_packs: Vec<_> = resource_packs.collect();
                 // The first pack wins, so those of the server can change the built-in one
                 resource_packs.extend(self.built_in_pack.load_full().map(|pack| PackInstanceId {
                     pack_id: pack.id.to_string(),
@@ -74,7 +94,7 @@ impl BedrockClient {
                 }));
 
                 self.enqueue_client_packet(&CResourcePackStackPacket {
-                    texture_pack_required: br_config.force,
+                    texture_pack_required: offered.required,
                     texture_pack_list: resource_packs,
                     base_game_version: CURRENT_BEDROCK_MC_VERSION.to_string(),
                     experiments: Experiments {
@@ -94,7 +114,7 @@ impl BedrockClient {
                         .spawn_bedrock_player(&server.basic_config, player.clone(), server)
                         .await;
                 } else {
-                    tracing::error!(
+                    error!(
                         "Got SResourcePackResponse::STATUS_COMPLETED before authentication was completed."
                     );
                     self.kick(DisconnectReason::Disconnected, String::new())
@@ -102,15 +122,15 @@ impl BedrockClient {
                 }
             }
             _ => {
-                tracing::error!("Bedrock: SResourcePackResponse bad response type");
+                error!("Bedrock: SResourcePackResponse bad response type");
                 self.kick(DisconnectReason::Disconnected, String::new())
                     .await;
             }
         }
     }
 
-    async fn handle_status_send_packs(self: &Arc<Self>, pack_ids: &[String], server: &Arc<Server>) {
-        let br_config = &server.advanced_config.resource_pack.bedrock;
+    async fn handle_status_send_packs(self: &Arc<Self>, pack_ids: &[String]) {
+        let offered = self.offered_packs.load_full();
         let mut seen = std::collections::HashSet::new();
         for requested_id in pack_ids {
             if !seen.insert(requested_id.to_ascii_lowercase()) {
@@ -134,17 +154,16 @@ impl BedrockClient {
                 .await;
                 continue;
             }
-            let matching_pack = br_config
-                .packs
-                .iter()
-                .find(|pack| br_config.enabled && is_requested(pack.uuid, &pack.version));
-
-            let Some(pack) = matching_pack else {
-                tracing::warn!(
+            let mut packs = offered.packs.iter();
+            let Some(requested) = packs.find(|offered| {
+                let pack = &offered.pack;
+                is_requested(pack.uuid, &pack.version)
+            }) else {
+                warn!(
                     "Bedrock: Client requested unknown resource pack: {}",
                     requested_id
                 );
-                if br_config.force {
+                if offered.required {
                     self.kick(
                         DisconnectReason::ResourcePackProblem,
                         "Requested resource pack not found on server.".into(),
@@ -154,6 +173,7 @@ impl BedrockClient {
                 }
                 continue;
             };
+            let pack = &requested.pack;
 
             let already_staged = self
                 .streaming_packs
@@ -164,70 +184,25 @@ impl BedrockClient {
                 continue;
             }
 
-            if !self
-                .stage_and_send_pack_info(requested_id, pack, br_config.force)
-                .await
-            {
-                return;
-            }
-        }
-    }
-
-    async fn stage_and_send_pack_info(
-        self: &Arc<Self>,
-        requested_id: &str,
-        pack: &BedrockPack,
-        force: bool,
-    ) -> bool {
-        let Some(resolved_path) = resolve_pack_path(pack) else {
-            tracing::warn!(
-                "Bedrock: Pack file for {requested_id} (UUID {}) not found on disk",
-                pack.uuid
-            );
-            if force {
-                self.kick(
-                    DisconnectReason::ResourcePackProblem,
-                    "Required resource pack not found on server.".into(),
-                )
-                .await;
-                return false;
-            }
-            return true;
-        };
-
-        let data = match tokio::fs::read(&resolved_path).await {
-            Ok(bytes) => bytes,
-            Err(err) => {
-                tracing::error!(
-                    "Bedrock: Failed to read resource pack {}: {err}",
-                    resolved_path.display()
-                );
-                if force {
+            let Some(data) = read_pack(requested).await else {
+                if offered.required {
                     self.kick(
                         DisconnectReason::ResourcePackProblem,
-                        "Failed to read resource pack on server.".into(),
+                        "Required resource pack not found on server.".into(),
                     )
                     .await;
-                    return false;
+                    return;
                 }
-                return true;
-            }
-        };
-
-        let pack_type = if pack.addon_pack {
-            CResourcePackDataInfo::TYPE_ADDON
-        } else {
-            CResourcePackDataInfo::TYPE_RESOURCES
-        };
-        self.stream_pack(
-            requested_id,
-            pack.uuid,
-            &pack.version,
-            pack_type,
-            data.into(),
-        )
-        .await;
-        true
+                continue;
+            };
+            let pack_type = if pack.addon_pack {
+                CResourcePackDataInfo::TYPE_ADDON
+            } else {
+                CResourcePackDataInfo::TYPE_RESOURCES
+            };
+            self.stream_pack(requested_id, pack.uuid, &pack.version, pack_type, data)
+                .await;
+        }
     }
 
     /// Keeps the pack for the requests of its chunks and tells the client about them.
@@ -291,7 +266,7 @@ impl BedrockClient {
         };
 
         let Some(pack) = streaming_pack else {
-            tracing::warn!(
+            warn!(
                 "Bedrock: Received chunk request for unknown or unqueued pack {}",
                 packet.pack_id
             );
@@ -300,11 +275,9 @@ impl BedrockClient {
 
         let offset = u64::from(packet.chunk_index) * u64::from(pack.chunk_size);
         if offset >= pack.total_size && pack.total_size > 0 {
-            tracing::warn!(
+            warn!(
                 "Bedrock: Chunk request out of bounds: chunk {} offset {} size {}",
-                packet.chunk_index,
-                offset,
-                pack.total_size
+                packet.chunk_index, offset, pack.total_size
             );
             return;
         }

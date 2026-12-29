@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use puffkin_util::PermissionLvl;
 use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 
-use puffkin_core::build_info::commit;
+use puffkin_core::build_info::{commit, version};
 use puffkin_core::command::argument_builder::{ArgumentBuilder, command};
 use puffkin_core::command::context::command_context::CommandContext;
 use puffkin_core::command::node::dispatcher::CommandDispatcher;
@@ -17,7 +17,6 @@ use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
 const DESCRIPTION: &str = "Display information about Puffkin.";
 const PERMISSION: &str = "puffkin:command.puffkin";
 const CONTRIBUTORS_URL: &str = "https://puffcube.net/puffkin/contributors";
-const CARGO_PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 struct Executor;
 
@@ -29,7 +28,7 @@ impl CommandExecutor for Executor {
         } else {
             "release"
         };
-        let version_string = format!("{CARGO_PKG_VERSION} (Commit: {}/{profile})", commit().hash);
+        let version_string = format!("{} (Commit: {}/{profile})", version(), commit().hash);
         let mut msg = TextComponent::text("");
 
         let version_translation = get_translation_text(

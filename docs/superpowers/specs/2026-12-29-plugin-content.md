@@ -73,4 +73,4 @@ Missing, each with a line in the log: tags of placed features, mob counts other 
 
 ## Found on the way
 
-- The GameTest helpers do not turn the direction of crafters, so `puffkin:crafter_crafts_into_chest` only passes without rotation.
+- `puffkin:crafter_crafts_into_chest` only passed without rotation, because the test did not turn its crafter. The helpers can do that with `rotated`. Many older tests have the same mistake.

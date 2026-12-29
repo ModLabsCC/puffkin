@@ -144,6 +144,9 @@ fn try_spawn(world: &Arc<World>, spawn_pos: BlockPos) {
     let Some(pos) = find_random_spawn_pos(world, spawn_pos) else {
         return;
     };
+    if !world.may_mob_appear(&BlockPos::floored_v(pos)) {
+        return;
+    }
     let zombie = from_type(
         &EntityType::ZOMBIE,
         Vector3::default(),

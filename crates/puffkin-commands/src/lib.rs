@@ -68,6 +68,7 @@ mod raid;
 mod random;
 mod recipe;
 mod reload;
+mod resourcepack;
 #[cfg(target_os = "linux")]
 mod restart;
 mod r#return;
@@ -150,6 +151,7 @@ pub fn default_dispatcher(
     setidletimeout::register(&mut dispatcher, registry);
     spreadplayers::register(&mut dispatcher, registry);
     stop::register(&mut dispatcher, registry);
+    resourcepack::register(&mut dispatcher, registry);
     #[cfg(target_os = "linux")]
     restart::register(&mut dispatcher, registry);
     tag::register(&mut dispatcher, registry);

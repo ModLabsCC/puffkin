@@ -2,11 +2,11 @@ use puffkin_macros::packet;
 
 use crate::{
     codec::{var_int::VarInt, var_long::VarLong},
-    serial::PacketWrite,
+    serial::{PacketRead, PacketWrite},
 };
 
 /// Sent by the server to synchronize the selected stonecutter recipe index to the client.
-#[derive(Clone, Debug, PartialEq, Eq, PacketWrite)]
+#[derive(Clone, Debug, PartialEq, Eq, PacketRead, PacketWrite)]
 #[packet(333)]
 pub struct CStonecutterSetRecipe {
     /// Entity unique ID of the player owning the container.

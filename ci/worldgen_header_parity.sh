@@ -12,7 +12,15 @@ driver="$root/crates/puffkin-worldgen-api/tests/header_parity"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
+# FMA is what makes the clang check below worth it. Every 64-bit ARM processor has it, and clang does
+# not know the flag there.
+native=()
+[ "$(uname -m)" != x86_64 ] || native=(-march=native)
 strict=(-std=c99 -pedantic -Wall -Wextra -Wconversion -Werror -O2 -I "$include")
+# GCC 12 keeps the memory of its address sanitizer where newer kernels can load the program itself.
+# That crashes one in four runs, unless the program has a fixed address.
+sanitized=("${strict[@]}" -ffp-contract=off -fsanitize=undefined,address -fno-sanitize-recover=all
+    -fno-pie -no-pie)
 
 # parity <name> <crate> <example> <driver.c>
 parity() {
@@ -33,13 +41,12 @@ parity() {
         echo "$name $build: identical ($(wc -l < "$dir/rust.txt") lines)"
     }
 
-    gcc "${strict[@]}" -ffp-contract=off -fsanitize=undefined,address -fno-sanitize-recover=all \
-        "$source" -o "$dir/gcc" -lm
+    gcc "${sanitized[@]}" "$source" -o "$dir/gcc" -lm
     "$dir/gcc" > "$dir/gcc.txt"
     check gcc
 
     # No -ffp-contract flag: the header's pragma has to keep clang from fusing into FMA.
-    clang -std=gnu99 -Wall -Wextra -Werror -O2 -march=native -I "$include" \
+    clang -std=gnu99 -Wall -Wextra -Werror -O2 "${native[@]}" -I "$include" \
         "$source" -o "$dir/clang" -lm
     "$dir/clang" > "$dir/clang.txt"
     check clang
@@ -57,8 +64,7 @@ parity math puffkin-worldgen-math header_parity parity.c
 parity helpers puffkin-worldgen-api helpers_header_parity helpers_parity.c
 
 # The helpers that call the host run natively against an in-memory chunk.
-gcc "${strict[@]}" -ffp-contract=off -fsanitize=undefined,address -fno-sanitize-recover=all \
-    "$driver/chunk_helpers.c" -o "$out/chunk_helpers" -lm
+gcc "${sanitized[@]}" "$driver/chunk_helpers.c" -o "$out/chunk_helpers" -lm
 "$out/chunk_helpers"
 
 cargo test --locked -p puffkin-worldgen-math --no-default-features --features libm

@@ -29,9 +29,9 @@ pub const NETWORK_LOOPBACK: &str = "network.loopback";
 /// > **Warning:** This is a powerful permission
 pub const NETWORK_OUTBOUND: &str = "network.outbound";
 
-/// Outbound HTTP connections
+/// Outbound HTTP and [WebSocket](crate::websocket) connections
 ///
-/// Separate from `network.outbound`; uses `wasi:http`
+/// Separate from `network.outbound`; HTTP uses `wasi:http`
 pub const HTTP_OUTBOUND: &str = "http.outbound";
 
 /// Read files within its own data folder (`plugins/data/<name>`)

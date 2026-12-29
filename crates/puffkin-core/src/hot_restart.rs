@@ -145,6 +145,12 @@ fn executable_path() -> Option<PathBuf> {
     }
 }
 
+/// What starts after a hot restart, or nothing if this server does not own its process.
+#[must_use]
+pub fn executable() -> Option<&'static Path> {
+    EXECUTABLE.get().map(PathBuf::as_path)
+}
+
 fn terminal_mode() -> Option<libc::termios> {
     let mut mode = std::mem::MaybeUninit::uninit();
     // SAFETY: `mode` is valid for writes, and `tcgetattr` fills it when it returns 0.
@@ -584,7 +590,7 @@ async fn resume_player(
             pending.server_port,
         )
         .await;
-    let resource_packs = resource_packs.iter().map(|pack| pack.id);
+    let resource_packs = resource_packs.packs.iter().map(|pack| pack.id);
     if session.is_some() && !resource_packs.eq(pending.resource_packs.iter().copied()) {
         info!(
             "The resource packs changed; {} loads the world again",

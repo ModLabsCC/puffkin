@@ -91,6 +91,34 @@ fn parse_packets(path: &str, content: &str) -> Packets {
     Packets(phases)
 }
 
+fn read_packets() -> Packets {
+    let path = "../../assets/packets.json";
+    let content = fs::read_to_string(path)
+        .unwrap_or_else(|_| panic!("Failed to read packet JSON file: {path}"));
+    parse_packets(path, &content)
+}
+
+fn constant_name(name: &str) -> String {
+    name.replace(['/', '-'], "_").to_uppercase()
+}
+
+/// The vanilla names of the play packets, without namespace, by their constants.
+pub(crate) fn play_packet_names(is_serverbound: bool) -> BTreeMap<String, String> {
+    let mut packets = read_packets();
+    let play = packets.0.remove("play").expect("there are no play packets");
+    let names = if is_serverbound {
+        play.serverbound
+    } else {
+        play.clientbound
+    };
+    (names.into_keys())
+        .map(|name| {
+            let name = name.strip_prefix("minecraft:").unwrap_or(&name);
+            (constant_name(name), name.to_owned())
+        })
+        .collect()
+}
+
 /// Generates the `TokenStream` for the `PacketId` struct, `CURRENT_MC_VERSION`, and
 /// all `serverbound`/`clientbound` packet ID constants.
 pub(crate) fn build() -> TokenStream {
@@ -99,13 +127,7 @@ pub(crate) fn build() -> TokenStream {
     // Parse available packet files into a BTreeMap keyed by JavaMinecraftVersion
     let mut versions = BTreeMap::new();
     for (ver, file) in assets {
-        let path = "../../assets/packets.json".to_string();
-
-        let content = fs::read_to_string(&path)
-            .unwrap_or_else(|_| panic!("Failed to read packet JSON file: {path}"));
-        let parsed = parse_packets(&path, &content);
-
-        versions.insert(ver, parsed);
+        versions.insert(ver, read_packets());
     }
 
     // Generate PacketId struct definition and impl blocks dynamically based on versions
@@ -195,7 +217,7 @@ fn generate_phase_modules(
             };
             for (full_name, info) in packets {
                 let name = full_name.strip_prefix("minecraft:").unwrap_or(full_name);
-                let sanitized_name = name.replace(['/', '-'], "_").to_uppercase();
+                let sanitized_name = constant_name(name);
                 phase_packets
                     .entry(phase_module.to_string())
                     .or_default()

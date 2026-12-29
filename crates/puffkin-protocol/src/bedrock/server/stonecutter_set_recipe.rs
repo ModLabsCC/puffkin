@@ -1,9 +1,12 @@
 use puffkin_macros::packet;
 
-use crate::{codec::var_int::VarInt, serial::PacketRead};
+use crate::{
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Sent by the client when selecting a recipe in the stonecutter container.
-#[derive(Debug, PartialEq, Eq, PacketRead)]
+#[derive(Debug, PartialEq, Eq, PacketRead, PacketWrite)]
 #[packet(332)]
 pub struct SStonecutterSetRecipe {
     /// Container ID of the stonecutter.

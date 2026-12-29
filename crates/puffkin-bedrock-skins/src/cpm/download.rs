@@ -24,12 +24,13 @@ impl PersonaDownload {
     pub fn new(url: Option<&str>) -> Self {
         Self {
             url: url.unwrap_or(URL).into(),
-            client: puffkin_auth::client_builder()
-                .connect_timeout(CONNECT_TIMEOUT)
-                .timeout(TIMEOUT)
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
-                .unwrap_or_default(),
+            client: puffkin_auth::build_client(|builder| {
+                builder
+                    .connect_timeout(CONNECT_TIMEOUT)
+                    .timeout(TIMEOUT)
+                    .redirect(reqwest::redirect::Policy::none())
+            })
+            .unwrap_or_default(),
         }
     }
 

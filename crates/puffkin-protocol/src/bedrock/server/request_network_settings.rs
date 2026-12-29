@@ -2,10 +2,10 @@
 
 use puffkin_macros::packet;
 
-use crate::serial::PacketRead;
+use crate::serial::{PacketRead, PacketWrite};
 
 /// Sent by the client to query network settings (such as compression algorithms and thresholds) from the server.
-#[derive(PacketRead)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(193)]
 pub struct SRequestNetworkSettings {
     /// Network protocol version supported by the connecting client.

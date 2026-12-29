@@ -25,7 +25,7 @@ impl JavaClient {
         );
         server.plugin_manager.fire_blocking(server, event);
 
-        if server.advanced_config.resource_pack.java.force
+        if server.requires_resource_pack(packet.uuid)
             && (result == PlayResourcePackResult::Declined
                 || result == PlayResourcePackResult::DownloadFail)
         {

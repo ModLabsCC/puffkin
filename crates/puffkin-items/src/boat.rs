@@ -6,6 +6,7 @@ use puffkin_core::entity::EntityBase;
 use puffkin_core::entity::player::Player;
 use puffkin_core::entity::vehicle::boat::BoatEntity;
 use puffkin_core::item::{ItemBehaviour, ItemMetadata};
+use puffkin_core::world::areas::rule;
 use puffkin_data::entity::EntityType;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::item::Item;
@@ -154,7 +155,7 @@ impl ItemBehaviour for BoatItem {
         let boat_box = BoundingBox::new_from_pos(hit_vec.x, hit_vec.y, hit_vec.z, &dimensions);
 
         // Vanilla: if (!world.isSpaceEmpty(lv7, lv7.getBoundingBox())) return FAIL
-        if !world.is_space_empty(boat_box) {
+        if !world.is_space_empty(boat_box) || !player.areas_allow(rule::BUILD, hit_vec) {
             return BlockActionResult::Fail;
         }
 

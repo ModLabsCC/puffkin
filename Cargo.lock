@@ -2540,6 +2540,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
+name = "minisign-verify"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075"
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3376,7 +3382,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "clap",
  "colored",
@@ -3394,6 +3400,7 @@ dependencies = [
  "puffkin-gametest",
  "puffkin-profiler",
  "puffkin-schematics",
+ "puffkin-updates",
  "puffkin-util",
  "puffkin-wasm-host",
  "puffkin-wasm-link-events",
@@ -3415,7 +3422,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-api-macros"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "proc-macro-error2",
  "proc-macro2",
@@ -3425,7 +3432,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-auth"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "base64 0.23.1",
  "crypto-bigint",
@@ -3439,13 +3446,14 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "thiserror 2.0.21",
+ "tokio-tungstenite",
  "uuid",
  "webpki-root-certs",
 ]
 
 [[package]]
 name = "puffkin-axiom"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "puffkin-command",
  "puffkin-config",
@@ -3469,7 +3477,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-bedrock-skins"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "base64 0.23.1",
  "futures",
@@ -3495,7 +3503,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-bench-bots"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "flate2",
  "serde_json",
@@ -3504,7 +3512,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-blocks"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "bytes",
  "futures",
@@ -3531,7 +3539,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-builtin-tests"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "crossbeam",
  "puffkin-core",
@@ -3550,13 +3558,14 @@ dependencies = [
 
 [[package]]
 name = "puffkin-bukkit"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "arc-swap",
  "bytes",
  "flate2",
  "libc",
  "log",
+ "puffkin-auth",
  "puffkin-command",
  "puffkin-config",
  "puffkin-core",
@@ -3587,7 +3596,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-codecs"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "serde_json",
  "tracing",
@@ -3595,7 +3604,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-codegen"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -3622,7 +3631,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-command"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "puffkin-codecs",
  "puffkin-data",
@@ -3637,7 +3646,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-commands"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "arc-swap",
  "indexmap",
@@ -3665,7 +3674,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-config"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "puffkin-util",
  "rand 0.10.5",
@@ -3679,7 +3688,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-content"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "arc-swap",
  "flate2",
@@ -3711,7 +3720,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-core"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "aes 0.9.4",
  "arc-swap",
@@ -3784,7 +3793,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-data"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "arc-swap",
  "crc32c",
@@ -3801,7 +3810,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-datafix"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "puffkin-data",
  "puffkin-nbt",
@@ -3811,7 +3820,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-fuzzer"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "clap",
  "colored",
@@ -3821,7 +3830,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-gametest"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "async-trait",
  "puffkin-data",
@@ -3837,7 +3846,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-headless-client-bot"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -3858,7 +3867,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-inventory"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "puffkin-data",
  "puffkin-nbt",
@@ -3871,7 +3880,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-items"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "puffkin-core",
  "puffkin-data",
@@ -3890,7 +3899,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-jar"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "flate2",
  "wasm-encoder 0.264.0",
@@ -3902,7 +3911,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-java-multiversion"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "bytes",
  "flate2",
@@ -3919,7 +3928,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-macros"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "heck",
  "proc-macro-error2",
@@ -3930,7 +3939,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-mobs"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "arc-swap",
  "bytes",
@@ -3955,7 +3964,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-native-wit"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "libloading 0.9.1",
  "object 0.41.1",
@@ -3969,7 +3978,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-native-wit-macro"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "anyhow",
  "heck",
@@ -3983,7 +3992,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-nbt"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "bytes",
  "criterion",
@@ -3997,7 +4006,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-perf"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "clap",
  "puffkin-data",
@@ -4015,7 +4024,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-plugin-api"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "postcard",
  "puffkin-plugin-macros",
@@ -4025,13 +4034,14 @@ dependencies = [
  "toml_edit",
  "tracing",
  "tracing-serde-structured",
+ "wasip3",
  "wasmtime",
  "wit-bindgen 0.64.1",
 ]
 
 [[package]]
 name = "puffkin-plugin-bindings"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "puffkin-native-wit",
  "wasmtime",
@@ -4039,7 +4049,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-plugin-macros"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4049,7 +4059,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-plugin-runtime"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "futures",
  "thiserror 2.0.21",
@@ -4061,7 +4071,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-profiler"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "backtrace",
  "framehop",
@@ -4074,7 +4084,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-protocol"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "aes 0.9.4",
  "arc-swap",
@@ -4097,7 +4107,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-scheduler"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "futures",
  "thiserror 2.0.21",
@@ -4107,7 +4117,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-schematics"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "flate2",
  "puffkin-command",
@@ -4127,7 +4137,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-test-support"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -4146,8 +4156,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "puffkin-updates"
+version = "0.4.0+26.4.1-26.70"
+dependencies = [
+ "flate2",
+ "minisign-verify",
+ "puffkin-auth",
+ "puffkin-core",
+ "puffkin-util",
+ "reqwest",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "puffkin-util"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "bytes",
  "colored",
@@ -4169,11 +4197,12 @@ dependencies = [
 
 [[package]]
 name = "puffkin-wasm-host"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "bytes",
  "crossbeam",
  "flate2",
+ "futures",
  "hyper",
  "postcard",
  "puffkin-auth",
@@ -4187,9 +4216,14 @@ dependencies = [
  "puffkin-plugin-bindings",
  "puffkin-plugin-runtime",
  "puffkin-protocol",
+ "puffkin-test-support",
  "puffkin-util",
+ "puffkin-wasm-link-events",
+ "puffkin-wasm-link-player",
+ "puffkin-wasm-link-world",
  "puffkin-world",
  "rand 0.10.5",
+ "reqwest",
  "rustc-hash",
  "serde",
  "serde_json",
@@ -4198,6 +4232,8 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
  "tracing",
  "tracing-serde-structured",
  "uuid",
@@ -4210,7 +4246,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-wasm-link-events"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "puffkin-wasm-host",
  "wasmtime",
@@ -4218,7 +4254,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-wasm-link-player"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "puffkin-wasm-host",
  "wasmtime",
@@ -4226,7 +4262,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-wasm-link-world"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "puffkin-wasm-host",
  "wasmtime",
@@ -4234,7 +4270,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-world"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "arc-swap",
  "bitflags 2.13.2",
@@ -4274,7 +4310,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-worldgen-api"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "puffkin-worldgen-math",
  "tracing",
@@ -4282,7 +4318,7 @@ dependencies = [
 
 [[package]]
 name = "puffkin-worldgen-math"
-version = "0.3.0+26.4.1-26.70"
+version = "0.4.0+26.4.1-26.70"
 dependencies = [
  "libm",
 ]
@@ -6277,6 +6313,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b67efb37e106e55ce722a510d6b5f9c17f083e5fc79afc2badeb12cc313d9487"
 dependencies = [
  "wit-bindgen 0.57.1",
+]
+
+[[package]]
+name = "wasip3"
+version = "0.12.0+wasi-0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eeddccb172ad3ad04b91e6ee908d1e28d9bfaaf0d8d102e6c29433ddaffe13ea"
+dependencies = [
+ "wit-bindgen 0.64.1",
 ]
 
 [[package]]

@@ -29,13 +29,14 @@ use puffkin_util::{
 use puffkin_world::block::BlockStateCodec;
 
 use crate::{
-    entity::{Entity, EntityBase, living::LivingEntity, seat_on},
+    entity::{Entity, EntityBase, living::LivingEntity, seat_on, shown_seat_on},
     net::bedrock::BedrockClient,
     server::Server,
     world::{entity_islands::AuditedReach, entity_tracker::TrackedEntity},
 };
 use actor::{BedrockActor, Shown};
-use placement::{Place, Placement};
+pub use placement::Place;
+use placement::Placement;
 use text_shape::{Animation, Frame};
 
 /// Vanilla `Display.BillboardConstraints`.
@@ -1094,6 +1095,7 @@ impl TextDisplayEntity {
     fn bedrock_frame(&self, animation: &Animation) -> Frame {
         let entity = &self.display.entity;
         let place = self.display.bedrock_place();
+        let world = entity.world.load();
         // Bedrock moves its own player ahead of the server, so the text has to hang on the vehicle
         let carrier = entity
             .get_vehicle()
@@ -1101,11 +1103,16 @@ impl TextDisplayEntity {
                 let seat = seat_on(vehicle.as_ref(), self)?;
                 Some((vehicle.get_entity().entity_id, seat))
             })
+            .or_else(|| {
+                let vehicle = world.entity_tracker.get_shown_vehicle(entity.entity_id)?;
+                let seat = shown_seat_on(vehicle.as_ref(), self);
+                Some((vehicle.get_entity().entity_id, seat))
+            })
             .unwrap_or_else(|| (entity.entity_id, Vector3::default()));
         animation.frame(
             place,
             self.display.get_view_range(),
-            entity.world.load().dimension.bedrock_id(),
+            world.dimension.bedrock_id(),
             carrier,
         )
     }
@@ -1116,9 +1123,21 @@ impl TextDisplayEntity {
             .as_ref()
             .as_ref()
             .map_or("", |data| data.language_code.as_str());
+        let entity = &self.display.entity;
+        let player = client.player.load();
+        let own_text = (player.as_ref().as_ref())
+            .and_then(|player| player.own_entity_texts(&entity.entity_uuid)?.display);
+        let shape = own_text.map_or_else(
+            || frame.shape(entity.entity_id, language),
+            |text| (frame.with_text(text)).shape(entity.entity_id, language),
+        );
         CPrimitiveShapes {
-            shapes: vec![frame.shape(self.display.entity.entity_id, language)],
+            shapes: vec![shape],
         }
+    }
+
+    pub(crate) fn send_bedrock_shape(&self, client: &BedrockClient) {
+        self.send_bedrock_spawn_extras(client, &mut |data| client.try_enqueue_packet(data));
     }
 
     pub fn get_text(&self) -> TextComponent {
@@ -1476,7 +1495,10 @@ impl EntityBase for TextDisplayEntity {
 mod tests {
     use super::*;
     use crate::{
-        entity::player::Player,
+        entity::{
+            decoration::mannequin::MannequinEntity,
+            player::{Player, entity_texts::EntityText},
+        },
         net::{
             ClientPlatform, GameProfile, PlayerConfig,
             bedrock::{built_in_pack::built_in_pack, custom_items::KnownItems},
@@ -1853,6 +1875,66 @@ mod tests {
             shapes: vec![PrimitiveShape::removal(id as u64)],
         })?;
         assert!(bedrock_packets(&client).await.contains(&removal));
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_shown_text_is_on_its_entity_with_the_words_for_each_bedrock_player()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = crate::test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let clients = [
+            bedrock_client(&server).await?,
+            bedrock_client(&server).await?,
+        ];
+        let players = clients.each_ref().map(|client| {
+            let player = bedrock_player(client, &world);
+            client.player.store(Arc::new(Some(player.clone())));
+            player
+        });
+        let position = Vector3::new(0.0, 64.0, 0.0);
+        let entity = |entity_type| Entity::new(world.clone(), position, entity_type);
+        let vehicle: Arc<dyn EntityBase> = MannequinEntity::new(entity(&EntityType::MANNEQUIN));
+        let text = TextDisplayEntity::new(entity(&EntityType::TEXT_DISPLAY));
+        text.set_text(TextComponent::text("Everyone"));
+        let rider: Arc<dyn EntityBase> = text.clone();
+        world.show_entity(&vehicle);
+        world.show_entity(&rider);
+        assert!(world.show_riding(&rider, &vehicle));
+
+        // One gets the words before the text and one after it
+        let own = |words: &str| Some(TextComponent::text(words.to_owned()));
+        players[0].set_entity_text(rider.as_ref(), EntityText::Display, own("First"));
+        let id = text.get_entity().entity_id;
+        let tracked = (world.entity_tracker.get_tracked_entity(id)).ok_or("Not tracked")?;
+        let shown = async |player: usize| {
+            let packets = bedrock_packets(&clients[player]).await;
+            ["Everyone", "First", "Second"].map(|words| spawns(&packets, words))
+        };
+        for (player, expected) in [(0, [false, true, false]), (1, [true, false, false])] {
+            shown(player).await;
+            tracked.add_pairing(&players[player]);
+            assert_eq!(shown(player).await, expected);
+        }
+        players[1].set_entity_text(rider.as_ref(), EntityText::Display, own("Second"));
+        assert_eq!(shown(1).await, [false, false, true]);
+        assert_eq!(shown(0).await, [false; 3]);
+        text.display.set_view_range(2.0);
+        tracked.send_changes(&world);
+        assert_eq!(shown(0).await, [false, true, false]);
+        assert_eq!(shown(1).await, [false, false, true]);
+        players[1].set_entity_text(rider.as_ref(), EntityText::Display, None);
+        assert_eq!(shown(1).await, [true, false, false]);
+
+        let height = f64::from(vehicle.get_entity().height());
+        let frame = text.bedrock_frame(&Animation::new(&text));
+        let shape = frame.shape(id, "en_us");
+        let vehicle_id = vehicle.get_entity().entity_id;
+        assert_eq!(shape.attached_to, Some(VarLong(vehicle_id.into())));
+        assert!(f64::from(shape.location.ok_or("Nowhere")?.y) > height);
+        assert_eq!(rider.get_entity().pos.load().y, position.y + height);
         server.shutdown().await;
         Ok(())
     }

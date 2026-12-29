@@ -14,7 +14,7 @@ use crate::{
     net::ClientPlatform,
     plugin::{
         DynEventHandler, EventRoHandler, EventRwHandler, PluginManager, PluginMetadata,
-        TypedEventRoHandler, TypedEventRwHandler,
+        TypedEventBackgroundHandler, TypedEventRoHandler, TypedEventRwHandler,
     },
     plugin_log,
     server::Server,
@@ -23,11 +23,12 @@ use puffkin_util::{
     PermissionLvl,
     permission::{Permission, PermissionManager},
 };
+use tokio::task::JoinHandle;
 use tracing::Level;
 
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt};
 
-use super::{EventPriority, Payload};
+use super::{EventPriority, Payload, tasks::PluginTasks};
 
 /// The `Context` struct represents the context of a plugin, containing metadata,
 /// a server reference, and event handlers.
@@ -50,6 +51,8 @@ pub struct Context {
     /// Set before unload's last sweep, after `on_unload`: commands and permissions are refused.
     /// A lock: sealing waits for a permission registration that is under way.
     sealed: RwLock<bool>,
+    /// Stopped by the seal, so `on_unload` can still wait for some.
+    tasks: PluginTasks,
 }
 impl Context {
     /// Creates a new instance of `Context`.
@@ -78,6 +81,7 @@ impl Context {
             closed: AtomicBool::new(false),
             commands: AtomicBool::new(false),
             sealed: RwLock::new(false),
+            tasks: PluginTasks::default(),
         }
     }
 
@@ -92,8 +96,15 @@ impl Context {
     }
 
     /// Refuses further commands and permissions, set before unload's last sweep of them.
+    /// Stops the plugin's tasks.
     pub(crate) fn seal(&self) {
         *self.sealed.write().unwrap_or_else(PoisonError::into_inner) = true;
+        self.tasks.stop();
+    }
+
+    /// Library must stay loaded: a task still runs its code.
+    pub(crate) fn has_tasks(&self) -> bool {
+        !self.tasks.is_empty()
     }
 
     #[must_use]
@@ -332,6 +343,20 @@ impl Context {
             .unregister_namespace(&self.metadata.name);
     }
 
+    /// Lets the saved areas of this plugin take effect again.
+    pub(crate) fn start_areas(&self) {
+        for world in self.server.worlds.load().iter() {
+            world.areas.start(&self.metadata.name);
+        }
+    }
+
+    /// Takes the areas of this plugin away until it runs again.
+    pub(crate) fn stop_areas(&self) {
+        for world in self.server.worlds.load().iter() {
+            world.areas.stop(&self.metadata.name);
+        }
+    }
+
     /// Removes the worldgen overlays this plugin added to any world.
     pub(crate) fn unregister_worldgen_overlays(&self) {
         use puffkin_world::generation::generator::WorldGenerator;
@@ -412,11 +437,50 @@ impl Context {
             .has_permission(player_uuid, permission, player_op_level)
     }
 
+    /// Runs `task` in the background, on a runtime of the plugin.
+    ///
+    /// The server does not wait for it, so it can take as long as it needs. Timers, sockets and
+    /// `tokio::spawn` work in it.
+    ///
+    /// The handle yields `None` if the plugin was unloaded first. Tasks are stopped after
+    /// `on_unload`, the next time they wait. Await the ones that must finish in there.
+    ///
+    /// What a task starts with `tokio::spawn` is not stopped. It goes on after the plugin was
+    /// unloaded, so start it with `spawn_task` as well.
+    pub fn spawn_task<F>(&self, task: F) -> JoinHandle<Option<F::Output>>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        self.tasks.spawn(task)
+    }
+
+    /// Registers an event handler that runs in the background, on a runtime of the plugin.
+    ///
+    /// The handler gets its own copy of the event, as the blocking handlers left it. That can
+    /// be a cancelled one. Nobody waits for the handler, so it can take as long as it needs, and
+    /// several events can be handled at the same time.
+    ///
+    /// Don't put `#[with_runtime]` on the handler, a runtime cannot start inside another one.
+    pub fn register_event_background<E: Payload + Clone + 'static, H>(&self, handler: Arc<H>)
+    where
+        H: EventRoHandler<E> + 'static,
+    {
+        let handler: Arc<dyn DynEventHandler> = Arc::new(TypedEventBackgroundHandler {
+            handler,
+            tasks: self.tasks.clone(),
+            source: self.metadata.name.clone(),
+            _phantom: std::marker::PhantomData,
+        });
+        self.register_event_dyn(E::get_name_static(), &handler);
+    }
+
     /// Registers an event handler for a specific event type.
     ///
     /// The handler may only read, not modify the event payload.
     /// All nonblocking handlers are ran concurrently, after the
-    /// blocking ones are done.
+    /// blocking ones are done. The server still waits for them, see
+    /// [`tasks`](super::tasks).
     ///
     /// # Type Parameters
     /// - `E`: The event type that the handler will respond to.
@@ -448,7 +512,8 @@ impl Context {
     ///
     /// The handler is permitted to modify the event payload.
     /// Blocking handlers are run sequentially, before any
-    /// non-blocking ones.
+    /// non-blocking ones. The server waits for them, see
+    /// [`tasks`](super::tasks).
     ///
     /// # Type Parameters
     /// - `E`: The event type that the handler will respond to.

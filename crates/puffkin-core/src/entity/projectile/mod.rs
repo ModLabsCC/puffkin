@@ -3,8 +3,8 @@ use crate::block::common::bubble_column;
 use crate::entity::projectile_deflection::{ProjectileDeflection, deflect};
 use crate::plugin::api::events::entity::projectile_hit::ProjectileHitEvent;
 use crate::server::Server;
-use crate::world::World;
 use crate::world::game_event::GameEventContext;
+use crate::world::{World, areas::rule};
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::BlockDirection;
 use puffkin_data::game_event::GameEvent;
@@ -603,7 +603,7 @@ pub fn may_interact(projectile: &dyn EntityBase, world: &World, pos: &BlockPos) 
     if let Some(player) = owner.get_player(world) {
         let x = f64::from(pos.0.x);
         let z = f64::from(pos.0.z);
-        return !world.is_in_spawn_protection(&player, pos)
+        return world.may_change_block(rule::BREAK, &player, pos)
             && world
                 .worldborder
                 .lock()

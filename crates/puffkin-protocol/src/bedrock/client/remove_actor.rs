@@ -1,10 +1,13 @@
 // Last verified for v2169
 
-use crate::{codec::var_long::VarLong, serial::PacketWrite};
+use crate::{
+    codec::var_long::VarLong,
+    serial::{PacketRead, PacketWrite},
+};
 use puffkin_macros::packet;
 
 /// Sent by the server to despawn an entity from the client's world.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(14)]
 pub struct CRemoveActor {
     /// Unique entity ID of the entity to remove.

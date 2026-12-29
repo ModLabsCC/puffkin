@@ -178,7 +178,9 @@ impl WanderingTraderSpawner {
             let y =
                 world.get_heightmap_height(ChunkHeightmapType::MotionBlockingNoLeaves, x, z) + 1;
             let spawn_pos = BlockPos::new(x, y, z);
-            if is_spawn_position_ok(world, &spawn_pos, &EntityType::WANDERING_TRADER) {
+            if is_spawn_position_ok(world, &spawn_pos, &EntityType::WANDERING_TRADER)
+                && world.may_mob_appear(&spawn_pos)
+            {
                 return Some(spawn_pos);
             }
         }

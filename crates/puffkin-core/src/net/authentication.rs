@@ -65,15 +65,16 @@ const MOJANG_PROFILE_BY_UUID_URL: &str =
 
 /// Creates an HTTP client using the configured authentication timeouts.
 fn create_client(auth_config: &AuthenticationConfig) -> reqwest::Client {
-    puffkin_auth::client_builder()
-        .connect_timeout(std::time::Duration::from_millis(
-            auth_config.connect_timeout as u64,
-        ))
-        .timeout(std::time::Duration::from_millis(
-            auth_config.read_timeout as u64,
-        ))
-        .build()
-        .unwrap_or_default()
+    puffkin_auth::build_client(|builder| {
+        builder
+            .connect_timeout(std::time::Duration::from_millis(
+                auth_config.connect_timeout as u64,
+            ))
+            .timeout(std::time::Duration::from_millis(
+                auth_config.read_timeout as u64,
+            ))
+    })
+    .unwrap_or_default()
 }
 
 /// Fills the `{username}` placeholder of a URL template.

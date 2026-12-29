@@ -81,3 +81,14 @@ A picture `data/<namespace>/item/<name>.png` next to the `.json` of a [custom it
 - Items that work like a block, a bow, a crossbow, a trident, a brush, a spyglass, a fishing rod, a bucket, a glass bottle, a written book, a spear, a map, a horn, a bundle, or anything that can be worn, keep the look of their base. The client only handles these for the items of the game.
 - Items in campfires, jukeboxes and other blocks look like their base.
 - Not checked: all of it, above all the speed of tools, eating, cooldowns and the picture in the hand.
+
+## Items from PackForge
+
+A Java pack can give an item another look, for example for a value in `custom_model_data`. For Bedrock, [PackForge](https://packforge.cc) turns each of these looks into an item of its own and writes a file that says when to show it, in the format of Geyser's item mappings. Puffkin reads that file from `<packforge_url>/serve/<name>.mappings.zip` and does what Geyser and PackForgeCompanion do.
+
+- Bedrock players see the looks that the pack had when they joined.
+- `match` on `custom_model_data`, `range_dispatch` on `custom_model_data`, `damage` and `count`, and `condition` on `custom_model_data`, `damaged` and `broken` work. A look that asks for something else is left out, and the log says how many.
+- Items that work like a bow or can be worn keep the look of their base, like [custom items](#custom-items).
+- Displays show the base of the item. The models from PackForge hang on the hand in a pose of their own, and where that puts them has to be measured on a client first.
+- Mappings for blocks and for the locator bar are not read.
+- Not checked: all of it. The tests use files like those from PackForge, no client has joined with one.

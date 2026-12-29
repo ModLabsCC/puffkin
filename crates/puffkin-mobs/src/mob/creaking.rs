@@ -127,7 +127,7 @@ impl CreakingEntity {
             .navigator
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        navigator.set_home_distance_limit(pos, MAX_DISTANCE_TO_HOME_SQ);
+        navigator.set_home_distance_limit(Some((pos, MAX_DISTANCE_TO_HOME_SQ)));
         navigator.set_pathfinding_malus(PathType::DamageOther, 8.0);
         navigator.set_pathfinding_malus(PathType::PowderSnow, 8.0);
         navigator.set_pathfinding_malus(PathType::Lava, 8.0);

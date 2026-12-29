@@ -2,7 +2,7 @@ use puffkin_config::{AdvancedConfiguration, BasicConfiguration};
 use puffkin_core::command::CommandSender;
 use puffkin_core::command::errors::command_syntax_error::CommandSyntaxError;
 use puffkin_core::data::VanillaData;
-use puffkin_core::entity::player::{CustomScoreboard, Player};
+use puffkin_core::entity::player::{CustomScoreboard, Player, sidebar::Sidebar};
 use puffkin_core::net::java::JavaClient;
 use puffkin_core::net::java::pending::PendingConnection;
 use puffkin_core::net::{ClientPlatform, GameProfile, PacketRateLimiter, PlayerConfig};
@@ -29,7 +29,9 @@ use puffkin_util::text::TextComponent;
 use puffkin_util::text::color::NamedColor;
 use puffkin_world::chunk::ChunkData;
 use puffkin_world::world_info::data_files::WeatherData;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, MutexGuard};
 use std::time::Duration;
@@ -739,6 +741,158 @@ async fn a_changed_score_takes_over_the_name_of_an_entity() -> TestResult {
     run_all(&["scoreboard players set Alex pick 5"])?;
     assert_eq!(shown("Alex"), None);
     drop(client);
+    shutdown(&server).await;
+    Ok(())
+}
+
+/// What a vanilla client shows on the right of the screen.
+#[derive(Default)]
+struct ClientSidebar {
+    shown: String,
+    titles: FxHashMap<String, String>,
+    /// The score and the name of a line by its objective.
+    lines: BTreeSet<(String, Reverse<i32>, String)>,
+    prefixes: FxHashMap<String, String>,
+}
+
+impl ClientSidebar {
+    /// Returns how many packets there were.
+    async fn update(&mut self, client: &mut Client) -> Result<usize, Box<dyn std::error::Error>> {
+        const REMOVE_OBJECTIVE: u8 = Mode::Remove as u8;
+        const CREATE_TEAM: u8 = TeamMethod::Create as u8;
+        const UPDATE_TEAM: u8 = TeamMethod::Update as u8;
+        let packets = client.received().await?;
+        for packet in &packets {
+            let mut payload = &packet.payload[..];
+            if packet.id == CUpdateObjectives::to_id(CURRENT_MC_VERSION) {
+                let name = payload.get_str()?.into_string();
+                if payload.get_u8()? == REMOVE_OBJECTIVE {
+                    self.titles.remove(&name);
+                    self.lines.retain(|(objective, ..)| *objective != name);
+                } else {
+                    self.titles.insert(name, plain_text(&mut payload)?);
+                }
+            } else if packet.id == CDisplayObjective::to_id(CURRENT_MC_VERSION) {
+                payload.get_var_int()?;
+                self.shown = payload.get_str()?.into_string();
+            } else if packet.id == CUpdateScore::to_id(CURRENT_MC_VERSION) {
+                let holder = payload.get_str()?.into_string();
+                let objective = payload.get_str()?.into_string();
+                let score = payload.get_var_int()?.0;
+                self.lines.insert((objective, Reverse(score), holder));
+            } else if packet.id == CResetScore::to_id(CURRENT_MC_VERSION) {
+                let holder = payload.get_str()?.into_string();
+                self.lines.retain(|(.., line)| *line != holder);
+            } else if packet.id == CSetPlayerTeam::to_id(CURRENT_MC_VERSION) {
+                let team = payload.get_str()?.into_string();
+                let method = payload.get_u8()?;
+                if matches!(method, CREATE_TEAM | UPDATE_TEAM) {
+                    plain_text(&mut payload)?;
+                    self.prefixes.insert(team, plain_text(&mut payload)?);
+                } else {
+                    self.prefixes.remove(&team);
+                }
+            }
+        }
+        Ok(packets.len())
+    }
+
+    /// The title and the lines from top to bottom. The team of the plugin's line `§2` is
+    /// `puffkin.line.2`.
+    fn text(&self) -> Vec<String> {
+        let Some(title) = self.titles.get(&self.shown) else {
+            return Vec::new();
+        };
+        let lines = self.lines.iter().filter(|(name, ..)| *name == self.shown);
+        let lines = lines.map(|(.., holder)| {
+            let index = holder.strip_prefix('§');
+            index.map_or_else(
+                || holder.clone(),
+                |index| {
+                    let index = u8::from_str_radix(index, 16).unwrap_or(u8::MAX);
+                    self.prefixes[&format!("puffkin.line.{index}")].clone()
+                },
+            )
+        });
+        std::iter::once(title.clone()).chain(lines).collect()
+    }
+}
+
+/// Reads a text component that is only a string.
+fn plain_text(payload: &mut &[u8]) -> Result<String, Box<dyn std::error::Error>> {
+    const STRING_TAG: u8 = 8;
+    if payload.get_u8()? != STRING_TAG {
+        return Err("a text with more than a string".into());
+    }
+    let length = usize::from(payload.get_u16_be()?);
+    let (text, rest) = payload.split_at_checked(length).ok_or("a cut off text")?;
+    *payload = rest;
+    Ok(String::from_utf8(text.to_vec())?)
+}
+
+#[tokio::test]
+async fn a_sidebar_of_a_plugin_only_sends_what_changes() -> TestResult {
+    let text = |text: &str| TextComponent::text(text.to_owned());
+    let folder = tempfile::tempdir()?;
+    let server = server(&folder).await?;
+    let world = server.worlds.load()[0].clone();
+    let mut first = Client::join(&server, &world, 1)?;
+    let mut second = Client::admit(&server, &world, 2)?;
+    let (mut left, mut right) = (ClientSidebar::default(), ClientSidebar::default());
+
+    let sidebar = Sidebar::new(text("Sky"));
+    sidebar.set_lines(vec![text("Coins: 1"), text(""), text("")]);
+    first.player.show_sidebar(&sidebar);
+    left.update(&mut first).await?;
+    assert_eq!(left.text(), ["Sky", "Coins: 1", "", ""]);
+    // A client that is still joining gets it after the scoreboard
+    second.player.show_sidebar(&sidebar);
+    assert_eq!(right.update(&mut second).await?, 0);
+    server.initialize_scoreboard(&second.player);
+    right.update(&mut second).await?;
+    assert_eq!(right.text(), left.text());
+
+    sidebar.set_line(2, text("example.com"));
+    assert_eq!(left.update(&mut first).await?, 1);
+    assert_eq!(right.update(&mut second).await?, 1);
+    sidebar.set_line(2, text("example.com"));
+    sidebar.set_line_for(&first.player, 0, Some(text("Coins: 5")));
+    assert_eq!(left.update(&mut first).await?, 1);
+    assert_eq!(right.update(&mut second).await?, 0);
+    assert_eq!(left.text(), ["Sky", "Coins: 5", "", "example.com"]);
+    assert_eq!(right.text(), ["Sky", "Coins: 1", "", "example.com"]);
+
+    sidebar.set_title(text("Land"));
+    sidebar.set_lines(vec![text("a"), text("b")]);
+    left.update(&mut first).await?;
+    assert_eq!(left.text(), ["Land", "Coins: 5", "b"]);
+    sidebar.set_lines_for(&first.player, Vec::new());
+    left.update(&mut first).await?;
+    assert_eq!(left.text(), ["Land", "a", "b"]);
+
+    // The scoreboard waits until no plugin shows anything
+    for input in [
+        "scoreboard objectives add kills dummy",
+        "scoreboard objectives setdisplay sidebar kills",
+        "scoreboard players set Steve kills 3",
+    ] {
+        run(&server, &world, input).map_err(|error| error.message.get_text())?;
+    }
+    let other = Sidebar::new(text("Other"));
+    first.player.show_sidebar(&other);
+    left.update(&mut first).await?;
+    assert_eq!(left.text(), ["Other"]);
+    other.hide_from_all();
+    left.update(&mut first).await?;
+    assert_eq!(left.text(), ["Land", "a", "b"]);
+    drop(first.player.lock_or_create_java_scoreboard());
+    first.player.reset_scoreboard();
+    left.update(&mut first).await?;
+    assert_eq!(left.text(), ["Land", "a", "b"]);
+    sidebar.hide_from_all();
+    left.update(&mut first).await?;
+    assert_eq!(left.text(), ["kills", "Steve"]);
+    assert!(left.prefixes.is_empty());
     shutdown(&server).await;
     Ok(())
 }

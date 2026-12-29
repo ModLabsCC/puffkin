@@ -2,6 +2,7 @@ pub mod context;
 pub mod events;
 pub mod gui;
 pub mod tab_list;
+pub mod tasks;
 pub mod title;
 
 use std::{pin::Pin, sync::Arc};
@@ -9,6 +10,7 @@ use std::{pin::Pin, sync::Arc};
 pub use context::*;
 pub use events::*;
 pub use tab_list::*;
+pub use tasks::{PLUGIN_RUNTIME, with_plugin_runtime};
 pub use title::*;
 
 /// Struct representing metadata for a plugin.
@@ -53,7 +55,7 @@ pub type PluginFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// Trait representing a plugin with asynchronous lifecycle methods.
 ///
 /// This trait defines the required methods for a plugin, including hooks for when
-/// the plugin is loaded and unloaded.
+/// the plugin is loaded and unloaded. Read [`tasks`] before one of them waits for something.
 pub trait Plugin: Send + Sync + 'static {
     /// Asynchronous method called when the plugin is loaded.
     ///

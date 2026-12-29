@@ -257,7 +257,7 @@ fn create_client(config: &SentryConfig) -> Option<Client> {
     let options = sentry::apply_defaults(
         options
             .dsn(dsn)
-            .maybe_release(sentry::release_name!())
+            .release(concat!("puffkin@", env!("PUFFKIN_VERSION")))
             .send_default_pii(true)
             // The compiler's part of a panic, which Sentry would take for the server's code.
             .in_app_exclude(["__rustc::"])
@@ -271,10 +271,7 @@ fn create_client(config: &SentryConfig) -> Option<Client> {
             .add_integration(ProcessStacktraceIntegration::new()),
     );
     // Sentry's own HTTP client panics if the system has no root certificates.
-    let http = match puffkin_auth::client_builder()
-        .timeout(REQUEST_TIMEOUT)
-        .build()
-    {
+    let http = match puffkin_auth::build_client(|builder| builder.timeout(REQUEST_TIMEOUT)) {
         Ok(http) => http,
         Err(err) => {
             warn!("Failed to report to Sentry: {err:?}");

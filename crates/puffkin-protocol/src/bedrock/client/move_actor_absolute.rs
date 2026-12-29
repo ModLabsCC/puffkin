@@ -1,11 +1,14 @@
 // Last verified for v2169
 
-use crate::{codec::var_ulong::VarULong, serial::PacketWrite};
+use crate::{
+    codec::var_ulong::VarULong,
+    serial::{PacketRead, PacketWrite},
+};
 use puffkin_macros::packet;
 use puffkin_util::math::vector3::Vector3;
 
 /// Sent by the server to update an entity's absolute position and rotation angles.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(18)]
 pub struct CMoveActorAbsolute {
     /// Runtime entity ID of the moving actor.

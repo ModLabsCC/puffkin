@@ -15,12 +15,14 @@ use std::{
     collections::BTreeMap,
     future::Future,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use crate::{
     Server,
     host::scheduler,
     registry::{LocalBoxFuture, Registry},
+    slot::Slot,
 };
 
 type DelayedHandler = Box<dyn FnOnce(Server) -> LocalBoxFuture<'static, ()> + Send>;
@@ -30,6 +32,8 @@ enum TaskHandler {
     Delayed(Mutex<Option<DelayedHandler>>),
     Repeating(RepeatingHandler),
 }
+
+pub(crate) const MILLIS_PER_TICK: u64 = 50;
 
 static TASK_HANDLERS: Registry<TaskHandler> = Registry::new();
 struct TaskIds {
@@ -106,6 +110,15 @@ pub(crate) async fn dispatch(handler_id: u32, server: Server) {
 /// ```
 pub fn spawn(task: impl Future<Output = ()> + 'static) {
     drop(wit_bindgen::spawn_local(task));
+}
+
+/// Waits at least a tick
+pub(crate) async fn wait(time: Duration) {
+    let slot = Arc::new(Slot::new());
+    let ticks = (time.as_millis() as u64).div_ceil(MILLIS_PER_TICK).max(1);
+    let over = Arc::clone(&slot);
+    schedule_delayed_task(ticks, move |_| async move { over.fill(()) });
+    slot.wait().await;
 }
 
 /// Schedules a task to run once after `delay_ticks` and returns the host's task id

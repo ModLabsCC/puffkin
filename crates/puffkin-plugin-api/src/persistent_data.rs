@@ -136,6 +136,12 @@ impl NbtTree {
         Self::with_root(tags, NbtTag::ListTag(entries))
     }
 
+    /// An array of numbers, which is how the game writes a UUID.
+    #[must_use]
+    pub fn int_array(numbers: impl Into<Vec<i32>>) -> Self {
+        Self::with_root(Vec::new(), NbtTag::IntArray(numbers.into()))
+    }
+
     fn with_root(mut tags: Vec<NbtTag>, root: NbtTag) -> Self {
         tags.push(root);
         Self {
@@ -182,6 +188,7 @@ tree_from! {
     bool => bool_tree,
     i32 => int_tree,
     i64 => long_tree,
+    f32 => float_tree,
     f64 => double_tree,
 }
 

@@ -42,8 +42,7 @@ use puffkin_protocol::codec::synced_registries::SyncedRegistries;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::java::client::login::CEncryptionRequest;
 use puffkin_protocol::java::client::play::{
-    CChangeDifficulty, CPlayerInfoUpdate, CTabList, Player as PlayerInfoEntry, PlayerAction,
-    PlayerInfoFlags,
+    CChangeDifficulty, CPlayerInfoUpdate, Player as PlayerInfoEntry, PlayerAction, PlayerInfoFlags,
 };
 use puffkin_protocol::{BClientPacket, ClientPacket, java::client::config::CPluginMessage};
 use puffkin_util::Difficulty;
@@ -81,6 +80,7 @@ pub mod debug_profiler;
 mod key_store;
 pub mod perf_profiler;
 pub mod profiler;
+mod profiles;
 pub mod recipe;
 pub mod scheduler;
 pub mod seasonal_events;
@@ -249,6 +249,8 @@ pub struct Server {
     pub voice_chat: std::sync::OnceLock<Arc<crate::net::voice_chat::VoiceChat>>,
     /// Set on a standalone server, which Java clients can reach over HTTP.
     pub resource_packs: std::sync::OnceLock<ResourcePackFolder>,
+    /// Set if the settings name packs that players download from somewhere else.
+    pub remote_packs: std::sync::OnceLock<crate::net::remote_packs::RemotePacks>,
 
     // world stuff which maybe should be put into a struct
     pub level_info: Arc<ArcSwap<LevelData>>,
@@ -484,6 +486,7 @@ impl Server {
             management_hub,
             voice_chat: std::sync::OnceLock::new(),
             resource_packs: std::sync::OnceLock::new(),
+            remote_packs: std::sync::OnceLock::new(),
         };
         let server = Arc::new(server);
 
@@ -1043,6 +1046,7 @@ impl Server {
         let portal: Arc<dyn WorldPortalExt> = Arc::new(WorldPortal(world.clone()));
         world.level.world_portal.store(Arc::new(Some(portal)));
         world.attach_level_hooks();
+        world.start_areas();
         self.worlds.rcu(|worlds| {
             let mut new_worlds = (**worlds).clone();
             new_worlds.push(world.clone());
@@ -1961,18 +1965,7 @@ impl Server {
     }
 
     pub fn broadcast_tab_list_header_footer(&self, header: &TextComponent, footer: &TextComponent) {
-        let packet = CTabList::new(header, footer);
-        self.for_each_player(|player| {
-            *player
-                .tab_list_header
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = header.clone();
-            *player
-                .tab_list_footer
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = footer.clone();
-        });
-        self.broadcast_packet_all(&packet);
+        self.for_each_player(|player| player.set_tab_list_header_footer(header, footer));
     }
 
     /// Broadcasts a message to all worlds.

@@ -30,6 +30,7 @@ use crate::entity::ai::target_match::TargetMatch;
 use crate::entity::{
     DelayedLeash, EntityBase, max_fluid_push_speed,
     mob::{MobEntity, game_event_listener_links},
+    player::Player,
     projectile::wind_charge::WindChargeEntity,
     tnt::TNTEntity,
     vehicle::{boat::BoatEntity, minecart::AbstractMinecart},
@@ -46,9 +47,7 @@ use crate::plugin::api::events::{
     vehicle::{vehicle_enter::VehicleEnterEvent, vehicle_update::VehicleUpdateEvent},
     world::GenericGameEvent,
 };
-use crate::plugin::{
-    PluginManager, player::player_teleport::PlayerTeleportEvent, server::packet::PacketSentEvent,
-};
+use crate::plugin::{PluginManager, player::player_teleport::PlayerTeleportEvent};
 use crate::world::World;
 
 /// Reach of same-tick neighbour updates: a full wire line, the powered block and one component.
@@ -198,7 +197,10 @@ impl Schedule {
 /// so the tick runs in list order.
 // TODO: more events fire during entity ticks, e.g. the damage and explosion events.
 #[must_use]
-pub(in crate::world) fn plugins_observe_entity_ticks(plugins: &PluginManager) -> bool {
+pub(in crate::world) fn plugins_observe_entity_ticks(
+    plugins: &PluginManager,
+    players: &[Arc<Player>],
+) -> bool {
     plugins.has_handlers::<EntityTargetEvent>()
         || plugins.has_handlers::<EntityBreedEvent>()
         || plugins.has_handlers::<PigZombieAngerEvent>()
@@ -209,7 +211,7 @@ pub(in crate::world) fn plugins_observe_entity_ticks(plugins: &PluginManager) ->
         || plugins.has_handlers::<EntityPoseChangeEvent>()
         || plugins.has_handlers::<EntitySpawnEvent>()
         || plugins.has_handlers::<GenericGameEvent>()
-        || plugins.has_handlers::<PacketSentEvent>()
+        || plugins.handles_sent_packets_in_tick(players)
         // Every vehicle tick, and a minecart picking up a mob.
         || plugins.has_handlers::<VehicleUpdateEvent>()
         || plugins.has_handlers::<EntityMountEvent>()
@@ -533,11 +535,9 @@ impl EntityReach {
                     && unaudited.reach.links.is_empty() =>
             {
                 let world = entity.get_entity().world.load();
-                if world
-                    .server
-                    .upgrade()
-                    .is_some_and(|server| server.plugin_manager.has_handlers::<PacketSentEvent>())
-                {
+                if world.server.upgrade().is_some_and(|server| {
+                    (server.plugin_manager).handles_sent_packets_in_tick(&world.players.load())
+                }) {
                     return BlockWriteCheck::Anything;
                 }
                 BlockWriteCheck::Contact
@@ -1433,7 +1433,10 @@ mod tests {
     use crate::test_support;
     use crate::{
         entity::{Entity, r#type::from_type},
-        plugin::{EventPriority, EventRwHandler, api::events::Payload, player::PlayerChatEvent},
+        plugin::{
+            EventPriority, EventRwHandler, api::events::Payload, player::PlayerChatEvent,
+            server::packet::PacketSentEvent,
+        },
         world::BlockFlags,
     };
     use puffkin_data::dimension::Dimension;
@@ -1504,7 +1507,7 @@ mod tests {
                 EventPriority::Normal,
                 None,
             );
-            assert!(!plugins_observe_entity_ticks(&server.plugin_manager));
+            assert!(!plugins_observe_entity_ticks(&server.plugin_manager, &[]));
 
             for index in 0..MIN_PARALLEL_ENTITIES {
                 let chunk = force_separated_chunk(&world, index);
@@ -1740,7 +1743,7 @@ mod tests {
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
         let server = test_support::server(&folder).await?;
-        assert!(!plugins_observe_entity_ticks(&server.plugin_manager));
+        assert!(!plugins_observe_entity_ticks(&server.plugin_manager, &[]));
         server
             .plugin_manager
             .register_blocking::<PacketSentEvent, _>(
@@ -1748,7 +1751,7 @@ mod tests {
                 EventPriority::Normal,
                 None,
             );
-        assert!(plugins_observe_entity_ticks(&server.plugin_manager));
+        assert!(plugins_observe_entity_ticks(&server.plugin_manager, &[]));
         server.stop();
         server.shutdown().await;
         Ok(())

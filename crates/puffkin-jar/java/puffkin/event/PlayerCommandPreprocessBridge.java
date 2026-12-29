@@ -19,12 +19,15 @@ public final class PlayerCommandPreprocessBridge extends Bridge {
         return made;
     }
 
-    public void write(int event, Event changed) {
+    public boolean write(int event, Event changed) {
         PlayerCommandPreprocessEvent made = (PlayerCommandPreprocessEvent) changed;
         wit.event.PlayerCommandPreprocessEvent data =
             wit.event.Event.getPlayerCommandPreprocess(event);
+        if (data == null) {
+            return false;
+        }
         data.command = made.getMessage().substring(1);
         data.cancelled = made.isCancelled();
-        wit.event.Event.setPlayerCommandPreprocess(event, data);
+        return wit.event.Event.setPlayerCommandPreprocess(event, data);
     }
 }

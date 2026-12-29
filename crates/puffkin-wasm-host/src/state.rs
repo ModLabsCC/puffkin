@@ -3,6 +3,7 @@ use std::{
     sync::{Arc, Weak},
 };
 
+use tokio_util::sync::CancellationToken;
 use wasmtime::component::{Resource, ResourceTable};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 use wasmtime_wasi_http::{
@@ -144,8 +145,12 @@ pub struct PluginHostState {
     pub name: Option<String>,
     /// Host filesystem data folder path for native WIT plugins (which do not run inside a WASI preopen).
     pub native_data_folder: Option<String>,
+    /// What only players see because of this plugin.
+    pub views: crate::views::Views,
     /// Where the runtime caches compiled Wasm, for modules the plugin hands to the server.
     pub cache_dir: Option<std::path::PathBuf>,
+    /// Cancelled when the plugin starts to unload, so that it does not wait for others any more.
+    pub unloading: CancellationToken,
 }
 
 impl Default for PluginHostState {
@@ -172,7 +177,9 @@ impl PluginHostState {
             permissions: Vec::new(),
             name: None,
             native_data_folder: None,
+            views: crate::views::Views::default(),
             cache_dir: None,
+            unloading: CancellationToken::new(),
         }
     }
 
@@ -203,6 +210,13 @@ impl PluginHostState {
     pub fn take<T: FromResource>(&mut self, res: Resource<T>) -> wasmtime::Result<T::Internal> {
         debug_assert!(res.owned());
         Ok(self.resource_table.delete(Resource::new_own(res.rep()))?)
+    }
+
+    pub fn take_all<T: FromResource>(
+        &mut self,
+        list: Vec<Resource<T>>,
+    ) -> wasmtime::Result<Vec<T::Internal>> {
+        list.into_iter().map(|res| self.take(res)).collect()
     }
 
     /// requires an **owned** [`Resource`]

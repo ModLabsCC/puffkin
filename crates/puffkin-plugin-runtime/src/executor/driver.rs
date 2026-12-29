@@ -17,7 +17,7 @@ use wasmtime::{Store, component::Accessor};
 use super::jobs::{AccessorJob, GuestStoreJob, StoreJob};
 use crate::{
     chain::ReentryState,
-    lifecycle::{DriverError, DriverState, Lifecycle},
+    lifecycle::{DriverError, DriverState, Lifecycle, failure_message},
 };
 
 pub(super) enum StoreMessage<T> {
@@ -239,7 +239,7 @@ pub(super) async fn run_concurrent_driver<T>(
     match result {
         Ok(Ok(())) => lifecycle.transition(DriverState::Stopped),
         Ok(Err(error)) | Err(error) => {
-            let error = Arc::new(DriverError::new(format!("{error:#}")));
+            let error = Arc::new(DriverError::new(failure_message(&error)));
             tracing::error!(
                 %error,
                 wasm_plugin_policy = policy_name,

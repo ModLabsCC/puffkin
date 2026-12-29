@@ -18,7 +18,7 @@ use puffkin_core::block::{
     OnScheduledTickArgs, PlacedArgs, RandomTickArgs,
 };
 use puffkin_core::enchantment::helper::EnchantmentHelper;
-use puffkin_core::world::World;
+use puffkin_core::world::{World, areas::rule};
 
 const MAX_AGE: u8 = 3;
 const NEIGHBORS_TO_AGE: usize = 4;
@@ -264,7 +264,10 @@ impl BrittleIceBlock {
         }
         args.entity.get_player().map_or_else(
             || args.world.level_info.load().game_rules.mob_griefing,
-            |player| !args.world.is_in_spawn_protection(player, args.position),
+            |player| {
+                args.world
+                    .may_change_block(rule::BREAK, player, args.position)
+            },
         )
     }
 }

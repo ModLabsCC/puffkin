@@ -26,6 +26,7 @@ use puffkin_core::{
 use puffkin_plugin_bindings as bindings;
 use puffkin_plugin_bindings::PluginPre;
 pub use puffkin_plugin_bindings::puffkin;
+use puffkin_plugin_runtime::{ComputeLimit, failure_reason};
 use puffkin_util::published_mutex::{Publish, PublishedMutex, PublishingGuard};
 
 use tokio::runtime::Handle;
@@ -33,6 +34,7 @@ use wasmtime::component::{Accessor, HasSelf, InstancePre, Linker, Resource};
 use wasmtime::{Engine, Store};
 
 pub mod advancement;
+mod areas;
 pub mod args;
 pub mod block_entity;
 pub mod boss_bar;
@@ -44,6 +46,7 @@ pub mod datapack;
 pub mod display;
 pub mod enchantment;
 pub mod entity;
+pub mod entity_data;
 pub mod events;
 pub mod forms;
 pub mod gametest;
@@ -57,6 +60,8 @@ pub mod java_dialogs;
 pub mod living_entity;
 pub mod logging;
 pub mod mob;
+mod packet_listeners;
+mod packet_values;
 pub mod permission;
 pub mod player;
 pub mod plugin;
@@ -69,6 +74,9 @@ pub mod state;
 pub mod status_effect;
 pub mod text;
 pub mod uuid;
+pub mod views;
+mod walking;
+mod websocket;
 pub mod world;
 pub mod worldgen_worker;
 
@@ -80,7 +88,7 @@ impl CorePlugin for WasmPluginHandle {
         Box::pin(async move {
             runtime::on_load(&self.0, context)
                 .await
-                .map_err(|err| err.to_string())
+                .map_err(|error| failure_reason(&error))
                 .flatten()
         })
     }
@@ -89,7 +97,7 @@ impl CorePlugin for WasmPluginHandle {
         Box::pin(async move {
             runtime::on_unload(&self.0, context)
                 .await
-                .map_err(|err| err.to_string())
+                .map_err(|error| failure_reason(&error))
                 .flatten()
         })
     }
@@ -104,7 +112,7 @@ impl CorePlugin for WasmPluginHandle {
         Box::pin(async move {
             runtime::handle_ipc_message(&self.0, &sender_own, &message_own)
                 .await
-                .map_err(|err| err.to_string())
+                .map_err(|error| failure_reason(&error))
                 .flatten()
         })
     }
@@ -857,6 +865,9 @@ mod resource_with {
     impl FromResource for plugin::scoreboard::BedrockScoreboard {
         type Internal = Arc<Player>;
     }
+    impl FromResource for plugin::scoreboard::Sidebar {
+        type Internal = Arc<puffkin_core::entity::player::sidebar::Sidebar>;
+    }
     impl FromResource for plugin::gui::Gui {
         type Internal = Arc<Mutex<PluginGui>>;
     }
@@ -1105,6 +1116,9 @@ mod resource_with {
     impl FromResource for plugin::event::Event {
         type Internal = SharedEvent;
     }
+    impl FromResource for plugin::websocket::Websocket {
+        type Internal = Arc<crate::websocket::Connection>;
+    }
 }
 
 impl puffkin::plugin::java_packets::Host for PluginHostState {}
@@ -1147,6 +1161,7 @@ macro_rules! link_interfaces {
 
 link_interfaces!(
     advancement,
+    areas,
     attributes,
     bedrock_packets,
     biomes,
@@ -1173,6 +1188,7 @@ link_interfaces!(
     java_dialogs,
     java_packets,
     logging,
+    packet_listeners,
     particles,
     permission,
     potions,
@@ -1185,6 +1201,8 @@ link_interfaces!(
     status_effect,
     text,
     uuid,
+    walking,
+    websocket,
 );
 
 pub fn prepare_plugin(
@@ -1224,6 +1242,7 @@ pub async fn init_plugin(
         },
     );
     store.limiter(|state| &mut state.limits);
+    ComputeLimit::default().apply(&mut store);
     let plugin = legacy_sync_reentry
         .scope_bootstrap(plugin_pre.instantiate_async(&mut store))
         .await

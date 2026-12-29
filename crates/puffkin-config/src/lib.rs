@@ -33,6 +33,8 @@ pub mod recipe;
 pub mod resource_pack;
 /// Crash report configuration options.
 pub mod sentry;
+/// Configuration options for new releases.
+pub mod updates;
 
 pub use axiom::AxiomConfig;
 pub use chat::{AntiSpamConfig, ChatConfig};
@@ -50,6 +52,7 @@ pub use profiler::ProfilerConfig;
 pub use pvp::PVPConfig;
 pub use sentry::SentryConfig;
 pub use server_links::ServerLinksConfig;
+pub use updates::UpdatesConfig;
 
 /// Update checker configuration options.
 mod commands;
@@ -279,6 +282,9 @@ pub struct AdvancedConfiguration {
     /// Crash reports sent to Sentry.
     #[toml(default = Self::default().sentry)]
     pub sentry: SentryConfig,
+    /// New releases of Puffkin.
+    #[toml(default = Self::default().updates)]
+    pub updates: UpdatesConfig,
 }
 
 /// Basic configuration for core server settings.

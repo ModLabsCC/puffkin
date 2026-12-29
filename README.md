@@ -26,11 +26,17 @@
 
 ## Download and build
 
-[Download the newest build](https://puffcube.net/puffkin/download) for Linux on x86-64. There are no releases yet, so every change that passes our tests is a new build. Unpack it in a folder of its own:
+[Download the newest release](https://github.com/ModLabsCC/puffkin/releases/latest) for Linux on x86-64. Every change to the server that passes our tests is a new release. Unpack `puffkin-X64-Linux.tar.gz` in a folder of its own:
 
 ```sh
 tar -xzf puffkin-X64-Linux.tar.gz
 ./puffkin --init-settings
+```
+
+We sign every release. To check a download, put its `.minisig` file next to it and run [minisign](https://jedisct1.github.io/minisign/) with our [public key](crates/puffkin/release.pub):
+
+```sh
+minisign -Vm puffkin-X64-Linux.tar.gz -P RWSk/a5sCBQYu52qXX0SvN+Akc62PvM7cnycD7Ut95WWpsYGxPOgegQz
 ```
 
 To build it yourself, use stable Rust with Cargo and a C toolchain. The build downloads Minecraft data on first use.
@@ -42,7 +48,7 @@ cd "$HOME/puffkin-test"
 ./puffkin --init-settings
 ```
 
-Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. Builds from ModLabsCC report [crashes](#crash-reports) to us, your own don't. The server sends no other telemetry and does not look for updates. When a Bedrock player joins with a new skin, their login data goes to the service that [converts their skin](#bedrock-skins). New configs turn server links off. Java-only servers skip Bedrock key discovery.
+Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. Builds from ModLabsCC report [crashes](#crash-reports) to us, your own don't. The server sends no other telemetry. Releases ask GitHub once a day whether there is a [new one](#updates). When a Bedrock player joins with a new skin, their login data goes to the service that [converts their skin](#bedrock-skins). New configs turn server links off. Java-only servers skip Bedrock key discovery.
 
 ## Contributing
 
@@ -63,9 +69,9 @@ We develop Puffkin entirely with AI. Changes by people are just as welcome, and 
 
 ## Pelican
 
-[tools/pelican/egg-puffkin.yaml](tools/pelican/egg-puffkin.yaml) is an egg for the [Pelican](https://pelican.dev) panel. Import the file under **Eggs** in the admin area. It installs the [newest build](https://puffcube.net/puffkin/download) and checks its SHA-256.
+[tools/pelican/egg-puffkin.yaml](tools/pelican/egg-puffkin.yaml) is an egg for the [Pelican](https://pelican.dev) panel. Import the file under **Eggs** in the admin area. It installs the [newest release](https://github.com/ModLabsCC/puffkin/releases/latest) and checks its SHA-256.
 
-- To update, reinstall the server. Worlds, plugins and settings stay.
+- To update, use [`/update`](#updates) or reinstall the server. Worlds, plugins and settings stay.
 - To install another build, set `Download URL` to the address of its `.tar.gz`. The running server gets that address as an environment variable, so plugins can read it.
 - The panel writes the port, the player slots, the server list text and the Bedrock settings into `puffkin.toml` at every start. Change those in the panel and everything else in the file.
 - Bedrock is off at first. It needs an additional allocation, with its port in `Bedrock port`.
@@ -83,6 +89,17 @@ When a build from ModLabsCC crashes, it sends a report to our Sentry at `mike.fl
 - `lag = true` also reports lag. Whenever [automatic profiling](PROFILING.md) records a profile, Sentry gets the slowest functions, phases, entities and blocks from it. This is off by default.
 - Hosts can tell their servers apart: `environment`, `user` and `[sentry.tags]` are added to every report, and `dsn` sends reports to another Sentry project.
 - If Sentry cannot be reached, a crashed server stops a few seconds later than it would otherwise.
+
+## Updates
+
+`/update` installs the newest [release](https://github.com/ModLabsCC/puffkin/releases) and restarts the server [without disconnecting Java players](#restarts-without-disconnects). A minute after the start and then once a day, the server looks for a new release and tells you about it in the console.
+
+- **By itself:** with `automatic = true` under `[updates]` in `puffkin.toml`, it installs a new release as soon as nobody is online.
+- Only programs with [our signature](#download-and-build) are installed, and only if they run on your system.
+- The program before the update stays next to the new one as `puffkin.old`. To go back, stop the server and rename it to `puffkin`. A newer Puffkin may have changed the worlds so that an older one cannot read them, so keep backups.
+- The user that runs the server needs to be allowed to write to the folder of the program.
+- `enabled = false` turns all of this off, for example on a host that replaces the program itself.
+- Programs you built yourself don't update themselves.
 
 ## Restarts without disconnects
 
@@ -117,6 +134,28 @@ Put resource packs for Java players as `.zip` files into `resource_packs/`, next
 - Set `folder_url` if clients cannot reach the server like that, for example behind Velocity, BungeeCord or protection that only lets Minecraft through. It is the address of a web server with the same files, or of a proxy to the Java port. A pack `my.zip` is then downloaded from `<folder_url>/my.zip`.
 - Packs for Bedrock players are in the same folder but still have to be listed under `[resource_pack.bedrock]`.
 - Bedrock players are also offered a small pack that the server makes itself. It shows [displays and the pictures of custom items](docs/bedrock-displays.md).
+
+### Packs from PackForge or a link
+
+Packs can also stay where they are built. List them in `puffkin.toml`, the top one first:
+
+```toml
+[[resource_pack.packs]]
+packforge = "my-pack"
+required = true
+
+[[resource_pack.packs]]
+url = "https://example.com/pack.zip"
+bedrock_url = "https://example.com/pack.mcpack"
+```
+
+- `packforge` is the name of a pack on [PackForge](https://packforge.cc). Java and Bedrock players each get the build for their game. No plugin is needed. `packforge_url` under `[resource_pack]` is for a PackForge of your own.
+- The server looks for new versions every 30 seconds and offers them to Java players who are already in the game. Bedrock players get them the next time they join.
+- Items that get another look from a PackForge pack have it for Bedrock players too, through the item mappings that PackForge makes with its Bedrock build. [What is missing](docs/bedrock-displays.md#items-from-packforge)
+- `url` needs no hash, because the server downloads the pack once to work it out. Set `sha1` to skip that. The server only notices another file behind the same link if its web server sends an `ETag` or `Last-Modified` header, or after `/resourcepack reload`.
+- These packs go below those in `resource_packs/`. If a pack cannot be looked up, players get the version found last, and the log says why.
+- `list_url` is the address of a JSON list with more packs. Hosts use it to give several servers the same packs.
+- `/resourcepack` shows the packs of the server, `/resourcepack reload` looks for new versions right away, and `/resourcepack send <players>` offers the packs again. The permission is `puffkin:command.resourcepack`.
 
 ## Voice chat
 

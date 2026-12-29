@@ -245,9 +245,7 @@ impl PacketRead for SocketAddr {
 
 impl PacketRead for Uuid {
     fn read<R: Read>(reader: &mut R) -> Result<Self, Error> {
-        let mut bytes = [0; 16];
-        reader.read_exact(&mut bytes)?;
-        Ok(Self::from_bytes(bytes))
+        Ok(Self::from_u64_pair(u64::read(reader)?, u64::read(reader)?))
     }
 }
 
@@ -419,15 +417,7 @@ impl<'a, T: PacketReadSlice<'a>> PacketReadSlice<'a> for Option<T> {
 
 impl<'a> PacketReadSlice<'a> for uuid::Uuid {
     fn read_slice(buf: &mut &'a [u8]) -> Result<Self, Error> {
-        if buf.len() < 16 {
-            return Err(Error::new(ErrorKind::UnexpectedEof, "expected Uuid"));
-        }
-        let (bytes, rest) = buf.split_at(16);
-        *buf = rest;
-        let arr = bytes
-            .try_into()
-            .map_err(|_| Error::new(ErrorKind::InvalidData, "invalid Uuid slice"))?;
-        Ok(Self::from_bytes(arr))
+        Self::read(buf)
     }
 }
 

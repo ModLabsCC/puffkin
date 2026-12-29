@@ -2,10 +2,13 @@
 
 use puffkin_macros::packet;
 
-use crate::{codec::var_uint::VarUInt, serial::PacketRead};
+use crate::{
+    codec::var_uint::VarUInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Sent by the Bedrock client when the player changes their active hotbar slot.
-#[derive(PacketRead)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(48)]
 pub struct SPlayerHotbar {
     /// Zero-based slot index selected in the hotbar.

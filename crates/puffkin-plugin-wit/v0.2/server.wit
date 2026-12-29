@@ -1,7 +1,7 @@
 @since(version = 0.1.0)
 interface server {
-    use player.{player, ban-player-options, ban-ip-options, server-link, known-server-link, server-link-label};
-    use common.{game-mode};
+    use player.{player, player-skin, ban-player-options, ban-ip-options, server-link, known-server-link, server-link-label};
+    use common.{game-mode, position};
     use %world.{%world, generator-phases};
     use text.{text-component};
     use uuid.{uuid};
@@ -235,10 +235,20 @@ interface server {
         /// Gets a world by its dimension name (e.g., "minecraft:overworld") or custom world name (e.g., "world", "arena_1").
         get-world-by-name: func(name: string) -> option<%world>;
 
+        /// Gets a world by the UUID that it has until it is unloaded. The dimensions of a world folder
+        /// share their name.
+        @since(version = 0.2.1)
+        get-world-by-uuid: func(id: uuid) -> option<%world>;
+
         /// Checks if a world exists by name or dimension.
         has-world: func(name: string) -> bool;
 
         execute-command: async func(command: string, sender: command-sender);
+
+        /// Asks Mojang for the skin of a player, who doesn't have to be online. Returns none if there
+        /// is no such player or no answer.
+        @since(version = 0.2.1)
+        find-skin: async func(player-name: string) -> option<player-skin>;
 
         /// Creates or loads a world by its name and dimension.
         /// If a world with the given name already exists, it will be returned.
@@ -281,6 +291,10 @@ interface server {
 
         /// Returns a list of all online players in a specific world.
         get-players-in-world: func(world-ref: %world) -> list<player>;
+
+        /// Returns the players in a world who are at most `radius` blocks away from a position.
+        @since(version = 0.2.1)
+        get-nearby-players: func(world-ref: borrow<%world>, pos: position, radius: f64) -> list<player>;
 
         /// Returns the number of online players in a specific world.
         get-player-count-in-world: func(world-ref: %world) -> u32;

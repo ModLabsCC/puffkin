@@ -1,10 +1,13 @@
 // Last verified for v2169
 
-use crate::{codec::var_ulong::VarULong, serial::PacketRead};
+use crate::{
+    codec::var_ulong::VarULong,
+    serial::{PacketRead, PacketWrite},
+};
 use puffkin_macros::packet;
 
 /// Sent by the client after receiving PlayStatus(PlayerSpawn) to signal that world initialization is complete.
-#[derive(PacketRead)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(113)]
 pub struct SSetLocalPlayerAsInitialized {
     /// Runtime entity ID assigned to the player in `StartGame`.

@@ -22,7 +22,7 @@ use crate::{
     world::loot::LootContextParameters,
 };
 
-use super::{BlockFlags, World};
+use super::{BlockFlags, World, areas::rule};
 
 mod blocks;
 
@@ -401,6 +401,11 @@ impl<'a> Explosion<'a> {
     fn get_blocks_to_destroy(&self, world: &World, blocks: &ExplosionBlocks<'_>) -> Vec<BlockPos> {
         let random = world.random();
         let mut positions = self.exploded_positions(world, blocks, || random.next_f32());
+        if !world.areas.is_empty() {
+            positions.retain(|position| {
+                world.areas_allow(rule::BREAK, position.to_centered_f64(), None)
+            });
+        }
         BlockPos::sort_like_java_hash_set(&mut positions);
         positions
     }
