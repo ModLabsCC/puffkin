@@ -55,11 +55,15 @@ impl CarverOutput for ReachFinder {
         _vertical_radius: f64,
         _skip_checker: impl Fn(f64, f64, f64, i32) -> bool,
     ) {
-        let radius = horizontal_radius + 1.0;
-        let chunks =
-            |center: f64| floor_to_i32(center - radius) >> 4..=floor_to_i32(center + radius) >> 4;
-        for chunk_x in chunks(x) {
-            for chunk_z in chunks(z) {
+        // Data packs can also have negative and huge ones.
+        let radius = horizontal_radius.abs() + 1.0;
+        let chunks = |center: f64, carver_chunk: i32| {
+            let min = floor_to_i32(center - radius) >> 4;
+            let max = floor_to_i32(center + radius) >> 4;
+            min.max(carver_chunk - CARVER_RADIUS)..=max.min(carver_chunk + CARVER_RADIUS)
+        };
+        for chunk_x in chunks(x, self.carver_chunk_pos.x) {
+            for chunk_z in chunks(z, self.carver_chunk_pos.y) {
                 self.reach.add(Vector2::new(
                     chunk_x - self.carver_chunk_pos.x,
                     chunk_z - self.carver_chunk_pos.y,
@@ -141,30 +145,50 @@ mod tests {
             let carvers = generator
                 .uniform_carvers
                 .expect("biomes share their carvers");
-            let mut carved = 0;
-            for x in 0..24 {
-                let carver_chunk_pos = Vector2::new(x * 7, x);
+            let starts = (0..).filter_map(|x| {
                 let mut finder = ReachFinder {
-                    carver_chunk_pos,
+                    carver_chunk_pos: Vector2::new(x * 7, x),
                     reach: CarverReach::default(),
                 };
-                carve_from(carver_chunk_pos, carvers, &generator, &mut finder);
+                carve_from(finder.carver_chunk_pos, carvers, &generator, &mut finder);
+                (finder.reach.0 != CarverReach::default().0).then_some(finder)
+            });
+            // Most chunks have no carver.
+            for finder in starts.take(12) {
+                let mut carved = 0;
                 for dx in -CARVER_RADIUS..=CARVER_RADIUS {
                     for dz in -CARVER_RADIUS..=CARVER_RADIUS {
                         let mut carving = ChunkCarving {
-                            chunk_pos: carver_chunk_pos.add_raw(dx, dz),
+                            chunk_pos: finder.carver_chunk_pos.add_raw(dx, dz),
                             mask: CarvingMask::new(-63, 312),
                         };
-                        carve_from(carver_chunk_pos, carvers, &generator, &mut carving);
+                        carve_from(finder.carver_chunk_pos, carvers, &generator, &mut carving);
                         if !carving.mask.is_empty() {
                             carved += 1;
                             assert!(finder.reach.contains(Vector2::new(dx, dz)));
                         }
                     }
                 }
+                assert!(carved > 0, "from {:?}", finder.carver_chunk_pos);
             }
-            assert!(carved > 0);
         }
+    }
+
+    #[test]
+    fn reach_covers_the_unusual_radii_of_data_packs() {
+        let reach = |radius| {
+            let mut finder = ReachFinder {
+                carver_chunk_pos: Vector2::new(0, 0),
+                reach: CarverReach::default(),
+            };
+            finder.carve_ellipsoid(-1.2, 0.0, -1.2, radius, 1.0, |_, _, _, _| false);
+            finder.reach
+        };
+        assert!(reach(-3.0).contains(Vector2::new(0, 0)));
+        assert!(!reach(-3.0).contains(Vector2::new(1, 0)));
+        let huge = reach(1.0e9);
+        assert!(huge.contains(Vector2::new(-CARVER_RADIUS, CARVER_RADIUS)));
+        assert!(huge.contains(Vector2::new(CARVER_RADIUS, -CARVER_RADIUS)));
     }
 
     #[test]
