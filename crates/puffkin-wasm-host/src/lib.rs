@@ -806,6 +806,7 @@ mod resource_with {
     use super::puffkin::plugin;
     use crate::{
         args::ConsumedArgsResource,
+        events::SharedEvent,
         state::{
             ChunkBuffer, FromResource, InventoryProvider, ScoreboardProvider, WasmCommand,
             WasmCommandNode,
@@ -814,7 +815,7 @@ mod resource_with {
     use puffkin_core::{
         command::CommandSender,
         entity::{EntityBase, player::Player},
-        plugin::{Context, QueuedEvent, api::gui::PluginGui},
+        plugin::{Context, api::gui::PluginGui},
         server::{RecipeManager, Server},
         world::World,
     };
@@ -1102,7 +1103,7 @@ mod resource_with {
     }
 
     impl FromResource for plugin::event::Event {
-        type Internal = Option<QueuedEvent>;
+        type Internal = SharedEvent;
     }
 }
 

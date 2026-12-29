@@ -5,6 +5,7 @@ use wasmtime::component::Accessor;
 
 use super::guest_scope::{GuestCallFailure, LegacyGuestScope};
 use crate::{
+    activity::GuestCall,
     chain::{ReentryContext, ReentryState, RootAdmissionGuard, scope, submitter_scope},
     policy::LegacySyncReentry,
 };
@@ -132,18 +133,22 @@ where
                     (root.context(), root)
                 }
             };
+            let guest_call = GuestCall::start(None, &admission);
+            let activity = guest_call.activity();
             let guest = LegacyGuestScope {
                 accessor,
                 guest_call_failure: Arc::new(GuestCallFailure::default()),
                 admission: admission.clone(),
                 context,
                 reentry: Arc::clone(&reentry),
+                activity: Arc::clone(activity),
             };
             let output = scope(context, async move {
-                let _active_context = reentry.enter_active_context(context);
+                let _active_context = reentry.enter_active_context(context, activity);
                 call(guest).await
             })
             .await;
+            drop(guest_call);
             drop(admission);
             match output {
                 Ok(value) => {
@@ -166,6 +171,7 @@ pub(super) struct GuestStoreCall<F, R> {
     pub(super) context: ReentryContext,
     pub(super) reentry: Arc<ReentryState>,
     pub(super) guest_call_failure: Arc<GuestCallFailure>,
+    pub(super) guest_call: GuestCall,
     /// The root's admission or a lease on it, held until the call finishes.
     pub(super) root_admission: RootAdmissionGuard,
 }
@@ -187,6 +193,7 @@ where
             context,
             reentry,
             guest_call_failure,
+            guest_call,
             root_admission,
         } = self;
         // A detached chain can expire while this job is waiting in the Store queue.
@@ -196,19 +203,22 @@ where
             )));
             return Ok(());
         }
+        let activity = guest_call.activity();
         let guest = LegacyGuestScope {
             accessor,
             guest_call_failure: Arc::clone(&guest_call_failure),
             admission: root_admission.clone(),
             context,
             reentry: Arc::clone(&reentry),
+            activity: Arc::clone(activity),
         };
         let output = scope(context, async move {
-            let _active_context = reentry.enter_active_context(context);
+            let _active_context = reentry.enter_active_context(context, activity);
             call(guest).await
         })
         .await;
         let guest_call_failure = guest_call_failure.message();
+        drop(guest_call);
         drop(root_admission);
         if let Some(message) = guest_call_failure {
             let output = match output {

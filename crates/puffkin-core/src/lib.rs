@@ -52,7 +52,7 @@ use std::{net::SocketAddr, sync::LazyLock};
 use tokio::net::TcpListener;
 use tokio::select;
 use tokio::sync::Mutex;
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{debug, error, info, warn};
@@ -269,11 +269,12 @@ async fn play_java_connection(
     let mut java_client = JavaClient::from_pending(pending, profile.clone(), config.clone());
     java_client.start_outgoing_packet_task();
 
-    if let Some((player, world)) = server.add_player(
+    let joined = server.add_player(
         Arc::new(ClientPlatform::Java(java_client)),
         profile,
         Some(config),
-    ) {
+    );
+    if let Some((player, world)) = joined.await {
         let mut placed = false;
         if let ClientPlatform::Java(client) = player.client.as_ref() {
             client.set_player(player.clone());
@@ -324,6 +325,9 @@ pub enum ServerSetupError {
     #[error("Failed to spawn the Server-Ticker thread: {0}")]
     TickerSpawn(std::io::Error),
 }
+
+/// How long a stop waits for player tasks before it unloads the plugins they may wait for.
+const PLAYER_TASK_LIMIT: Duration = Duration::from_secs(5);
 
 pub struct PuffkinServer {
     pub server: Arc<Server>,
@@ -644,8 +648,8 @@ impl PuffkinServer {
         }
     }
 
-    /// Saves every player, kicks them, waits for their connection `tasks` to end, then unloads
-    /// plugins and saves the worlds.
+    /// Saves every player, kicks them, waits for their connection `tasks` to end, unloads plugins
+    /// and saves the worlds. A plugin a task still waits for is unloaded before the task ends.
     pub async fn shutdown(&self, tasks: &TaskTracker) {
         self.server.close_admission();
 
@@ -676,9 +680,12 @@ impl PuffkinServer {
         info!("Ending player tasks");
 
         tasks.close();
-        tasks.wait().await;
+        if timeout(PLAYER_TASK_LIMIT, tasks.wait()).await.is_err() {
+            warn!("Some player tasks still run, unloading the plugins they may wait for");
+        }
 
         self.unload_plugins().await;
+        tasks.wait().await;
 
         info!("Starting save.");
 
@@ -800,11 +807,12 @@ impl PuffkinServer {
                     client.await_tasks().await;
                 }
                 PacketHandlerResult::ReadyToPlay(profile, config) => {
-                    if let Some((player, _world)) = server.add_player(
+                    let joined = server.add_player(
                         Arc::new(ClientPlatform::Bedrock(client.clone())),
                         profile,
                         Some(config),
-                    ) {
+                    );
+                    if let Some((player, _world)) = joined.await {
                         client.progress_player_packets(&player).await;
                         client.close().await;
                         client.await_tasks().await;

@@ -10,12 +10,15 @@ use std::{
 use futures::{StreamExt, stream::FuturesUnordered};
 use tokio::{
     sync::{mpsc, oneshot},
-    time::timeout,
+    time::{sleep, timeout},
 };
 use wasmtime::{Store, component::Accessor};
 
 use super::jobs::{AccessorJob, GuestStoreJob, StoreJob};
-use crate::lifecycle::{DriverError, DriverState, Lifecycle};
+use crate::{
+    chain::ReentryState,
+    lifecycle::{DriverError, DriverState, Lifecycle},
+};
 
 pub(super) enum StoreMessage<T> {
     Call(Box<dyn StoreJob<T>>),
@@ -40,13 +43,35 @@ fn control_result(message: Option<&ControlMessage>) -> wasmtime::Result<()> {
     }
 }
 
+/// How long a stopping Store waits for its calls in progress, and then for the tasks its guest
+/// left running.
+const DRAIN_LIMIT: Duration = Duration::from_secs(5);
+
+/// How long the guest can wait for something outside the server while it unloads.
+const UNLOAD_LIMIT: Duration = Duration::from_secs(10);
+
+/// Returns once `limit` is over, unless a call still keeps the server busy.
+async fn only_waiting(reentry: &ReentryState, limit: Duration) {
+    loop {
+        sleep(limit).await;
+        if !reentry.has_busy_call() {
+            return;
+        }
+    }
+}
+
+/// Lets the calls in progress finish. The server saves its worlds after this, so those that only
+/// wait for something outside it are dropped after a while.
 // TODO: one `spawn_accessor_job` helper for the four identical accessor job spawns here and
 // in `run_shutdown_with_accessor` and `run_concurrent_driver`.
 async fn drain_active_calls_with_accessor<T: Send + 'static>(
     accessor: &Accessor<T>,
     active_calls: &mut FuturesUnordered<wasmtime::component::JoinHandle>,
     accessor_receiver: &mut mpsc::UnboundedReceiver<Box<dyn AccessorJob<T>>>,
+    reentry: &ReentryState,
 ) -> wasmtime::Result<()> {
+    let limit = only_waiting(reentry, DRAIN_LIMIT);
+    tokio::pin!(limit);
     while !active_calls.is_empty() {
         tokio::select! {
             biased;
@@ -56,19 +81,23 @@ async fn drain_active_calls_with_accessor<T: Send + 'static>(
                     accessor.spawn(async move |accessor| accessor_job.run(accessor).await)?,
                 );
             }
+            () = &mut limit => {
+                tracing::warn!("A Wasm plugin still waits for something outside the server while it is unloaded, dropping its calls");
+                for call in active_calls.iter() {
+                    call.abort();
+                }
+                active_calls.clear();
+            }
         }
     }
     Ok(())
 }
 
-/// How long a stopping Store waits for the tasks its guest left running.
-const BACKGROUND_TASK_DRAIN_LIMIT: Duration = Duration::from_secs(5);
-
 /// Lets the guest's background tasks finish. The server saves its worlds after this, so a task
 /// that never ends is dropped with the Store.
 async fn drain_background_tasks<T: Send + 'static>(accessor: &Accessor<T>) {
     let drained = poll_fn(|cx| accessor.poll_no_interesting_tasks(cx));
-    if timeout(BACKGROUND_TASK_DRAIN_LIMIT, drained).await.is_err() {
+    if timeout(DRAIN_LIMIT, drained).await.is_err() {
         tracing::warn!("A Wasm plugin left tasks running after it was unloaded, dropping them");
     }
 }
@@ -77,13 +106,17 @@ async fn run_shutdown_with_accessor<T: Send + 'static>(
     accessor: &Accessor<T>,
     active_calls: &mut FuturesUnordered<wasmtime::component::JoinHandle>,
     accessor_receiver: &mut mpsc::UnboundedReceiver<Box<dyn AccessorJob<T>>>,
+    reentry: &ReentryState,
     job: Box<dyn StoreJob<T>>,
 ) -> wasmtime::Result<()> {
     let shutdown_fut = job.run_concurrent(accessor);
-    tokio::pin!(shutdown_fut);
+    let limit = only_waiting(reentry, UNLOAD_LIMIT);
+    tokio::pin!(shutdown_fut, limit);
     let result = loop {
         tokio::select! {
             res = &mut shutdown_fut => break res,
+            // The caller learns from the dropped job that the guest did not unload.
+            () = &mut limit => return Ok(()),
             Some(()) = active_calls.next(), if !active_calls.is_empty() => {}
             Some(accessor_job) = accessor_receiver.recv() => {
                 active_calls.push(
@@ -92,19 +125,20 @@ async fn run_shutdown_with_accessor<T: Send + 'static>(
             }
         }
     };
-    drain_active_calls_with_accessor(accessor, active_calls, accessor_receiver).await?;
+    drain_active_calls_with_accessor(accessor, active_calls, accessor_receiver, reentry).await?;
     result
 }
 
 // TODO: the `StoreMessage` match exists twice (accepting and draining); move it into one helper
 // and drop the `too_many_lines` allow.
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub(super) async fn run_concurrent_driver<T>(
     mut store: Store<T>,
     mut receiver: mpsc::Receiver<StoreMessage<T>>,
     mut accessor_receiver: mpsc::UnboundedReceiver<Box<dyn AccessorJob<T>>>,
     mut control: mpsc::UnboundedReceiver<ControlMessage>,
     lifecycle: Arc<Lifecycle>,
+    reentry: Arc<ReentryState>,
     ready: oneshot::Sender<()>,
     policy_name: &'static str,
 ) where
@@ -149,15 +183,15 @@ pub(super) async fn run_concurrent_driver<T>(
                                     active_calls.push(accessor.spawn(async move |accessor| job.run_concurrent(accessor).await)?);
                                 }
                                 StoreMessage::Shutdown(job) => {
-                                    drain_active_calls_with_accessor(accessor, &mut active_calls, &mut accessor_receiver).await?;
+                                    drain_active_calls_with_accessor(accessor, &mut active_calls, &mut accessor_receiver, &reentry).await?;
                                     loop_lifecycle.transition(DriverState::Stopping);
-                                    let result = run_shutdown_with_accessor(accessor, &mut active_calls, &mut accessor_receiver, job).await;
+                                    let result = run_shutdown_with_accessor(accessor, &mut active_calls, &mut accessor_receiver, &reentry, job).await;
                                     drain_background_tasks(accessor).await;
                                     return result;
                                 }
                             }
                         }
-                        drain_active_calls_with_accessor(accessor, &mut active_calls, &mut accessor_receiver).await?;
+                        drain_active_calls_with_accessor(accessor, &mut active_calls, &mut accessor_receiver, &reentry).await?;
                         loop_lifecycle.transition(DriverState::Stopping);
                         drain_background_tasks(accessor).await;
                         return control_result(Some(&control_message));
@@ -172,7 +206,7 @@ pub(super) async fn run_concurrent_driver<T>(
                 };
                 let Some(message) = message else {
                     loop_lifecycle.transition(DriverState::Draining);
-                    drain_active_calls_with_accessor(accessor, &mut active_calls, &mut accessor_receiver).await?;
+                    drain_active_calls_with_accessor(accessor, &mut active_calls, &mut accessor_receiver, &reentry).await?;
                     // The owner may have closed the submission channel while its control signal is still pending
                     let control_message = control.recv().await;
                     loop_lifecycle.transition(DriverState::Stopping);
@@ -190,9 +224,9 @@ pub(super) async fn run_concurrent_driver<T>(
                     StoreMessage::Shutdown(job) => {
                         loop_lifecycle.transition(DriverState::Draining);
                         receiver.close();
-                        drain_active_calls_with_accessor(accessor, &mut active_calls, &mut accessor_receiver).await?;
+                        drain_active_calls_with_accessor(accessor, &mut active_calls, &mut accessor_receiver, &reentry).await?;
                         loop_lifecycle.transition(DriverState::Stopping);
-                        let result = run_shutdown_with_accessor(accessor, &mut active_calls, &mut accessor_receiver, job).await;
+                        let result = run_shutdown_with_accessor(accessor, &mut active_calls, &mut accessor_receiver, &reentry, job).await;
                         drain_background_tasks(accessor).await;
                         return result;
                     }
@@ -260,7 +294,7 @@ mod tests {
     };
     use wasmtime::{Config, Engine, Store};
 
-    use super::{ControlMessage, DriverState, Lifecycle, run_concurrent_driver};
+    use super::{ControlMessage, DriverState, Lifecycle, ReentryState, run_concurrent_driver};
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn submission_close_waits_for_owner_control() {
@@ -285,6 +319,7 @@ mod tests {
             accessor_receiver,
             control_receiver,
             Arc::clone(&lifecycle),
+            Arc::new(ReentryState::new()),
             ready_sender,
             "test",
         ));

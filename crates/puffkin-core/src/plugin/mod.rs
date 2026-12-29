@@ -50,6 +50,8 @@ tokio::task_local! {
     static INITIALIZING_PLUGIN: PluginKey;
     /// Manager id and token of each plugin whose `on_unload` runs on this task
     static UNLOADING_PLUGINS: Vec<(u64, u64)>;
+    /// Set while a thread stands still until the handlers of an event have finished
+    static CALLER_STANDS_STILL: ();
 }
 
 /// A plugin and the manager that owns it, since managers can hold same-named plugins.
@@ -64,6 +66,13 @@ static INIT_WAITS: SyncMutex<Vec<(PluginKey, PluginKey)>> = SyncMutex::new(Vec::
 pub use api::*;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// Whether the event handled by this task came from [`PluginManager::fire_blocking`], so a
+/// server thread stands still until the handler returns.
+#[must_use]
+pub fn caller_stands_still() -> bool {
+    CALLER_STANDS_STILL.try_with(|()| ()).is_ok()
+}
 
 /// Bump this whenever the public plugin API or any event layout changes in a way
 /// that makes old binary plugins incompatible.
@@ -2540,9 +2549,9 @@ impl PluginManager {
         let mut result = None;
         Self::block_on_dispatch(
             server,
-            pin!(async {
+            pin!(CALLER_STANDS_STILL.scope((), async {
                 result = Some(Self::dispatch_event(server, event, handlers).await);
-            }),
+            })),
         );
         result.expect("blocking dispatch returned the event")
     }

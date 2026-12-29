@@ -430,6 +430,7 @@ impl Run {
                 profile,
                 Some(config),
             )
+            .await
             .ok_or("the join was refused")?;
         joined
             .spawn_java_player(&self.server.basic_config, &player, &self.server)

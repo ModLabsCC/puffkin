@@ -60,6 +60,10 @@ pub trait CommandHandler: Send + Sync + 'static {
     ///
     /// The sender, server and parsed arguments are owned, so they stay valid across every await
     ///
+    /// The server goes on once the handler has waited one second for something outside it, such as
+    /// the answer of another service. The command then counts as 0, and the handler keeps running:
+    /// it can still message the sender, who also still sees its error
+    ///
     /// # Errors
     ///
     /// Return a [`CommandError`] to report a failure to the sender, for example
@@ -78,6 +82,8 @@ pub trait CommandHandler: Send + Sync + 'static {
 #[allow(async_fn_in_trait, reason = "guest futures are intentionally not Send")]
 pub trait CommandSuggestionHandler: Send + Sync + 'static {
     /// Computes the suggestions for the current command input
+    ///
+    /// The client gets none if this waits longer than one second for something outside the server
     ///
     /// The returned `start` and `length` say which part of the input the suggestions replace, so a
     /// handler can narrow the range when only part of an argument should change
