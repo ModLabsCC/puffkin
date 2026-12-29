@@ -9,11 +9,10 @@ use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
 use puffkin_core::command::suggestion::provider::{SuggestionProvider, SuggestionProviderResult};
 use puffkin_core::command::suggestion::suggestions::SuggestionsBuilder;
 use puffkin_core::entity::EntityBase;
-use puffkin_data::recipes::{CraftingRecipeTypes, RECIPES_COOKING, RECIPES_CRAFTING};
 use puffkin_data::translation;
 use puffkin_protocol::codec::recipe::DynamicRecipe;
 use puffkin_protocol::codec::var_int::VarInt;
-use puffkin_protocol::java::client::play::{CRecipeBookAdd, CRecipeBookRemove};
+use puffkin_protocol::java::client::play::{CRecipeBookAdd, CRecipeBookRemove, displayed_recipes};
 use puffkin_util::PermissionLvl;
 use puffkin_util::identifier::Identifier;
 use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
@@ -154,18 +153,7 @@ impl CommandExecutor for RecipeTakeExecutor {
 
         let all_recipes = server.recipe_manager.get_dynamic_recipes_internal();
 
-        let crafting_display_count = RECIPES_CRAFTING
-            .iter()
-            .filter(|r| {
-                !matches!(
-                    r,
-                    CraftingRecipeTypes::CraftingSpecial(_)
-                        | CraftingRecipeTypes::CraftingDecoratedPot { .. }
-                )
-            })
-            .count();
-
-        let dynamic_recipe_offset = crafting_display_count + RECIPES_COOKING.len();
+        let dynamic_recipe_offset = displayed_recipes(&[]).count();
 
         let displayable_recipes: Vec<_> = all_recipes
             .iter()
