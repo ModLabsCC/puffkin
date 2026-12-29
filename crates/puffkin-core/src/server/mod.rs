@@ -2468,6 +2468,7 @@ impl Server {
                 player.tick();
                 player.do_tick(self);
             });
+            world.encoded_chunk_cache.end_tick();
         }
     }
 

@@ -440,6 +440,48 @@ async fn marked_blocks_connect_while_the_game_is_frozen() -> Result<(), Box<dyn 
     Ok(())
 }
 
+/// Players share an encoded chunk for one tick. The next one has to get the current blocks.
+#[tokio::test]
+async fn chunks_sent_while_the_game_is_frozen_are_up_to_date()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::test_support::{java_sound_recipient, read_java_packets_through_marker};
+    use puffkin_data::packet::{CURRENT_MC_VERSION, clientbound::play::LEVEL_CHUNK_WITH_LIGHT};
+    use puffkin_protocol::java::{client::play::CKeepAlive, packet_decoder::TCPNetworkDecoder};
+
+    let folder = tempfile::tempdir()?;
+    let server = crate::test_support::server(&folder).await?;
+    let world = server.worlds.load()[0].clone();
+    let pos = Vector2::new(0, 0);
+    world
+        .level
+        .loaded_chunks
+        .insert(pos, ChunkData::empty_sync(0, 0));
+    server.tick_rate_manager.set_frozen(&server, true);
+    server.tick_rate_manager.tick();
+
+    let mut sent = Vec::new();
+    for (name, block) in [("First", &Block::STONE), ("Second", &Block::DIRT)] {
+        let block = block.default_state.id;
+        world.level.set_block_state(&BlockPos::new(8, 64, 8), block);
+        let (player, peer) = java_sound_recipient(&server, &world, name)?;
+        player.chunk_sender.lock().unwrap().enqueue_chunk(pos);
+        server.tick();
+        let client = player.client.java().ok_or("Expected Java client")?;
+        client.try_send_packet(&CKeepAlive::new(1));
+        let mut decoder = TCPNetworkDecoder::new(tokio::io::BufReader::new(peer));
+        let packets = read_java_packets_through_marker(&mut decoder, CURRENT_MC_VERSION, 1).await?;
+        let chunk = packets
+            .into_iter()
+            .find(|packet| packet.id == LEVEL_CHUNK_WITH_LIGHT.0)
+            .ok_or("no chunk")?;
+        sent.push(chunk.payload);
+    }
+    assert!(sent[0] != sent[1], "the second player got the old chunk");
+    server.stop();
+    server.shutdown().await;
+    Ok(())
+}
+
 #[tokio::test]
 async fn summon_updates_support_only_after_the_last_write_succeeds()
 -> Result<(), Box<dyn std::error::Error>> {
