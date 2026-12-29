@@ -10,10 +10,10 @@ use crate::item::registry::ItemRegistry;
 use crate::net::authentication::fetch_mojang_public_keys;
 use crate::net::java::{JavaClient, resource_packs::ResourcePackFolder};
 use crate::net::{ClientPlatform, DisconnectReason, EncryptionError, GameProfile, PlayerConfig};
-use crate::plugin::PluginManager;
 use crate::plugin::loader::PluginLoader;
 use crate::plugin::player::player_login::PlayerLoginEvent;
 use crate::plugin::server::server_broadcast::ServerBroadcastEvent;
+use crate::plugin::{BoxFuture, PluginManager};
 use crate::server::tick_rate_manager::ServerTickRateManager;
 use crate::world::WorldPortal;
 use crate::world::custom_bossbar::CustomBossbars;
@@ -258,8 +258,25 @@ pub struct Server {
 }
 
 impl Server {
+    /// Boxed, so its code is only generated here and not in every program that starts a server.
+    pub fn new(
+        basic_config: BasicConfiguration,
+        advanced_config: AdvancedConfiguration,
+        vanilla_data: VanillaData,
+        plugin_loaders: Vec<Arc<dyn PluginLoader>>,
+        content: Content,
+    ) -> BoxFuture<'static, Result<Arc<Self>, WorldInfoError>> {
+        Box::pin(Self::set_up(
+            basic_config,
+            advanced_config,
+            vanilla_data,
+            plugin_loaders,
+            content,
+        ))
+    }
+
     #[expect(clippy::too_many_lines)]
-    pub async fn new(
+    async fn set_up(
         basic_config: BasicConfiguration,
         advanced_config: AdvancedConfiguration,
         vanilla_data: VanillaData,
@@ -1890,7 +1907,12 @@ impl Server {
         self.tick_abandoned.cancel();
     }
 
-    pub async fn shutdown(&self) {
+    /// Boxed for the same reason as [`Self::new`].
+    pub fn shutdown(&self) -> BoxFuture<'_, ()> {
+        Box::pin(self.save_and_close())
+    }
+
+    async fn save_and_close(&self) {
         self.stop();
         self.management_hub.broadcast_server_stopping();
 

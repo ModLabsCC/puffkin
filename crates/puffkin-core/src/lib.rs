@@ -30,8 +30,8 @@ use crate::net::{
 use crate::net::{
     lan_broadcast::LANBroadcast, management::ManagementServer, query, voice_chat::VoiceChat,
 };
-use crate::plugin::loader::PluginLoader;
 use crate::plugin::server::server_command::ServerCommandEvent;
+use crate::plugin::{BoxFuture, loader::PluginLoader};
 use crate::server::{Server, ticker::Ticker};
 use plugin::server::server_load::{LoadType, ServerLoadEvent};
 use puffkin_config::{AdvancedConfiguration, BasicConfiguration};
@@ -348,7 +348,28 @@ impl PuffkinServer {
     pub fn log_info(&self, message: &str) {
         tracing::info!(target: "plugin", "{}", message);
     }
-    pub async fn new(
+
+    /// Boxed, like the other functions that the server binary waits for. Otherwise the code of
+    /// everything they start is generated in the binary, again for each change to any crate.
+    pub fn new(
+        basic_config: BasicConfiguration,
+        advanced_config: AdvancedConfiguration,
+        vanilla_data: VanillaData,
+        plugin_loaders: Vec<Arc<dyn PluginLoader>>,
+        content: Content,
+        standalone: bool,
+    ) -> BoxFuture<'static, Result<Self, ServerSetupError>> {
+        Box::pin(Self::set_up(
+            basic_config,
+            advanced_config,
+            vanilla_data,
+            plugin_loaders,
+            content,
+            standalone,
+        ))
+    }
+
+    async fn set_up(
         basic_config: BasicConfiguration,
         advanced_config: AdvancedConfiguration,
         vanilla_data: VanillaData,
@@ -521,7 +542,11 @@ impl PuffkinServer {
         }
     }
 
-    pub async fn init_plugins(&self) -> std::time::Duration {
+    pub fn init_plugins(&self) -> BoxFuture<'_, std::time::Duration> {
+        Box::pin(self.load_plugins())
+    }
+
+    async fn load_plugins(&self) -> std::time::Duration {
         if !self.server.advanced_config.plugins.enabled {
             info!("Plugin system is disabled in configuration.");
             return std::time::Duration::ZERO;
@@ -555,7 +580,11 @@ impl PuffkinServer {
         }
     }
 
-    pub async fn start(&self) {
+    pub fn start(&self) -> BoxFuture<'_, ()> {
+        Box::pin(self.run())
+    }
+
+    async fn run(&self) {
         // The plugins have replaced the world generators by now, so the first chunks are theirs.
         self.server
             .get_world_from_dimension(&Dimension::OVERWORLD)

@@ -40,6 +40,7 @@ use crate::{
         },
         player::simulated_player::SimulatedPlayer,
     },
+    plugin::BoxFuture,
     server::Server,
     world::World,
 };
@@ -519,10 +520,14 @@ fn cancel_queued_requests(requests: &[GameTestQueueEntry]) {
 }
 
 /// Cancels pending tests and clears active test placements.
-pub async fn cancel_game_test_runner(runner: &mut GameTestRunner) {
-    for error in runner.cancel_and_clear().await {
-        warn!(target: "puffkin::gametest", %error, "Unable to clear cancelled GameTest structure");
-    }
+///
+/// Boxed for the same reason as [`Server::new`], like the other functions the test server waits for.
+pub fn cancel_game_test_runner(runner: &mut GameTestRunner) -> BoxFuture<'_, ()> {
+    Box::pin(async {
+        for error in runner.cancel_and_clear().await {
+            warn!(target: "puffkin::gametest", %error, "Unable to clear cancelled GameTest structure");
+        }
+    })
 }
 
 #[expect(
@@ -810,7 +815,15 @@ async fn prepare_verification_batch(
 }
 
 /// Returns structure-sized column and row spacing for a `GameTest` grid.
-pub async fn game_test_grid_spacing(
+pub fn game_test_grid_spacing<'a>(
+    server: &'a Arc<Server>,
+    test_id: &'a str,
+    extra_rotation: GameTestRotation,
+) -> BoxFuture<'a, GameTestResult<(i32, i32)>> {
+    Box::pin(grid_spacing(server, test_id, extra_rotation))
+}
+
+async fn grid_spacing(
     server: &Arc<Server>,
     test_id: &str,
     extra_rotation: GameTestRotation,
@@ -1037,7 +1050,15 @@ pub async fn prepare_test_run(
     prepare_test_run_with_reporter(server, request, report_sink).await
 }
 
-pub async fn prepare_test_run_with_reporter(
+pub fn prepare_test_run_with_reporter(
+    server: &Arc<Server>,
+    request: GameTestQueueEntry,
+    report_sink: Arc<dyn GameTestReporter>,
+) -> BoxFuture<'_, GameTestResult<GameTestManager>> {
+    Box::pin(prepare_with_reporter(server, request, report_sink))
+}
+
+async fn prepare_with_reporter(
     server: &Arc<Server>,
     request: GameTestQueueEntry,
     report_sink: Arc<dyn GameTestReporter>,
