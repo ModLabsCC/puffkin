@@ -84,3 +84,57 @@ async fn stationary_mob_uses_spawn_cost_from_newly_loaded_neighbor()
     world.level.shutdown().await;
     Ok(())
 }
+
+/// Chunks look for places at the same time, so each has to look at the cap again when its turn
+/// comes.
+#[tokio::test]
+async fn parallel_spawns_stop_at_the_mob_cap() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::test_support::{java_sound_recipient, server};
+    use puffkin_data::{Block, dimension::Dimension, entity::MobCategory};
+    use puffkin_world::chunk::{ChunkData, palette::BiomePalette};
+
+    const RADIUS: i32 = 9;
+    const FLOOR: i32 = -63;
+    /// The largest of the biome. A group that starts below the cap can end above it.
+    const GROUP_SIZE: usize = 4;
+    let folder = tempfile::tempdir()?;
+    let server = server(&folder).await?;
+    let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+    let (player, _peer) = java_sound_recipient(&server, &world, "Spawner")?;
+    let pos = Vector3::new(8.5, f64::from(FLOOR) + 40.0, 8.5);
+    player.get_entity().set_pos(pos);
+    let chunks = (-RADIUS..=RADIUS).flat_map(|x| (-RADIUS..=RADIUS).map(move |z| (x, z)));
+    for (x, z) in chunks.clone() {
+        let chunk = ChunkData::empty_sync(x, z);
+        chunk
+            .section
+            .biome_sections
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            // Most of its mobs don't care about light.
+            .fill(BiomePalette::Homogeneous(Biome::NETHER_WASTES.id));
+        for column in 0..256 {
+            let stone = Block::STONE.default_state.id;
+            chunk.set_block_absolute_y(column % 16, FLOOR, column / 16, stone);
+        }
+        world.level.loaded_chunks.insert(Vector2::new(x, z), chunk);
+    }
+    *world.active_chunks.write().map_err(|_| "active chunks")? =
+        Arc::new(chunks.map(|(x, z)| Vector2::new(x, z)).collect());
+    // So many chunks that only the cap of the player counts.
+    let state = SpawnState::new(i32::from(u16::MAX), &world.entities, &world);
+    world.spawn_state.store(Arc::new(state));
+
+    for _ in 0..200 {
+        world.tick_chunks();
+    }
+    let entities = world.entities.load();
+    let is_monster = |entity: &&Arc<dyn EntityBase>| {
+        entity.get_entity().entity_type.category == &MobCategory::MONSTER
+    };
+    let monsters = entities.iter().filter(is_monster).count();
+    let cap = MobCategory::MONSTER.max as usize;
+    assert!((cap..cap + GROUP_SIZE).contains(&monsters), "{monsters}");
+    world.level.shutdown().await;
+    Ok(())
+}
