@@ -353,6 +353,11 @@ pub struct UnauditedReach {
 }
 
 impl UnauditedReach {
+    /// Whether it never [threatens](Self::threatens) anybody.
+    fn is_harmless(&self) -> bool {
+        self.prey == Some(TargetMatch::NOBODY) && self.reach.links.is_empty()
+    }
+
     /// Whether it can hurt or throw somebody who stays within `body` before their turn.
     fn threatens(&self, id: i32, entity_type: &'static EntityType, body: &BoundingBox) -> bool {
         overlaps(&self.reach.entities, body)
@@ -791,6 +796,10 @@ pub fn resolve(
         })
         .collect();
     budget.spend(unaudited.len() * reports.len() / BOXES_PER_WORK)?;
+    let threats: Vec<_> = unaudited
+        .iter()
+        .filter(|unaudited| !unaudited.is_harmless())
+        .collect();
     let is_threat_to = |id: i32, entity_type: &'static EntityType, body: &BoundingBox| {
         unaudited
             .iter()
@@ -939,7 +948,7 @@ fn expect_revenge(
         if strikes_back(report) {
             unhurt.push((slot, where_hurt(report)));
         }
-        if matches!(report, EntityReach::Unaudited(_)) {
+        if matches!(report, EntityReach::Unaudited(unaudited) if !unaudited.is_harmless()) {
             threats.push(slot);
         }
     }
