@@ -3,12 +3,12 @@
 use crate::{
     bedrock::network_item::{FullContainerName, NetworkItemStackDescriptor},
     codec::var_uint::VarUInt,
-    serial::PacketWrite,
+    serial::{PacketRead, PacketWrite},
 };
 use puffkin_macros::packet;
 
 /// Sent by the server to update a single item slot within an open inventory container.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(50)]
 pub struct CInventorySlot {
     /// Window ID of the container being updated.

@@ -1,8 +1,8 @@
-use std::io::{Error, Write};
+use std::io::{Error, ErrorKind, Read, Write};
 
 use crate::{
     codec::{var_int::VarInt, var_long::VarLong, var_uint::VarUInt},
-    serial::PacketWrite,
+    serial::{PacketRead, PacketWrite},
 };
 use puffkin_macros::packet;
 
@@ -38,7 +38,22 @@ impl PacketWrite for CSetScore {
     }
 }
 
+impl PacketRead for CSetScore {
+    fn read<R: Read>(reader: &mut R) -> Result<Self, Error> {
+        let mut action = VarInt(0);
+        let mut entries = Vec::new();
+        for _ in 0..VarUInt::read(reader)?.0 {
+            let entry_type = VarInt(VarUInt::read(reader)?.0 as i32);
+            let _type_name = String::read(reader)?;
+            action.0 = i32::from(entry_type.0 == 0);
+            entries.push(ScoreEntry::read_for_type(reader, entry_type)?);
+        }
+        Ok(Self { action, entries })
+    }
+}
+
 /// A single score line or entry on a scoreboard.
+#[derive(Clone)]
 pub struct ScoreEntry {
     /// Unique scoreboard identifier for this entry.
     pub scoreboard_id: i64,
@@ -61,6 +76,29 @@ impl PacketWrite for ScoreEntry {
 }
 
 impl ScoreEntry {
+    fn read_for_type<R: Read>(reader: &mut R, entry_type: VarInt) -> Result<Self, Error> {
+        let mut entry = Self {
+            scoreboard_id: VarLong::read(reader)?.0,
+            objective_name: String::new(),
+            score: VarInt(0),
+            entry_type,
+            entity_unique_id: 0,
+            custom_name: String::new(),
+        };
+        if entry_type.0 == 0 {
+            entry.objective_name = Option::read(reader)?.unwrap_or_default();
+            return Ok(entry);
+        }
+        entry.objective_name = String::read(reader)?;
+        entry.score.0 = i32::read(reader)?;
+        match entry_type.0 {
+            1 | 2 => entry.entity_unique_id = VarLong::read(reader)?.0,
+            3 => entry.custom_name = String::read(reader)?,
+            _ => return Err(Error::new(ErrorKind::InvalidData, "Unknown score type")),
+        }
+        Ok(entry)
+    }
+
     fn write_for_type<W: Write>(&self, writer: &mut W, entry_type: i32) -> Result<(), Error> {
         VarLong(self.scoreboard_id).write(writer)?;
         if entry_type == 0 {
