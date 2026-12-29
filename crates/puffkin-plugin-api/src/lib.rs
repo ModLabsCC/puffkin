@@ -23,7 +23,7 @@ extern crate self as puffkin_plugin_api;
 
 use std::sync::{Arc, OnceLock};
 
-pub use puffkin_plugin_macros::{Settings, data_pack};
+pub use puffkin_plugin_macros::{Settings, data_pack, languages};
 pub use registry::LocalBoxFuture;
 
 pub mod block;
@@ -37,6 +37,7 @@ pub mod item;
 mod keys;
 pub mod logging;
 pub mod menu;
+pub mod messages;
 pub mod mobs;
 pub mod permissions;
 pub mod persistent_data;
@@ -128,6 +129,7 @@ pub use host::world::{ChunkBuffer, GenerationPhase};
 pub use inventory::{Inventory, PlayerInventory};
 pub use item::{IntoItemKey, Item, ItemClick, ItemStackExt, ItemUse};
 pub use menu::{Menu, MenuClick, MenuItem, MenuView};
+pub use messages::{MessageKind, Messages, Tell};
 pub use mobs::{
     Ageable, AgeableData, Cat, CatData, Creeper, CreeperData, DyeColor, Enderman, EndermanData,
     EntityCastExt, Fox, FoxData, IronGolem, IronGolemData, MobCast, MobData, Sheep, SheepData,

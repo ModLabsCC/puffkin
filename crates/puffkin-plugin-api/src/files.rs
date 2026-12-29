@@ -79,6 +79,23 @@ pub(crate) fn read(name: &str) -> Result<Option<String>> {
     }
 }
 
+/// The names of the files in a folder, which is empty if it does not exist
+pub(crate) fn names(folder: &str) -> Result<Vec<String>> {
+    let entries = match fs::read_dir(path(folder)?) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("Cannot read {folder}: {error}")),
+    };
+    let names = entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok());
+    Ok(names.collect())
+}
+
+/// The line of a position in a text, starting at 1
+pub(crate) fn line(text: &str, position: usize) -> usize {
+    let before = text.as_bytes().iter().take(position);
+    before.filter(|byte| **byte == b'\n').count() + 1
+}
+
 fn path(name: &str) -> Result<PathBuf> {
     let folder = FOLDER.get().ok_or("Files take until on_load")?;
     Ok(folder.join(name))

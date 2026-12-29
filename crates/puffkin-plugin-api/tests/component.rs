@@ -312,6 +312,7 @@ async fn instantiate(
     install_sdk_host(&mut linker);
     install_menu_host(&mut linker).expect("menu host");
     install_item_host(&mut linker).expect("item host");
+    install_message_host(&mut linker).expect("message host");
     install_question_host(&mut linker).expect("question host");
 
     linker
@@ -1113,6 +1114,10 @@ fn install_menu_texts(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> {
             Ok(())
         },
     )?;
+    text.func_wrap(
+        "[static]text-component.escape-mini-message",
+        |_, (text,): (String,)| Ok((text.replace('<', r"\<"),)),
+    )?;
     text.func_new(
         "[static]text-component.translate",
         move |mut store, _, params, results| {
@@ -1169,6 +1174,29 @@ fn install_menu_texts(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> {
     Ok(())
 }
 
+/// The part of the host that sends messages.
+fn install_message_host(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> {
+    let mut player = linker.instance("puffkin:plugin/player@0.2.1")?;
+    player.func_wrap(
+        "[method]player.get-locale",
+        |_, (_player,): (Resource<PlayerResource>,)| Ok(("de_at".to_owned(),)),
+    )?;
+    player.func_new("[method]player.play-sound", |mut store, _, params, _| {
+        let sound = describe(&mut store, &params[1]);
+        store.data().record(sound);
+        release_value(&mut store, &params[0])
+    })?;
+    player.func_new(
+        "[method]player.send-system-message",
+        |mut store, _, params, _| {
+            let message = describe(&mut store, &params[1]);
+            store.data().record(message);
+            release_value(&mut store, &params[0])
+        },
+    )?;
+    Ok(())
+}
+
 /// The part of the host that shows questions and brings the answers.
 fn install_question_host(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> {
     let mut player = linker.instance("puffkin:plugin/player@0.2.1")?;
@@ -1210,14 +1238,6 @@ fn install_question_host(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()
         |accessor, (_player,): (Resource<JavaPlayerResource>,)| {
             accessor.with(|mut store| store.data_mut().record("clear"));
             Box::pin(async { Ok(()) })
-        },
-    )?;
-    player.func_new(
-        "[method]player.send-system-message",
-        |mut store, _, params, _| {
-            let message = describe(&mut store, &params[1]);
-            store.data().record(message);
-            release_value(&mut store, &params[0])
         },
     )?;
 
@@ -1654,6 +1674,37 @@ async fn items_are_built_in_one_call_and_run_their_action() {
         })
         .await
         .expect("items");
+}
+
+#[tokio::test]
+async fn players_get_messages_in_their_language() {
+    let (engine, component) = fixture();
+    let (mut store, instance) = instantiate(engine, component, State::default()).await;
+    let state = Arc::clone(store.data());
+    let init = export_func(&mut store, &instance, "init-plugin");
+    let on_load = export_func(&mut store, &instance, "on-load");
+    let handle_event = export_func(&mut store, &instance, "handle-event");
+    store
+        .run_concurrent(async |accessor| {
+            init.call_concurrent(accessor, &[], &mut [])
+                .await
+                .expect("init");
+            call(accessor, &on_load, &[owned::<ContextResource>(accessor)]).await;
+            state.take_calls();
+            state.chat.lock().expect("chat").0 = "bought".into();
+            let server = owned::<ServerResource>(accessor);
+            let handler = Val::U32(state.id("event", 2));
+            let params = [handler, server, owned::<EventResource>(accessor)];
+            handle_event
+                .call_concurrent(accessor, &params, &mut [])
+                .await
+                .expect("event");
+            let bought = r"<green>✔ <green>\<red>Sword für 100";
+            let sound = "entity-experience-orb-pickup";
+            assert_eq!(state.take_calls(), [bought, sound, "Closed"]);
+        })
+        .await
+        .expect("messages");
 }
 
 #[tokio::test]

@@ -1,0 +1,3 @@
+[shop]
+bought = "<green>{item} for {price}"
+closed = "Closed"

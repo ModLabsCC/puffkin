@@ -3,11 +3,11 @@
 // The component exports only link on wasm, so on native targets this example is empty
 #![cfg(target_family = "wasm")]
 
-use std::time::Duration;
+use std::{fmt::Display, time::Duration};
 
 use puffkin_plugin_api::{
-    Context, Enchantment, EventPriority, Item, ItemStack, ItemStackExt, Menu, MenuItem, Player,
-    Plugin, PluginMetadata, Result, Server, TextComponent,
+    Context, Enchantment, EventPriority, Item, ItemStack, ItemStackExt, Menu, MenuItem, Messages,
+    Player, Plugin, PluginMetadata, Result, Server, Tell, TextComponent,
     ai::{AiGoal, register_ai_goal},
     commands::{CommandHandler, CommandSuggestionHandler},
     data_pack,
@@ -22,6 +22,7 @@ use puffkin_plugin_api::{
         ipc, scheduler,
         world::{ChunkBuffer, Entity},
     },
+    languages,
     menu::ClickType,
     register_plugin,
     scheduler::{schedule_delayed_task, schedule_repeating_task},
@@ -141,6 +142,7 @@ impl Plugin for Fixture {
             .register_command(ping.then(node), "fixture.ping".to_string())
             .await;
         register_closures(&context).await;
+        Messages::new(languages!("tests/fixture/lang")).load()?;
         let player = context
             .get_server()
             .get_player_by_name("fixture")
@@ -310,6 +312,11 @@ async fn register_closures(context: &Context) {
     context.listen::<PlayerChatEvent>(async |_server, chat| {
         if chat.message == "shop" {
             open_shop(&chat.player).await;
+        }
+        if chat.message == "bought" {
+            let values: &[(&str, &dyn Display)] = &[("item", &"<red>Sword"), ("price", &100)];
+            chat.player.tell_success("shop.bought", values);
+            chat.player.tell("shop.closed", &[]);
         }
         if chat.message == "realm" {
             let player = chat.player.clone();

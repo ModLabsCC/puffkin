@@ -215,8 +215,7 @@ impl<'a> Reader<'a> {
     }
 
     fn line(&self, position: usize) -> String {
-        let before = self.text.as_bytes().iter().take(position);
-        let line = before.filter(|byte| **byte == b'\n').count() + 1;
+        let line = files::line(self.text, position);
         format!("{}, line {line}", self.file)
     }
 
