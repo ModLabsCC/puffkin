@@ -228,7 +228,7 @@ use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::plugin::api::events::world::spawn_change::SpawnChangeEvent;
 use crate::plugin::api::events::{Cancellable, Payload};
 use crate::plugin::{HandlerMap, has_handlers};
-use crate::world::natural_spawner::{SpawnRegion, SpawnState, spawn_for_chunk};
+use crate::world::natural_spawner::{NaturalSpawner, SpawnRegion, SpawnState};
 use crate::world::players::player_touch::{pickup_body, touch_entities};
 use crate::world::tick_graph::{IdleEntity, TickGraph};
 use puffkin_config::lighting::LightingEngineConfig;
@@ -3807,8 +3807,9 @@ impl World {
             self.random.is_in_order(),
         );
         self.random().shuffle(&mut spawning_chunks.chunks);
+        let spawner = NaturalSpawner::new(self, &spawn_state, &spawn_list, &active_chunks);
         for (pos, chunk) in &spawning_chunks.chunks {
-            self.tick_spawning_chunk(*pos, chunk, &spawn_list, &spawn_state);
+            self.tick_spawning_chunk(*pos, chunk, &spawner);
         }
         spawning_chunks.clear();
         *self
@@ -4383,29 +4384,12 @@ impl World {
     fn tick_spawning_chunk(
         self: &Arc<Self>,
         chunk_pos: Vector2<i32>,
-        chunk: &Arc<ChunkData>,
-        spawn_list: &Vec<&'static MobCategory>,
-        spawn_state: &Arc<SpawnState>,
+        chunk: &ChunkData,
+        spawner: &NaturalSpawner,
     ) {
         chunk.inhabited_time.fetch_add(1, Relaxed);
         self.tick_thunder(chunk_pos);
-        if spawn_list.is_empty()
-            || !self
-                .worldborder
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .contains_chunk(chunk_pos.x, chunk_pos.y)
-        {
-            return;
-        }
-        spawn_for_chunk(
-            self,
-            chunk_pos,
-            chunk,
-            spawn_state,
-            spawn_list,
-            self.is_thundering(),
-        );
+        spawner.spawn_for_chunk(chunk_pos, chunk);
     }
 
     fn tick_chunk_precipitation(self: &Arc<Self>, chunk_pos: Vector2<i32>, samples: i64) {

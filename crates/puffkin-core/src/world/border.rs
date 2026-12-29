@@ -13,6 +13,7 @@ use crate::net::java::JavaClient;
 use super::World;
 
 /// Vanilla `WorldBorder.MovingBorderExtent`.
+#[derive(Clone, Copy)]
 struct MovingBorderExtent {
     from: f64,
     to: f64,
@@ -32,6 +33,7 @@ impl MovingBorderExtent {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Worldborder {
     pub center_x: f64,
     pub center_z: f64,
