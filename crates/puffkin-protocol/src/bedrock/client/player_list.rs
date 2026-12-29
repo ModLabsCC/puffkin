@@ -461,9 +461,7 @@ impl PacketRead for PersonaPiece {
         Ok(Self {
             piece_id: String::read(reader)?,
             piece_type: i32::read(reader)?,
-            // The client looks the pack up by it, so unlike the IDs of players it has to be in
-            // the byte order of the client.
-            pack_id: Uuid::from_u64_pair(u64::read(reader)?, u64::read(reader)?),
+            pack_id: Uuid::read(reader)?,
             is_default: bool::read(reader)?,
             product_id: String::read(reader)?,
         })
@@ -474,9 +472,7 @@ impl PacketWrite for PersonaPiece {
     fn write<W: Write>(&self, writer: &mut W) -> Result<(), Error> {
         self.piece_id.write(writer)?;
         self.piece_type.write(writer)?;
-        let (most, least) = self.pack_id.as_u64_pair();
-        most.write(writer)?;
-        least.write(writer)?;
+        self.pack_id.write(writer)?;
         self.is_default.write(writer)?;
         self.product_id.write(writer)
     }
@@ -560,7 +556,8 @@ mod tests {
         next.write(&mut bytes)?;
         let mut data = bytes.as_slice();
         assert!(Skin::skip(&mut data).is_some());
-        assert_eq!(data, next.as_bytes());
+        assert_eq!(Uuid::read(&mut data)?, next);
+        assert!(data.is_empty());
         Ok(())
     }
 
