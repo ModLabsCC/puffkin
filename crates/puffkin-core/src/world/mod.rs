@@ -221,8 +221,9 @@ pub mod waypoints;
 pub use environment::{EnvironmentAttributes, brightness, sleep_status, time, weather};
 pub use puffkin_data::environment_attribute::{Activity, MoonPhase};
 
-use crate::entity::mob::spawn::{
-    EntitySpawnReason, SpawnRuleLevel, finalize_spawn, save_with_riders,
+use crate::entity::mob::{
+    Mob,
+    spawn::{EntitySpawnReason, SpawnRuleLevel, finalize_spawn, save_with_riders},
 };
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::plugin::api::events::world::spawn_change::SpawnChangeEvent;
@@ -3442,9 +3443,16 @@ impl World {
             + 1;
         // Only mobs navigate: walk the index's mob list, not every entity.
         for entity in self.entity_index.mobs(&self.entities) {
-            if let Some(mob) = entity.get_mob() {
-                mob.get_mob_entity()
-                    .on_navigation_block_changed(*position, self.uuid, sequence);
+            let Some(mob) = entity.get_mob().map(Mob::get_mob_entity) else {
+                continue;
+            };
+            // Means nothing to a mob without a path. A busy one sorts it out itself later.
+            let is_on_its_way = mob
+                .navigator
+                .try_lock()
+                .map_or(true, |navigator| navigator.is_in_progress());
+            if is_on_its_way {
+                mob.on_navigation_block_changed(*position, self.uuid, sequence);
             }
         }
     }
@@ -9507,7 +9515,6 @@ impl World {
     where
         E: crate::plugin::api::events::Payload + crate::plugin::api::events::Cancellable + 'static,
     {
-        // TODO: skip the state reads when no handler listens; this runs on every fluid spread.
         let state_id = self.get_block_state_id(position);
         if Block::from_state_id(state_id) != block {
             return None;

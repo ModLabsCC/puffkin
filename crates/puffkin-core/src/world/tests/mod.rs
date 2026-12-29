@@ -616,6 +616,63 @@ async fn passenger_of_a_player_ticks_once_with_or_without_a_root_vehicle()
     Ok(())
 }
 
+#[tokio::test]
+async fn a_changed_block_reroutes_a_mob_on_its_way() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::entity::{
+        Entity,
+        ai::pathfinder::{Navigator, node::Node, path::Path},
+        mob::MobEntity,
+    };
+    use crate::test_support::{self, ProbeMob};
+    use puffkin_data::{Block, entity::EntityType};
+    use puffkin_util::math::vector3::Vector3;
+    use puffkin_world::world::BlockFlags;
+    use std::sync::PoisonError;
+
+    let folder = tempfile::tempdir()?;
+    let world = test_support::world(&folder);
+    force_test_chunk(&world);
+    world.update_active_chunks();
+    world
+        .level_time
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .world_age = 21;
+    let blocked = BlockPos::new(4, 64, 0);
+    // A mob that is busy with its route hears of the change once it is done.
+    for is_busy in [false, true] {
+        let mob = Arc::new(ProbeMob(MobEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(0.5, 64.0, 0.5),
+            &EntityType::BAT,
+        ))));
+        let lock = || {
+            let navigator = mob.0.navigator.lock();
+            navigator.unwrap_or_else(PoisonError::into_inner)
+        };
+        let target = BlockPos::new(8, 64, 0);
+        let nodes = [BlockPos::new(0, 64, 0), blocked, target].map(Node::new);
+        let mut route = Path::new(nodes.into(), target, true);
+        route.set_next_node_index(1);
+        *lock() = Navigator::flying();
+        lock().move_to_path(Some(route), 1.0, &mob.0.living_entity);
+        world.add_entity_silent(mob.clone());
+
+        let busy = is_busy.then(lock);
+        let state = [&Block::STONE, &Block::AIR][usize::from(is_busy)]
+            .default_state
+            .id;
+        world.set_block_state(&blocked, state, BlockFlags::NOTIFY_ALL);
+        drop(busy);
+        mob.0.process_navigation_updates();
+        let next = lock().get_path().map(Path::get_next_node_index);
+        assert_eq!(next, Some(0), "busy: {is_busy}");
+        world.remove_entity(mob.as_ref());
+    }
+    world.level.shutdown().await;
+    Ok(())
+}
+
 fn record(uuid: Option<Uuid>, id: &str) -> NbtCompound {
     let mut nbt = NbtCompound::new();
     nbt.put_string("id", id.to_string());
