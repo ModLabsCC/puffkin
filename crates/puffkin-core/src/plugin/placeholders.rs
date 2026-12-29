@@ -4,6 +4,7 @@ use std::{slice, sync::Arc};
 
 use puffkin_macros::Event;
 use puffkin_util::text::{TextComponent, placeholder::is_placeholder_name};
+use tokio::sync::RwLock;
 
 use super::{BoxFuture, DynEventHandler, EventPriority, Payload, PluginManager, QueuedEvent};
 use crate::{entity::player::Player, server::Server};
@@ -83,9 +84,9 @@ impl PluginPlaceholder {
             argument: self.argument.clone(),
             value: None,
         };
-        PluginManager::dispatch_event(server, request, slice::from_ref(&self.handler))
-            .await
-            .value
+        let slot = Arc::new(RwLock::new(Some(request)));
+        PluginManager::run_handlers(server, slot.clone(), slice::from_ref(&self.handler)).await;
+        PluginManager::take_event(&slot).value
     }
 }
 

@@ -361,12 +361,20 @@ where
 /// and the value is a vector of dynamic event handlers.
 pub type HandlerMap = HashMap<&'static str, Vec<Arc<dyn DynEventHandler>>>;
 
+/// Returns the handlers of an event, or `None` if no plugin listens to it.
+fn handlers_of<'a>(
+    handlers: &'a HandlerMap,
+    event: &str,
+) -> Option<&'a [Arc<dyn DynEventHandler>]> {
+    handlers
+        .get(event)
+        .map(Vec::as_slice)
+        .filter(|handlers| !handlers.is_empty())
+}
+
 /// Whether a plugin listens to the event.
 pub(crate) fn has_handlers<E: Payload + 'static>(handlers: &ArcSwap<HandlerMap>) -> bool {
-    handlers
-        .load()
-        .get(E::get_name_static())
-        .is_some_and(|handlers| !handlers.is_empty())
+    handlers_of(&handlers.load(), E::get_name_static()).is_some()
 }
 
 /// Inserts `handler` in call order: from `Lowest` to `Highest` priority, and in registration
@@ -2565,24 +2573,22 @@ impl PluginManager {
         has_handlers::<E>(&self.handlers)
     }
 
-    #[expect(
-        clippy::expect_used,
-        reason = "Only the typed dispatch wrapper takes the payload, after handlers finish."
-    )]
-    async fn dispatch_event<E: Payload + 'static>(
+    /// Runs the blocking handlers one after another and then the others at the same time.
+    ///
+    /// Knows nothing about the type of the event, so that it is compiled once instead of for every
+    /// event.
+    async fn run_handlers(
         server: &Arc<Server>,
-        event: E,
+        slot: Arc<RwLock<dyn EventSlot>>,
         handlers: &[Arc<dyn DynEventHandler>],
-    ) -> E {
-        let slot = Arc::new(RwLock::new(Some(event)));
-
+    ) {
         for handler in handlers.iter().filter(|handler| handler.is_blocking()) {
-            let slot_clone: Arc<RwLock<dyn EventSlot>> = slot.clone();
-
             handler
                 .handle_dyn(
                     server,
-                    QueuedEvent(QueuedEventInner::ReadWrite(slot_clone.write_owned().await)),
+                    QueuedEvent(QueuedEventInner::ReadWrite(
+                        slot.clone().write_owned().await,
+                    )),
                 )
                 .await;
         }
@@ -2591,47 +2597,54 @@ impl PluginManager {
             handlers
                 .iter()
                 .filter(|handler| !handler.is_blocking())
-                .map(|handler| {
-                    let slot_clone: Arc<RwLock<dyn EventSlot>> = slot.clone();
-                    async {
-                        handler
-                            .handle_dyn(
-                                server,
-                                QueuedEvent(QueuedEventInner::ReadOnly(
-                                    slot_clone.read_owned().await,
-                                )),
-                            )
-                            .await;
-                    }
+                .map(|handler| async {
+                    handler
+                        .handle_dyn(
+                            server,
+                            QueuedEvent(QueuedEventInner::ReadOnly(
+                                slot.clone().read_owned().await,
+                            )),
+                        )
+                        .await;
                 }),
         )
         .await;
 
-        slot.write().await.take().expect("dispatch owns the event")
+        // A handler can keep its access for longer than it runs.
+        drop(slot.write().await);
+    }
+
+    #[expect(
+        clippy::expect_used,
+        reason = "Only the handlers have access, and `run_handlers` waits until they are done."
+    )]
+    fn take_event<E: Payload + 'static>(slot: &RwLock<Option<E>>) -> E {
+        slot.try_write()
+            .ok()
+            .and_then(|mut slot| slot.take())
+            .expect("dispatch owns the event")
     }
 
     /// Returns the event after blocking handlers and notifications have finished.
     pub async fn fire<E: Payload + 'static>(&self, server: &Arc<Server>, event: E) -> E {
         let snapshot = self.handlers.load();
-        let Some(handlers) = snapshot
-            .get(E::get_name_static())
-            .filter(|handlers| !handlers.is_empty())
-        else {
+        let Some(handlers) = handlers_of(&snapshot, E::get_name_static()) else {
             return event;
         };
-        Self::dispatch_event(server, event, handlers).await
+        let slot = Arc::new(RwLock::new(Some(event)));
+        Self::run_handlers(server, slot.clone(), handlers).await;
+        Self::take_event(&slot)
     }
 
     /// Runs handlers synchronously, returning immediately when none are registered.
     pub fn fire_blocking<E: Payload + 'static>(&self, server: &Arc<Server>, event: E) -> E {
         let snapshot = self.handlers.load();
-        let Some(handlers) = snapshot
-            .get(E::get_name_static())
-            .filter(|handlers| !handlers.is_empty())
-        else {
+        let Some(handlers) = handlers_of(&snapshot, E::get_name_static()) else {
             return event;
         };
-        Self::stand_still_for(server, Self::dispatch_event(server, event, handlers))
+        let slot = Arc::new(RwLock::new(Some(event)));
+        Self::stand_still_for(server, Self::run_handlers(server, slot.clone(), handlers));
+        Self::take_event(&slot)
     }
 
     /// Blocks this thread until the handlers that `dispatch` runs have finished.
