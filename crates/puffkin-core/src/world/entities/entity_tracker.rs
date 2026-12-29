@@ -2672,9 +2672,26 @@ mod tests {
         packet_id: i32,
         entity_id: i32,
     ) -> Result<Vec<Vec<u8>>, Box<dyn std::error::Error>> {
+        packets_during(async {}, viewer, decoder, packet_id, entity_id).await
+    }
+
+    /// Reads while `action` runs. One that sends a chunk waits until the client has all of it, and
+    /// it can be larger than the buffer of the connection.
+    async fn packets_during(
+        action: impl Future<Output = ()>,
+        viewer: &Player,
+        decoder: &mut TCPNetworkDecoder<BufReader<tokio::io::DuplexStream>>,
+        packet_id: i32,
+        entity_id: i32,
+    ) -> Result<Vec<Vec<u8>>, Box<dyn std::error::Error>> {
         let client = viewer.client.java().ok_or("Expected a Java client")?;
-        assert!(client.try_send_packet(&CKeepAlive::new(73)));
-        let packets = read_java_packets_through_marker(decoder, CURRENT_MC_VERSION, 73).await?;
+        let send = async {
+            action.await;
+            assert!(client.try_send_packet(&CKeepAlive::new(73)));
+            Ok(())
+        };
+        let receive = read_java_packets_through_marker(decoder, CURRENT_MC_VERSION, 73);
+        let ((), packets) = tokio::try_join!(send, receive)?;
         let mut found = Vec::new();
         for packet in packets.iter().filter(|packet| packet.id == packet_id) {
             let mut payload = packet.payload.as_ref();
@@ -2932,8 +2949,9 @@ mod tests {
         let viewer_entity: Arc<dyn EntityBase> = viewer.clone();
         assert!(world.show_riding(&own, &viewer_entity));
         packets_of(&viewer, &mut peer, passengers, viewer.entity_id()).await?;
-        world.respawn_player(&viewer, false).await;
-        let sent = packets_of(&viewer, &mut peer, passengers, viewer.entity_id()).await?;
+        let respawn = world.respawn_player(&viewer, false);
+        let own_id = viewer.entity_id();
+        let sent = packets_during(respawn, &viewer, &mut peer, passengers, own_id).await?;
         assert_eq!(sent.len(), 1);
 
         base.teleport(position, None, None, &nether);

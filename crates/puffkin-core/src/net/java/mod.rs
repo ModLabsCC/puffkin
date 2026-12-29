@@ -341,7 +341,7 @@ impl JavaClient {
     pub(crate) async fn send_login<P: ClientPacket>(&self, packet: &P) {
         let written = self.serialize_packet(packet).ok().and_then(|data| {
             let len = reserve_bytes(&self.pending_bytes, &self.close_token, self.id, data.len())?;
-            let transform = self.outgoing_transform(true);
+            let transform = self.outgoing_transform(&data, true);
             let (written_tx, written_rx) = oneshot::channel();
             let packet = OutgoingPacket::high_priority(data, written_tx).with_transform(transform);
             self.queue_outgoing(packet, len).then_some(written_rx)
