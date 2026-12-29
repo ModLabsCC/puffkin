@@ -542,7 +542,7 @@ mod tests {
     /// Clients take a custom item for its base, so they list the recipes of both for either one.
     #[test]
     fn choices_are_numbered_as_the_client_lists_them() {
-        let marble = custom_item::add("test:marble", &Item::DIRT, Vec::new()).unwrap();
+        let marble = custom_item::add("test:marble", &Item::DIRT, Vec::new(), None).unwrap();
         let (state, _) = state(vec![
             recipe("minecraft:dirt", "stone"),
             recipe("test:marble", "bricks"),

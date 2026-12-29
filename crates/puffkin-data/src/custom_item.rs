@@ -703,7 +703,7 @@ mod tests {
         };
         let gem = ruby("test:named");
         let patch = vec![(DataComponent::Repairable, boxed(repaired_by(gem)))];
-        let sword = add("test:sword", &Item::IRON_SWORD, patch).unwrap();
+        let sword = add("test:sword", &Item::IRON_SWORD, patch, None).unwrap();
         let sword = ItemStack::new(1, sword);
         let shown = sword.for_client();
         assert_eq!(shown.get_data_component(), Some(&repaired_by(&Item::APPLE)));

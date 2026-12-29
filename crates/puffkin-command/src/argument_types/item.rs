@@ -377,7 +377,7 @@ mod test {
 
     #[test]
     fn suggests_items_of_data_packs() {
-        custom_item::add("my_plugin:ruby", &Item::EMERALD, Vec::new()).unwrap();
+        custom_item::add("my_plugin:ruby", &Item::EMERALD, Vec::new(), None).unwrap();
         for input in ["rub", "my_pl", "my_plugin:r"] {
             assert_eq!(suggest(input), (0, "my_plugin:ruby".to_owned()), "{input}");
         }
