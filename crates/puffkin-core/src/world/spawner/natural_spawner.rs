@@ -1314,17 +1314,14 @@ pub fn is_spawn_position_ok(
             let cur = world.get_block_state(block_pos);
             let is_valid_spawn_below = is_valid_spawn_floor(down, entity_type);
 
-            if is_valid_spawn_below {
-                is_valid_empty_spawn_block(world, cur, Fluid::of_block_state(cur.id), entity_type)
-                    && is_valid_empty_spawn_block(
-                        world,
-                        up,
-                        Fluid::of_block_state(up.id),
-                        entity_type,
-                    )
-            } else {
-                false
-            }
+            is_valid_spawn_below
+                && is_valid_empty_spawn_block(
+                    world,
+                    cur,
+                    Fluid::of_block_state(cur.id),
+                    entity_type,
+                )
+                && is_valid_empty_spawn_block(world, up, Fluid::of_block_state(up.id), entity_type)
         }
         SpawnLocation::Unrestricted => true,
     }
@@ -1371,21 +1368,14 @@ pub fn is_spawn_position_ok_cache(
 
             let is_valid_spawn_below = is_valid_spawn_floor(down, entity_type);
 
-            if is_valid_spawn_below {
-                is_valid_empty_spawn_block(
+            is_valid_spawn_below
+                && is_valid_empty_spawn_block(
                     world,
                     state,
                     Fluid::of_block_state(state.id),
                     entity_type,
-                ) && is_valid_empty_spawn_block(
-                    world,
-                    up,
-                    Fluid::of_block_state(up.id),
-                    entity_type,
                 )
-            } else {
-                false
-            }
+                && is_valid_empty_spawn_block(world, up, Fluid::of_block_state(up.id), entity_type)
         }
         SpawnLocation::Unrestricted => true,
     }

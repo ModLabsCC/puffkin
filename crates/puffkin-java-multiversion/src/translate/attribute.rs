@@ -42,15 +42,14 @@ fn older_entity_has(
         is_player
     } else if is(Attributes::ATTACK_SPEED) || is(Attributes::LUCK) {
         version >= V::V_1_9 && is_player
-    } else if is(Attributes::JUMP_STRENGTH) {
-        entity.is_some_and(|entity| {
-            matches!(
-                entity.resource_name,
-                "horse" | "donkey" | "mule" | "skeleton_horse" | "zombie_horse"
-            )
-        })
     } else {
-        false
+        is(Attributes::JUMP_STRENGTH)
+            && entity.is_some_and(|entity| {
+                matches!(
+                    entity.resource_name,
+                    "horse" | "donkey" | "mule" | "skeleton_horse" | "zombie_horse"
+                )
+            })
     }
 }
 
