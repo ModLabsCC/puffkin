@@ -1,7 +1,8 @@
 use crate::block::{Block, BlockAssets};
 use crate::enchantments::AttributeModifierSlot;
 use heck::{ToPascalCase, ToShoutySnakeCase};
-use proc_macro2::{Span, TokenStream};
+use indexmap::IndexMap;
+use proc_macro2::{Span, TokenStream, TokenTree};
 use puffkin_nbt::{Nbt, compound::NbtCompound};
 use puffkin_util::registry::TagType;
 use puffkin_util::text::TextContent;
@@ -1079,7 +1080,7 @@ impl ToTokens for ItemComponents {
                     |s| {
                         let name = s.id.strip_prefix("minecraft:").unwrap_or(&s.id);
                         let ident = format_ident!("{}", name.to_shouty_snake_case());
-                        quote! { Some(crate::item_stack::ItemStack::static_new_java(1, &Self::#ident)) }
+                        quote! { Some(crate::item_stack::ItemStack::static_new_java(1, &Item::#ident)) }
                     },
                 )
             };
@@ -1193,7 +1194,7 @@ impl ToTokens for ItemComponents {
                         let item_name = str.strip_prefix("minecraft:").unwrap_or(str);
                         let ident = format_ident!("{}", item_name.to_shouty_snake_case());
                         items_tokens.extend(quote! {
-                            IDSet::IDs(Cow::Borrowed(&[&Self::#ident]))
+                            IDSet::IDs(Cow::Borrowed(&[&Item::#ident]))
                         });
                     }
                 }
@@ -1202,7 +1203,7 @@ impl ToTokens for ItemComponents {
                     for x in items {
                         let item_name = x.strip_prefix("minecraft:").unwrap_or(x);
                         let ident = format_ident!("{}", item_name.to_shouty_snake_case());
-                        ids.extend(quote! { &Self::#ident, });
+                        ids.extend(quote! { &Item::#ident, });
                     }
                     items_tokens.extend(quote! {
                         IDSet::IDs(Cow::Borrowed(&[#ids]))
@@ -1307,7 +1308,7 @@ impl ToTokens for ItemComponents {
             let count = LitInt::new(&remainder.count.to_string(), Span::call_site());
             tokens.extend(quote! {
                 (UseRemainder, &UseRemainderImpl {
-                    remainder: Some(crate::item_stack::ItemStack::static_new_java(#count, &Self::#ident)),
+                    remainder: Some(crate::item_stack::ItemStack::static_new_java(#count, &Item::#ident)),
                 }),
             });
         }
@@ -1962,6 +1963,12 @@ pub struct BedrockItem {
     components: Nbt,
 }
 
+/// The `(DataComponent, &impl DataComponentImpl)` tuples of an item.
+fn component_tuples(components: &ItemComponents) -> impl Iterator<Item = TokenTree> {
+    let tokens = components.to_token_stream().into_iter();
+    tokens.filter(|token| matches!(token, TokenTree::Group(_)))
+}
+
 /// Reads `items.json` and generates the complete item registry `TokenStream`.
 pub fn build() -> TokenStream {
     let blocks_assets: BlockAssets =
@@ -2004,7 +2011,7 @@ pub fn build() -> TokenStream {
         .map(|item| &item.name)
         .collect::<HashSet<_>>();
 
-    let mut be_item_remaps = indexmap::IndexMap::new();
+    let mut be_item_remaps = IndexMap::new();
 
     let mut item_to_block: BTreeMap<u16, &Block> = BTreeMap::new();
     for block in &blocks_assets.blocks {
@@ -2210,23 +2217,39 @@ pub fn build() -> TokenStream {
         });
     }
 
-    let mut type_from_raw_id_arms = TokenStream::new();
     let mut type_from_name = TokenStream::new();
 
     let mut constants = TokenStream::new();
     let mut bedrock_constants = TokenStream::new();
-    let mut mapping_constants = TokenStream::new();
 
     let mut all_bedrock_items = Vec::new();
 
-    let mut all_java_items = Vec::new();
-    let mut all_java_item_ids = Vec::new();
+    // Most components are the same for many items, so those are only written once.
+    let mut component_uses: IndexMap<String, usize> = IndexMap::new();
+    for item in items.values() {
+        for component in component_tuples(&item.components) {
+            *component_uses.entry(component.to_string()).or_default() += 1;
+        }
+    }
+    component_uses.retain(|_, uses| *uses > 1);
+    let mut shared_components = vec![TokenStream::new(); component_uses.len()];
+
+    let mut java_items_by_id = vec![None; items.len()];
 
     for (name, item) in &items {
         let const_ident = format_ident!("{}", name.to_shouty_snake_case());
 
-        let components = &item.components;
-        let components_tokens = components.to_token_stream();
+        let components = component_tuples(&item.components).map(|component| {
+            let Some(index) = component_uses.get_index_of(&component.to_string()) else {
+                return component.into();
+            };
+            let shared = format_ident!("COMPONENT_{index}");
+            shared_components[index] = quote! {
+                const #shared: (DataComponent, &dyn DataComponentImpl) = #component;
+            };
+            quote! { #shared }
+        });
+        let components: Vec<TokenStream> = components.collect();
 
         let crafting_remainder = item
             .crafting_remainder
@@ -2248,21 +2271,16 @@ pub fn build() -> TokenStream {
                 id: #id_lit,
                 registry_key: #name,
                 crafting_remainder: #crafting_remainder,
-                components: &[#components_tokens],
+                components: &[#(#components),*],
                 custom: None,
             };
-        });
-
-        type_from_raw_id_arms.extend(quote! {
-            #id_lit => Some(&Self::#const_ident),
         });
 
         type_from_name.extend(quote! {
             #name => Some(&Self::#const_ident),
         });
 
-        all_java_items.push(const_ident);
-        all_java_item_ids.push(id_lit);
+        java_items_by_id[usize::from(item.id)] = Some((name, const_ident));
     }
 
     let bedrock_id_by_key: std::collections::HashMap<String, i16> = bedrock_item_definitions
@@ -2310,32 +2328,34 @@ pub fn build() -> TokenStream {
     let all_bedrock_items_count_lit =
         LitInt::new(&all_bedrock_items.len().to_string(), Span::call_site());
 
-    for (java_name, mapping) in &be_item_remaps {
-        let java_const_ident = format_ident!("{}", java_name.to_shouty_snake_case());
-        let bedrock_const_ident = format_ident!(
-            "{}",
-            mapping
-                .identifier
-                .split(':')
-                .next_back()
-                .unwrap()
-                .to_shouty_snake_case()
-        );
+    let java_items_by_id: Vec<_> = java_items_by_id.into_iter().map(Option::unwrap).collect();
+    let mappings = java_items_by_id
+        .iter()
+        .map(|(java_name, java_const_ident)| {
+            let mapping = &be_item_remaps[java_name];
+            let bedrock_const_ident = format_ident!(
+                "{}",
+                mapping
+                    .identifier
+                    .split(':')
+                    .next_back()
+                    .unwrap()
+                    .to_shouty_snake_case()
+            );
+            let data_lit = LitInt::new(&mapping.data.to_string(), Span::call_site());
 
-        let data_lit = LitInt::new(&mapping.data.to_string(), Span::call_site());
-
-        mapping_constants.extend(quote! {
-            pub const #java_const_ident: Self = Self {
-                java_item: &Item::#java_const_ident,
-
-                bedrock_item: &BedrockItem::#bedrock_const_ident,
-                bedrock_data: #data_lit,
-                bedrock_block_state: 0
-            };
+            quote! {
+                JavaToBedrockItemMapping {
+                    java_item: &Item::#java_const_ident,
+                    bedrock_item: &BedrockItem::#bedrock_const_ident,
+                    bedrock_data: #data_lit,
+                    bedrock_block_state: 0
+                }
+            }
         });
-    }
+    let java_items = java_items_by_id.iter().map(|(_, const_ident)| const_ident);
 
-    let item_count_lit = LitInt::new(&all_java_items.len().to_string(), Span::call_site());
+    let item_count_lit = LitInt::new(&java_items_by_id.len().to_string(), Span::call_site());
 
     let mut bedrock_to_java_arms = TokenStream::new();
     let mut seen_bedrock_pairs = std::collections::HashSet::new();
@@ -2344,7 +2364,7 @@ pub fn build() -> TokenStream {
     let mut seen_bedrock_ids = std::collections::HashSet::new();
 
     for (java_name, mapping) in &be_item_remaps {
-        let java_const_ident = format_ident!("{}", java_name.to_shouty_snake_case());
+        let java_id = items[*java_name].id;
         let bedrock_id = *bedrock_id_by_key
             .get(&mapping.identifier)
             .unwrap_or_else(|| {
@@ -2360,14 +2380,14 @@ pub fn build() -> TokenStream {
             let data_lit =
                 syn::LitInt::new(&bedrock_data.to_string(), proc_macro2::Span::call_site());
             bedrock_to_java_arms.extend(quote! {
-                (#id_lit, #data_lit) => Some(&Self::#java_const_ident),
+                (#id_lit, #data_lit) => #java_id,
             });
         }
 
         if seen_bedrock_ids.insert(bedrock_id) {
             let id_lit = syn::LitInt::new(&bedrock_id.to_string(), proc_macro2::Span::call_site());
             bedrock_id_fallback_arms.extend(quote! {
-                #id_lit => Some(&Self::#java_const_ident),
+                #id_lit => #java_id,
             });
         }
     }
@@ -2477,6 +2497,13 @@ pub fn build() -> TokenStream {
             }
         }
 
+        #(#shared_components)*
+
+        static ITEMS_BY_ID: [&Item; #item_count_lit] = [#(&Item::#java_items),*];
+
+        static BEDROCK_MAPPINGS_BY_JAVA_ID: [JavaToBedrockItemMapping; #item_count_lit] =
+            [#(#mappings),*];
+
         impl Item {
             #constants
 
@@ -2514,9 +2541,9 @@ pub fn build() -> TokenStream {
             #[doc = "Try to parse an item from a raw id."]
             #[must_use]
             pub fn from_id(id: u16) -> Option<&'static Self> {
-                match id {
-                    #type_from_raw_id_arms
-                    _ => custom_item::by_id(id)
+                match ITEMS_BY_ID.get(usize::from(id)) {
+                    Some(item) => Some(item),
+                    None => custom_item::by_id(id),
                 }
             }
         }
@@ -2547,25 +2574,21 @@ pub fn build() -> TokenStream {
         }
 
         impl JavaToBedrockItemMapping {
-            #mapping_constants
-
             #[must_use]
-            pub const fn from_java_item_id(item_id: u16) -> Option<&'static Self> {
-                match item_id {
-                    #( #all_java_item_ids => Some(&Self::#all_java_items), )*
-                    _ => None,
-                }
+            pub fn from_java_item_id(item_id: u16) -> Option<&'static Self> {
+                BEDROCK_MAPPINGS_BY_JAVA_ID.get(usize::from(item_id))
             }
 
             #[must_use]
             pub fn from_bedrock(bedrock_id: i16, bedrock_data: u32) -> Option<&'static Self> {
-                match (bedrock_id, bedrock_data) {
+                let java_id = match (bedrock_id, bedrock_data) {
                     #bedrock_to_java_arms
                     _ => match bedrock_id {
                         #bedrock_id_fallback_arms
-                        _ => None,
+                        _ => return None,
                     }
-                }
+                };
+                Self::from_java_item_id(java_id)
             }
         }
     }
