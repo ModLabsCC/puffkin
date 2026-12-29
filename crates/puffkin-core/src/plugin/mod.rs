@@ -1152,6 +1152,7 @@ impl PluginManager {
         let loader_clone = loader.clone();
         let task_server = Arc::clone(&server);
 
+        context.start_areas();
         let task = server.spawn_task(async move {
             // A panic must still reach the failure path, or the plugin stays Loading forever
             let result = INITIALIZING_PLUGIN
@@ -1258,6 +1259,7 @@ impl PluginManager {
                     context.unregister_commands();
                     context.unregister_permissions();
                     context.unregister_worldgen_overlays();
+                    context.stop_areas();
                     // Unloading too: an owner unload its on_unload waits on gives up right away
                     let mut unloading =
                         UNLOADING_PLUGINS.try_with(Clone::clone).unwrap_or_default();
@@ -1276,6 +1278,7 @@ impl PluginManager {
                     context.unregister_commands();
                     context.unregister_permissions();
                     context.unregister_worldgen_overlays();
+                    context.stop_areas();
                     self_ref_clone.pin_owner(&context, owner.as_deref());
                     // The instance's code lives in the library, so drop it before unloading
                     drop(instance);

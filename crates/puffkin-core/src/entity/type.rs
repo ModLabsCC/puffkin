@@ -363,6 +363,10 @@ pub fn check_spawn_rules(
         return false;
     }
 
+    if !world.world().may_mob_appear(pos) {
+        return false;
+    }
+
     let id = entity_type.id;
 
     // Monsters (Standard Darkness + Peaceful check)

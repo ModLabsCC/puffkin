@@ -1,6 +1,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::entity::interaction::InteractionEntity;
+use crate::world::areas::rule;
 
 impl JavaClient {
     #[expect(clippy::too_many_lines)]
@@ -96,6 +97,10 @@ impl JavaClient {
                             player.attack(&event.target);
                         }
                         ActionType::Interact | ActionType::InteractAt => {
+                            let position = event.target.get_entity().pos.load();
+                            if !player.areas_allow(rule::USE, position) {
+                                return;
+                            }
                             if event.action == ActionType::InteractAt
                                 && let Some(pos) = interact.target_position
                             {

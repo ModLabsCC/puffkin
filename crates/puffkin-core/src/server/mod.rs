@@ -1043,6 +1043,7 @@ impl Server {
         let portal: Arc<dyn WorldPortalExt> = Arc::new(WorldPortal(world.clone()));
         world.level.world_portal.store(Arc::new(Some(portal)));
         world.attach_level_hooks();
+        world.start_areas();
         self.worlds.rcu(|worlds| {
             let mut new_worlds = (**worlds).clone();
             new_worlds.push(world.clone());

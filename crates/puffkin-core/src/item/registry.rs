@@ -5,7 +5,7 @@ use crate::entity::EntityBase;
 use crate::entity::mob::equipment::equip_on_target;
 use crate::entity::player::Player;
 use crate::server::Server;
-use crate::world::World;
+use crate::world::{World, areas::rule};
 use puffkin_data::Block;
 use puffkin_data::BlockDirection;
 use puffkin_data::data_component_impl::{InstrumentImpl, KineticWeaponImpl, RecipesImpl};
@@ -215,6 +215,14 @@ impl ItemRegistry {
 
         if player.is_on_cooldown(&cooldown_group) {
             return BlockActionResult::Pass;
+        }
+        // A block is checked where it is placed
+        let may_build =
+            |position: BlockPos| player.areas_allow(rule::BUILD, position.to_centered_f64());
+        if Block::from_item_id(stack.item.base().id).is_none()
+            && !(may_build(location) && may_build(location.offset(face.to_offset())))
+        {
+            return BlockActionResult::Fail;
         }
 
         let result = if let Some(puffkin_item) = self.get_puffkin_item(stack.item.id) {

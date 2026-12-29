@@ -1,6 +1,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::item::registry::should_try_block_placement;
+use crate::world::areas::rule;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_protocol::bedrock::server::inventory_transaction::HandSlot;
 
@@ -535,6 +536,9 @@ impl BedrockClient {
 
                 match event.action {
                     ActionType::Interact | ActionType::InteractAt => {
+                        if !player.areas_allow(rule::USE, target_entity.pos.load()) {
+                            return;
+                        }
                         let mut stack = player.inventory().held_item();
                         let item_id = stack.item.id;
                         let before = stack.clone();

@@ -69,6 +69,10 @@ impl Shape {
         Self::new(Figure::Lines(vec![(from, to)]))
     }
 
+    pub(crate) fn lines(lines: impl IntoIterator<Item = (Position, Position)>) -> Self {
+        Self::new(Figure::Lines(lines.into_iter().collect()))
+    }
+
     /// A flat circle
     pub const fn circle(center: Position, radius: f64) -> Self {
         Self::spiral(center, radius, 0.0, 1.0)

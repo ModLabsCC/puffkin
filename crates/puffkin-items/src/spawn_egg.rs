@@ -10,7 +10,7 @@ use puffkin_core::entity::r#type::from_type;
 use puffkin_core::item::{ItemBehaviour, ItemMetadata};
 use puffkin_core::plugin::api::events::entity::creature_spawn::CreatureSpawnReason;
 use puffkin_core::server::Server;
-use puffkin_core::world::{World, game_event::GameEventContext};
+use puffkin_core::world::{World, areas::rule, game_event::GameEventContext};
 use puffkin_data::data_component_impl::EntityDataImpl;
 use puffkin_data::entity::{EntityType, MobCategory};
 use puffkin_data::game_event::GameEvent;
@@ -121,6 +121,9 @@ impl ItemBehaviour for SpawnEggItem {
                 f64::from(hit_pos.0.y),
                 f64::from(hit_pos.0.z) + 0.5,
             );
+            if !player.areas_allow(rule::BUILD, pos) {
+                return BlockActionResult::Fail;
+            }
             if !spawn_from_egg(
                 &stack,
                 entity_type,

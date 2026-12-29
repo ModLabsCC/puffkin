@@ -12,6 +12,7 @@ interface event {
     use bedrock-packets.{serverbound-packet as bedrock-serverbound-packet, clientbound-packet as bedrock-clientbound-packet};
     use uuid.{uuid};
     use java-dialogs.{dialog};
+    use areas.{area-crossing};
 
     variant serverbound-packet {
         java(java-serverbound-packet),
@@ -2396,6 +2397,9 @@ interface event {
 
         get-player-change-world: func() -> result<player-change-world-event>;
         set-player-change-world: func(data: player-change-world-event) -> result;
+
+        /// For handlers from `areas.register-crossing-handler`.
+        crossed-area: func() -> result<area-crossing>;
 
         get-player-respawn: func() -> result<player-respawn-event>;
         set-player-respawn: func(data: player-respawn-event) -> result;

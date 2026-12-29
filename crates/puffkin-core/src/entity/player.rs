@@ -4,6 +4,7 @@ use crate::block::registry::BlockActionResult;
 use crate::world::loot::LootContextParameters;
 use crate::world::portal::TeleportTransition;
 pub mod advancement;
+mod areas;
 pub mod bedrock_skin;
 pub(crate) mod bedrock_spawn;
 pub mod client_move;
@@ -888,6 +889,7 @@ pub struct Player {
     entity_texts: entity_texts::OwnEntityTexts,
     sidebars: std::sync::Mutex<sidebar::PlayerSidebars>,
     screen_texts: std::sync::Mutex<screen_texts::ScreenTexts>,
+    area_visit: std::sync::Mutex<areas::AreaVisit>,
     pub advancements: Arc<Mutex<PlayerAdvancement>>,
     pending_kills: tokio::sync::RwLock<PendingKills>,
     /// Held during a respawn, so that only one runs at a time.
@@ -1140,6 +1142,7 @@ impl Player {
             entity_texts: entity_texts::OwnEntityTexts::default(),
             sidebars: std::sync::Mutex::default(),
             screen_texts: std::sync::Mutex::default(),
+            area_visit: std::sync::Mutex::default(),
             fishing_bobber: AtomicI32::new(-1),
             bedrock_skin,
             seen_credits: AtomicBool::new(false),
@@ -1786,6 +1789,9 @@ impl Player {
 
     #[expect(clippy::too_many_lines)]
     pub fn attack(&self, victim: &Arc<dyn EntityBase>) {
+        if !self.may_break_entity(victim.as_ref()) {
+            return;
+        }
         let world = self.world();
         let Some(server) = world.server.upgrade() else {
             return;
@@ -3512,6 +3518,7 @@ impl Player {
         self.tick_client_load_timeout();
         self.tick_counter.fetch_add(1, Ordering::Relaxed);
         self.tick_screen_texts();
+        self.tick_areas();
 
         if self.living_entity.health.load() <= 0.0 {
             self.reset_mining();
@@ -6955,7 +6962,7 @@ impl Player {
         } else {
             !self.has_client_loaded()
         };
-        if invulnerable {
+        if invulnerable || self.is_safe_in_area(&damage_type, source, cause) {
             return false;
         }
         if !self.get_entity().is_invulnerable_to(&damage_type, cause)

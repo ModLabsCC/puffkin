@@ -205,6 +205,7 @@ use rand::{RngExt, rng};
 use scoreboard::Scoreboard;
 use time::LevelTime;
 
+pub mod areas;
 mod block_changes;
 pub mod border;
 pub mod bossbar;
@@ -448,6 +449,8 @@ pub struct World {
     pub scoreboard: Arc<std::sync::Mutex<Scoreboard>>,
     /// The world's worldborder, defining the playable area and controlling its expansion or contraction.
     pub worldborder: std::sync::Mutex<Worldborder>,
+    /// The areas that plugins set up in this world.
+    pub areas: Arc<areas::Areas>,
     /// The world's time, including counting ticks for weather, time cycles, and statistics.
     pub level_time: PublishedMutex<LevelTime>,
     /// The type of dimension the world is in.
@@ -712,6 +715,7 @@ impl World {
             &dimension,
             &level_info.load().legacy_world_border,
         ));
+        let areas = areas::Areas::load(dimension_folder);
         let mut chunk_loading = level
             .chunk_loading
             .lock()
@@ -739,6 +743,7 @@ impl World {
             scoreboard,
             plugin_handlers,
             worldborder: std::sync::Mutex::new(worldborder),
+            areas: Arc::new(areas),
             level_time: PublishedMutex::new(level_time),
             weather: PublishedMutex::new(weather),
             sleep_status: std::sync::Mutex::new(sleep_status::SleepStatus::default()),
@@ -7237,6 +7242,7 @@ impl World {
                 let mut event = PlayerLeaveEvent::new(player.clone(), msg_comp);
 
                 if let Some(server) = self.server.upgrade() {
+                    player.leave_areas(&server).await;
                     event = server.plugin_manager.fire(&server, event).await;
 
                     let continues = player.client.java().is_some_and(JavaClient::is_detached);
@@ -8383,7 +8389,9 @@ impl World {
             return true;
         }
 
-        false
+        cause.is_some_and(|player| {
+            !self.areas_allow(areas::rule::BREAK, position.to_centered_f64(), Some(player))
+        })
     }
 
     fn player_will_destroy(
@@ -11052,7 +11060,9 @@ impl World {
         let snapshot = self.snapshot_dragon_fight().await;
         self.level.save_loaded_entity_chunks().await;
         let folder = self.level.level_folder.dim_folder.clone();
+        let areas = self.areas.clone();
         tokio::task::spawn_blocking(move || {
+            let areas = areas.save(&folder);
             let raids = puffkin_world::world_info::data_files::write_raids(&folder, &raids_data)
                 .map_err(|err| format!("Failed to save raids: {err}"));
             let border =
@@ -11066,7 +11076,7 @@ impl World {
                 )
                 .map_err(|err| format!("Failed to save dragon fight: {err}"))?;
             }
-            raids.and(border)
+            raids.and(border).and(areas)
         })
         .await
         .map_err(|err| format!("Dimension save task failed: {err}"))?

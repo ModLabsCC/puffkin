@@ -33,6 +33,7 @@ use wasmtime::component::{Accessor, HasSelf, InstancePre, Linker, Resource};
 use wasmtime::{Engine, Store};
 
 pub mod advancement;
+mod areas;
 pub mod args;
 pub mod block_entity;
 pub mod boss_bar;
@@ -1152,6 +1153,7 @@ macro_rules! link_interfaces {
 
 link_interfaces!(
     advancement,
+    areas,
     attributes,
     bedrock_packets,
     biomes,

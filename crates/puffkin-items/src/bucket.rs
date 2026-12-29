@@ -33,7 +33,7 @@ use puffkin_util::{
 use puffkin_world::world::BlockFlags;
 use uuid::Uuid;
 
-use puffkin_core::world::World;
+use puffkin_core::world::{World, areas::rule};
 
 type SlabProperties = puffkin_data::block_properties::WhiteWoolSlabLikeProperties;
 
@@ -673,7 +673,7 @@ impl ItemBehaviour for EmptyBucketItem {
         let Some((pickup, target_state_id)) = identify_fluid_pickup(&world, block_pos) else {
             return BlockActionResult::Fail;
         };
-        if world.is_in_spawn_protection(player, &block_pos) {
+        if !world.may_change_block(rule::BREAK, player, &block_pos) {
             player.sync_block_state(&world, block_pos);
             resync_bucket_hand(player, hand);
             return BlockActionResult::Fail;
@@ -780,11 +780,16 @@ impl ItemBehaviour for FilledBucketItem {
         }
 
         let pos = hit.block_pos;
-        if world.is_in_spawn_protection(player, &pos) {
+        let direction = hit.direction;
+        if !world.may_change_block(rule::BUILD, player, &pos)
+            || !player.areas_allow(
+                rule::BUILD,
+                pos.offset(direction.to_offset()).to_centered_f64(),
+            )
+        {
             resync_bucket_hand(player, hand);
             return BlockActionResult::Fail;
         }
-        let direction = hit.direction;
         let is_sneaking = player.get_entity().is_sneaking();
 
         let Some(place_pos) =

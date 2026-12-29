@@ -283,8 +283,9 @@ impl BaseSpawner {
             return false;
         }
         if let Some(rules) = &data.custom_spawn_rules {
-            return (ty.category.is_friendly
-                || world.level_info.load().difficulty != puffkin_util::Difficulty::Peaceful)
+            return world.may_mob_appear(block_pos)
+                && (ty.category.is_friendly
+                    || world.level_info.load().difficulty != puffkin_util::Difficulty::Peaceful)
                 && rules.is_valid_position(world, block_pos);
         }
         crate::entity::r#type::check_spawn_rules(

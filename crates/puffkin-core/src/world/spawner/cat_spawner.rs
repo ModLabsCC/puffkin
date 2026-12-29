@@ -71,6 +71,7 @@ impl CatSpawner {
             spawn_pos.0.x + LOADED_RADIUS,
             spawn_pos.0.z + LOADED_RADIUS,
         ) || !is_spawn_position_ok(world, &spawn_pos, &EntityType::CAT)
+            || !world.may_mob_appear(&spawn_pos)
         {
             return;
         }

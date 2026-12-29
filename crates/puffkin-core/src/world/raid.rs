@@ -609,6 +609,7 @@ impl Raid {
                 && (is_spawn_position_ok(world, &spawn_pos, &EntityType::RAVAGER)
                     || world.get_block(&spawn_pos.down()).id == Block::SNOW.id
                         && world.get_block_state(&spawn_pos).is_air())
+                && world.may_mob_appear(&spawn_pos)
             {
                 return Some(spawn_pos);
             }
