@@ -275,7 +275,6 @@ fn legacy_chunk_from_current(
     }
 }
 
-#[expect(clippy::too_many_arguments)]
 fn encode_v1_7(
     chunk_x: i32,
     chunk_z: i32,
@@ -286,23 +285,23 @@ fn encode_v1_7(
     has_sky_light: bool,
 ) -> Option<Vec<u8>> {
     let mut extended_mask = 0u16;
-    for i in 0..16 {
-        if (chunk_mask & (1 << i)) != 0 && sections[i].states.iter().any(|&s| (s >> 4) > 255) {
+    for (i, section) in sections.iter().enumerate() {
+        if (chunk_mask & (1 << i)) != 0 && section.states.iter().any(|&s| (s >> 4) > 255) {
             extended_mask |= 1 << i;
         }
     }
 
     let mut raw = Vec::new();
-    for i in 0..16 {
+    for (i, section) in sections.iter().enumerate() {
         if (chunk_mask & (1 << i)) != 0 {
-            for &s in &sections[i].states {
+            for &s in &section.states {
                 raw.push(((s >> 4) & 0xFF) as u8);
             }
         }
     }
-    for i in 0..16 {
+    for (i, section) in sections.iter().enumerate() {
         if (chunk_mask & (1 << i)) != 0 {
-            for pair in sections[i].states.as_chunks::<2>().0 {
+            for pair in section.states.as_chunks::<2>().0 {
                 raw.push(((pair[0] & 0x0F) as u8) | (((pair[1] & 0x0F) as u8) << 4));
             }
         }
@@ -320,9 +319,9 @@ fn encode_v1_7(
         }
     }
     if extended_mask != 0 {
-        for i in 0..16 {
+        for (i, section) in sections.iter().enumerate() {
             if (extended_mask & (1 << i)) != 0 {
-                for pair in sections[i].states.as_chunks::<2>().0 {
+                for pair in section.states.as_chunks::<2>().0 {
                     let e0 = (((pair[0] >> 4) >> 8) & 0x0F) as u8;
                     let e1 = (((pair[1] >> 4) >> 8) & 0x0F) as u8;
                     raw.push(e0 | (e1 << 4));
@@ -347,7 +346,6 @@ fn encode_v1_7(
     Some(out)
 }
 
-#[expect(clippy::too_many_arguments)]
 fn encode_v1_8(
     chunk_x: i32,
     chunk_z: i32,
@@ -358,9 +356,9 @@ fn encode_v1_8(
     has_sky_light: bool,
 ) -> Option<Vec<u8>> {
     let mut data = Vec::new();
-    for i in 0..16 {
+    for (i, section) in sections.iter().enumerate() {
         if (chunk_mask & (1 << i)) != 0 {
-            for &s in &sections[i].states {
+            for &s in &section.states {
                 data.extend_from_slice(&(s as u16).to_le_bytes());
             }
         }
