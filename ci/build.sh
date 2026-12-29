@@ -21,10 +21,6 @@ fi
 
 . /src/ci/setup.sh
 
-cargo install --locked cargo-nextest@0.9.154
-cargo install --locked cargo-deny@0.22.3
-cargo install --locked typos-cli@1.53.0
-
 cargo fmt --check
 typos
 # Not the advisories, because a new one would stop every build until somebody looks at it.

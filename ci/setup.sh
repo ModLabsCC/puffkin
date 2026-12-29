@@ -2,7 +2,8 @@
 # ci/jenkins-build.sh puts the commit in /src and mounts a persistent cache at /cache.
 
 export HOME=/cache CARGO_HOME=/cache/cargo RUSTUP_HOME=/cache/rustup CARGO_TARGET_DIR=/cache/target
-export PATH="$CARGO_HOME/bin:$PATH"
+# Older builds left versions of the tools from ci/Dockerfile in the cache.
+export PATH="/usr/local/bin:$CARGO_HOME/bin:$PATH"
 export RUSTUP_TOOLCHAIN="$RUST_VERSION"
 export RUSTFLAGS=-Dwarnings CARGO_INCREMENTAL=0
 # The license texts of all libraries have to come with the program.

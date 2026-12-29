@@ -24,8 +24,8 @@ if [ "${1:-}" = release ]; then
 else
     cache=puffkin-ci
     if [ "$(docker info --format '{{.MemTotal}}')" -lt 32000000000 ]; then
-        # The Mac has memory for two compilers. It could not build the program for our servers
-        # anyway, because its containers are Linux for ARM.
+        # The Mac and the EC2 fleet have memory for two compilers. The Mac could not build the
+        # program for our servers anyway, because its containers are Linux for ARM.
         set -- --memory 16g --memory-swap 16g --env CARGO_BUILD_JOBS=2 "$image" /src/ci/build.sh gametests
     else
         program=program
@@ -35,13 +35,19 @@ else
 fi
 # On the built-in node Jenkins runs in a container itself. Docker cannot mount a folder from there,
 # so the cache is a volume, and the commit and the results get copied. On the Mac, a volume is faster.
-[ -f /.dockerenv ] || [ "$system" = 'Darwin arm64' ] || cache="$HOME/.cache/$cache"
+if [ ! -f /.dockerenv ] && [ "$system" != 'Darwin arm64' ]; then
+    cache="$HOME/.cache/$cache"
+    # Docker would create it for root.
+    mkdir -p "$cache"
+fi
 
 # The nodes also host running servers. They get the CPU first, and if a node runs out of memory
 # the build is killed instead of a server.
+cpus=$(docker info --format '{{.NCPU}}')
+[ "$cpus" -le 12 ] || cpus=12
 container=$(docker create --init \
     --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
-    --cpus 12 --cpu-shares 256 --oom-score-adj 1000 --pids-limit 4096 \
+    --cpus "$cpus" --cpu-shares 256 --oom-score-adj 1000 --pids-limit 4096 \
     --volume "$cache:/cache" "$@")
 trap 'docker rm --force "$container" > /dev/null' EXIT
 trap 'exit 143' HUP INT TERM
