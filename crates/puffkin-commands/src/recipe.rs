@@ -12,7 +12,9 @@ use puffkin_core::entity::EntityBase;
 use puffkin_data::translation;
 use puffkin_protocol::codec::recipe::DynamicRecipe;
 use puffkin_protocol::codec::var_int::VarInt;
-use puffkin_protocol::java::client::play::{CRecipeBookAdd, CRecipeBookRemove, displayed_recipes};
+use puffkin_protocol::java::client::play::{
+    CRecipeBookAdd, CRecipeBookGive, CRecipeBookRemove, added_display_ids, displayed_recipes,
+};
 use puffkin_util::PermissionLvl;
 use puffkin_util::identifier::Identifier;
 use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
@@ -39,6 +41,12 @@ fn get_recipe_id(recipe: &DynamicRecipe) -> String {
         },
         str::to_string,
     )
+}
+
+/// Whether a player means this recipe with `name`, which can leave out the namespace `minecraft`.
+fn is_named(recipe: &DynamicRecipe, name: &str) -> bool {
+    let id = get_recipe_id(recipe);
+    id == name || id.strip_prefix("minecraft:").unwrap_or(&id) == name
 }
 
 struct RecipeSuggestionProvider;
@@ -82,27 +90,22 @@ impl CommandExecutor for RecipeGiveExecutor {
         let all_recipes = server.recipe_manager.get_dynamic_recipes_internal();
 
         let is_all = recipe_str == "*";
-        let matching_recipes = if is_all {
-            all_recipes
-        } else {
-            all_recipes
-                .iter()
-                .filter(|r| {
-                    let id = get_recipe_id(r);
-                    id == recipe_str || id.strip_prefix("minecraft:").unwrap_or(&id) == recipe_str
-                })
-                .cloned()
-                .collect::<Vec<_>>()
-        };
+        let recipe_count = all_recipes
+            .iter()
+            .filter(|recipe| is_all || is_named(recipe, &recipe_str))
+            .count();
 
-        if !is_all && matching_recipes.is_empty() {
+        if !is_all && recipe_count == 0 {
             return Err(recipe_not_found(&recipe_str));
         }
 
-        let recipe_count = matching_recipes.len();
-        let packet = CRecipeBookAdd::new(false, &matching_recipes);
+        let display_ids = added_display_ids(&all_recipes, |recipe| is_named(recipe, &recipe_str));
         for player in &targets {
-            player.try_send_client_packet(&packet);
+            if is_all {
+                player.try_send_client_packet(&CRecipeBookAdd::new(false, &all_recipes));
+            } else if !display_ids.is_empty() {
+                player.try_send_client_packet(&CRecipeBookGive::new(&all_recipes, &display_ids));
+            }
         }
 
         let recipe_count_str = recipe_count.to_string();
@@ -153,31 +156,14 @@ impl CommandExecutor for RecipeTakeExecutor {
 
         let all_recipes = server.recipe_manager.get_dynamic_recipes_internal();
 
-        let dynamic_recipe_offset = displayed_recipes(&[]).count();
-
-        let displayable_recipes: Vec<_> = all_recipes
-            .iter()
-            .filter(|r| matches!(r, DynamicRecipe::Crafting(_) | DynamicRecipe::Cooking(_)))
-            .collect();
-
         let is_all = recipe_str == "*";
 
         let recipe_ids_to_remove: Vec<VarInt> = if is_all {
-            (0..(dynamic_recipe_offset + displayable_recipes.len()))
+            (0..displayed_recipes(&all_recipes).count())
                 .map(|id| VarInt(id as i32))
                 .collect()
         } else {
-            displayable_recipes
-                .iter()
-                .enumerate()
-                .filter_map(|(idx, r)| {
-                    let id = get_recipe_id(r);
-                    let is_match = id == recipe_str
-                        || id.strip_prefix("minecraft:").unwrap_or(&id) == recipe_str;
-
-                    is_match.then_some(VarInt((dynamic_recipe_offset + idx) as i32))
-                })
-                .collect()
+            added_display_ids(&all_recipes, |recipe| is_named(recipe, &recipe_str))
         };
 
         if recipe_ids_to_remove.is_empty() {
