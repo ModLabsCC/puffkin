@@ -8,29 +8,10 @@ use crate::tag::Tag;
 use puffkin_util::loot_table::{LootCondition, LootEntityTarget, LootPredicateValue};
 use puffkin_util::math::float_provider::FloatProvider;
 static LOOT_PREDICATE_0: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [(
-            "minecraft:flags".to_owned(),
-            LootPredicateValue::Object(
-                [("is_on_ground".to_owned(), LootPredicateValue::Bool(true))]
-                    .into_iter()
-                    .collect(),
-            ),
-        )]
-        .into_iter()
-        .collect(),
-    )
+    crate::loot_table::parse_predicate("{\"minecraft:flags\":{\"is_on_ground\":true}}")
 });
-static LOOT_PREDICATE_1: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [(
-            "minecraft:vehicle".to_owned(),
-            LootPredicateValue::Object([].into_iter().collect()),
-        )]
-        .into_iter()
-        .collect(),
-    )
-});
+static LOOT_PREDICATE_1: std::sync::LazyLock<LootPredicateValue> =
+    std::sync::LazyLock::new(|| crate::loot_table::parse_predicate("{\"minecraft:vehicle\":{}}"));
 pub struct SulfurCubeLocationEffect {
     pub effect: EnchantmentEntityEffect,
     pub requirements: Option<LootCondition>,

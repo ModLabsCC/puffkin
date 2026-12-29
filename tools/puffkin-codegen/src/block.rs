@@ -12,7 +12,10 @@ use std::{
 };
 use syn::{Ident, LitInt, LitStr};
 
-use crate::bitsets::{Bitset, gen_u16_bitset};
+use crate::{
+    bitsets::{Bitset, gen_u16_bitset},
+    write_generated_file,
+};
 
 /// Converts a sparse index-value list into a dense array, filling gaps with `None` tokens.
 ///
@@ -749,44 +752,39 @@ impl BlockState {
         self.state_flags & Self::HAS_RANDOM_TICKS != 0
     }
 
-    /// Emits the `BlockState { … }` struct literal token stream for code generation.
-    fn to_tokens(&self, block: &Block, state_flags: u16) -> TokenStream {
-        let mut tokens = TokenStream::new();
-        let id = self.id;
-        let state_flags = LitInt::new(&state_flags.to_string(), Span::call_site());
-        let side_flags = LitInt::new(&self.side_flags.to_string(), Span::call_site());
-        let luminance = LitInt::new(&self.luminance.to_string(), Span::call_site());
-        let opacity = if let Some(opacity) = self.opacity {
-            let opacity = LitInt::new(&opacity.to_string(), Span::call_site());
-            quote! { #opacity }
-        } else {
-            quote! { 0 }
-        };
+    /// Writes the row that `BlockState::unpack` in `puffkin-data` reads.
+    fn pack(
+        &self,
+        block: &Block,
+        state_flags: u16,
+        shape_lists: &mut ShapeLists,
+        packed: &mut Vec<u8>,
+    ) {
+        packed.extend(state_flags.to_le_bytes());
+        packed.extend([
+            self.side_flags,
+            self.luminance,
+            self.opacity.unwrap_or_default(),
+            self.sound_type.unwrap_or(block.sound_type),
+        ]);
+        packed.extend(shape_lists.index_of(&self.collision_shapes).to_le_bytes());
+        packed.extend(shape_lists.index_of(&self.outline_shapes).to_le_bytes());
+    }
+}
 
-        let collision_shapes = self
-            .collision_shapes
-            .iter()
-            .map(|shape_id| LitInt::new(&shape_id.to_string(), Span::call_site()));
-        let outline_shapes = self
-            .outline_shapes
-            .iter()
-            .map(|shape_id| LitInt::new(&shape_id.to_string(), Span::call_site()));
-        let sound_type = self.sound_type.unwrap_or(block.sound_type);
-        let sound_type = LitInt::new(&sound_type.to_string(), Span::call_site());
+/// The different lists of shapes that states have.
+#[derive(Default)]
+struct ShapeLists {
+    lists: Vec<Vec<u16>>,
+    indices: HashMap<Vec<u16>, u16>,
+}
 
-        tokens.extend(quote! {
-            BlockState {
-                id: #id,
-                state_flags: #state_flags,
-                side_flags: #side_flags,
-                luminance: #luminance,
-                collision_shapes: &[#(#collision_shapes),*],
-                outline_shapes: &[#(#outline_shapes),*],
-                opacity: #opacity,
-                sound_type: #sound_type,
-            }
-        });
-        tokens
+impl ShapeLists {
+    fn index_of(&mut self, list: &[u16]) -> u16 {
+        *self.indices.entry(list.to_vec()).or_insert_with(|| {
+            self.lists.push(list.to_vec());
+            u16::try_from(self.lists.len() - 1).unwrap()
+        })
     }
 }
 
@@ -1417,9 +1415,10 @@ pub fn build() -> TokenStream {
     let mut suffocation_predicate_arms = Vec::new();
 
     let mut visual_overrides = BTreeMap::<Vec<u16>, Vec<u16>>::new();
-    let mut raw_id_from_state_id_array = Vec::new();
     let mut type_from_raw_id_array = Vec::new();
-    let mut flat_states = Vec::new();
+    let mut max_state_id = 0usize;
+    let mut packed_states = Vec::new();
+    let mut shape_lists = ShapeLists::default();
 
     let mut property_enums: BTreeMap<String, PropertyStruct> = BTreeMap::new();
     for generated_property in &generated_properties {
@@ -1583,7 +1582,9 @@ pub fn build() -> TokenStream {
             if waterlogged_multiplier.is_some_and(|m| (i as u16 / m) % 2 == 0) {
                 state_flags |= BlockState::IS_WATERLOGGED;
             }
-            flat_states.push(state.to_tokens(&block, state_flags));
+            assert_eq!(usize::from(state.id.0), max_state_id);
+            max_state_id += 1;
+            state.pack(&block, state_flags, &mut shape_lists, &mut packed_states);
 
             let geyser_entry = bedrock_mappings_list
                 .get(state.id.0 as usize)
@@ -1616,7 +1617,6 @@ pub fn build() -> TokenStream {
                 .unwrap_or_else(|| panic!("Bedrock has no item for {bedrock_name}"));
             block_state_to_bedrock_item.push((state.id.0, bedrock_item));
             block_state_to_bedrock.push((state.id.0, matched_be_id));
-            raw_id_from_state_id_array.push((state.id.0, quote! { BlockId::#const_ident }));
         }
 
         if !property_collection.is_empty() {
@@ -1705,11 +1705,10 @@ pub fn build() -> TokenStream {
         .map(|entity_type| LitStr::new(entity_type, Span::call_site()));
 
     let visual_arms = visual_overrides.iter().map(|(shapes, states)| {
-        quote! { #(#states)|* => &[#(#shapes),*], }
+        let states = state_id_pattern(states);
+        quote! { #states => &[#(#shapes),*], }
     });
-    let raw_id_from_state_id_ordered = fill_array(raw_id_from_state_id_array);
-    let max_state_id = raw_id_from_state_id_ordered.len();
-    let raw_id_from_state_id = quote! { #(#raw_id_from_state_id_ordered),* };
+    write_generated_file(&packed_states, "block_states.bin");
 
     let max_index = block_state_to_bedrock
         .iter()
@@ -1734,7 +1733,10 @@ pub fn build() -> TokenStream {
     let max_type_id = type_from_raw_id_vec.len();
     let type_from_raw_id_items = quote! { #(#type_from_raw_id_vec),* };
 
-    assert_eq!(max_state_id, flat_states.len());
+    let shape_lists = shape_lists.lists.iter().map(|list| {
+        let list = list.iter().map(|shape| Literal::u16_unsuffixed(*shape));
+        quote! { &[#(#list),*] }
+    });
 
     let Bitset {
         items,
@@ -1990,9 +1992,21 @@ pub fn build() -> TokenStream {
                 #(#block_from_name_entries)*
             };
 
-            pub(super) static BLOCK_ID_FROM_STATE_ID: [BlockId; #max_state_id] = [
-                #raw_id_from_state_id
-            ];
+            pub(super) static BLOCK_ID_FROM_STATE_ID: [BlockId; #max_state_id] = {
+                let mut ids = [BlockId::AIR; #max_state_id];
+                let mut index = 0;
+                while index < BLOCKS.len() {
+                    let block = &BLOCKS[index];
+                    let first = block.states[0].id.as_u16() as usize;
+                    let mut offset = 0;
+                    while offset < block.states.len() {
+                        ids[first + offset] = block.id;
+                        offset += 1;
+                    }
+                    index += 1;
+                }
+                ids
+            };
 
             // flat blocks
             pub(super) static BLOCKS: [Block; #max_type_id] = [
@@ -2000,9 +2014,10 @@ pub fn build() -> TokenStream {
             ];
 
             // flat states
-            pub(super) static BLOCK_STATES: [BlockState; #max_state_id] = [
-                #(#flat_states),*
-            ];
+            pub(super) static BLOCK_STATES: [BlockState; #max_state_id] =
+                BlockState::unpack(include_bytes!("block_states.bin"), SHAPE_LISTS);
+
+            const SHAPE_LISTS: &[&[u16]] = &[#(#shape_lists),*];
 
             // layout asserts
             const _: () = {
@@ -2018,11 +2033,6 @@ pub fn build() -> TokenStream {
                     let first = block.states[0].id.as_u16() as usize;
                     let default = block.default_state.id.as_u16() as usize;
                     assert!(default >= first && default < first + block.states.len());
-                    let mut offset = 0;
-                    while offset < block.states.len() {
-                        assert!(BLOCK_ID_FROM_STATE_ID[first + offset].as_u16() == block.id.as_u16());
-                        offset += 1;
-                    }
                     index += 1;
                 }
             };

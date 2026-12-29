@@ -206,20 +206,6 @@ impl Hash for AdvancementNode {
     }
 }
 
-impl ToTokens for AdvancementNode {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
-        let parent = token_option(&self.parent);
-        let children = &self.children;
-        let value = &self.value;
-        tokens.extend(quote! {
-            AdvancementNode{
-                parent:#parent,
-                children: vec![#(#children),*],
-                value: #value,
-            }
-        })
-    }
-}
 /// Represents a node in the advancement tree used to calculate positions using the Reingold-Tilford algorithm.
 ///
 /// This structure is used internally by the positioning algorithm to compute the layout of advancements
@@ -770,34 +756,6 @@ impl AdvancementTree {
         }
         self.nodes_vector.push(node);
         None
-    }
-}
-
-impl ToTokens for AdvancementTree {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
-        let node_count = self.nodes.len();
-        let nodes = self.nodes.iter().map(|(k, v)| {
-            let key = identifier_to_tokens(k);
-            quote! { (#key, #v) }
-        });
-        let nodes_vector = &self.nodes_vector;
-        let roots = &self.roots;
-        let tasks = &self.tasks;
-        tokens.extend(quote! {
-            LazyLock::new(|| {
-                const NODE_IDS: [(Identifier, usize); #node_count] = [#(#nodes),*];
-                let nodes: BTreeMap<Identifier, usize> = NODE_IDS.into_iter().collect();
-                let nodes_vector = vec![#(#nodes_vector),*];
-                let roots = vec![#(#roots),*];
-                let tasks = vec![#(#tasks),*];
-                AdvancementTree {
-                    nodes,
-                    nodes_vector,
-                    roots,
-                    tasks,
-                }
-            })
-        })
     }
 }
 
@@ -2020,8 +1978,6 @@ pub(crate) fn build() -> TokenStream {
 
     let mut variants = TokenStream::new();
     let mut name_to_type = TokenStream::new();
-    let mut minecraft_name_to_type = TokenStream::new();
-    let mut minecraft_namespaces = TokenStream::new();
     let mut advancement_list = TokenStream::new();
     let capacity = advancements.len();
     //construct the tree
@@ -2037,9 +1993,6 @@ pub(crate) fn build() -> TokenStream {
             TreeNodePosition::run(&mut tree, index);
         }
     }
-    let advancement_tree = quote! {
-        pub static ADVANCEMENT_TREE : LazyLock<AdvancementTree> = #tree;
-    };
     let advancements_holder = tree.nodes_vector.into_iter().map(|node| node.value);
     for AdvancementHolder(identifier, advancement) in advancements_holder {
         let raw_name = identifier.path();
@@ -2084,11 +2037,8 @@ pub(crate) fn build() -> TokenStream {
                 criteria_definitions: &[#(#criteria_defs),*],
             };
         }]);
-        let minecraft_name = identifier.to_string();
 
         name_to_type.extend(quote! { #raw_name => Some(Self::#format_name), });
-        minecraft_name_to_type.extend(quote! { #minecraft_name => Some(Self::#format_name), });
-        minecraft_namespaces.extend(quote! { Identifier::vanilla_static(#raw_name),});
         advancement_list.extend(quote! {Self::#format_name, });
     }
 
@@ -2169,20 +2119,15 @@ pub(crate) fn build() -> TokenStream {
 
 
             pub fn from_minecraft_name(name: &str) -> Option<&'static Self> {
-                match name {
-                    #minecraft_name_to_type
-                    _ => None
-                }
+                Self::from_name(name.strip_prefix("minecraft:")?)
             }
 
             pub fn get_advancements_list() -> [&'static Advancement; #capacity] {
                 [#advancement_list]
             }
 
-            const IDENTIFIERS: [Identifier; #capacity] = [#minecraft_namespaces];
-
-            pub const fn get_identifier_list() -> [Identifier;#capacity] {
-                Self::IDENTIFIERS
+            pub fn get_identifier_list() -> [Identifier; #capacity] {
+                Self::get_advancements_list().map(|advancement| advancement.id.clone())
             }
 
             pub const fn is_root(&self) -> bool{
@@ -2194,6 +2139,23 @@ pub(crate) fn build() -> TokenStream {
             }
 
         }
-        #advancement_tree
+
+        /// The advancements in the order of [`Advancement::get_advancements_list`], in which each
+        /// one comes after its parent.
+        pub static ADVANCEMENT_TREE: LazyLock<AdvancementTree> = LazyLock::new(|| {
+            let mut tree = AdvancementTree::default();
+            for (idx, advancement) in Advancement::get_advancements_list().into_iter().enumerate() {
+                let parent = advancement.parent.as_ref().and_then(|id| tree.get_idx(id));
+                if let Some(parent) = parent {
+                    tree.nodes_vector[parent].add_child(idx);
+                    tree.tasks.push(idx);
+                } else {
+                    tree.roots.push(idx);
+                }
+                tree.nodes.insert(advancement.id.clone(), idx);
+                tree.nodes_vector.push(AdvancementNode::new(advancement, parent));
+            }
+            tree
+        });
     }
 }

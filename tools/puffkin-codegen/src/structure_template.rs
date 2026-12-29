@@ -3,10 +3,13 @@ use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-use proc_macro2::{Literal, TokenStream};
-use quote::{format_ident, quote};
+use indexmap::IndexMap;
+use proc_macro2::TokenStream;
+use quote::quote;
 use rayon::prelude::*;
 use serde::Deserialize;
+
+use crate::{push_bytes, write_generated_file};
 
 const DEFAULT_NAMESPACE: &str = "minecraft";
 
@@ -491,96 +494,84 @@ pub fn build() -> TokenStream {
         sort_blocks(template, &block_map, &prop_map);
     }
 
-    let mut definitions = Vec::with_capacity(parsed_templates.len());
-    let mut const_refs = Vec::with_capacity(parsed_templates.len());
     let mut index: Vec<(&str, usize)> = Vec::with_capacity(parsed_templates.len() * 2);
+    let mut entry_kinds: IndexMap<(&str, &[(String, String)]), TokenStream> = IndexMap::new();
+    let [
+        mut templates,
+        mut palettes,
+        mut entries,
+        mut block_entities,
+        mut entities,
+    ] = [const { Vec::new() }; 5];
+    let mut counts = [0usize; 4];
 
     for (i, tmpl) in parsed_templates.iter().enumerate() {
-        let tmpl_ident = format_ident!("TEMPLATE_{}", i);
-        let [sx, sy, sz] = tmpl.size;
-        let author = &tmpl.author;
-        let packed_blocks_lit = Literal::byte_string(&tmpl.packed_blocks);
+        templates.extend(tmpl.size.iter().flat_map(|size| size.to_le_bytes()));
+        push_bytes(&mut templates, tmpl.author.as_bytes());
+        push_bytes(&mut templates, &tmpl.packed_blocks);
+        for (total, count) in counts.iter_mut().zip([
+            tmpl.palettes.len(),
+            tmpl.palettes.iter().map(Vec::len).sum(),
+            tmpl.block_entities.len(),
+            tmpl.entities.len(),
+        ]) {
+            *total += count;
+        }
+        for count in [
+            tmpl.palettes.len(),
+            tmpl.block_entities.len(),
+            tmpl.entities.len(),
+        ] {
+            templates.extend(u16::try_from(count).unwrap().to_le_bytes());
+        }
 
-        let palette_tokens: Vec<TokenStream> = tmpl
-            .palettes
-            .iter()
-            .map(|pal| {
-                let entries: Vec<TokenStream> = pal
-                    .iter()
-                    .map(|entry| {
-                        let name = &entry.name;
-                        let state_id =
-                            resolve_state_id(&block_map, &prop_map, name, &entry.properties);
-                        let props: Vec<TokenStream> = entry
-                            .properties
-                            .iter()
-                            .map(|(k, v)| crate::processor_list::prop_tokens(k, v))
-                            .collect();
-                        quote! {
-                            StaticPaletteEntry {
-                                name: #name,
-                                properties: &[#(#props),*],
-                                state_id: crate::BlockStateId::new_or_air(#state_id),
-                            }
+        for palette in &tmpl.palettes {
+            palettes.extend(u16::try_from(palette.len()).unwrap().to_le_bytes());
+            for entry in palette {
+                let kind = entry_kinds.entry((&entry.name, &entry.properties));
+                entries.extend(u16::try_from(kind.index()).unwrap().to_le_bytes());
+                kind.or_insert_with(|| {
+                    let name = &entry.name;
+                    let state_id = resolve_state_id(&block_map, &prop_map, name, &entry.properties);
+                    let properties = entry
+                        .properties
+                        .iter()
+                        .map(|(k, v)| crate::processor_list::prop_tokens(k, v));
+                    quote! {
+                        StaticPaletteEntry {
+                            name: #name,
+                            properties: &[#(#properties),*],
+                            state_id: crate::BlockStateId::new_or_air(#state_id),
                         }
-                    })
-                    .collect();
-                quote! {
-                    &[#(#entries),*]
-                }
-            })
-            .collect();
-
-        let block_entities_tokens: Vec<TokenStream> = tmpl
-            .block_entities
-            .iter()
-            .map(|be| {
-                let [x, y, z] = be.pos;
-                let nbt_lit = Literal::byte_string(&be.nbt);
-                quote! {
-                    StaticBlockEntity {
-                        pos: [#x, #y, #z],
-                        nbt: #nbt_lit,
                     }
-                }
-            })
-            .collect();
+                });
+            }
+        }
 
-        let entities_tokens: Vec<TokenStream> = tmpl
-            .entities
-            .iter()
-            .map(|e| {
-                let [x, y, z] = e.pos;
-                let [bx, by, bz] = e.block_pos;
-                let nbt_lit = Literal::byte_string(&e.nbt);
-                quote! {
-                    StaticEntity {
-                        pos: [#x, #y, #z],
-                        block_pos: [#bx, #by, #bz],
-                        nbt: #nbt_lit,
-                    }
-                }
-            })
-            .collect();
+        for block_entity in &tmpl.block_entities {
+            block_entities.extend(block_entity.pos.iter().flat_map(|pos| pos.to_le_bytes()));
+            push_bytes(&mut block_entities, &block_entity.nbt);
+        }
 
-        definitions.push(quote! {
-            static #tmpl_ident: StaticStructureTemplate = StaticStructureTemplate {
-                size: [#sx, #sy, #sz],
-                author: #author,
-                palettes: &[#(#palette_tokens),*],
-                packed_blocks: #packed_blocks_lit,
-                block_entities: &[#(#block_entities_tokens),*],
-                entities: &[#(#entities_tokens),*],
-            };
-        });
-
-        const_refs.push(quote! { &#tmpl_ident });
+        for entity in &tmpl.entities {
+            entities.extend(entity.pos.iter().flat_map(|pos| pos.to_le_bytes()));
+            entities.extend(entity.block_pos.iter().flat_map(|pos| pos.to_le_bytes()));
+            push_bytes(&mut entities, &entity.nbt);
+        }
 
         index.push((&tmpl.resource_id, i));
         if tmpl.is_default {
             index.push((&tmpl.bare_id, i));
         }
     }
+
+    let mut packed = Vec::new();
+    for table in [templates, palettes, entries, block_entities, entities] {
+        push_bytes(&mut packed, &table);
+    }
+    write_generated_file(&packed, "structure_template.bin");
+    let entry_kinds = entry_kinds.values();
+    let [palette_count, entry_count, block_entity_count, entity_count] = counts;
 
     index.sort_by_key(|&(key, _)| key);
     let index_len = index.len();
@@ -594,6 +585,8 @@ pub fn build() -> TokenStream {
     let pack_names: Vec<&str> = embedded_pack_names.iter().map(String::as_str).collect();
 
     quote! {
+        use crate::packed::Packed;
+
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub struct StaticPaletteEntry {
             pub name: &'static str,
@@ -624,11 +617,119 @@ pub fn build() -> TokenStream {
             pub entities: &'static [StaticEntity],
         }
 
-        #(#definitions)*
+        /// The tables of all templates, one after another in the order of [`Table`].
+        const PACKED: &[u8] = include_bytes!("structure_template.bin");
 
-        static TEMPLATES: [&StaticStructureTemplate; #data_len] = [
-            #(#const_refs),*
-        ];
+        enum Table {
+            Templates,
+            Palettes,
+            Entries,
+            BlockEntities,
+            Entities,
+        }
+
+        impl Table {
+            const fn read(self) -> Packed {
+                let mut packed = Packed::new(PACKED);
+                let mut tables_before = self as usize;
+                while tables_before > 0 {
+                    packed.bytes();
+                    tables_before -= 1;
+                }
+                Packed::new(packed.bytes())
+            }
+        }
+
+        /// The different palette entries.
+        const ENTRY_KINDS: &[StaticPaletteEntry] = &[#(#entry_kinds),*];
+
+        static ENTRIES: [StaticPaletteEntry; #entry_count] = {
+            let mut packed = Table::Entries.read();
+            let mut entries = [ENTRY_KINDS[0]; #entry_count];
+            let mut index = 0;
+            while index < entries.len() {
+                entries[index] = ENTRY_KINDS[packed.u16() as usize];
+                index += 1;
+            }
+            packed.finish();
+            entries
+        };
+
+        static PALETTES: [&[StaticPaletteEntry]; #palette_count] = {
+            let mut packed = Table::Palettes.read();
+            let mut rest: &[StaticPaletteEntry] = &ENTRIES;
+            let mut palettes: [&[StaticPaletteEntry]; #palette_count] = [&[]; #palette_count];
+            let mut index = 0;
+            while index < palettes.len() {
+                (palettes[index], rest) = rest.split_at(packed.u16() as usize);
+                index += 1;
+            }
+            assert!(rest.is_empty());
+            packed.finish();
+            palettes
+        };
+
+        static BLOCK_ENTITIES: [StaticBlockEntity; #block_entity_count] = {
+            let mut packed = Table::BlockEntities.read();
+            let mut block_entities = [StaticBlockEntity { pos: [0; 3], nbt: &[] }; #block_entity_count];
+            let mut index = 0;
+            while index < block_entities.len() {
+                block_entities[index] = StaticBlockEntity {
+                    pos: [packed.i32(), packed.i32(), packed.i32()],
+                    nbt: packed.bytes(),
+                };
+                index += 1;
+            }
+            packed.finish();
+            block_entities
+        };
+
+        static ENTITIES: [StaticEntity; #entity_count] = {
+            let mut packed = Table::Entities.read();
+            let mut entities =
+                [StaticEntity { pos: [0.0; 3], block_pos: [0; 3], nbt: &[] }; #entity_count];
+            let mut index = 0;
+            while index < entities.len() {
+                entities[index] = StaticEntity {
+                    pos: [packed.f64(), packed.f64(), packed.f64()],
+                    block_pos: [packed.i32(), packed.i32(), packed.i32()],
+                    nbt: packed.bytes(),
+                };
+                index += 1;
+            }
+            packed.finish();
+            entities
+        };
+
+        static TEMPLATES: [StaticStructureTemplate; #data_len] = {
+            let mut packed = Table::Templates.read();
+            let mut palettes: &[&[StaticPaletteEntry]] = &PALETTES;
+            let mut block_entities: &[StaticBlockEntity] = &BLOCK_ENTITIES;
+            let mut entities: &[StaticEntity] = &ENTITIES;
+            let mut templates = [StaticStructureTemplate {
+                size: [0; 3],
+                author: "",
+                palettes: &[],
+                packed_blocks: &[],
+                block_entities: &[],
+                entities: &[],
+            }; #data_len];
+            let mut index = 0;
+            while index < templates.len() {
+                let template = &mut templates[index];
+                template.size = [packed.i32(), packed.i32(), packed.i32()];
+                template.author = packed.str();
+                template.packed_blocks = packed.bytes();
+                (template.palettes, palettes) = palettes.split_at(packed.u16() as usize);
+                (template.block_entities, block_entities) =
+                    block_entities.split_at(packed.u16() as usize);
+                (template.entities, entities) = entities.split_at(packed.u16() as usize);
+                index += 1;
+            }
+            assert!(palettes.is_empty() && block_entities.is_empty() && entities.is_empty());
+            packed.finish();
+            templates
+        };
 
         static TEMPLATE_INDEX: [(&str, usize); #index_len] = [
             #(#index_rows),*
@@ -639,7 +740,7 @@ pub fn build() -> TokenStream {
             TEMPLATE_INDEX
                 .binary_search_by_key(&path, |&(key, _)| key)
                 .ok()
-                .map(|i| TEMPLATES[TEMPLATE_INDEX[i].1])
+                .map(|i| &TEMPLATES[TEMPLATE_INDEX[i].1])
         }
 
         #[must_use]
