@@ -535,7 +535,7 @@ pub struct World {
     pub custom_data: std::sync::Mutex<NbtCompound>,
     /// Persistent custom data for block entities at specific positions
     pub custom_block_entity_data: DashMap<BlockPos, NbtCompound, FxBuildHasher>,
-    pub(crate) encoded_chunk_cache: DashMap<Vector2<i32>, crate::net::chunk_sender::EncodedChunk>,
+    pub(crate) encoded_chunk_cache: crate::net::chunk_sender::EncodedChunkCache,
     /// Entity tracker responsible for tracking entity visibility and sending delta/status packets to watchers.
     pub entity_tracker: entity_tracker::EntityTracker,
     /// The waypoints on the players' locator bars.
@@ -789,7 +789,7 @@ impl World {
             pending_block_entity_migrations: crossbeam::queue::SegQueue::new(),
             custom_data: std::sync::Mutex::new(custom_data),
             custom_block_entity_data: DashMap::default(),
-            encoded_chunk_cache: DashMap::new(),
+            encoded_chunk_cache: crate::net::chunk_sender::EncodedChunkCache::default(),
             entity_tracker: entity_tracker::EntityTracker::new(),
             waypoints: waypoints::WaypointManager::default(),
         }
@@ -3220,7 +3220,7 @@ impl World {
         let t_players = std::time::Instant::now();
         self.random
             .for_each(&players, |player| player.do_tick(server));
-        self.encoded_chunk_cache.clear();
+        self.encoded_chunk_cache.end_tick();
         // Vanilla `ServerPlayer.pushEntities`: one player after another, not while frozen
         if server.tick_rate_manager.runs_normally() {
             for player in players.iter() {

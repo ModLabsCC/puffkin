@@ -70,6 +70,7 @@ pub mod pending;
 pub mod play;
 pub mod recipe_helper;
 pub mod resource_packs;
+pub(in crate::net) mod shared_frames;
 pub mod status;
 pub(crate) mod tracked_batch;
 pub mod versions;
@@ -79,6 +80,7 @@ use outgoing::{
     ChunkBatch, ChunkBatchPacket, DISCONNECT_FLUSH_TIMEOUT, OutgoingPacket, PacketGroup, Transform,
     Transformed, WriterCtx, reserve_bytes, run_outgoing_packet_writer, wait_for_write,
 };
+use shared_frames::SharedFrames;
 pub use versions::JavaVersions;
 
 /// What [`JavaClient::try_enqueue_packet_data_tracked`] did with a packet.
@@ -96,7 +98,7 @@ use hand_over::PlaySession;
 use pending::PendingConnection;
 
 use crate::entity::player::Player;
-use crate::net::chunk_sender::{ChunkSendOutcome, DeliveryFailure};
+use crate::net::chunk_sender::{ChunkSendOutcome, DeliveryFailure, EncodedChunk};
 use crate::net::{
     ClientPlatform, GameProfile, PacketRateLimiter, PlayerConfig, decrement_pending_bytes,
 };
@@ -964,23 +966,37 @@ impl JavaClient {
         let Ok(end) = self.serialize_packet(&CChunkBatchEnd::new(queued)) else {
             return Enqueued::Dropped;
         };
-        self.try_enqueue_tracked(end, Some(ChunkBatchPacket::End(batch.clone(), queued)))
+        self.try_enqueue_tracked(
+            end,
+            Some(ChunkBatchPacket::End(batch.clone(), queued)),
+            None,
+        )
     }
 
     /// Tracks packets that can still be dropped by the writer. The result resolves to
     /// `true` once written and `false` when cancelled or skipped.
-    pub(super) fn try_enqueue_packet_data_tracked(
+    pub(super) fn try_enqueue_packet_data_tracked(&self, packet_data: Bytes) -> Enqueued {
+        self.try_enqueue_tracked(packet_data, None, None)
+    }
+
+    pub(super) fn try_enqueue_chunk(
         &self,
-        packet_data: Bytes,
+        chunk: &EncodedChunk,
         batch: Option<&Arc<ChunkBatch>>,
     ) -> Enqueued {
         self.try_enqueue_tracked(
-            packet_data,
+            chunk.payload.clone(),
             batch.map(|batch| ChunkBatchPacket::Chunk(batch.clone())),
+            Some(chunk.frames.clone()),
         )
     }
 
-    fn try_enqueue_tracked(&self, data: Bytes, batch: Option<ChunkBatchPacket>) -> Enqueued {
+    fn try_enqueue_tracked(
+        &self,
+        data: Bytes,
+        batch: Option<ChunkBatchPacket>,
+        frames: Option<Arc<SharedFrames>>,
+    ) -> Enqueued {
         let Some((packet_data, packet_len, transform)) = self.reserve_pending_bytes(data, true)
         else {
             return Enqueued::Dropped;
@@ -997,6 +1013,9 @@ impl JavaClient {
             };
         if let Some(batch) = batch {
             packet = packet.with_chunk_batch(batch);
+        }
+        if let Some(frames) = frames {
+            packet = packet.with_shared_frames(frames);
         }
         if self.queue_outgoing(packet, packet_len) {
             outcome

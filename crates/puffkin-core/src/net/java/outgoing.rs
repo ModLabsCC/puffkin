@@ -15,7 +15,7 @@ use bytes::Bytes;
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_java_multiversion::PlayTranslator;
 use puffkin_protocol::{
-    MAX_PACKET_SIZE, PacketEncodeError,
+    CompressionLevel, CompressionThreshold, MAX_PACKET_SIZE, PacketEncodeError,
     java::{
         client::play::CChunkBatchEnd,
         packet_encoder::{TCPNetworkEncoder, serialize_packet},
@@ -30,6 +30,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
 
+use super::shared_frames::{FrameFormat, SharedFrames, Unframed};
 use crate::net::{MAX_PENDING_BYTES, decrement_pending_bytes};
 
 /// Max wait for the disconnect flush (`kick_explicit`, writer drain on close).
@@ -150,9 +151,12 @@ impl ChunkBatchPacket {
     }
 }
 
-#[derive(Clone, Copy)]
 pub(super) enum PacketGroup {
     Single,
+    /// One packet that others get too.
+    Shared(Arc<SharedFrames>),
+    /// The frames of what was a `Shared` one.
+    Framed,
     /// One packet that is not translated, as it is in the client's format already.
     ClientFormat,
     Tick {
@@ -336,6 +340,13 @@ impl OutgoingPacket {
         self
     }
 
+    pub(super) fn with_shared_frames(mut self, frames: Arc<SharedFrames>) -> Self {
+        if let Self::Data { group, .. } = &mut self {
+            *group = PacketGroup::Shared(frames);
+        }
+        self
+    }
+
     pub(super) fn with_chunk_batch(mut self, batch: ChunkBatchPacket) -> Self {
         if let Self::Data { chunk_batch, .. } = &mut self {
             *chunk_batch = Some(batch);
@@ -428,6 +439,7 @@ async fn transform_packet<W: AsyncWrite + Unpin>(
     // Assembling an unobserved bundle cannot reenter the writer.
     let active = (!matches!(packet.group, PacketGroup::Bundle { observed: false }))
         .then(|| ActiveTransform::new(&ctx.in_transform));
+    let shared = matches!(packet.group, PacketGroup::Shared(_)).then(|| packet.data.clone());
     let transformed = transform(std::mem::take(&mut packet.data));
     tokio::pin!(transformed);
     let Transformed {
@@ -471,6 +483,9 @@ async fn transform_packet<W: AsyncWrite + Unpin>(
             return Some(());
         }
         packet.reserved += growth;
+        if shared.is_some_and(|shared| shared != data) {
+            packet.group = PacketGroup::Single;
+        }
         packet.data = data;
         if let Some(ChunkBatchPacket::Start(batch)) = &packet.chunk_batch {
             batch.started.store(true, Ordering::Relaxed);
@@ -580,6 +595,10 @@ fn frame_packet_batch<W: AsyncWrite + Unpin>(
             continue;
         }
         let translator = match packet.group {
+            PacketGroup::Framed => {
+                frame.extend_from_slice(&packet.data);
+                continue;
+            }
             PacketGroup::ClientFormat => None,
             _ => translator.as_deref_mut(),
         };
@@ -589,6 +608,50 @@ fn frame_packet_batch<W: AsyncWrite + Unpin>(
         }
     }
     (writer, frame, frame_err)
+}
+
+/// Replaces shared packets with their frames, which one connection makes on a blocking task.
+async fn take_shared_frames(
+    compression: Option<(CompressionThreshold, CompressionLevel)>,
+    translator: Option<&PlayTranslator>,
+    batch: &mut [FramePacket],
+) {
+    if !batch
+        .iter()
+        .any(|packet| matches!(packet.group, PacketGroup::Shared(_)))
+    {
+        return;
+    }
+    let format = FrameFormat {
+        compression,
+        translator: translator.and_then(PlayTranslator::for_chunks),
+    };
+    let mut unframed = Unframed::default();
+    let mut slots = Vec::new();
+    for packet in batch {
+        match &packet.group {
+            PacketGroup::Shared(frames) if format.is_work(&packet.data) => {
+                let slot = frames.get(&format, &packet.data, &mut unframed);
+                slots.push((packet, slot));
+            }
+            // What follows is for a world that `translator` does not know yet.
+            PacketGroup::Single
+                if format.translator.is_some() && PlayTranslator::changes_world(&packet.data) =>
+            {
+                break;
+            }
+            _ => {}
+        }
+    }
+    if !unframed.is_empty() {
+        tokio::task::spawn_blocking(move || unframed.frame(&format));
+    }
+    for (packet, slot) in slots {
+        if let Some(frames) = slot.wait().await {
+            packet.data = frames.clone();
+            packet.group = PacketGroup::Framed;
+        }
+    }
 }
 
 /// Compressing batches, and big ones to translate, are framed on a blocking task.
@@ -609,6 +672,7 @@ async fn frame_batch_maybe_offload<W: AsyncWrite + Unpin + Send + 'static>(
         PacketGroup::Tick { longest } => {
             writer.is_compressing_packet(&packet.data[..usize::from(longest)])
         }
+        PacketGroup::Framed => false,
         _ => {
             writer.is_compressing_packet(&packet.data)
                 || (translator.is_some() && packet.data.len() >= TRANSLATION_OFFLOAD_SIZE)
@@ -831,7 +895,13 @@ async fn write_ready_frames<W: AsyncWrite + Unpin + Send + 'static>(
 ) -> Option<TCPNetworkEncoder<W>> {
     let (close_token, id) = (&ctx.close_token, ctx.id);
     while !ready.is_empty() {
-        let frame_batch = take_frame_batch(ready);
+        let mut frame_batch = take_frame_batch(ready);
+        take_shared_frames(
+            writer.compression(),
+            state.translator.as_ref(),
+            &mut frame_batch,
+        )
+        .await;
         let (returned_writer, returned_batch, mut frame, frame_err) =
             match frame_batch_maybe_offload(writer, &mut state.translator, frame_batch).await {
                 Ok(result) => result,
@@ -996,6 +1066,13 @@ async fn drain_on_close<W: AsyncWrite + Unpin + Send + 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::net::java::CChunkData;
+    use puffkin_data::{Block, dimension::Dimension};
+    use puffkin_protocol::codec::var_int::VarInt;
+    use puffkin_protocol::java::client::play::{CRespawn, PlayerSpawnData};
+    use puffkin_util::version::JavaMinecraftVersion;
+    use puffkin_world::biome::cached_chunk_resolver::CachedChunkBiomeResolver;
+    use puffkin_world::chunk::ChunkData;
     use std::pin::Pin;
     use std::task::{Context, Poll};
     struct RecordingWriter {
@@ -1193,6 +1270,130 @@ mod tests {
 
     fn packet(n: u8) -> OutgoingPacket {
         OutgoingPacket::normal(Bytes::from(vec![n]))
+    }
+
+    fn chunk_packet() -> Bytes {
+        let chunk = ChunkData::empty(3, -7);
+        for x in 0..16 {
+            let block = [&Block::STONE, &Block::DIRT, &Block::OAK_LOG][x % 3];
+            chunk.set_block_absolute_y(x, 64, x * 7 % 16, block.default_state.id);
+        }
+        let biomes =
+            CachedChunkBiomeResolver::new(&chunk, &dashmap::DashMap::default(), 0).fill_sections();
+        serialize_packet(&CChunkData::new(&chunk, &biomes, true), &CURRENT_MC_VERSION).unwrap()
+    }
+
+    fn respawn_in(dimension: Dimension) -> OutgoingPacket {
+        let spawn = PlayerSpawnData::new(
+            dimension,
+            0,
+            0,
+            0,
+            false,
+            false,
+            None,
+            VarInt(0),
+            VarInt(63),
+        );
+        let packet = CRespawn::new(spawn, CRespawn::KEEP_NOTHING);
+        OutgoingPacket::normal(serialize_packet(&packet, &CURRENT_MC_VERSION).unwrap())
+    }
+
+    type ClientFormat = (
+        Option<(CompressionThreshold, CompressionLevel)>,
+        Option<JavaMinecraftVersion>,
+    );
+
+    async fn written_for(
+        (compression, version): ClientFormat,
+        packets: impl IntoIterator<Item = OutgoingPacket>,
+    ) -> Vec<u8> {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        for packet in packets {
+            assert!(tx.send(packet).is_ok());
+        }
+        drop(tx);
+        let writes = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut writer = TCPNetworkEncoder::new(RecordingWriter {
+            writes: writes.clone(),
+            flushes: Arc::default(),
+        });
+        if let Some(compression) = compression {
+            writer.set_compression(compression);
+        }
+        let ctx = WriterCtx {
+            close_token: CancellationToken::new(),
+            suspend_flushing: Arc::default(),
+            pending_bytes: Arc::default(),
+            in_transform: Arc::default(),
+            id: 0,
+        };
+        super::run_outgoing_packet_writer(rx, writer, version.map(PlayTranslator::new), ctx).await;
+        let written = std::mem::take(&mut *writes.lock().unwrap());
+        written
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn shared_chunks_are_the_bytes_each_connection_would_write_itself() {
+        let chunk = chunk_packet();
+        let formats = [
+            (Some((256, 4)), None),
+            (Some((256, 9)), None),
+            (None, None),
+            (Some((256, 4)), Some(JavaMinecraftVersion::V_1_21_4)),
+            (Some((256, 4)), Some(JavaMinecraftVersion::V_1_16_4)),
+            (None, Some(JavaMinecraftVersion::V_1_8)),
+        ];
+        let frames = Arc::<SharedFrames>::default();
+        let connections = formats
+            .iter()
+            .cycle()
+            .take(formats.len() * 4)
+            .map(|&format| {
+                let (chunk, frames) = (chunk.clone(), frames.clone());
+                tokio::spawn(async move {
+                    let packets = |shares: bool| {
+                        let chunk = || {
+                            let packet = OutgoingPacket::normal(chunk.clone());
+                            if shares {
+                                packet.with_shared_frames(frames.clone())
+                            } else {
+                                packet
+                            }
+                        };
+                        // Older clients get chunks in the format of the world they are in.
+                        [
+                            chunk(),
+                            respawn_in(Dimension::THE_NETHER),
+                            chunk(),
+                            packet(2),
+                        ]
+                    };
+                    assert_eq!(
+                        written_for(format, packets(true)).await,
+                        written_for(format, packets(false)).await,
+                        "{format:?}"
+                    );
+                })
+            });
+        for connection in connections.collect::<Vec<_>>() {
+            connection.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_rewritten_chunk_is_not_replaced_by_the_shared_one() {
+        let format = (Some((3, 4)), None);
+        let frames = Arc::<SharedFrames>::default();
+        let shared = || {
+            OutgoingPacket::normal(Bytes::from_static(&[1, 2, 3, 4]))
+                .with_shared_frames(frames.clone())
+        };
+        let rewrite = transform(Some(&[5, 6, 7, 8]), &[]);
+        let written = written_for(format, [shared(), shared().with_transform(Some(rewrite))]).await;
+        let own = [[1, 2, 3, 4], [5, 6, 7, 8]]
+            .map(|data| OutgoingPacket::normal(Bytes::copy_from_slice(&data)));
+        assert_eq!(written, written_for(format, own).await);
     }
 
     async fn run_outgoing_packet_writer<W: AsyncWrite + Unpin + Send + 'static>(
