@@ -651,19 +651,22 @@ mod tests {
         assert!(flags.contains("TrackedId (8u8)"));
     }
 
+    /// The value of a constant, which can come from the module that `module` takes its others from.
     fn field_body(generated: &str, module: &str, field: &str) -> String {
         let module_src = generated
-            .split(&format!("pub mod {module}"))
+            .split(&format!("pub mod {module} "))
             .nth(1)
+            .and_then(|rest| rest.split("pub mod").next())
             .unwrap_or_else(|| panic!("{module} module"));
-        module_src
-            .split(field)
+        if let Some(rest) = module_src.split(&format!("pub const {field} ")).nth(1) {
+            return rest.split("pub const").next().unwrap().to_string();
+        }
+        let base = module_src
+            .split("pub use super :: ")
             .nth(1)
-            .unwrap_or_else(|| panic!("{module}::{field}"))
-            .split("pub const")
-            .next()
-            .expect("constant body")
-            .to_string()
+            .and_then(|rest| rest.split(' ').next())
+            .unwrap_or_else(|| panic!("{module}::{field}"));
+        field_body(generated, base, field)
     }
 
     #[test]

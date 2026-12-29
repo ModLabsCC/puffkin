@@ -83,7 +83,7 @@ fn put(items: &mut Vec<DataItem>, place: Result<usize, usize>, item: DataItem) {
 impl SynchedEntityData {
     /// An empty tracker; values are added by [`Self::define`] and [`Self::set`].
     #[must_use]
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             items: Mutex::new(Vec::new()),
             is_dirty: AtomicBool::new(false),

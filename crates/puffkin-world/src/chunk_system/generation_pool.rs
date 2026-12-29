@@ -47,7 +47,7 @@ const fn usable_cpus() -> usize {
 }
 
 /// Lets the tick and the network go first on a busy CPU.
-pub(crate) fn yield_to_other_threads() {
+pub fn yield_to_other_threads() {
     #[cfg(target_os = "linux")]
     {
         const NICE: libc::c_int = 10;

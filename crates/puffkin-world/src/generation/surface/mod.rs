@@ -156,8 +156,8 @@ with_avx2! {
         for (chunk, toggles) in chunks.iter().enumerate().rev() {
             let first = rest.len() + chunk * LANES;
             let mut any = false;
-            for i in 0..LANES {
-                any |= is_vein(first + i, toggles[i]);
+            for (i, &toggle) in toggles.iter().enumerate() {
+                any |= is_vein(first + i, toggle);
             }
             if any {
                 return (0..LANES)

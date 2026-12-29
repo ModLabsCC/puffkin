@@ -29,6 +29,7 @@ impl CarverReach {
         }
     }
 
+    #[must_use]
     pub fn contains(&self, offset: Vector2<i32>) -> bool {
         Self::bit(offset).is_some_and(|(word, bit)| self.0[word] & bit != 0)
     }
