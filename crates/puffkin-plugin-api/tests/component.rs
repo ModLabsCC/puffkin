@@ -198,7 +198,9 @@ fn component_carries_the_data_pack() {
 
 #[derive(Default)]
 struct State {
-    ids: std::sync::Mutex<std::collections::BTreeMap<&'static str, u32>>,
+    ids: std::sync::Mutex<std::collections::BTreeMap<&'static str, Vec<u32>>>,
+    // The message of the chat event being dispatched, and how often a handler wrote it back
+    chat: std::sync::Mutex<(String, u32)>,
     calls: std::sync::Mutex<Vec<String>>,
     texts: std::sync::Mutex<Vec<String>>,
     custom_data: std::sync::Mutex<Option<Val>>,
@@ -208,6 +210,17 @@ struct State {
     entered: Notify,
     // Held by the host import until the test lets the awaited work finish
     release: std::sync::Mutex<Option<oneshot::Receiver<()>>>,
+}
+
+impl State {
+    fn add_id(&self, kind: &'static str, id: u32) {
+        let mut ids = self.ids.lock().expect("ids");
+        ids.entry(kind).or_default().push(id);
+    }
+
+    fn id(&self, kind: &str, index: usize) -> u32 {
+        self.ids.lock().expect("ids")[kind][index]
+    }
 }
 
 async fn instantiate(
@@ -393,6 +406,7 @@ struct ItemResource;
 struct TextResource;
 struct RecipeResource;
 struct EnchantmentResource;
+struct EventResource;
 
 #[expect(
     clippy::too_many_lines,
@@ -411,7 +425,14 @@ fn install_sdk_host(linker: &mut Linker<Arc<State>>) {
     context
         .func_new(
             "[method]context.register-event",
-            |mut store, _, params, _| release_values(&mut store, params),
+            |mut store, _, params, _| {
+                let (Val::U32(id), Val::Bool(blocking)) = (&params[1], &params[4]) else {
+                    return Err(wasmtime::Error::msg("expected an id and a flag"));
+                };
+                let kind = if *blocking { "blocking event" } else { "event" };
+                store.data().add_id(kind, *id);
+                release_values(&mut store, params)
+            },
         )
         .expect("context event registration");
     context
@@ -432,6 +453,40 @@ fn install_sdk_host(linker: &mut Linker<Arc<State>>) {
             },
         )
         .expect("context server");
+    let mut event = interface!("event", "event" => EventResource);
+    event
+        .func_new(
+            "[method]event.get-player-chat",
+            |mut store, _, params, results| {
+                let message = store.data().chat.lock().expect("chat").0.clone();
+                results[0] = Val::Result(Ok(Some(Box::new(Val::Record(vec![
+                    ("player".into(), own::<PlayerResource>(&mut store)),
+                    ("message".into(), Val::String(message)),
+                    ("recipients".into(), Val::List(Vec::new())),
+                    ("signature".into(), Val::Option(None)),
+                    ("cancelled".into(), Val::Bool(false)),
+                ])))));
+                release_values(&mut store, params)
+            },
+        )
+        .expect("read chat");
+    event
+        .func_new(
+            "[method]event.set-player-chat",
+            |mut store, _, params, results| {
+                let Val::Record(fields) = &params[1] else {
+                    return Err(wasmtime::Error::msg("expected a chat event"));
+                };
+                let Val::String(message) = &fields[1].1 else {
+                    return Err(wasmtime::Error::msg("expected a message"));
+                };
+                let writes = store.data().chat.lock().expect("chat").1;
+                *store.data().chat.lock().expect("chat") = (message.clone(), writes + 1);
+                results[0] = Val::Result(Ok(None));
+                release_values(&mut store, params)
+            },
+        )
+        .expect("write chat");
     let mut command = interface!("command", "command" => CommandResource, "command-node" => NodeResource,
         "command-sender" => SenderResource, "consumed-args" => ArgsResource);
     command
@@ -456,7 +511,7 @@ fn install_sdk_host(linker: &mut Linker<Arc<State>>) {
                 let Val::U32(id) = params[1] else {
                     return Err(wasmtime::Error::msg("expected a handler id"));
                 };
-                store.data().ids.lock().expect("ids").insert(key, id);
+                store.data().add_id(key, id);
                 release_values(&mut store, params)
             })
             .expect("handler registration");
@@ -477,11 +532,17 @@ fn install_sdk_host(linker: &mut Linker<Arc<State>>) {
             },
         )
         .expect("command permission");
+    command
+        .func_wrap(
+            "[method]command-sender.as-player",
+            |_, (_sender,): (Resource<SenderResource>,)| Ok((None::<Resource<PlayerResource>>,)),
+        )
+        .expect("command player");
     let mut scheduler = linker.instance(SCHEDULER_INSTANCE).expect("scheduler");
     scheduler
         .func_wrap("schedule-delayed-task", |store, (id, delay): (u32, u64)| {
             assert_eq!(delay, 20);
-            store.data().ids.lock().expect("ids").insert("task", id);
+            store.data().add_id("task", id);
             Ok((400 + id,))
         })
         .expect("schedule task");
@@ -490,12 +551,7 @@ fn install_sdk_host(linker: &mut Linker<Arc<State>>) {
             "schedule-repeating-task",
             |store, (id, delay, period): (u32, u64, u64)| {
                 assert_eq!((delay, period), (20, 40));
-                store
-                    .data()
-                    .ids
-                    .lock()
-                    .expect("ids")
-                    .insert("repeating", id);
+                store.data().add_id("repeating", id);
                 Ok((400 + id,))
             },
         )
@@ -753,16 +809,110 @@ fn install_sdk_host(linker: &mut Linker<Arc<State>>) {
         .expect("tracing");
 }
 
-fn owned<T: 'static>(accessor: &Accessor<Arc<State>>) -> Val {
-    accessor.with(|mut store| {
-        Val::Resource(
-            wasmtime::component::ResourceAny::try_from_resource(
-                wasmtime::component::Resource::<T>::new_own(0),
-                &mut store,
-            )
+fn own<T: 'static>(store: &mut impl wasmtime::AsContextMut<Data = Arc<State>>) -> Val {
+    let resource = wasmtime::component::Resource::<T>::new_own(0);
+    Val::Resource(
+        wasmtime::component::ResourceAny::try_from_resource(resource, store)
             .expect("host resource"),
-        )
-    })
+    )
+}
+
+fn owned<T: 'static>(accessor: &Accessor<Arc<State>>) -> Val {
+    accessor.with(|mut store| own::<T>(&mut store))
+}
+
+async fn call(accessor: &Accessor<Arc<State>>, func: &Func, params: &[Val]) -> Val {
+    let mut result = [Val::Bool(false)];
+    func.call_concurrent(accessor, params, &mut result)
+        .await
+        .expect("calling the plugin");
+    let [result] = result;
+    result
+}
+
+#[tokio::test]
+async fn closures_handle_events_and_commands() {
+    let engine = engine();
+    let component = load(&engine);
+    let (mut store, instance) = instantiate(&engine, &component, State::default()).await;
+    let state = Arc::clone(store.data());
+    let init = export_func(&mut store, &instance, "init-plugin");
+    let on_load = export_func(&mut store, &instance, "on-load");
+    let handle_event = export_func(&mut store, &instance, "handle-event");
+    let command = export_func(&mut store, &instance, "handle-command");
+    let suggest = export_func(&mut store, &instance, "handle-command-suggestion");
+    store
+        .run_concurrent(async |accessor| {
+            init.call_concurrent(accessor, &[], &mut [])
+                .await
+                .expect("init");
+            call(accessor, &on_load, &[owned::<ContextResource>(accessor)]).await;
+            state.calls.lock().expect("calls").clear();
+
+            // The first blocking handler and the first command are the ones with a trait
+            let edit = state.id("blocking event", 1);
+            for (handler, message) in [
+                (state.id("event", 0), "hello"),
+                (state.id("event", 1), "removed"),
+                (edit, "quiet"),
+                (edit, "loud"),
+            ] {
+                state.chat.lock().expect("chat").0 = message.into();
+                let server = owned::<ServerResource>(accessor);
+                let params = [Val::U32(handler), server, owned::<EventResource>(accessor)];
+                handle_event
+                    .call_concurrent(accessor, &params, &mut [])
+                    .await
+                    .expect("event");
+            }
+            assert_eq!(*state.calls.lock().expect("calls"), ["watched hello"]);
+            // Only the handler that changed something wrote the event back
+            assert_eq!(*state.chat.lock().expect("chat"), ("LOUD".to_owned(), 1));
+
+            let id = Val::U32(state.id("command", 1));
+            let sender = owned::<SenderResource>(accessor);
+            let server = owned::<ServerResource>(accessor);
+            let params = [id, sender, server, owned::<ArgsResource>(accessor)];
+            let result = call(accessor, &command, &params).await;
+            assert!(
+                matches!(&result, Val::Result(Err(Some(error)))
+                    if matches!(&**error, Val::Variant(name, _) if name == "command-failed")),
+                "{result:?}"
+            );
+            assert_eq!(
+                *state.texts.lock().expect("texts").last().expect("text"),
+                "Only players can be healed"
+            );
+
+            let request = Val::Record(vec![
+                ("input".into(), Val::String("paint GR".into())),
+                ("cursor".into(), Val::U32(8)),
+                ("start".into(), Val::U32(6)),
+                ("remaining".into(), Val::String("GR".into())),
+            ]);
+            let id = Val::U32(state.id("suggestion", 1));
+            let sender = owned::<SenderResource>(accessor);
+            let params = [id, sender, owned::<ServerResource>(accessor), request];
+            let value = |value: &str| {
+                Val::Record(vec![
+                    ("value".into(), Val::String(value.into())),
+                    ("tooltip".into(), Val::Option(None)),
+                ])
+            };
+            assert_eq!(
+                call(accessor, &suggest, &params).await,
+                Val::Record(vec![
+                    ("start".into(), Val::U32(6)),
+                    ("length".into(), Val::U32(2)),
+                    (
+                        "values".into(),
+                        Val::List(vec![value("gray"), value("green")])
+                    ),
+                ])
+            );
+        })
+        .await
+        .expect("closures");
 }
 
 #[tokio::test]
@@ -794,14 +944,16 @@ async fn sdk_helpers_and_registered_callbacks_run_in_a_component() {
         assert_eq!(ipc_reply(&result[0]).as_deref(), Some(&b"helpers passed"[..]), "{:?}", result[0]);
         on_load.call_concurrent(accessor, &[owned::<ContextResource>(accessor)], &mut result).await.expect("load");
         assert!(matches!(&result[0], Val::Result(Ok(None))));
-        let id = |key| *state.ids.lock().expect("ids").get(key).expect("registered id");
+        let id = |key| state.id(key, 0);
+        // The tasks before these two were cancelled again
+        let last_id = |key| *state.ids.lock().expect("ids")[key].last().expect("registered id");
         command.call_concurrent(accessor, &[Val::U32(id("command")), owned::<SenderResource>(accessor), owned::<ServerResource>(accessor), owned::<ArgsResource>(accessor)], &mut result).await.expect("command");
         assert_eq!(result[0], Val::Result(Ok(Some(Box::new(Val::S32(1))))));
         let request = Val::Record(vec![("input".into(), Val::String("fixture f".into())), ("cursor".into(), Val::U32(9)), ("start".into(), Val::U32(8)), ("remaining".into(), Val::String("f".into()))]);
         suggest.call_concurrent(accessor, &[Val::U32(id("suggestion")), owned::<SenderResource>(accessor), owned::<ServerResource>(accessor), request], &mut result).await.expect("suggestions");
         assert!(matches!(&result[0], Val::Record(fields) if fields[0].1 == Val::U32(8) && fields[1].1 == Val::U32(1)));
         for key in ["task", "task", "repeating", "repeating"] {
-            task.call_concurrent(accessor, &[Val::U32(id(key)), owned::<ServerResource>(accessor)], &mut []).await.expect("task");
+            task.call_concurrent(accessor, &[Val::U32(last_id(key)), owned::<ServerResource>(accessor)], &mut []).await.expect("task");
         }
         for (index, hook) in ai.iter().enumerate() {
             let params = [Val::U32(0), owned::<ServerResource>(accessor), owned::<EntityResource>(accessor)];
@@ -879,7 +1031,8 @@ fn release_value(
                 ItemResource,
                 TextResource,
                 RecipeResource,
-                EnchantmentResource
+                EnchantmentResource,
+                EventResource
             );
             Err(wasmtime::Error::msg("unrecognized fixture resource"))
         }

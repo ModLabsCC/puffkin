@@ -4,12 +4,12 @@
 #![cfg(target_family = "wasm")]
 
 use puffkin_plugin_api::{
-    Context, EventPriority, Plugin, PluginMetadata, Result, Server,
+    Context, EventPriority, Plugin, PluginMetadata, Result, Server, TextComponent,
     ai::{AiGoal, register_ai_goal},
     commands::{CommandHandler, CommandSuggestionHandler},
     data_pack,
     display::EntityDisplayExt,
-    events::{EventHandler, EventRef, PlayerChatEvent},
+    events::{EventHandler, EventRef, PlayerChatEvent, unregister_event_handler},
     gametest::{register_async_test, register_entity_predicate, register_void_callback},
     host::{
         command::{
@@ -123,7 +123,7 @@ impl Plugin for Fixture {
 
     async fn on_load(&self, context: Context) -> Result<()> {
         use puffkin_plugin_api::{
-            ItemStack, ItemStackExt, PlayerCooldownExt, PlayerEnderChestExt, TextComponent,
+            ItemStack, ItemStackExt, PlayerCooldownExt, PlayerEnderChestExt,
             enchantment::EnchantmentBuilder, recipe::ShapedRecipeBuilder,
         };
         context.register_event_handler::<PlayerChatEvent, _>(
@@ -136,6 +136,7 @@ impl Plugin for Fixture {
         context
             .register_command(ping.then(node), "fixture.ping".to_string())
             .await;
+        register_closures(&context).await;
         let player = context
             .get_server()
             .get_player_by_name("fixture")
@@ -199,7 +200,7 @@ impl Plugin for Fixture {
         if sender == "helpers" {
             use puffkin_plugin_api::{
                 IntoBlockKey, IntoItemKey, ItemStack, ItemStackExt, PersistentDataHolder,
-                TextComponent, TransformationBuilder,
+                TransformationBuilder,
                 enchantment::EnchantmentBuilder,
                 forms::{FormResponse, SimpleFormBuilder},
                 recipe::{Ingredient, ShapedRecipeBuilder},
@@ -272,6 +273,37 @@ impl Plugin for Fixture {
             .await
             .map_err(|()| "ipc send failed".to_string())?
     }
+}
+
+async fn register_closures(context: &Context) {
+    // Captured state is borrowed by every call, without a clone for each of them
+    let prefix = String::from("watched");
+    context.listen::<PlayerChatEvent>(async move |server, chat| {
+        let text = TextComponent::text(&format!("{prefix} {}", chat.message));
+        server
+            .broadcast_message(text, TextComponent::text("Server"))
+            .await;
+    });
+    let removed = context.listen::<PlayerChatEvent>(|_server, _chat| async move {
+        scheduler::cancel_task(200);
+    });
+    assert!(unregister_event_handler(removed));
+    context.listen_mut::<PlayerChatEvent>(async |_server, chat| {
+        if chat.message == "loud" {
+            chat.message.make_ascii_uppercase();
+        }
+    });
+
+    let color = CommandNode::literal("color")
+        .suggest_from(async |_sender, _server, _request| ["gray", "green", "red"]);
+    let heal = Command::new(&["heal".into()], "Heals you").run(async |sender, _server, _args| {
+        let player = sender.as_player().ok_or("Only players can be healed")?;
+        player.set_health(20.0);
+        Ok(1)
+    });
+    context
+        .register_command(heal.then(color), "fixture.heal".into())
+        .await;
 }
 
 fn check_cancelled_tasks() -> Result<()> {
