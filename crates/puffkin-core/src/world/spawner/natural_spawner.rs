@@ -8,6 +8,7 @@ use crate::world::World;
 use crate::world::border::Worldborder;
 use crate::world::entity_list::EntityList;
 use crate::world::environment::EnvironmentAttributes;
+use crate::world::spawner::spawn_reach::{SpawnReach, SpawnReaches};
 use puffkin_data::biome::Spawner;
 use puffkin_data::block_properties::CampfireLikeProperties;
 use puffkin_data::chunk::Biome;
@@ -199,6 +200,22 @@ impl LocalMobCapCalculator {
         } else {
             f64::INFINITY
         }
+    }
+
+    /// Whether a player is close enough to any place that a group from `pos` can get to.
+    fn is_player_in_reach(&self, pos: &Vector3<f64>, reach: SpawnReach) -> bool {
+        let along_x = reach.drift + reach.player_distance;
+        let start = self.x.partition_point(|&x| x < pos.x - along_x);
+        let players = self.x[start..].iter().zip(&self.y[start..]);
+        let mut players = players
+            .zip(&self.z[start..])
+            .take_while(|((x, _), _)| **x <= pos.x + along_x);
+        players.any(|((x, y), z)| {
+            let dx = ((pos.x - x).abs() - reach.drift).max(0.0);
+            let dz = ((pos.z - z).abs() - reach.drift).max(0.0);
+            let dy = pos.y - y;
+            dx * dx + dy * dy + dz * dz <= reach.player_distance * reach.player_distance
+        })
     }
 
     fn nearest_player_distance_sq(&self, pos: &Vector3<f64>) -> f64 {
@@ -677,6 +694,7 @@ pub struct NaturalSpawner<'a> {
     border: Worldborder,
     /// Where players arrive in this world. Mobs keep away from there.
     spawn_point: Option<Vector3<f64>>,
+    reaches: Arc<SpawnReaches>,
     is_thundering: bool,
 }
 
@@ -704,6 +722,7 @@ impl<'a> NaturalSpawner<'a> {
             active_chunks,
             border,
             spawn_point,
+            reaches: SpawnReaches::current(),
             is_thundering: world.is_thundering(),
         }
     }
@@ -1156,7 +1175,7 @@ struct SpawnPlace {
 impl SpawnAttempt {
     const GROUPS: u8 = 3;
 
-    /// Returns `None` if the position it picks is in the ground.
+    /// Returns `None` if no mob can spawn around the position it picks.
     fn start(
         spawner: &NaturalSpawner,
         category: &'static MobCategory,
@@ -1166,6 +1185,15 @@ impl SpawnAttempt {
         let world = spawner.world;
         let start = get_random_pos_within(world.min_y, &chunk_pos, chunk, world.random());
         if start.0.y <= world.min_y {
+            return None;
+        }
+        // In a fixed order the attempt has to go on, because it draws numbers.
+        if !world.random.is_in_order()
+            && !spawner
+                .state
+                .local_mob_cap_calculator
+                .is_player_in_reach(&mob_position(&start), spawner.reaches.get(category))
+        {
             return None;
         }
         let (_, relative) = start.chunk_and_chunk_relative_position();
@@ -1294,7 +1322,7 @@ fn mob_position(pos: &BlockPos) -> Vector3<f64> {
     pos.0.to_f64().add_raw(0.5, 0.0, 0.5)
 }
 
-fn spawned_type(spawner: &Spawner) -> Option<&'static EntityType> {
+pub(super) fn spawned_type(spawner: &Spawner) -> Option<&'static EntityType> {
     EntityType::from_name(spawned_name(spawner))
 }
 
@@ -1699,6 +1727,24 @@ mod tests {
                 assert_eq!(
                     players.players_near(chunk_pos).count(),
                     positions.iter().filter(is_near).count()
+                );
+            }
+
+            for _ in 0..200 {
+                let pos = place();
+                let reach = |player_distance| SpawnReach {
+                    player_distance,
+                    drift: 7.0,
+                };
+                let drifts = || (-7..=7).map(f64::from);
+                let nearest = drifts()
+                    .flat_map(|x| drifts().map(move |z| pos.add_raw(x, 0.0, z)))
+                    .map(|pos| players.nearest_player_distance_sq(&pos).sqrt())
+                    .fold(f64::INFINITY, f64::min);
+                assert!(count == 0 || players.is_player_in_reach(&pos, reach(nearest + 0.001)));
+                // It also counts the places between these, which can be a bit closer.
+                assert!(
+                    !players.is_player_in_reach(&pos, reach((nearest.min(1e6) - 1.0).max(0.0)))
                 );
             }
 
