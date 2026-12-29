@@ -19,7 +19,7 @@ Jenkins makes them, and nobody has to do anything. When a build of `main` has pa
 - **Version:** each release counts up the last number. A pull request with a `!` in its title, such as `feat(plugin)!: …`, counts up the middle one. Use it when people have to change something to update. To choose a version yourself, raise `version` in `Cargo.toml` and run `cargo update --workspace`. The part after the `+` is the Minecraft version for Java and Bedrock.
 - **Release notes:** the titles of all pull requests of the types `feat`, `perf` and `fix`. So write a title that somebody who runs a server understands.
 - **Difference to other builds:** releases have full link-time optimization. Pull requests don't, because it takes a lot longer.
-- **Key:** the secret key is only on the build node, in `~/.puffkin/release.key`, and we keep a copy elsewhere. Servers only know [`release.pub`](crates/puffkin/release.pub). To replace the key, first publish a release that has the new `release.pub` and is still signed with the old key.
+- **Key:** the secret key is only on the build node, in `~/.puffkin/release.key`, and we keep a copy elsewhere. Servers only [install](README.md#updates) what is signed with it, and they know it by [`release.pub`](crates/puffkin/release.pub). To replace the key, first publish a release that has the new `release.pub` and is still signed with the old key.
 
 ## Coding guidelines
 

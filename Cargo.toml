@@ -38,6 +38,7 @@ members = [
     "crates/puffkin-protocol",
     "crates/puffkin-schematics",
     "crates/puffkin-test-support",
+    "crates/puffkin-updates",
     "crates/puffkin-util",
     "crates/puffkin-wasm-host",
     "crates/puffkin-wasm-link-events",
@@ -315,6 +316,7 @@ puffkin-plugin-macros = { path = "crates/puffkin-plugin-macros", default-feature
 puffkin-plugin-runtime = { path = "crates/puffkin-plugin-runtime", default-features = false }
 puffkin-protocol = { path = "crates/puffkin-protocol", default-features = false }
 puffkin-schematics = { path = "crates/puffkin-schematics", default-features = false }
+puffkin-updates = { path = "crates/puffkin-updates", default-features = false }
 puffkin-profiler = { path = "crates/puffkin-profiler", default-features = false }
 puffkin-test-support = { path = "crates/puffkin-test-support", default-features = false }
 puffkin-util = { path = "crates/puffkin-util", default-features = false }
@@ -401,6 +403,7 @@ soulshale-nbt = { git = "https://github.com/hthoene/soulshale", rev = "341fb4674
 soulshale-plugin-host = { git = "https://github.com/hthoene/soulshale", rev = "341fb4674125955acccc991b64ddb0de20367c42", default-features = false }
 log = { version = "0.4", default-features = false, features = ["std"] }
 tar = { version = "0.4.47", default-features = false }
+minisign-verify = { version = "0.3.2", default-features = false }
 
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 xxhash-rust = { version = "0.8", default-features = false, features = [

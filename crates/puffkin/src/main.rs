@@ -49,6 +49,8 @@ mod watchdog;
 static ALLOCATOR: puffkin_profiler::alloc::ProfilingAllocator =
     puffkin_profiler::alloc::ProfilingAllocator;
 
+const IS_RELEASE: bool = option_env!("PUFFKIN_RELEASE").is_some();
+
 static MAIN_THREAD: OnceLock<ThreadId> = OnceLock::new();
 
 #[expect(
@@ -105,11 +107,7 @@ async fn run() {
 /// Part of the signature of a release, see `ci/release.py`.
 #[expect(clippy::print_stdout, reason = "the answer to `--version`")]
 fn print_version() {
-    let release = if option_env!("PUFFKIN_RELEASE").is_some() {
-        "release, "
-    } else {
-        ""
-    };
+    let release = if IS_RELEASE { "release, " } else { "" };
     println!(
         "puffkin {} ({release}commit {})",
         env!("PUFFKIN_VERSION"),
@@ -119,7 +117,7 @@ fn print_version() {
 
 fn initialize_runtime() {
     let _ = MAIN_THREAD.set(thread::current().id());
-    set_version(env!("PUFFKIN_VERSION"));
+    set_version(env!("PUFFKIN_VERSION"), IS_RELEASE);
     set_commit(Commit {
         hash: env!("GIT_HASH"),
         full_hash: env!("GIT_HASH_FULL"),

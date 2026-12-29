@@ -177,6 +177,8 @@ pub async fn run(options: DedicatedServerOptions) {
         puffkin_axiom::register(&puffkin_server.server);
     }
     puffkin_schematics::register(&puffkin_server.server);
+    #[cfg(target_os = "linux")]
+    puffkin_updates::register(&puffkin_server.server);
     let bedrock_config = &puffkin_server.server.advanced_config.networking.bedrock;
     if bedrock_config.enabled && bedrock_config.skins.enabled {
         puffkin_bedrock_skins::register(&puffkin_server.server);
