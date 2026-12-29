@@ -166,7 +166,7 @@ Bedrock players see the skins and capes of Java players, and Java players see th
 
 ## License & Attribution
 
-Puffkin builds on the work of the [Pumpkin contributors](https://github.com/Pumpkin-MC/Pumpkin/graphs/contributors). The [original project documentation](https://github.com/Pumpkin-MC/Pumpkin/blob/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c/README.md) describes the server it started from.
+Puffkin builds on the work of the [Pumpkin contributors](https://github.com/Pumpkin-MC/Pumpkin/graphs/contributors). [Everybody who built it](https://puffcube.net/puffkin/contributors) is on our website, with the parts they worked on. The [original project documentation](https://github.com/Pumpkin-MC/Pumpkin/blob/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c/README.md) describes the server it started from.
 
 * **Puffkin Server**: Licensed under the [GNU General Public License v3.0 (GPLv3)](LICENSE).
 * **Plugin API (`puffkin-plugin-api` & `puffkin-plugin-wit`)**: Dual-licensed under [MIT](crates/puffkin-plugin-api/LICENSE-MIT) OR [Apache-2.0](crates/puffkin-plugin-api/LICENSE-APACHE) for maximum flexibility when writing plugins.
