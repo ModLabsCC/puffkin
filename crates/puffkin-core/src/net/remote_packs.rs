@@ -3,6 +3,7 @@
 
 use std::{
     borrow::Cow,
+    collections::HashMap,
     io::{Cursor, Read},
     sync::{Arc, LazyLock},
     time::Duration,
@@ -19,7 +20,10 @@ use tokio::sync::{Mutex, watch};
 use tracing::{info, warn};
 use uuid::Uuid;
 
-use super::java::resource_packs::MAX_PACK_SIZE_BYTES;
+use super::{
+    bedrock::mapped_items::{self, MappedItem, MappedItems},
+    java::resource_packs::MAX_PACK_SIZE_BYTES,
+};
 use crate::server::Server;
 
 /// `PackForge` only keeps the newest build, and clients refuse it with the hash of an older one.
@@ -46,6 +50,9 @@ pub struct PackList {
     /// Shown to Java players instead of the text in the settings, in `MiniMessage` format.
     pub prompt: String,
     pub packs: Vec<RemotePack>,
+    /// Items that look different on Bedrock with these packs.
+    #[serde(skip)]
+    pub items: Option<&'static MappedItems>,
 }
 
 /// What clients have to know about a pack.
@@ -56,6 +63,8 @@ pub struct RemotePack {
     pub required: bool,
     pub java: Option<JavaPack>,
     pub bedrock: Option<RemoteBedrockPack>,
+    /// Where the server gets the item mappings for Bedrock. Another version has another address.
+    pub items_url: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -88,6 +97,7 @@ impl From<BedrockPack> for RemoteBedrockPack {
 pub struct BedrockPacks {
     pub required: bool,
     pub packs: Vec<RemoteBedrockPack>,
+    pub items: Option<&'static MappedItems>,
 }
 
 #[derive(thiserror::Error, Debug)]
@@ -104,8 +114,8 @@ pub enum PackError {
     Zip(#[from] zip::result::ZipError),
     #[error("no manifest.json in the pack")]
     NoManifest,
-    #[error("invalid manifest.json: {0}")]
-    InvalidManifest(#[from] serde_json::Error),
+    #[error("invalid JSON in the pack: {0}")]
+    InvalidJson(#[from] serde_json::Error),
     #[error("{0}")]
     Io(#[from] std::io::Error),
     #[error("PackForge did not answer with a hash")]
@@ -119,10 +129,13 @@ struct Found<T> {
     value: T,
 }
 
+type Items = Arc<[&'static MappedItem]>;
+
 #[derive(Default)]
 struct Lookup {
     java: Option<Found<JavaPack>>,
     bedrock: Option<Found<RemoteBedrockPack>>,
+    items: Option<Found<Items>>,
     problem: Option<String>,
 }
 
@@ -132,6 +145,8 @@ struct Lookups {
     packs: Vec<Lookup>,
     list: Option<Found<PackList>>,
     list_problem: Option<String>,
+    /// Those of the packs in the list, by their address.
+    list_items: HashMap<String, Items>,
 }
 
 pub struct RemotePacks {
@@ -186,9 +201,11 @@ impl RemotePacks {
             packs: lookups,
             list,
             list_problem,
+            list_items,
         } = &mut *lookups;
         let mut current = PackList::default();
         let mut problems = Vec::new();
+        let mut items = Vec::new();
         for (pack, lookup) in self.packs.iter().zip(lookups) {
             let name = name(pack);
             let result = self.look_up(pack, lookup, anew).await;
@@ -199,18 +216,39 @@ impl RemotePacks {
                 required: pack.required,
                 java: lookup.java.as_ref().map(|java| java.value.clone()),
                 bedrock: lookup.bedrock.as_ref().map(|pack| pack.value.clone()),
+                items_url: String::new(),
             });
+            items.extend(lookup.items.as_ref().map(|items| items.value.clone()));
         }
         if !self.list_url.is_empty() {
             let read = async |response: Response| Ok(response.json().await?);
-            let result = fetch(&self.list_url, list, true, read).await;
-            report(&self.list_url, result, list_problem);
-            problems.extend(list_problem.clone());
+            let mut result = fetch(&self.list_url, list, true, read).await;
             if let Some(list) = list {
                 current.prompt.clone_from(&list.value.prompt);
                 current.packs.extend_from_slice(&list.value.packs);
+                let known = std::mem::take(list_items);
+                for pack in &list.value.packs {
+                    let url = &pack.items_url;
+                    if url.is_empty() {
+                        continue;
+                    }
+                    let found = match known.get(url) {
+                        Some(found) => Ok(found.clone()),
+                        None => download_items(url).await,
+                    };
+                    match found {
+                        Ok(found) => {
+                            items.push(found.clone());
+                            list_items.insert(url.clone(), found);
+                        }
+                        Err(err) => result = result.and(Err(err)),
+                    }
+                }
             }
+            report(&self.list_url, result, list_problem);
+            problems.extend(list_problem.clone());
         }
+        current.items = self.combine(items);
         self.found.send_if_modified(|found| {
             let changed = found.as_deref() != Some(&current);
             if changed {
@@ -269,11 +307,31 @@ impl RemotePacks {
         match fetch(&url, &mut lookup.bedrock, anew, read).await {
             // Most packs are only for Java
             Err(PackError::Missing) => {
-                lookup.bedrock = None;
+                (lookup.bedrock, lookup.items) = (None, None);
+                return Ok(());
+            }
+            result => result?,
+        }
+        let url = format!("{base}/serve/{name}.mappings.zip");
+        match fetch(&url, &mut lookup.items, anew, read_items).await {
+            Err(PackError::Missing) => {
+                lookup.items = None;
                 Ok(())
             }
             result => result,
         }
+    }
+
+    /// Keeps the last answer while the items stay the same, because it is never freed: packets
+    /// for players who joined with it are made with it.
+    fn combine(&self, items: Vec<Items>) -> Option<&'static MappedItems> {
+        let known = self.known();
+        let new = MappedItems::new(items.iter().map(|items| &**items));
+        if new.items.is_empty() {
+            return None;
+        }
+        let same = known.items.filter(|known| known.has_the_items_of(&new));
+        same.or_else(|| Some(Box::leak(Box::new(new))))
     }
 
     /// Looks for new versions until the server stops, and tells the players about them.
@@ -402,6 +460,19 @@ pub async fn download_pack(url: &str) -> Result<Vec<u8>, PackError> {
     read_all(response).await
 }
 
+async fn download_items(url: &str) -> Result<Items, PackError> {
+    read_items(CLIENT.get(url).send().await?.error_for_status()?).await
+}
+
+async fn read_items(response: Response) -> Result<Items, PackError> {
+    let url = response.url().clone();
+    let (items, left_out) = mapped_items::read(&read_all(response).await?)?;
+    if left_out > 0 {
+        warn!("Bedrock players see the usual look of {left_out} items from {url}");
+    }
+    Ok(items.into())
+}
+
 async fn read_all(response: Response) -> Result<Vec<u8>, PackError> {
     let mut data = Vec::new();
     download(response, |chunk| data.extend_from_slice(chunk)).await?;
@@ -467,13 +538,16 @@ impl Server {
         let mut offered = BedrockPacks {
             required: config.force,
             packs: Vec::new(),
+            items: None,
         };
         if config.enabled {
             let packs = config.packs.iter().cloned();
             offered.packs.extend(packs.map(RemoteBedrockPack::from));
         }
         if let Some(remote) = self.remote_packs.get() {
-            for remote in &remote.current().await.packs {
+            let remote = remote.current().await;
+            offered.items = remote.items;
+            for remote in &remote.packs {
                 let Some(new) = &remote.bedrock else { continue };
                 let id = new.pack.uuid;
                 if offered.packs.iter().all(|known| known.pack.uuid != id) {
@@ -488,7 +562,7 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::HashMap, io::Write, net::Ipv4Addr};
+    use std::{io::Write, net::Ipv4Addr};
 
     use axum::{
         Router,
@@ -498,9 +572,10 @@ mod tests {
         response::IntoResponse,
         routing::get,
     };
+    use serde_json::json;
     use zip::{ZipWriter, write::SimpleFileOptions};
 
-    use super::*;
+    use super::{super::bedrock::mapped_items::tests::zipped, *};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -638,6 +713,68 @@ mod tests {
         web.put("sha/sky", "", None);
         assert_eq!(remote.refresh(false).await.len(), 1);
         assert_eq!(remote.current().await, newest);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn items_look_different_with_the_packs() -> TestResult {
+        let web = Web::default();
+        let url = web.start().await?;
+        let look = |base: &str, name: &str| {
+            zipped(&json!({ base: [{ "bedrock_identifier": name, "model": base }] }))
+        };
+        web.put("sha/sky", "a".repeat(40), None);
+        web.put("serve/sky.mcpack", mcpack("[1, 0, 0]")?, Some("\"1\""));
+        web.put(
+            "list",
+            format!(r#"{{"packs":[{{"items_url":"{url}/items?1"}}]}}"#),
+            None,
+        );
+        web.put("items", look("minecraft:stick", "remote_test:wand"), None);
+        let remote = RemotePacks::new(&ResourcePackConfig {
+            packs: vec![LinkedPack {
+                packforge: "sky".into(),
+                ..Default::default()
+            }],
+            packforge_url: url.clone(),
+            list_url: format!("{url}/list"),
+            ..Default::default()
+        })
+        .ok_or("no packs")?;
+        let names = async || {
+            let items = remote.current().await.items;
+            let items = items.map_or(&[][..], |items| &items.items);
+            items
+                .iter()
+                .map(|item| &*item.look.name)
+                .collect::<Vec<_>>()
+        };
+
+        assert!(remote.refresh(false).await.is_empty());
+        assert_eq!(names().await, ["remote_test:wand"]);
+
+        let sky = look("minecraft:paper", "remote_test:note");
+        web.put("serve/sky.mappings.zip", sky, Some("\"1\""));
+        assert!(remote.refresh(false).await.is_empty());
+        assert_eq!(names().await, ["remote_test:note", "remote_test:wand"]);
+        let first = remote.current().await;
+        web.downloads();
+        assert!(remote.refresh(false).await.is_empty());
+        assert_eq!(web.downloads(), ["sha/sky", "list"]);
+        assert_eq!(remote.current().await, first);
+
+        // The address changes with the file
+        web.put(
+            "list",
+            format!(r#"{{"packs":[{{"items_url":"{url}/items?2"}}]}}"#),
+            None,
+        );
+        web.put("items", "PK broken", None);
+        assert_eq!(remote.refresh(false).await.len(), 1);
+        assert_eq!(names().await, ["remote_test:note"]);
+        web.put("items", look("minecraft:stick", "remote_test:staff"), None);
+        assert!(remote.refresh(false).await.is_empty());
+        assert_eq!(names().await, ["remote_test:note", "remote_test:staff"]);
         Ok(())
     }
 

@@ -134,6 +134,7 @@ bedrock_url = "https://example.com/pack.mcpack"
 
 - `packforge` is the name of a pack on [PackForge](https://packforge.cc). Java and Bedrock players each get the build for their game. No plugin is needed. `packforge_url` under `[resource_pack]` is for a PackForge of your own.
 - The server looks for new versions every 30 seconds and offers them to Java players who are already in the game. Bedrock players get them the next time they join.
+- Items that get another look from a PackForge pack have it for Bedrock players too, through the item mappings that PackForge makes with its Bedrock build. [What is missing](docs/bedrock-displays.md#items-from-packforge)
 - `url` needs no hash, because the server downloads the pack once to work it out. Set `sha1` to skip that. The server only notices another file behind the same link if its web server sends an `ETag` or `Last-Modified` header, or after `/resourcepack reload`.
 - These packs go below those in `resource_packs/`. If a pack cannot be looked up, players get the version found last, and the log says why.
 - `list_url` is the address of a JSON list with more packs. Hosts use it to give several servers the same packs.
