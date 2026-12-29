@@ -29,9 +29,7 @@ pub struct CachedChunkBiomeResolver {
     /// Only set for the corners of mixed cells, and empty if there are none.
     fiddle: Box<[[f64; 3]]>,
     y_size: usize,
-    min_quart_x: i32,
     min_quart_y: i32,
-    min_quart_z: i32,
 }
 
 /// Where all biome cells around a block of a chunk agree, so that no distances decide its biome.
@@ -107,9 +105,7 @@ impl CachedChunkBiomeResolver {
                 mixed_cells: Box::default(),
                 fiddle: Box::default(),
                 y_size,
-                min_quart_x,
                 min_quart_y,
-                min_quart_z,
             };
         }
         let mut noise_biomes = vec![0u8; SIZE * y_size * SIZE].into_boxed_slice();
@@ -215,9 +211,7 @@ impl CachedChunkBiomeResolver {
             mixed_cells,
             fiddle,
             y_size,
-            min_quart_x,
             min_quart_y,
-            min_quart_z,
         }
     }
 
@@ -335,19 +329,17 @@ impl CachedChunkBiomeResolver {
         }
 
         let mut biomes = [[[[0u8; CELL]; CELLS]; CELLS * CELL]; CELLS * CELL];
-        for quart_x in 0..CELLS {
-            for quart_z in 0..CELLS {
-                for quart_y in 0..CELLS {
-                    let cell = [quart_x, first_layer + quart_y, quart_z];
-                    let cell_biomes = self.uniform_cell(cell).map_or_else(
-                        || self.blend_cell(cell),
-                        |biome| [[[biome; CELL]; CELL]; CELL],
-                    );
-                    for (y, layer) in cell_biomes.iter().enumerate() {
-                        for (z, row) in layer.iter().enumerate() {
-                            biomes[quart_y * CELL + y][quart_z * CELL + z][quart_x] = *row;
-                        }
-                    }
+        for index in 0..CELLS * CELLS * CELLS {
+            let [quart_x, quart_y, quart_z] =
+                [CELLS * CELLS, CELLS, 1].map(|step| index / step % CELLS);
+            let cell = [quart_x, first_layer + quart_y, quart_z];
+            let cell_biomes = self.uniform_cell(cell).map_or_else(
+                || self.blend_cell(cell),
+                |biome| [[[biome; CELL]; CELL]; CELL],
+            );
+            for (y, layer) in cell_biomes.iter().enumerate() {
+                for (z, row) in layer.iter().enumerate() {
+                    biomes[quart_y * CELL + y][quart_z * CELL + z][quart_x] = *row;
                 }
             }
         }
@@ -434,6 +426,7 @@ mod tests {
 
     const SECTIONS: usize = 3;
     const SEED: i64 = 0x1234_5678_9abc_def0;
+    const MIN_QUART: [i32; 3] = [-5, -17, 7];
 
     /// Vanilla's `BiomeManager.getBiome`.
     fn biome_at(resolver: &CachedChunkBiomeResolver, x: i32, y: i32, z: i32) -> u8 {
@@ -457,9 +450,9 @@ mod tests {
         }
         let [x, y, z] = nearest.1;
         resolver.noise_biome(
-            (x - resolver.min_quart_x) as usize,
-            (y - resolver.min_quart_y) as usize,
-            (z - resolver.min_quart_z) as usize,
+            (x - MIN_QUART[0]) as usize,
+            (y - MIN_QUART[1]) as usize,
+            (z - MIN_QUART[2]) as usize,
         )
     }
 
@@ -470,8 +463,7 @@ mod tests {
             let (column, y) = (index / y_size, index % y_size);
             *biome = noise_biome(column / SIZE, y, column % SIZE);
         }
-        let min_quart = [-5, -17, 7];
-        CachedChunkBiomeResolver::from_noise_biomes(noise_biomes, y_size, min_quart, SEED)
+        CachedChunkBiomeResolver::from_noise_biomes(noise_biomes, y_size, MIN_QUART, SEED)
     }
 
     #[test]
@@ -488,12 +480,7 @@ mod tests {
             resolver(|x, y, z| (random(x, y, z) % 200) as u8),
         ];
         for resolver in resolvers {
-            let min = [
-                resolver.min_quart_x,
-                resolver.min_quart_y,
-                resolver.min_quart_z,
-            ]
-            .map(|quart| (quart + MARGIN) << 2);
+            let min = MIN_QUART.map(|quart| (quart + MARGIN) << 2);
             for (index, section) in resolver.fill_sections().iter().enumerate() {
                 let expected = SectionBiomePalette::from_fn(|x, y, z| {
                     biome_at(

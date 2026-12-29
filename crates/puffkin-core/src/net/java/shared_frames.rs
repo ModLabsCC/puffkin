@@ -11,7 +11,7 @@ use puffkin_protocol::{
 use tokio::sync::SetOnce;
 
 /// Everything that decides which bytes a connection writes for a chunk.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct FrameFormat {
     pub compression: Option<(CompressionThreshold, CompressionLevel)>,
     pub translator: Option<ChunkTranslator>,
