@@ -297,10 +297,8 @@ impl ProtoChunk {
     /// Vanilla's `NoiseColumn.getCeilingBelowIndex`.
     fn ceiling_below(&self, pos: &Vector3<i32>) -> i32 {
         let mut solid = self.get_block_state(pos);
-        (i32::from(self.bottom_y())..pos.y)
-            .rev()
-            .find(|&y| {
-                let id = self.get_block_state(&Vector3::new(pos.x, y, pos.z));
+        self.blocks_below_solid(pos)
+            .find(|&(_, id)| {
                 if id == solid {
                     return false;
                 }
@@ -308,6 +306,6 @@ impl ProtoChunk {
                 let state = id.to_state();
                 state.is_air() || state.is_liquid()
             })
-            .map_or(WAY_BELOW_MIN_Y, |y| y + 1)
+            .map_or(WAY_BELOW_MIN_Y, |(y, _)| y + 1)
     }
 }
