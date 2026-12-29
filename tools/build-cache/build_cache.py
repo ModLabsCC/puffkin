@@ -14,7 +14,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 # Not in AppData, because Windows gives packaged apps their own view of that folder.
-CACHE = Path.home() / ".cache" / "puffkin-build"
+DEFAULT_CACHE = Path.home() / ".cache" / "puffkin-build"
+CACHE = Path(os.environ.get("PUFFKIN_BUILD_CACHE") or DEFAULT_CACHE).absolute()
 SHARED = CACHE / "src"
 DEFAULT_COMMAND = ["build", "--locked", "-p", "puffkin"]
 # Files the build needs that are not in the repository, and the script that downloads them if they
