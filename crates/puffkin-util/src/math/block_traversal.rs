@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use super::{
     boundingbox::BoundingBox,
@@ -54,17 +54,6 @@ pub fn between_corners_in_direction(
     })
 }
 
-fn blocks_in_direction(
-    bounding_box: &BoundingBox,
-    direction: Vector3<f64>,
-) -> impl Iterator<Item = BlockPos> {
-    between_corners_in_direction(
-        BlockPos::floored_v(bounding_box.min),
-        BlockPos::floored_v(bounding_box.max),
-        direction,
-    )
-}
-
 /// Visits every block a box touches on its way, together with the step it is reached in, until
 /// `visitor` returns `false` (`BlockGetter.forEachBlockIntersectedBetween`). Returns whether all
 /// blocks were visited.
@@ -84,35 +73,39 @@ pub fn for_each_block_intersected_between(
     }
 
     let box_at_start = box_at_target.shift(travel * -1.0);
-    if BlockPos::floored_v(box_at_start.min) == BlockPos::floored_v(box_at_target.min)
-        && BlockPos::floored_v(box_at_start.max) == BlockPos::floored_v(box_at_target.max)
-    {
+    let start = [box_at_start.min, box_at_start.max].map(BlockPos::floored_v);
+    let target = [box_at_target.min, box_at_target.max].map(BlockPos::floored_v);
+    if !between_corners_in_direction(start[0], start[1], travel).all(|pos| visitor(pos, 0)) {
+        return false;
+    }
+    if start == target {
         // Every block on the way is already one of these.
-        return blocks_in_direction(box_at_target, travel).all(|pos| visitor(pos, 0));
+        return true;
     }
 
-    let mut visited = HashSet::new();
-    for pos in blocks_in_direction(&box_at_start, travel) {
-        if !visitor(pos, 0) {
-            return false;
-        }
-        visited.insert(pos);
-    }
-
-    let Some(steps) = visit_blocks_along_travel(&mut visited, travel, box_at_target, &mut visitor)
-    else {
+    // A shrunk box can be inside out.
+    let is_at_start = |pos: &BlockPos| {
+        [Axis::X, Axis::Y, Axis::Z].into_iter().all(|axis| {
+            let (a, b) = (start[0].0.get_axis(axis), start[1].0.get_axis(axis));
+            (a.min(b)..=a.max(b)).contains(&pos.0.get_axis(axis))
+        })
+    };
+    // The blocks on the way that are not at the start.
+    let mut visited = FxHashSet::default();
+    let is_new = |pos| !is_at_start(&pos) && visited.insert(pos);
+    let Some(steps) = visit_blocks_along_travel(is_new, travel, box_at_target, &mut visitor) else {
         return false;
     };
 
-    blocks_in_direction(box_at_target, travel)
-        .all(|pos| !visited.insert(pos) || visitor(pos, steps + 1))
+    between_corners_in_direction(target[0], target[1], travel)
+        .all(|pos| is_at_start(&pos) || visited.contains(&pos) || visitor(pos, steps + 1))
 }
 
 /// Follows the corner that is furthest ahead and visits the blocks of the box behind it
 /// (`BlockGetter.addCollisionsAlongTravel`). Returns the number of steps, or `None` if the
-/// visitor stopped.
+/// visitor stopped. `is_new` tells whether a block was not visited before.
 fn visit_blocks_along_travel(
-    visited: &mut HashSet<BlockPos>,
+    mut is_new: impl FnMut(BlockPos) -> bool,
     travel: Vector3<f64>,
     box_at_target: &BoundingBox,
     visitor: &mut impl FnMut(BlockPos, i32) -> bool,
@@ -173,7 +166,7 @@ fn visit_blocks_along_travel(
             opposite.0.set_axis(axis, behind.floor() as i32);
         }
         for pos in between_corners_in_direction(block, opposite, travel) {
-            if visited.insert(pos) && !visitor(pos, steps) {
+            if is_new(pos) && !visitor(pos, steps) {
                 return None;
             }
         }
@@ -197,7 +190,10 @@ fn furthest_corner(direction: Vector3<f64>) -> Vector3<f64> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::*;
+    use crate::random::{RandomImpl, legacy_rand::LegacyRand};
 
     fn visited(from: Vector3<f64>, to: Vector3<f64>, width: f64) -> Vec<(BlockPos, i32)> {
         let half = Vector3::new(width / 2.0, 0.0, width / 2.0);
@@ -245,6 +241,24 @@ mod tests {
             blocks,
             [(BlockPos::new(1, 0, 0), 0), (BlockPos::new(0, 0, 0), 0)]
         );
+    }
+
+    /// No block comes twice, not even if the box is so thin that shrinking turned it inside out.
+    #[test]
+    fn a_move_visits_every_block_once() {
+        let mut random = LegacyRand::from_seed(1);
+        for round in 0..20_000 {
+            let mut position = || random.next_f64() * 6.0 - 3.0;
+            let from = Vector3::new(position(), position(), position());
+            let to = Vector3::new(position(), position(), position());
+            let width = [-2.0e-5, 0.25, 0.98, 1.0, 2.5][round % 5];
+            let blocks = visited(from, to, width);
+            let positions: HashSet<_> = blocks.iter().map(|(pos, _)| *pos).collect();
+            assert_eq!(positions.len(), blocks.len(), "from {from:?} to {to:?}");
+            assert!(positions.contains(&BlockPos::floored_v(from)));
+            assert!(positions.contains(&BlockPos::floored_v(to)));
+            assert!(blocks.is_sorted_by_key(|(_, step)| *step));
+        }
     }
 
     #[test]

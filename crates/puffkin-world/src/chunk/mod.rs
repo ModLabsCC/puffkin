@@ -12,6 +12,7 @@ use puffkin_util::HeightMap;
 use puffkin_util::math::position::BlockPos;
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use std::cell::OnceCell;
 use std::sync::RwLock;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicU64;
@@ -1226,17 +1227,22 @@ impl ChunkData {
         let y = relative_y as i32 + min_y;
         let z = relative_z as i32;
 
-        // One sections guard for the walk, instead of one per block read.
-        self.section.with_blocks(|sections| {
-            heightmap.update_all(x, y, z, block_state, min_y, |y_at| {
-                let local_y = (y_at - min_y) as usize;
-                let id = sections
-                    .get(local_y / BlockPalette::SIZE)
-                    .map_or(BlockStateId::AIR, |section| {
-                        section.get(relative_x, local_y % BlockPalette::SIZE, relative_z)
-                    });
-                BlockState::from_id(id)
+        // One sections guard for the walk, instead of one per block read. Most changes need none.
+        let sections = OnceCell::new();
+        heightmap.update_all(x, y, z, block_state, min_y, |y_at| {
+            let sections = sections.get_or_init(|| {
+                self.section
+                    .block_sections
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
             });
+            let local_y = (y_at - min_y) as usize;
+            let id = sections
+                .get(local_y / BlockPalette::SIZE)
+                .map_or(BlockStateId::AIR, |section| {
+                    section.get(relative_x, local_y % BlockPalette::SIZE, relative_z)
+                });
+            BlockState::from_id(id)
         });
     }
 

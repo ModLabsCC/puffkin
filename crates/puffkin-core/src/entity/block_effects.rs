@@ -2,6 +2,7 @@
 
 use crate::block::common::fire;
 use std::{
+    cell::OnceCell,
     mem::take,
     sync::{Arc, atomic::Ordering::Relaxed},
 };
@@ -20,7 +21,10 @@ use puffkin_util::math::{
 use rustc_hash::FxHashSet;
 
 use super::{Entity, EntityBase};
-use crate::{server::Server, world::World};
+use crate::{
+    server::Server,
+    world::{World, surroundings::BlocksInBox},
+};
 
 /// How many moves of one tick are remembered. Older ones are joined.
 const MAX_MOVEMENTS_PER_TICK: usize = 100;
@@ -194,7 +198,9 @@ struct InsideBlockWalk<'a> {
     entity: &'a Entity,
     caller: &'a dyn EntityBase,
     world: &'a Arc<World>,
-    server: Option<Arc<Server>>,
+    server: OnceCell<Option<Arc<Server>>>,
+    /// The blocks on the way, until the reaction of one could have changed them.
+    blocks: Option<BlocksInBox<'a>>,
     /// The entity's box as if it stood at the origin.
     box_at_origin: BoundingBox,
     visited: FxHashSet<BlockPos>,
@@ -227,7 +233,11 @@ impl InsideBlockWalk<'_> {
         to: Vector3<f64>,
         box_at_target: &BoundingBox,
     ) {
-        let (block, state) = self.world.get_block_and_state(&pos);
+        let state_id = self.blocks.as_ref().map_or_else(
+            || self.world.get_block_state_id(&pos),
+            |blocks| blocks.get(&pos),
+        );
+        let (block, state) = BlockState::from_id_with_block(state_id);
         if state.is_air() {
             return;
         }
@@ -256,7 +266,8 @@ impl InsideBlockWalk<'_> {
             let is_precise = from.squared_distance_to_vec(&to) > FAR_MOVEMENT_SQUARED
                 || box_at_target.intersects(&BoundingBox::from_block(&pos));
             self.effects.advance_step(step);
-            if let Some(server) = &self.server {
+            let server = self.server.get_or_init(|| self.world.server.upgrade());
+            if let Some(server) = server {
                 self.reacted |= registry.on_entity_collision(
                     block,
                     self.world,
@@ -270,6 +281,7 @@ impl InsideBlockWalk<'_> {
             }
             self.caller
                 .on_inside_block(block, state, &|| passes_through(&shape_in_world, from, to));
+            self.blocks = None;
         }
         if inside_fluid {
             self.reacted = true;
@@ -280,6 +292,30 @@ impl InsideBlockWalk<'_> {
             registry.on_entity_collision_fluid(fluid, &mut self.effects);
         }
     }
+}
+
+/// The lowest and the highest corner of the blocks that a box touches on these moves, which are
+/// all that [`InsideBlockWalk::check`] visits.
+fn blocks_on_the_way(
+    box_at_origin: &BoundingBox,
+    movements: &[Movement],
+) -> Option<(BlockPos, BlockPos)> {
+    // The box is shrunk by as much as the walk can look past it, unless that turns it inside out.
+    let size = box_at_origin.max - box_at_origin.min;
+    let is_thin = size.x.min(size.y).min(size.z) < 2.0 * INSIDE_MARGIN;
+    let margin = if is_thin { 2.0 * INSIDE_MARGIN } else { 0.0 };
+    let box_at_origin = box_at_origin.contract_all(-margin);
+    let way = movements
+        .iter()
+        .map(|movement| {
+            let (from, to) = (movement.from, movement.to);
+            box_at_origin.shift(from).minmax(&box_at_origin.shift(to))
+        })
+        .reduce(|way, bounds| way.minmax(&bounds))?;
+    Some((
+        BlockPos::floored_v(way.min),
+        BlockPos(BlockPos::ceiled_v(way.max).0.sub_raw(1, 1, 1)),
+    ))
 }
 
 /// Whether the segment passes through `shape` (vanilla `VoxelShape.clip`).
@@ -399,7 +435,7 @@ impl Entity {
         if !caller.is_affected_by_blocks() {
             return true;
         }
-        let world = self.world.load_full();
+        let world = self.world.load();
         let on_pos = self.get_on_pos_legacy();
         let (on_block, on_state) = world.get_block_and_state(&on_pos);
         let mut reacted = self.on_ground.load(Relaxed)
@@ -410,9 +446,16 @@ impl Entity {
         let was_on_fire = caller.is_on_fire();
         let was_freezing = self.get_frozen_ticks() > 0;
         let previous_fire_ticks = self.fire_ticks.load(Relaxed);
-        let inside = self.check_inside_blocks(caller, &world, movements);
-        reacted |= inside.reacted;
-        inside.effects.apply_to(caller);
+        let box_at_origin = self.bounding_box.load().shift(self.pos.load() * -1.0);
+        if let Some((min, max)) = blocks_on_the_way(&box_at_origin, movements) {
+            let blocks = world.read_box(min, max);
+            if !blocks.is_air() {
+                let inside =
+                    self.check_inside_blocks(caller, &world, box_at_origin, blocks, movements);
+                reacted |= inside.reacted;
+                inside.effects.apply_to(caller);
+            }
+        }
 
         if accumulate_fall_distance && !caller.is_client_authoritative() {
             let fallen = movements
@@ -444,14 +487,17 @@ impl Entity {
         &'a self,
         caller: &'a dyn EntityBase,
         world: &'a Arc<World>,
+        box_at_origin: BoundingBox,
+        blocks: BlocksInBox<'a>,
         movements: &[Movement],
     ) -> InsideBlockWalk<'a> {
         let mut walk = InsideBlockWalk {
             entity: self,
             caller,
             world,
-            server: world.server.upgrade(),
-            box_at_origin: self.bounding_box.load().shift(self.pos.load() * -1.0),
+            server: OnceCell::new(),
+            blocks: Some(blocks),
+            box_at_origin,
             visited: FxHashSet::default(),
             effects: InsideBlockEffects::default(),
             reacted: false,
@@ -510,5 +556,65 @@ impl Entity {
         } else {
             1.0
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use puffkin_util::random::{RandomImpl, legacy_rand::LegacyRand};
+
+    use super::*;
+
+    /// An entity skips the blocks on its way if they are air, so there must be no others.
+    #[test]
+    fn a_move_touches_no_other_blocks_than_those_on_the_way() {
+        const SIZES: [(f32, f32); 6] = [
+            (0.0, 0.0),
+            (0.25, 0.25),
+            (0.98, 0.98),
+            (0.6, 1.8),
+            (1.0, 1.0),
+            (4.0, 4.0),
+        ];
+        let mut random = LegacyRand::from_seed(1);
+        let mut touched = 0;
+        for round in 0..60_000 {
+            let (width, height) = SIZES[round % SIZES.len()];
+            let (half, height) = (f64::from(width) / 2.0, f64::from(height));
+            let origin = if round % 4 == 0 { 29_999_000.0 } else { 0.0 };
+            // Boxes that touch the sides of blocks are where rounding would matter.
+            let mut side = |size: f64| {
+                let block = origin + f64::from(random.next_bounded_i32(5) - 2);
+                match random.next_bounded_i32(6) {
+                    0 => block,
+                    1 => block + size,
+                    2 => block - size,
+                    3 => block + size + INSIDE_MARGIN,
+                    4 => block - size - INSIDE_MARGIN,
+                    _ => block + random.next_f64(),
+                }
+            };
+            let from = Vector3::new(side(half), side(height), side(half));
+            let to = Vector3::new(side(half), side(height), side(half));
+            let box_at_origin = BoundingBox::new(
+                Vector3::new(-half, 0.0, -half),
+                Vector3::new(half, height, half),
+            );
+            let movement = Movement::direct(from, to);
+            let (min, max) = blocks_on_the_way(&box_at_origin, &[movement]).unwrap();
+            let box_at_target = box_at_origin.shift(to).contract_all(INSIDE_MARGIN);
+            for_each_block_intersected_between(from, to, &box_at_target, |pos, _| {
+                let is_on_the_way = (min.0.x..=max.0.x).contains(&pos.0.x)
+                    && (min.0.y..=max.0.y).contains(&pos.0.y)
+                    && (min.0.z..=max.0.z).contains(&pos.0.z);
+                assert!(
+                    is_on_the_way,
+                    "{pos:?} from {from:?} to {to:?}, {width} wide"
+                );
+                touched += 1;
+                true
+            });
+        }
+        assert!(touched > 100_000);
     }
 }

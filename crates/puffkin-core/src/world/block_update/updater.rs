@@ -5,15 +5,16 @@
 //! their world by slot instead of holding an `Arc` each.
 
 use std::cell::{Cell, RefCell};
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
-use arc_swap::ArcSwap;
+use arc_swap::{ArcSwap, Cache};
 
 use puffkin_data::{Block, BlockDirection, BlockId, BlockStateId};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;
 use tracing::error;
 
+use super::settled::Settled;
 use crate::plugin::{
     HandlerMap,
     api::events::{Payload, block::block_physics::BlockPhysicsEvent},
@@ -89,6 +90,8 @@ struct UpdateStack<W> {
     limit: usize,
     gave_up: bool,
     running: bool,
+    /// In the world that started the cascade.
+    settled: Settled,
 }
 
 impl<W: Clone + SameWorld> UpdateStack<W> {
@@ -101,6 +104,7 @@ impl<W: Clone + SameWorld> UpdateStack<W> {
             limit,
             gave_up: false,
             running: false,
+            settled: Settled::new(),
         }
     }
 
@@ -144,7 +148,14 @@ impl<W: Clone + SameWorld> UpdateStack<W> {
 
     fn promote_staged(&mut self) {
         // pass in newly submitted updates to be run before older siblings
-        self.remaining.extend(self.staged.drain(..).rev());
+        if !self.staged.is_empty() {
+            self.remaining.extend(self.staged.drain(..).rev());
+        }
+    }
+
+    fn next(&mut self) -> Option<QueuedUpdate> {
+        self.promote_staged();
+        self.remaining.pop()
     }
 
     /// Ends the cascade but keeps the buffers.
@@ -155,6 +166,31 @@ impl<W: Clone + SameWorld> UpdateStack<W> {
         self.submitted = 0;
         self.gave_up = false;
         self.running = false;
+    }
+}
+
+impl UpdateStack<Arc<World>> {
+    /// The next update that can do something.
+    fn next_effective(&mut self, root: &World) -> Option<QueuedUpdate> {
+        loop {
+            let update = self.next()?;
+            let is_settled = update.world == 0
+                && matches!(update.kind, UpdateKind::Neighbor { .. })
+                && self.settled.contains(
+                    &update.kind.position(),
+                    root.block_changes.load(Ordering::Acquire),
+                )
+                && !physics_listeners(&root.plugin_handlers);
+            if !is_settled {
+                return Some(update);
+            }
+        }
+    }
+
+    /// The settled positions, if this cascade started in `world`.
+    fn settled_in(&mut self, world: &World) -> Option<&mut Settled> {
+        let root = self.worlds.first()?;
+        (self.running && std::ptr::eq(Arc::as_ptr(root), world)).then_some(&mut self.settled)
     }
 }
 
@@ -171,9 +207,10 @@ thread_local! {
 /// Caches whether `BlockPhysicsEvent` has listeners until the handler map changes, so each
 /// update costs one atomic load instead of a map lookup.
 struct PhysicsListeners {
-    handlers: Arc<ArcSwap<HandlerMap>>,
-    /// The map `listening` was read from; held so its address can't be reused.
-    seen: Option<Arc<HandlerMap>>,
+    handlers: Cache<Arc<ArcSwap<HandlerMap>>, Arc<HandlerMap>>,
+    /// The map `listening` was read from. The cache holds it until it has the next one, so its
+    /// address can't be reused.
+    seen: *const HandlerMap,
     listening: bool,
 }
 
@@ -194,21 +231,20 @@ impl Drop for CascadeGuard {
 
 /// Whether a plugin listens for `BlockPhysicsEvent` right now. A listener registered during
 /// the cascade counts from the next update on. Vanilla has no such event.
-pub(super) fn physics_listeners() -> bool {
+pub(super) fn physics_listeners(handlers: &Arc<ArcSwap<HandlerMap>>) -> bool {
     PHYSICS_LISTENERS.with_borrow_mut(|cache| {
-        let Some(cache) = cache else {
-            return false;
-        };
+        // Most cascades are single shape updates, which don't ask.
+        let cache = cache.get_or_insert_with(|| PhysicsListeners {
+            handlers: Cache::new(Arc::clone(handlers)),
+            seen: std::ptr::null(),
+            listening: false,
+        });
         let current = cache.handlers.load();
-        if !cache
-            .seen
-            .as_ref()
-            .is_some_and(|seen| Arc::ptr_eq(seen, &current))
-        {
+        if cache.seen != Arc::as_ptr(current) {
             cache.listening = current
                 .get(BlockPhysicsEvent::get_name_static())
                 .is_some_and(|handlers| !handlers.is_empty());
-            cache.seen = Some(Arc::clone(&current));
+            cache.seen = Arc::as_ptr(current);
         }
         cache.listening
     })
@@ -272,30 +308,51 @@ pub(super) fn update_shape(
     );
 }
 
-fn submit(world: &Arc<World>, updates: impl Iterator<Item = UpdateKind>) {
-    let start = PENDING_UPDATES.with(|pending| {
+fn submit(world: &Arc<World>, mut updates: impl Iterator<Item = UpdateKind>) {
+    let first = PENDING_UPDATES.with(|pending| {
         let mut stack = pending.borrow_mut();
-        stack.stage(world, updates);
         if stack.running {
-            return false;
+            stack.stage(world, updates);
+            return None;
         }
+        // Most cascades are a single update, which needs no queue.
+        let first = updates.next()?;
         stack.running = true;
-        stack.promote_staged();
-        true
+        stack.submitted = 1;
+        let changes = world.block_changes.load(Ordering::Acquire);
+        stack.settled.restart(changes);
+        stack.stage(world, updates);
+        Some(first)
     });
-    if start {
+    if let Some(first) = first {
         let _guard = CascadeGuard;
-        PHYSICS_LISTENERS.set(world.server.upgrade().map(|server| PhysicsListeners {
-            handlers: server.plugin_manager.handlers.clone(),
-            seen: None,
-            listening: false,
-        }));
+        execute(world, first);
         run_cascade(world);
     }
 }
 
+/// Another neighbour update at `position` does nothing until a block near it changes.
+pub(super) fn settle(world: &World, position: &BlockPos) {
+    PENDING_UPDATES.with_borrow_mut(|stack| {
+        if let Some(settled) = stack.settled_in(world) {
+            settled.insert(position, world.block_changes.load(Ordering::Acquire));
+        }
+    });
+}
+
+/// The block at `position` changed when `before` blocks of the world had changed already.
+pub(super) fn block_changed(world: &World, position: &BlockPos, before: u64) {
+    PENDING_UPDATES.with_borrow_mut(|stack| {
+        if let Some(settled) = stack.settled_in(world) {
+            settled.block_changed(position, before);
+        }
+    });
+}
+
 fn run_cascade(root: &Arc<World>) {
-    while let Some(update) = PENDING_UPDATES.with(|pending| pending.borrow_mut().remaining.pop()) {
+    while let Some(update) =
+        PENDING_UPDATES.with(|pending| pending.borrow_mut().next_effective(root))
+    {
         if update.world == 0 {
             execute(root, update.kind);
         } else {
@@ -311,7 +368,6 @@ fn run_cascade(root: &Arc<World>) {
                 execute(&world, update.kind);
             }
         }
-        PENDING_UPDATES.with(|pending| pending.borrow_mut().promote_staged());
     }
 }
 
@@ -354,8 +410,7 @@ mod tests {
 
     use super::{
         BlockPhysicsEvent, CascadeGuard, MAX_CHAINED_UPDATES, PENDING_UPDATES, PHYSICS_LISTENERS,
-        PhysicsListeners, SHAPE_LIMIT, SameWorld, UPDATE_LIMIT, UpdateKind, UpdateStack,
-        physics_listeners,
+        SHAPE_LIMIT, SameWorld, UPDATE_LIMIT, UpdateKind, UpdateStack, physics_listeners,
     };
     use crate::plugin::{BoxFuture, EventPriority, EventRwHandler, PluginManager};
     use crate::server::Server;
@@ -467,20 +522,15 @@ mod tests {
         }
 
         let manager = PluginManager::new(Vec::new());
-        PHYSICS_LISTENERS.set(Some(PhysicsListeners {
-            handlers: manager.handlers.clone(),
-            seen: None,
-            listening: false,
-        }));
-        assert!(!physics_listeners());
+        assert!(!physics_listeners(&manager.handlers));
         manager.register_blocking::<BlockPhysicsEvent, _>(
             Arc::new(Veto),
             EventPriority::Normal,
             None,
         );
-        assert!(physics_listeners());
+        assert!(physics_listeners(&manager.handlers));
         PHYSICS_LISTENERS.set(None);
-        assert!(!physics_listeners());
+        assert!(!physics_listeners(&PluginManager::new(Vec::new()).handlers));
     }
 
     #[test]

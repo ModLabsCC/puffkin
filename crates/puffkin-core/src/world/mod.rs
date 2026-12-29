@@ -14,7 +14,7 @@ use crate::net::bedrock::{
     custom_items::{self, KnownItems},
 };
 use crate::world::redstone::moving_blocks::MovingBlocks;
-use crossbeam::channel::Receiver;
+use crossbeam::{channel::Receiver, utils::CachePadded};
 use dashmap::{DashMap, Entry};
 use indexmap::IndexMap;
 use puffkin_data::chunk::Biome;
@@ -38,7 +38,7 @@ use puffkin_world::tick::{OrderedTick, set::TickSet};
 use puffkin_world::world_info::data_files::{read_forced_chunks, read_raids, read_world_border};
 use rayon::prelude::*;
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::{Arc, RwLock, Weak};
+use std::sync::{Arc, LazyLock, RwLock, Weak};
 use std::{collections::HashMap, sync::atomic::Ordering};
 use tracing::{debug, error, info, trace, warn};
 
@@ -221,8 +221,9 @@ pub mod waypoints;
 pub use environment::{EnvironmentAttributes, brightness, sleep_status, time, weather};
 pub use puffkin_data::environment_attribute::{Activity, MoonPhase};
 
-use crate::entity::mob::spawn::{
-    EntitySpawnReason, SpawnRuleLevel, finalize_spawn, save_with_riders,
+use crate::entity::mob::{
+    Mob,
+    spawn::{EntitySpawnReason, SpawnRuleLevel, finalize_spawn, save_with_riders},
 };
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::plugin::api::events::world::spawn_change::SpawnChangeEvent;
@@ -470,6 +471,8 @@ pub struct World {
     block_ticks_this_tick: std::sync::Mutex<BlockTicksThisTick>,
     /// See [`World::neighbor_updates_observed`].
     neighbor_updates_observed: std::sync::atomic::AtomicBool,
+    /// How many blocks have changed, see [`World::count_block_change`].
+    block_changes: CachePadded<std::sync::atomic::AtomicU64>,
     /// A map of unsent block changes, keyed by block position.
     unsent_block_changes: std::sync::Mutex<BlockChanges>,
     /// Persisted vanilla POI storage for portals, test controllers, and other block POIs.
@@ -748,6 +751,7 @@ impl World {
             handling_tick: std::sync::atomic::AtomicBool::new(false),
             block_ticks_this_tick: std::sync::Mutex::default(),
             neighbor_updates_observed: std::sync::atomic::AtomicBool::new(false),
+            block_changes: CachePadded::default(),
             unsent_block_changes: std::sync::Mutex::default(),
             portal_poi: std::sync::Mutex::new(portal_poi),
             pending_portal_teleports: crossbeam::queue::SegQueue::new(),
@@ -2023,6 +2027,7 @@ impl World {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
+        let _unloads = self.level.hold_unloads();
         let mut to_reschedule = Vec::new();
         // Events queued by an event run in this same pass. The lock is only held to pop, so
         // handlers can queue new events.
@@ -3438,9 +3443,16 @@ impl World {
             + 1;
         // Only mobs navigate: walk the index's mob list, not every entity.
         for entity in self.entity_index.mobs(&self.entities) {
-            if let Some(mob) = entity.get_mob() {
-                mob.get_mob_entity()
-                    .on_navigation_block_changed(*position, self.uuid, sequence);
+            let Some(mob) = entity.get_mob().map(Mob::get_mob_entity) else {
+                continue;
+            };
+            // Means nothing to a mob without a path. A busy one sorts it out itself later.
+            let is_on_its_way = mob
+                .navigator
+                .try_lock()
+                .map_or(true, |navigator| navigator.is_in_progress());
+            if is_on_its_way {
+                mob.on_navigation_block_changed(*position, self.uuid, sequence);
             }
         }
     }
@@ -4106,18 +4118,13 @@ impl World {
 
         let min = BlockPos::floored_v(bounding_box.min.add_raw(0.0, -0.50001, 0.0));
         let max = bounding_box.max_block_pos();
-        let pos_iter = BlockPos::iterate(min, max);
         let ignored = entity.ignored_block_collisions();
 
-        for pos in pos_iter {
+        for (pos, state_id) in self.read_box(min, max).without_air() {
             if ignored.is_some_and(|(below, slope)| pos == below || slope == Some(pos)) {
                 continue;
             }
-            let state = self.get_block_state(&pos);
-
-            if state.is_air() {
-                continue;
-            }
+            let state = state_id.to_state();
 
             let block = Block::from_state_id(state.id);
             let mut collided = false;
@@ -4240,15 +4247,10 @@ impl World {
         let min = bounding_box.min_block_pos();
         let max = bounding_box.max_block_pos();
 
-        for pos in BlockPos::iterate(min, max) {
-            let state = self.get_block_state(&pos);
-            let collided = Self::check_collision(&bounding_box, pos, state, false, |_| ());
-
-            if collided {
-                return false;
-            }
-        }
-        !self.collides_with_moving_block(&bounding_box)
+        let is_free = self.read_box(min, max).without_air().all(|(pos, state)| {
+            !Self::check_collision(&bounding_box, pos, state.to_state(), false, |_| ())
+        });
+        is_free && !self.collides_with_moving_block(&bounding_box)
     }
 
     /// Whether a block a piston is moving reaches into `bounding_box`. Its shape comes from the
@@ -6708,7 +6710,7 @@ impl World {
     }
 
     /// Whether a plugin listens to the event.
-    pub(crate) fn is_observed<E: Payload + 'static>(&self) -> bool {
+    pub fn is_observed<E: Payload + 'static>(&self) -> bool {
         has_handlers::<E>(&self.plugin_handlers)
     }
 
@@ -7936,6 +7938,7 @@ impl World {
         if is_set.flatten().is_none() {
             return false;
         }
+        self.count_block_change(position);
         self.register_block_change(*position, block_state_id);
         true
     }
@@ -8106,9 +8109,12 @@ impl World {
                         true
                     },
                 )?;
-                // Mark chunk dirty if it isn't already
-                if replaced_block_state_id != block_state_id && !chunk.is_dirty() {
-                    chunk.mark_dirty(true);
+                if replaced_block_state_id != block_state_id {
+                    self.count_block_change(position);
+                    // Mark chunk dirty if it isn't already
+                    if !chunk.is_dirty() {
+                        chunk.mark_dirty(true);
+                    }
                 }
                 if replaced_block_state_id != block_state_id
                     && replaced_block_state_id.to_block().has_block_entity()
@@ -8129,6 +8135,20 @@ impl World {
         old_state_id: BlockStateId,
         new_state_id: BlockStateId,
     ) {
+        /// A bit for each state that is one. Nearly no block change is about them.
+        static STATES: LazyLock<Box<[u64]>> = LazyLock::new(|| {
+            let is_poi = |state| u64::from(PoiType::from_state_id(state).is_some());
+            (0..=u16::MAX / 64)
+                .map(|word| (0..64).fold(0, |bits, bit| bits | is_poi(word * 64 + bit) << bit))
+                .collect()
+        });
+        let is_poi = |state: BlockStateId| {
+            let state = state.as_u16();
+            STATES[usize::from(state / 64)] >> (state % 64) & 1 != 0
+        };
+        if !is_poi(old_state_id) && !is_poi(new_state_id) {
+            return;
+        }
         let old = PoiType::from_state_id(old_state_id.as_u16());
         let new = PoiType::from_state_id(new_state_id.as_u16());
         if old == new {
@@ -9547,10 +9567,12 @@ impl World {
     where
         E: crate::plugin::api::events::Payload + crate::plugin::api::events::Cancellable + 'static,
     {
-        // TODO: skip the state reads when no handler listens; this runs on every fluid spread.
         let state_id = self.get_block_state_id(position);
         if Block::from_state_id(state_id) != block {
             return None;
+        }
+        if !self.is_observed::<E>() {
+            return Some(event);
         }
         if let Some(server) = self.server.upgrade() {
             event = server.plugin_manager.fire_blocking(&server, event);

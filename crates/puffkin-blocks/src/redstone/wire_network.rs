@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 
 use puffkin_core::block::common::redstone::SIGNAL_MAX;
 use puffkin_core::world::World;
@@ -53,19 +53,37 @@ const fn flow_out(flows: u8) -> Option<Flow> {
 }
 
 /// A connection to another wire.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Link {
-    wire: usize,
+    wire: u32,
     /// The way to the other wire.
-    flow: Flow,
+    flow: u8,
     gives_power: bool,
     takes_power: bool,
+}
+
+/// The connections of a wire: one to the side, one down and one up in every direction.
+#[derive(Default)]
+struct Links {
+    list: [Link; 3 * CLOCKWISE.len()],
+    count: usize,
+}
+
+impl Links {
+    const fn push(&mut self, link: Link) {
+        self.list[self.count] = link;
+        self.count += 1;
+    }
+
+    fn as_slice(&self) -> &[Link] {
+        &self.list[..self.count]
+    }
 }
 
 /// What a wire knows about its surroundings once the search has reached it.
 struct Reached {
     blocks: Surroundings,
-    links: Vec<Link>,
+    links: Links,
     /// The power from everything but wires.
     external: i8,
 }
@@ -85,6 +103,9 @@ struct Wire {
     affected: bool,
     root: bool,
 }
+
+/// How many wires a network has room for from the start. Most are no larger.
+const USUAL_WIRES: usize = 16;
 
 struct Network<'a> {
     world: &'a Arc<World>,
@@ -107,9 +128,9 @@ pub(super) fn update(
 ) {
     let mut network = Network {
         world,
-        wires: Vec::new(),
-        index: FxHashMap::default(),
-        affected: Vec::new(),
+        wires: Vec::with_capacity(USUAL_WIRES),
+        index: FxHashMap::with_capacity_and_hasher(USUAL_WIRES, FxBuildHasher),
+        affected: Vec::with_capacity(USUAL_WIRES),
         queues: Default::default(),
     };
     network.find_roots(*pos, state, blocks);
@@ -208,15 +229,15 @@ impl Network<'_> {
             BlockDirection::Down.to_offset(),
         );
         let conducts = |offset| blocks.get(offset).is_solid_block();
-        let mut links = Vec::with_capacity(CLOCKWISE.len());
+        let mut links = Links::default();
         for (flow, direction) in CLOCKWISE.into_iter().enumerate() {
             let side = direction.to_offset();
             let mut link = |offset: Vector3<i32>, gives_power, takes_power| {
                 let state = blocks.get(offset).id;
                 if is_wire(state) {
                     links.push(Link {
-                        wire: self.wire_at(pos.offset(offset), state),
-                        flow,
+                        wire: self.wire_at(pos.offset(offset), state) as u32,
+                        flow: flow as u8,
                         gives_power,
                         takes_power,
                     });
@@ -242,7 +263,7 @@ impl Network<'_> {
         self.wires[wire]
             .reached
             .as_ref()
-            .map_or(&[], |reached| &reached.links)
+            .map_or(&[], |reached| reached.links.as_slice())
     }
 
     /// Returns whether the power is more than the wire has so far.
@@ -268,10 +289,10 @@ impl Network<'_> {
         self.wires[wire].flows_in = 0;
         for at in 0..self.links(wire).len() {
             let link = self.links(wire)[at];
-            let other = &self.wires[link.wire];
+            let other = &self.wires[link.wire as usize];
             if link.takes_power && !(only_unaffected && other.affected) {
                 let power = (other.power - 1).max(0);
-                self.offer_power(wire, power, opposite(link.flow));
+                self.offer_power(wire, power, opposite(usize::from(link.flow)));
             }
         }
     }
@@ -301,8 +322,8 @@ impl Network<'_> {
         for side in sides(self.wires[wire].flow) {
             for at in 0..self.links(wire).len() {
                 let link = self.links(wire)[at];
-                if link.flow == side && link.gives_power {
-                    action(self, link.wire, side);
+                if usize::from(link.flow) == side && link.gives_power {
+                    action(self, link.wire as usize, side);
                 }
             }
         }
@@ -385,7 +406,9 @@ impl Network<'_> {
             self.write(wire, BlockFlags::empty());
         }
 
-        let mut updated = FxHashSet::default();
+        // On flat ground each wire updates four more blocks than the one before it.
+        let count = 4 * (changed.len() + 1);
+        let mut updated = FxHashSet::with_capacity_and_hasher(count, FxBuildHasher);
         for &wire in changed {
             let is_placed = Some(wire) == placed;
             let wire = &self.wires[wire];

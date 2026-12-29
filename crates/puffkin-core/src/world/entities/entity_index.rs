@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::sync::{Arc, Mutex, Weak};
 
 use puffkin_data::entity::EntityType;
-use puffkin_util::math::boundingbox::BoundingBox;
+use puffkin_util::math::{boundingbox::BoundingBox, floor_to_i32};
 use puffkin_util::wide_cell::WideCell;
 use rustc_hash::{FxHashMap, FxHashSet};
 use uuid::Uuid;
@@ -41,8 +41,8 @@ impl CellRange {
             return None;
         }
         Some(Self {
-            min: min.map(|n| (n / CELL_SIZE).floor() as i32),
-            max: max.map(|n| (n / CELL_SIZE).floor() as i32),
+            min: min.map(|n| floor_to_i32(n / CELL_SIZE)),
+            max: max.map(|n| floor_to_i32(n / CELL_SIZE)),
         })
     }
 
@@ -64,6 +64,11 @@ impl CellRange {
 
     fn contains(self, cell: Cell) -> bool {
         (0..3).all(|axis| self.min[axis] <= cell[axis] && cell[axis] <= self.max[axis])
+    }
+
+    fn cells_outside(self, other: Option<Self>) -> impl Iterator<Item = Cell> {
+        self.cells()
+            .filter(move |&cell| other.is_none_or(|other| !other.contains(cell)))
     }
 }
 
@@ -222,7 +227,7 @@ impl Index {
         self.bounds.push(WideCell::new(bounds));
         let range = Self::entity_range(&bounds);
         self.ranges.push(range);
-        self.insert(key, range);
+        self.insert(key, range, None);
         self.live += 1;
     }
 
@@ -241,7 +246,7 @@ impl Index {
         if self.uuids.get(&self.entity_uuids[key]) == Some(&key) {
             self.uuids.remove(&self.entity_uuids[key]);
         }
-        self.unlink(key, self.ranges[key]);
+        self.unlink(key, self.ranges[key], None);
         self.ranges[key] = None;
         let same_type = self.by_type.get_mut(&self.types[key].id);
         for list in [&mut self.collidable, &mut self.listeners, &mut self.mobs]
@@ -264,9 +269,10 @@ impl Index {
         CellRange::of(area).filter(|range| range.count() <= MAX_ENTITY_CELLS)
     }
 
-    fn insert(&mut self, slot: usize, range: Option<CellRange>) {
+    /// Lists the entity in the cells of `range` but those of `listed`, which have it already.
+    fn insert(&mut self, slot: usize, range: Option<CellRange>, listed: Option<CellRange>) {
         if let Some(range) = range {
-            for cell in range.cells() {
+            for cell in range.cells_outside(listed) {
                 self.cells.entry(cell).or_default().push(slot);
             }
         } else {
@@ -274,13 +280,18 @@ impl Index {
         }
     }
 
-    fn unlink(&mut self, slot: usize, range: Option<CellRange>) {
+    /// Takes the entity out of the cells of `range` but those of `kept`.
+    fn unlink(&mut self, slot: usize, range: Option<CellRange>, kept: Option<CellRange>) {
         if let Some(range) = range {
-            for cell in range.cells() {
+            for cell in range.cells_outside(kept) {
                 if let std::collections::hash_map::Entry::Occupied(mut entry) =
                     self.cells.entry(cell)
                 {
-                    entry.get_mut().retain(|member| *member != slot);
+                    let members = entry.get_mut();
+                    // Queries sort what they find, so the order in a cell means nothing.
+                    if let Some(at) = members.iter().position(|member| *member == slot) {
+                        members.swap_remove(at);
+                    }
                     if entry.get().is_empty() {
                         entry.remove();
                     }
@@ -301,9 +312,9 @@ impl Index {
         if still_covers(previous, next) {
             return;
         }
-        self.unlink(slot, previous);
+        self.unlink(slot, previous, next);
         self.ranges[slot] = next;
-        self.insert(slot, next);
+        self.insert(slot, next, previous);
     }
 
     fn intersects(&self, slot: usize, area: &BoundingBox) -> bool {
@@ -1049,11 +1060,15 @@ mod incremental_tests {
                         .is_none()
                 );
             }
-            // Entities move between queries, too.
+            // Entities move between queries, too. Most only cross the border of a cell.
             if let Some(mover) = live.get((rng.next() as usize) % live.len().max(1)) {
-                mover
-                    .get_entity()
-                    .set_pos(Vector3::new(rng.coord(), 64.0, rng.coord()));
+                let mover = mover.get_entity();
+                let to = Vector3::new(rng.coord(), rng.coord(), rng.coord());
+                mover.set_pos(if step % 5 == 0 {
+                    Vector3::new(to.x, 64.0, to.z)
+                } else {
+                    mover.pos.load() + to * 0.1
+                });
             }
             if step % 25 == 0 {
                 assert_matches_scan(&world, &mut rng);
