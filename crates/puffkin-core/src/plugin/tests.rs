@@ -1518,3 +1518,39 @@ async fn handlers_know_whether_a_thread_stands_still_for_them() {
     let noted = handler.0.lock().unwrap_or_else(PoisonError::into_inner);
     assert_eq!(*noted, [false, true]);
 }
+
+/// A handler that waits for an answer from outside keeps the task of its leaving player running.
+#[tokio::test(flavor = "multi_thread")]
+async fn shutdown_unloads_the_plugin_a_player_task_waits_for() {
+    let world = tempfile::tempdir().unwrap();
+    let loader = Arc::new(TestLoader::default());
+    let unloaded = Arc::new(Notify::new());
+    let on_unloaded = Arc::clone(&unloaded);
+    let path = loader.add(
+        "a",
+        ok(),
+        hook(move |_| {
+            on_unloaded.notify_one();
+            async { Ok(()) }
+        }),
+    );
+    let server = test_server(&world, loader).await;
+    let loaded = server.plugin_manager.try_load_plugin(&server, &path).await;
+    assert!(loaded.is_ok());
+
+    let tasks = tokio_util::task::TaskTracker::new();
+    tasks.spawn(async move { unloaded.notified().await });
+    let server = crate::PuffkinServer {
+        server,
+        tcp_listener: None,
+        nethernet_listener: None,
+        standalone: false,
+    };
+    tokio::time::timeout(
+        crate::PLAYER_TASK_LIMIT + HANDLER_DRAIN_TIMEOUT * 2,
+        server.shutdown(&tasks),
+    )
+    .await
+    .expect("shutdown waited for a player task that waits for a plugin");
+    assert!(tasks.is_empty());
+}

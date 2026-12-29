@@ -52,7 +52,7 @@ use std::{net::SocketAddr, sync::LazyLock};
 use tokio::net::TcpListener;
 use tokio::select;
 use tokio::sync::Mutex;
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{debug, error, info, warn};
@@ -325,6 +325,9 @@ pub enum ServerSetupError {
     #[error("Failed to spawn the Server-Ticker thread: {0}")]
     TickerSpawn(std::io::Error),
 }
+
+/// How long a stop waits for player tasks before it unloads the plugins they may wait for.
+const PLAYER_TASK_LIMIT: Duration = Duration::from_secs(5);
 
 pub struct PuffkinServer {
     pub server: Arc<Server>,
@@ -645,8 +648,8 @@ impl PuffkinServer {
         }
     }
 
-    /// Saves every player, kicks them, waits for their connection `tasks` to end, then unloads
-    /// plugins and saves the worlds.
+    /// Saves every player, kicks them, waits for their connection `tasks` to end, unloads plugins
+    /// and saves the worlds. A plugin a task still waits for is unloaded before the task ends.
     pub async fn shutdown(&self, tasks: &TaskTracker) {
         self.server.close_admission();
 
@@ -677,9 +680,12 @@ impl PuffkinServer {
         info!("Ending player tasks");
 
         tasks.close();
-        tasks.wait().await;
+        if timeout(PLAYER_TASK_LIMIT, tasks.wait()).await.is_err() {
+            warn!("Some player tasks still run, unloading the plugins they may wait for");
+        }
 
         self.unload_plugins().await;
+        tasks.wait().await;
 
         info!("Starting save.");
 
