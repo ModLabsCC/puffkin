@@ -48,7 +48,7 @@ cd "$HOME/puffkin-test"
 ./puffkin --init-settings
 ```
 
-Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. Builds from ModLabsCC report [crashes](#crash-reports) to us, your own don't. The server sends no other telemetry and does not look for updates. When a Bedrock player joins with a new skin, their login data goes to the service that [converts their skin](#bedrock-skins). New configs turn server links off. Java-only servers skip Bedrock key discovery.
+Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. Builds from ModLabsCC report [crashes](#crash-reports) to us, your own don't. The server sends no other telemetry. Releases ask GitHub once a day whether there is a [new one](#updates). When a Bedrock player joins with a new skin, their login data goes to the service that [converts their skin](#bedrock-skins). New configs turn server links off. Java-only servers skip Bedrock key discovery.
 
 ## Contributing
 
@@ -71,7 +71,7 @@ We develop Puffkin entirely with AI. Changes by people are just as welcome, and 
 
 [tools/pelican/egg-puffkin.yaml](tools/pelican/egg-puffkin.yaml) is an egg for the [Pelican](https://pelican.dev) panel. Import the file under **Eggs** in the admin area. It installs the [newest release](https://github.com/ModLabsCC/puffkin/releases/latest) and checks its SHA-256.
 
-- To update, reinstall the server. Worlds, plugins and settings stay.
+- To update, use [`/update`](#updates) or reinstall the server. Worlds, plugins and settings stay.
 - To install another build, set `Download URL` to the address of its `.tar.gz`. The running server gets that address as an environment variable, so plugins can read it.
 - The panel writes the port, the player slots, the server list text and the Bedrock settings into `puffkin.toml` at every start. Change those in the panel and everything else in the file.
 - Bedrock is off at first. It needs an additional allocation, with its port in `Bedrock port`.
@@ -89,6 +89,17 @@ When a build from ModLabsCC crashes, it sends a report to our Sentry at `mike.fl
 - `lag = true` also reports lag. Whenever [automatic profiling](PROFILING.md) records a profile, Sentry gets the slowest functions, phases, entities and blocks from it. This is off by default.
 - Hosts can tell their servers apart: `environment`, `user` and `[sentry.tags]` are added to every report, and `dsn` sends reports to another Sentry project.
 - If Sentry cannot be reached, a crashed server stops a few seconds later than it would otherwise.
+
+## Updates
+
+`/update` installs the newest [release](https://github.com/ModLabsCC/puffkin/releases) and restarts the server [without disconnecting Java players](#restarts-without-disconnects). A minute after the start and then once a day, the server looks for a new release and tells you about it in the console.
+
+- **By itself:** with `automatic = true` under `[updates]` in `puffkin.toml`, it installs a new release as soon as nobody is online.
+- Only programs with [our signature](#download-and-build) are installed, and only if they run on your system.
+- The program before the update stays next to the new one as `puffkin.old`. To go back, stop the server and rename it to `puffkin`. A newer Puffkin may have changed the worlds so that an older one cannot read them, so keep backups.
+- The user that runs the server needs to be allowed to write to the folder of the program.
+- `enabled = false` turns all of this off, for example on a host that replaces the program itself.
+- Programs you built yourself don't update themselves.
 
 ## Restarts without disconnects
 

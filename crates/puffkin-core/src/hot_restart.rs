@@ -145,6 +145,12 @@ fn executable_path() -> Option<PathBuf> {
     }
 }
 
+/// What starts after a hot restart, or nothing if this server does not own its process.
+#[must_use]
+pub fn executable() -> Option<&'static Path> {
+    EXECUTABLE.get().map(PathBuf::as_path)
+}
+
 fn terminal_mode() -> Option<libc::termios> {
     let mut mode = std::mem::MaybeUninit::uninit();
     // SAFETY: `mode` is valid for writes, and `tcgetattr` fills it when it returns 0.

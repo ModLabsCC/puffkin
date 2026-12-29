@@ -2540,6 +2540,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
+name = "minisign-verify"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075"
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3394,6 +3400,7 @@ dependencies = [
  "puffkin-gametest",
  "puffkin-profiler",
  "puffkin-schematics",
+ "puffkin-updates",
  "puffkin-util",
  "puffkin-wasm-host",
  "puffkin-wasm-link-events",
@@ -4144,6 +4151,24 @@ dependencies = [
  "tokio",
  "uuid",
  "webrtc",
+]
+
+[[package]]
+name = "puffkin-updates"
+version = "0.4.0+26.4.1-26.70"
+dependencies = [
+ "flate2",
+ "minisign-verify",
+ "puffkin-auth",
+ "puffkin-core",
+ "puffkin-util",
+ "reqwest",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
