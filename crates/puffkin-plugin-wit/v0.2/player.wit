@@ -849,6 +849,30 @@ interface player {
         display,
     }
 
+    /// A text on the screen that several parts share, also those of different plugins.
+    @since(version = 0.2.1)
+    enum screen-text {
+        action-bar,
+        /// The title of a boss bar for all parts.
+        boss-bar,
+        /// Lines above the player list. Bedrock has none.
+        tab-list-header,
+        /// Lines below the player list. Bedrock has none.
+        tab-list-footer,
+    }
+
+    /// A part of a text on the screen.
+    @since(version = 0.2.1)
+    record text-part {
+        /// A part with the same name of the same plugin is replaced.
+        name: string,
+        /// The part with the lowest one comes first. Only one part of each place is visible.
+        place: s32,
+        /// How long it covers the other parts of its place. With none it stays until it is removed.
+        ticks: option<u32>,
+        text: text-component,
+    }
+
     /// A handle to a player on the server.
     resource player {
         /// Returns another handle to the same player, to keep or to pass on.
@@ -939,6 +963,13 @@ interface player {
         show-subtitle: func (text: text-component);
         /// Shows a message in the action bar area.
         show-actionbar: func (text: text-component);
+        /// Shows a part of a text that others use as well, or changes it. It ends when the player leaves
+        /// the server.
+        @since(version = 0.2.1)
+        show-text-part: func(shown-in: screen-text, part: text-part);
+        /// Removes a part of this plugin.
+        @since(version = 0.2.1)
+        remove-text-part: func(shown-in: screen-text, name: string);
         /// Sets the fade-in, stay, and fade-out times for titles.
         send-title-animation: func (fade-in: s32, stay: s32, fade-out: s32);
 

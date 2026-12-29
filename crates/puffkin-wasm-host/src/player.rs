@@ -19,7 +19,10 @@ use crate::{
         self,
         plugin::{
             damage_types::DamageType as WitDamageType,
-            player::{EntityText as WitEntityText, Player, PlayerSkin, SkinParts},
+            player::{
+                EntityText as WitEntityText, Player, PlayerSkin, ScreenText as WitScreenText,
+                SkinParts, TextPart as WitTextPart,
+            },
             scoreboard::Sidebar as WitSidebar,
             statistics::{
                 CustomStatistic as WitCustomStatistic, StatisticCategory as WitStatisticCategory,
@@ -39,6 +42,7 @@ use puffkin_core::{
             TitleMode,
             advancement::{AdvancementAward, PlayerAdvancement},
             entity_texts::EntityText,
+            screen_texts::{ScreenText, TextPart},
         },
     },
     net::DisconnectReason,
@@ -1153,6 +1157,15 @@ use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use puffkin_protocol::java::client::play::CSetContainerSlot;
 
 use crate::puffkin::plugin::item_stack::ItemStack as WitHostItemStack;
+
+const fn screen_text(text: WitScreenText) -> ScreenText {
+    match text {
+        WitScreenText::ActionBar => ScreenText::ActionBar,
+        WitScreenText::BossBar => ScreenText::BossBar,
+        WitScreenText::TabListHeader => ScreenText::TabListHeader,
+        WitScreenText::TabListFooter => ScreenText::TabListFooter,
+    }
+}
 
 impl puffkin::plugin::player::HostPlayer for PluginHostState {
     fn get_inventory(
@@ -2519,6 +2532,38 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         let component = self.take(text)?;
         let player = self.get(&player)?;
         player.show_title(&component, &TitleMode::ActionBar);
+        Ok(())
+    }
+
+    fn show_text_part(
+        &mut self,
+        player: Resource<Player>,
+        shown_in: WitScreenText,
+        part: WitTextPart,
+    ) -> wasmtime::Result<()> {
+        let text = self.take(part.text)?;
+        let player = self.get(&player)?.clone();
+        let owner = self.name.clone().unwrap_or_default();
+        self.views.add_player_with_parts(&player, &owner);
+        let part = TextPart {
+            owner,
+            name: part.name,
+            place: part.place,
+            ticks: part.ticks,
+            text,
+        };
+        player.show_text_part(screen_text(shown_in), part);
+        Ok(())
+    }
+
+    fn remove_text_part(
+        &mut self,
+        player: Resource<Player>,
+        shown_in: WitScreenText,
+        name: String,
+    ) -> wasmtime::Result<()> {
+        let owner = self.name.as_deref().unwrap_or_default();
+        (self.get(&player)?).remove_text_part(screen_text(shown_in), owner, &name);
         Ok(())
     }
 

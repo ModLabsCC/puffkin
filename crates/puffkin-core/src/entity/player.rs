@@ -10,6 +10,7 @@ pub mod client_move;
 pub mod client_push;
 pub mod entity_texts;
 mod hand_over;
+pub mod screen_texts;
 mod shoulders;
 pub mod sidebar;
 pub mod simulated_player;
@@ -362,9 +363,9 @@ use puffkin_protocol::java::client::play::{
     CParticle, CPlayServerLinks, CPlayerAbilities, CPlayerInfoUpdate, CPlayerPosition,
     CPlayerSpawnPosition, CRespawn, CSetCamera, CSetContainerContent, CSetContainerProperty,
     CSetContainerSlot, CSetCursorItem, CSetExperience, CSetHealth, CSetPlayerInventory,
-    CSetSelectedSlot, CSoundEffect, CStopSound, CSubtitle, CSystemChatMessage, CTabList,
-    CTitleAnimation, CTitleText, CUnloadChunk, CUpdateTime, GameEvent, InitChat, MapIcon, MapPatch,
-    PlayerAction, PlayerInfoFlags, PlayerSpawnData, PreviousMessage, Statistic,
+    CSetSelectedSlot, CSoundEffect, CStopSound, CSubtitle, CSystemChatMessage, CTitleAnimation,
+    CTitleText, CUnloadChunk, CUpdateTime, GameEvent, InitChat, MapIcon, MapPatch, PlayerAction,
+    PlayerInfoFlags, PlayerSpawnData, PreviousMessage, Statistic,
 };
 use puffkin_protocol::java::server::play::{
     SClickSlot, SContainerButtonClick, SRenameItem, SlotActionType,
@@ -886,6 +887,7 @@ pub struct Player {
     hides_entities: AtomicBool,
     entity_texts: entity_texts::OwnEntityTexts,
     sidebars: std::sync::Mutex<sidebar::PlayerSidebars>,
+    screen_texts: std::sync::Mutex<screen_texts::ScreenTexts>,
     pub advancements: Arc<Mutex<PlayerAdvancement>>,
     pending_kills: tokio::sync::RwLock<PendingKills>,
     /// Held during a respawn, so that only one runs at a time.
@@ -1137,6 +1139,7 @@ impl Player {
             hides_entities: AtomicBool::new(false),
             entity_texts: entity_texts::OwnEntityTexts::default(),
             sidebars: std::sync::Mutex::default(),
+            screen_texts: std::sync::Mutex::default(),
             fishing_bobber: AtomicI32::new(-1),
             bedrock_skin,
             seen_credits: AtomicBool::new(false),
@@ -1258,7 +1261,7 @@ impl Player {
             .tab_list_footer
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = footer.clone();
-        self.try_send_client_packet(&CTabList::new(header, footer));
+        self.send_tab_list_header_footer();
     }
 
     pub fn apply_use_cooldown(&self, stack: &ItemStack) {
@@ -2932,18 +2935,23 @@ impl Player {
                 );
             }
             TitleMode::ActionBar => {
-                self.client.try_enqueue_packet_editioned(
-                    &CActionBar::new(text),
-                    &puffkin_protocol::bedrock::client::set_title::CSetTitle::new(
-                        puffkin_protocol::bedrock::client::TitleType::Actionbar,
-                        text.clone().get_text(),
-                        0,
-                        0,
-                        0,
-                    ),
-                );
+                self.cover_action_bar();
+                self.send_action_bar(text);
             }
         }
+    }
+
+    fn send_action_bar(&self, text: &TextComponent) {
+        self.client.try_enqueue_packet_editioned(
+            &CActionBar::new(text),
+            &puffkin_protocol::bedrock::client::set_title::CSetTitle::new(
+                puffkin_protocol::bedrock::client::TitleType::Actionbar,
+                text.0.to_bedrock_legacy(self.locale()),
+                0,
+                0,
+                0,
+            ),
+        );
     }
 
     /// The language of the client, or English if the server does not know it.
@@ -3503,6 +3511,7 @@ impl Player {
     pub fn tick(&self) {
         self.tick_client_load_timeout();
         self.tick_counter.fetch_add(1, Ordering::Relaxed);
+        self.tick_screen_texts();
 
         if self.living_entity.health.load() <= 0.0 {
             self.reset_mining();
@@ -7904,6 +7913,9 @@ impl Player {
     }
 
     pub fn send_system_message_raw(&self, text: &TextComponent, overlay: bool) {
+        if overlay {
+            self.cover_action_bar();
+        }
         let je_packet = CSystemChatMessage::new(text, overlay);
         let be_packet = World::component_to_bedrock_text(text, self.locale());
         self.try_enqueue_packet_editioned(&je_packet, &be_packet);

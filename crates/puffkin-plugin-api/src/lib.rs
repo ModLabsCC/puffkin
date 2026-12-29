@@ -56,6 +56,7 @@ pub mod events;
 pub mod gametest;
 mod registry;
 pub mod scheduler;
+pub mod screen_text;
 mod shown;
 pub mod sidebar;
 pub mod skin;
@@ -150,6 +151,7 @@ pub use recipe::{
     CookingRecipeBuilder, Ingredient, RecipeCategory, RecipeError, RecipeManager,
     RegistrableRecipe, ShapedRecipeBuilder, ShapelessRecipeBuilder,
 };
+pub use screen_text::{ScreenText, TextPart};
 pub use screens_wit::Screen;
 pub use settings::Settings;
 pub use sidebar::Sidebar;

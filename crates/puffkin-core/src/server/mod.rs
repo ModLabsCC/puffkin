@@ -42,8 +42,7 @@ use puffkin_protocol::codec::synced_registries::SyncedRegistries;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::java::client::login::CEncryptionRequest;
 use puffkin_protocol::java::client::play::{
-    CChangeDifficulty, CPlayerInfoUpdate, CTabList, Player as PlayerInfoEntry, PlayerAction,
-    PlayerInfoFlags,
+    CChangeDifficulty, CPlayerInfoUpdate, Player as PlayerInfoEntry, PlayerAction, PlayerInfoFlags,
 };
 use puffkin_protocol::{BClientPacket, ClientPacket, java::client::config::CPluginMessage};
 use puffkin_util::Difficulty;
@@ -1962,18 +1961,7 @@ impl Server {
     }
 
     pub fn broadcast_tab_list_header_footer(&self, header: &TextComponent, footer: &TextComponent) {
-        let packet = CTabList::new(header, footer);
-        self.for_each_player(|player| {
-            *player
-                .tab_list_header
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = header.clone();
-            *player
-                .tab_list_footer
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = footer.clone();
-        });
-        self.broadcast_packet_all(&packet);
+        self.for_each_player(|player| player.set_tab_list_header_footer(header, footer));
     }
 
     /// Broadcasts a message to all worlds.
