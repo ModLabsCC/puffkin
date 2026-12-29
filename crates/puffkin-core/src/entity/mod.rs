@@ -1040,6 +1040,11 @@ pub trait EntityBase: Send + Sync + std::any::Any {
             .is_some_and(LivingEntity::is_dead_or_dying)
     }
 
+    /// Whether it moves with [`LivingEntity::get_speed`] and not with the speed of its attribute.
+    fn sets_own_speed(&self) -> bool {
+        self.get_mob().is_some()
+    }
+
     fn is_effective_ai(&self) -> bool {
         self.get_mob()
             .is_none_or(|mob| !mob.get_mob_entity().is_no_ai())

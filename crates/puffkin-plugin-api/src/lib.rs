@@ -66,6 +66,7 @@ pub mod shape;
 mod shown;
 pub mod sidebar;
 pub mod skin;
+mod slot;
 pub mod worldgen;
 
 /// The generated `puffkin:plugin@0.2.1` guest bindings
@@ -153,7 +154,7 @@ pub use mobs::{
     Shulker, ShulkerData, Slime, SlimeData, Villager, VillagerData, VillagerProfession, Wolf,
     WolfData, Zombie, ZombieData,
 };
-pub use npc::{Npc, NpcPose, SpawnedNpc};
+pub use npc::{Npc, NpcPose, Route, SpawnedNpc, Walk, WalkEnd};
 pub use persistent_data::PersistentDataHolder;
 pub use potions_wit::PotionType;
 pub use question::Question;

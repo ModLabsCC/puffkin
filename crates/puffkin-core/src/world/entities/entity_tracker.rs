@@ -46,7 +46,9 @@ use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use uuid::Uuid;
 
-use crate::entity::decoration::{display::TextDisplayEntity, item_frame::ItemFrameEntity};
+use crate::entity::decoration::{
+    display::TextDisplayEntity, item_frame::ItemFrameEntity, mannequin::MannequinEntity,
+};
 use crate::entity::player::{Player, entity_texts::EntityTexts};
 use crate::entity::{Entity, EntityBase, shown_seat_on};
 use crate::net::ClientPlatform;
@@ -396,6 +398,9 @@ impl TrackedEntity {
     pub fn send_changes(&self, world: &World) {
         let entity = self.entity.get_entity();
         let look_range = entity.look_range.load();
+        let is_walking = look_range > 0.0
+            && (self.entity.cast_any().downcast_ref::<MannequinEntity>())
+                .is_some_and(MannequinEntity::is_walking);
         let mut turned = has_turned(entity);
         if let Some(display) = self.entity.get_display() {
             display.tick_bedrock_place(self.has_bedrock_watchers());
@@ -471,7 +476,8 @@ impl TrackedEntity {
         }
 
         if look_range > 0.0 && (turned || tick.is_multiple_of(LOOK_INTERVAL)) {
-            self.look_at_viewers(entity, look_range, turned);
+            let range = if is_walking { 0.0 } else { look_range };
+            self.look_at_viewers(entity, range, turned);
         }
     }
 
@@ -2627,7 +2633,7 @@ mod tests {
     };
     use crate::{
         entity::{
-            decoration::mannequin::MannequinEntity,
+            decoration::mannequin::walking::{Destination, WalkOrder},
             player::entity_texts::EntityText,
             r#type::{change_entity_data, load_entity},
         },
@@ -2762,7 +2768,8 @@ mod tests {
 
         let position = Vector3::new(0.0, 64.0, 0.0);
         let base = Entity::new(world.clone(), position, &EntityType::MANNEQUIN);
-        let entity: Arc<dyn EntityBase> = MannequinEntity::new(base);
+        let mannequin = MannequinEntity::new(base);
+        let entity: Arc<dyn EntityBase> = mannequin.clone();
         let base = entity.get_entity();
         base.look_range.store(8.0);
         base.set_rotation(0.0, 0.0);
@@ -2795,6 +2802,18 @@ mod tests {
         near.get_entity().set_pos(Vector3::new(-9.0, 64.0, 0.0));
         assert_eq!(turns(2).await?, (vec![128], vec![]));
         assert_eq!(base.yaw.load(), 180.0);
+
+        // Also when it walks
+        near.get_entity().set_pos(Vector3::new(-5.0, 64.0, 2.0));
+        assert_eq!(turns(10).await?, (vec![48], vec![]));
+        let _end = mannequin.walk(WalkOrder {
+            destination: Destination::Place(position),
+            speed: 1.0,
+            is_paused: false,
+            area: None,
+        });
+        world.walkers.tick(&world);
+        assert_eq!(turns(10).await?, (vec![128], vec![]));
         server.shutdown().await;
         Ok(())
     }

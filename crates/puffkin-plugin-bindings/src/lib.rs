@@ -71,6 +71,8 @@ define_bindings! {
         "puffkin:plugin/server@0.2.1.[method]server.shutdown": async | store | trappable,
         "puffkin:plugin/server@0.2.1.[method]server.unload-world": async | store | trappable,
         "puffkin:plugin/server@0.2.1.[method]whitelist-manager.set-enabled": async | store | trappable,
+        "puffkin:plugin/walking@0.2.1.follow": async | store | trappable,
+        "puffkin:plugin/walking@0.2.1.walk-to": async | store | trappable,
         "puffkin:plugin/world@0.2.1.[method]entity.add-passenger": async | store | trappable,
         "puffkin:plugin/world@0.2.1.[method]entity.eject-passengers": async | store | trappable,
         "puffkin:plugin/world@0.2.1.[method]entity.remove-passenger": async | store | trappable,

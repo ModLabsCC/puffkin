@@ -9,6 +9,7 @@ use crate::block::entities::state_actor::{build_state_actor, chunk_state_actors}
 use crate::block::entities::{BlockEntity, BlockEntityChanges, block_entity_from_nbt};
 use crate::content::MobConstructor;
 use crate::entity::decoration::display::DisplayEntity;
+use crate::entity::decoration::mannequin::walking::Walkers;
 use crate::net::bedrock::{
     built_in_pack::actor_identifiers,
     custom_items::{self, KnownItems},
@@ -544,6 +545,7 @@ pub struct World {
     pub(crate) encoded_chunk_cache: DashMap<Vector2<i32>, crate::net::chunk_sender::EncodedChunk>,
     /// Entity tracker responsible for tracking entity visibility and sending delta/status packets to watchers.
     pub entity_tracker: entity_tracker::EntityTracker,
+    pub walkers: Walkers,
     /// The waypoints on the players' locator bars.
     pub waypoints: waypoints::WaypointManager,
 }
@@ -799,6 +801,7 @@ impl World {
             custom_block_entity_data: DashMap::default(),
             encoded_chunk_cache: DashMap::new(),
             entity_tracker: entity_tracker::EntityTracker::new(),
+            walkers: Walkers::default(),
             waypoints: waypoints::WaypointManager::default(),
         }
     }
@@ -3220,6 +3223,9 @@ impl World {
         for player in players.iter() {
             player.send_velocity_changes();
         }
+        if server.tick_rate_manager.runs_normally() {
+            self.walkers.tick(self);
+        }
         self.entity_tracker.move_shown_riders(self);
         self.entity_tracker.update_all(self);
         self.waypoints.tick(self);
@@ -3455,6 +3461,7 @@ impl World {
                     .on_navigation_block_changed(*position, self.uuid, sequence);
             }
         }
+        self.walkers.on_block_changed(*position);
     }
 
     pub fn register_block_change(&self, position: BlockPos, block_state_id: BlockStateId) {

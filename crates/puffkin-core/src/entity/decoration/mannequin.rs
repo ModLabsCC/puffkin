@@ -7,7 +7,7 @@ use puffkin_data::{
     attributes::Attributes,
     data_component::DataComponent,
     data_component_impl::{DataComponentImpl, ProfileImpl},
-    entity::EntityPose,
+    entity::{EntityPose, MovementEmission},
     tracked_data,
 };
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
@@ -20,6 +20,7 @@ use crate::{
 };
 
 mod bedrock;
+pub mod walking;
 
 pub const ALL_LAYERS: u8 = 0x7F;
 const MAIN_HAND_LEFT: u8 = 0;
@@ -69,6 +70,7 @@ pub struct MannequinEntity {
     description: Mutex<TextComponent>,
     hide_description: AtomicBool,
     bedrock_skin: Mutex<bedrock::BedrockSkin>,
+    walker: walking::Walker,
     this: Weak<Self>,
 }
 
@@ -84,6 +86,7 @@ impl MannequinEntity {
             description: Mutex::new(default_description()),
             hide_description: AtomicBool::new(false),
             bedrock_skin: Mutex::default(),
+            walker: walking::Walker::default(),
             this: this.clone(),
         })
     }
@@ -226,7 +229,34 @@ impl EntityBase for MannequinEntity {
     }
 
     fn is_effective_ai(&self) -> bool {
-        !self.get_immovable()
+        !self.get_immovable() && !self.is_walking()
+    }
+
+    fn sets_own_speed(&self) -> bool {
+        self.is_walking()
+    }
+
+    fn is_pushed_by_fluids(&self) -> bool {
+        !self.is_walking()
+    }
+
+    /// One that stands has no gravity if it is an NPC, but on its way it falls like everyone.
+    fn get_gravity(&self) -> f64 {
+        if self.living_entity.entity.has_no_gravity() && !self.is_walking() {
+            0.0
+        } else {
+            self.get_default_gravity()
+        }
+    }
+
+    /// Nothing in the world notices the steps of one that only players see.
+    fn movement_emission(&self) -> MovementEmission {
+        let entity = &self.living_entity.entity;
+        if entity.is_only_shown() {
+            MovementEmission::Sounds
+        } else {
+            entity.entity_type.movement_emission
+        }
     }
 
     fn get_default_gravity(&self) -> f64 {

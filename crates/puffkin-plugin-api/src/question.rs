@@ -44,7 +44,7 @@
 
 use std::{
     collections::BTreeMap,
-    future::{IntoFuture, poll_fn},
+    future::IntoFuture,
     mem,
     ops::RangeInclusive,
     str::FromStr,
@@ -52,7 +52,6 @@ use std::{
         Arc, Mutex, Once, OnceLock,
         atomic::{AtomicU32, Ordering},
     },
-    task::{Poll, Waker},
     time::Duration,
 };
 
@@ -69,6 +68,7 @@ use crate::{
     },
     registry::{LocalBoxFuture, lock},
     runtime, scheduler,
+    slot::Slot,
 };
 
 const TIME_LIMIT: Duration = Duration::from_mins(5);
@@ -498,43 +498,11 @@ fn copy(text: &TextComponent) -> TextComponent {
         .unwrap_or_else(|_| TextComponent::text(&text.get_text()))
 }
 
-/// Where a waiting question finds its answer
-struct Slot(Mutex<State>);
-
-enum State {
-    Waiting(Option<Waker>),
-    Over(Option<Answer>),
-}
-
-impl Slot {
-    const fn new() -> Self {
-        Self(Mutex::new(State::Waiting(None)))
-    }
-
-    fn fill(&self, answer: Option<Answer>) {
-        let before = mem::replace(&mut *lock(&self.0), State::Over(answer));
-        if let State::Waiting(Some(waker)) = before {
-            waker.wake();
-        }
-    }
-
-    async fn wait(&self) -> Option<Answer> {
-        poll_fn(|context| match &mut *lock(&self.0) {
-            State::Waiting(waker) => {
-                *waker = Some(context.waker().clone());
-                Poll::Pending
-            }
-            State::Over(answer) => Poll::Ready(answer.take()),
-        })
-        .await
-    }
-}
-
 /// A question that waits for its answer
 struct Open {
     number: u32,
     window: Window,
-    answer: Arc<Slot>,
+    answer: Arc<Slot<Option<Answer>>>,
 }
 
 enum Window {

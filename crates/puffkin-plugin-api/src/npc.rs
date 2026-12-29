@@ -1,7 +1,7 @@
 //! Characters that players can talk to
 //!
 //! An [`Npc`] looks like a player, stands where you put it and runs a closure when a player clicks
-//! it. Nobody can push, hurt or move it
+//! it. Nobody can push or hurt it
 //!
 //! ```rust,ignore
 //! Npc::new("guide", (0.5, 64.0, 0.5))
@@ -27,6 +27,29 @@
 //!
 //! Each id exists once in either case. Spawning it again replaces the one before
 //!
+//! # Walking
+//!
+//! An NPC finds its way like a mob: around walls, up stairs, through wooden doors and water. It
+//! only walks while a player sees it, and does not look at players meanwhile
+//!
+//! ```rust,ignore
+//! // From the start and for good
+//! Npc::new("guard", (0.5, 64.0, 0.5))
+//!     .walks(Route::new([(0.5, 64.0, 0.5), (20.5, 64.0, 0.5)]).back_and_forth())
+//!     .spawn(&world)
+//!     .await?;
+//!
+//! // When something happens
+//! let guide = SpawnedNpc::find("guide").ok_or("No guide")?;
+//! if guide.walk_to((20.5, 64.0, 3.5)).await == WalkEnd::Arrived {
+//!     guide.talk_to(&player);
+//! }
+//! guide.follow(player.as_entity(), 3.0);
+//! ```
+//!
+//! It stands still while it says its lines and while the closure of [`on_click`](Npc::on_click)
+//! runs, and goes on after that. If the closure sends it somewhere, it goes there at once
+//!
 //! # For each player
 //!
 //! [`name_for`](Npc::name_for) and [`description_for`](Npc::description_for) make texts for one
@@ -37,6 +60,8 @@
 //!
 //! Bedrock players see and click the same `Npc`. The description is a second line of its name for
 //! them, and they only see the pose [`Crouching`](NpcPose::Crouching)
+
+mod walking;
 
 use std::{
     collections::BTreeMap,
@@ -66,6 +91,10 @@ const TICKS_BETWEEN_LOOKS: u64 = 10;
 const TICKS_PER_LINE: u32 = 30;
 /// After the last line, before the first one comes again
 const TALK_PAUSE: Duration = Duration::from_secs(2);
+
+pub use crate::host::walking::WalkEnd;
+pub use walking::{Route, Walk};
+use walking::{Standing, Walking};
 
 static NPCS: Mutex<BTreeMap<String, SpawnedNpc>> = Mutex::new(BTreeMap::new());
 
@@ -134,6 +163,8 @@ pub struct Npc {
     is_left_handed: bool,
     equipment: Vec<(EquipmentSlot, ItemStack)>,
     look_range: f64,
+    speed: f64,
+    route: Option<Route>,
     behavior: Behavior,
 }
 
@@ -152,6 +183,8 @@ impl Npc {
             is_left_handed: false,
             equipment: Vec::new(),
             look_range: 0.0,
+            speed: 1.0,
+            route: None,
             behavior: Behavior::default(),
         }
     }
@@ -230,6 +263,24 @@ impl Npc {
         self
     }
 
+    /// Lets it walk this route once it is there, see [Walking](self#walking)
+    pub fn walks(mut self, route: Route) -> Self {
+        self.route = Some(route);
+        self
+    }
+
+    /// Lets it stroll around within this many blocks, see [`Route::around`]
+    pub fn wanders(self, radius: f64) -> Self {
+        let position = self.position;
+        self.walks(Route::around(position, radius))
+    }
+
+    /// How fast it walks. 1 is the speed of a player who walks, 1.3 the one of a player who sprints
+    pub const fn walk_speed(mut self, speed: f64) -> Self {
+        self.speed = speed;
+        self
+    }
+
     /// Runs a closure when a player clicks it with any button
     ///
     /// The server does not wait for the closure. More clicks of the same player do nothing until it
@@ -238,7 +289,11 @@ impl Npc {
         mut self,
         on_click: impl AsyncFn(Player, SpawnedNpc) + Send + Sync + 'static,
     ) -> Self {
-        self.behavior.on_click = Some(shown::action(on_click));
+        let on_click = Arc::new(on_click);
+        self.behavior.on_click = Some(shown::action(async move |player, npc: SpawnedNpc| {
+            let _standing = Standing::click(&npc);
+            on_click(player, npc).await;
+        }));
         self
     }
 
@@ -353,6 +408,7 @@ impl Npc {
             is_in_world: self.is_in_world,
             body: Mutex::new(entity.into()),
             behavior: self.behavior,
+            walking: Walking::new(self.speed),
             clicks: Arc::default(),
             visits: Arc::default(),
             visitors: Mutex::default(),
@@ -360,6 +416,9 @@ impl Npc {
         lock(&NPCS).insert(npc.0.id.clone(), npc.clone());
         shown::add(npc.0.clone());
         look_for_visitors();
+        if let Some(route) = self.route {
+            npc.walk(route);
+        }
         Ok(npc)
     }
 
@@ -402,6 +461,7 @@ struct State {
     is_in_world: bool,
     body: Mutex<Body>,
     behavior: Behavior,
+    walking: Walking,
     clicks: Arc<Pauses>,
     visits: Arc<Pauses>,
     visitors: Mutex<BTreeMap<UuidKey, Visitor>>,
@@ -510,7 +570,7 @@ impl SpawnedNpc {
         self.entity().set_data(data).await;
     }
 
-    /// Puts it somewhere else in the same world
+    /// Puts it somewhere else in the same world. A way that it is on goes on from there
     pub async fn move_to(&self, position: Position, yaw: f32, pitch: f32) {
         let entity = self.entity();
         (entity.teleport_with_rotation(position, yaw, pitch, entity.get_world())).await;
@@ -530,6 +590,11 @@ impl SpawnedNpc {
             let visitor = visitors.entry(player.get_id().key()).or_default();
             visitor.start_talk(Instant::now(), count, behavior.is_random)
         };
+        if !lines.is_empty() {
+            let standing = Standing::talk(self);
+            let ticks = u64::from(TICKS_PER_LINE) * lines.len() as u64;
+            scheduler::schedule_delayed_task(ticks, move |_| async move { drop(standing) });
+        }
         for (line, ticks) in lines
             .into_iter()
             .zip((0..).step_by(TICKS_PER_LINE as usize))
@@ -581,6 +646,7 @@ impl SpawnedNpc {
 
     /// Stops to notice players
     fn leave(&self) {
+        self.stop_walking();
         let shown: Arc<dyn Shown> = self.0.clone();
         shown::remove(&shown);
     }

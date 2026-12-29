@@ -74,6 +74,7 @@ pub mod status_effect;
 pub mod text;
 pub mod uuid;
 pub mod views;
+mod walking;
 pub mod world;
 pub mod worldgen_worker;
 
@@ -1195,6 +1196,7 @@ link_interfaces!(
     status_effect,
     text,
     uuid,
+    walking,
 );
 
 pub fn prepare_plugin(
