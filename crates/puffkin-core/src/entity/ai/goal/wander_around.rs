@@ -102,9 +102,13 @@ impl WanderAroundGoal {
         self.interval = interval;
     }
 
-    /// Whether it only starts by chance, while [`may_stroll`] allows it.
+    /// Whether it only starts by chance, while [`may_stroll`] allows it. Not with a condition of
+    /// the mob: that one can be expensive, and `can_start` checks it anyway.
     const fn waits_for_interval(&self) -> bool {
-        self.check_no_action_time && !self.force_trigger && self.external_trigger.is_none()
+        self.start_condition.is_none()
+            && self.check_no_action_time
+            && !self.force_trigger
+            && self.external_trigger.is_none()
     }
 
     fn get_position(&self, mob: &dyn Mob) -> Option<Vector3<f64>> {
@@ -157,13 +161,11 @@ impl Goal for WanderAroundGoal {
     }
 
     fn start_condition(&self) -> Option<MobState> {
-        self.start_condition
-            .or_else(|| self.waits_for_interval().then_some(may_stroll))
+        self.waits_for_interval().then_some(may_stroll)
     }
 
     fn start_roll(&self) -> Option<StartRoll> {
-        // The other conditions come before the roll, and `start_condition` only has one of them.
-        (self.start_condition.is_none() && self.waits_for_interval())
+        self.waits_for_interval()
             .then_some(StartRoll::OneIn(to_goal_ticks(self.interval)))
     }
 
