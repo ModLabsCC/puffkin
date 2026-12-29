@@ -1,0 +1,54 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.puffkin.display.pose": {
+      "loop": true,
+      "bones": {
+        "orientation": {
+          "rotation": [
+            "variable.orientation_x",
+            "variable.orientation_y",
+            0
+          ]
+        },
+        "left": {
+          "position": [
+            "variable.translation_x * 16",
+            "variable.translation_y * 16",
+            "variable.translation_z * -16"
+          ],
+          "rotation": [
+            "variable.left_angle_x",
+            "variable.left_angle_y",
+            "variable.left_angle_z"
+          ],
+          "scale": [
+            "variable.scale_x",
+            "variable.scale_y",
+            "variable.scale_z"
+          ]
+        },
+        "right": {
+          "rotation": [
+            "variable.right_angle_x",
+            "variable.right_angle_y",
+            "variable.right_angle_z"
+          ]
+        },
+        "pose": {
+          "position": [
+            "query.property('puffkin:pose_x')",
+            "query.property('puffkin:pose_y')",
+            "query.property('puffkin:pose_z')"
+          ],
+          "rotation": [
+            "query.property('puffkin:pose_angle_x')",
+            "query.property('puffkin:pose_angle_y')",
+            "query.property('puffkin:pose_angle_z')"
+          ],
+          "scale": "query.property('puffkin:pose_scale')"
+        }
+      }
+    }
+  }
+}

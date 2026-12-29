@@ -8,6 +8,8 @@ use crate::block::entities::command_block::CommandBlockEntity;
 pub use crate::block::entities::piston::PistonBlockEntity;
 use crate::block::entities::{BlockEntity, BlockEntityChanges, block_entity_from_nbt};
 use crate::content::MobConstructor;
+use crate::entity::decoration::display::DisplayEntity;
+use crate::net::bedrock::built_in_pack::actor_identifiers;
 use crate::world::redstone::moving_blocks::MovingBlocks;
 use crossbeam::channel::Receiver;
 use dashmap::{DashMap, Entry};
@@ -126,7 +128,7 @@ use puffkin_inventory::screen_handler::InventoryPlayer;
 use puffkin_inventory::{Clearable, Inventory};
 use puffkin_nbt::{compound::NbtCompound, nbt_compress::read_gzip_compound_tag, tag::NbtTag};
 use puffkin_protocol::bedrock::client::set_actor_data::{
-    CCreakingPropertySchema, CSetActorData, PropertySyncData,
+    CActorPropertySchema, CSetActorData, PropertySyncData,
 };
 use puffkin_protocol::bedrock::client::start_game::{
     BlockProperty, CStartGame, ServerTelemetryData,
@@ -5137,7 +5139,17 @@ impl World {
             client.send_game_packet(data).await;
         }
 
-        if let Ok(data) = client.serialize_packet(&CCreakingPropertySchema) {
+        for schema in [
+            CActorPropertySchema::creaking(),
+            DisplayEntity::property_schema(),
+        ] {
+            if let Ok(data) = client.serialize_packet(&schema) {
+                client.send_game_packet(data).await;
+            }
+        }
+        if let Some(actors) = actor_identifiers()
+            && let Ok(data) = client.serialize_packet(actors)
+        {
             client.send_game_packet(data).await;
         }
 

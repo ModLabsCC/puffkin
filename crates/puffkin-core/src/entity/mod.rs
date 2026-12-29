@@ -300,6 +300,10 @@ pub const fn entity_type_to_bedrock_identifier(entity_type: &EntityType) -> &'st
         "minecraft:evocation_fang"
     } else if entity_type.id == EntityType::TEXT_DISPLAY.id {
         "minecraft:armor_stand"
+    } else if entity_type.id == EntityType::BLOCK_DISPLAY.id
+        || entity_type.id == EntityType::ITEM_DISPLAY.id
+    {
+        DisplayEntity::BEDROCK_IDENTIFIER
     } else if entity_type.id == EntityType::TRIDENT.id {
         "minecraft:thrown_trident"
     } else if entity_type.id == EntityType::FIREWORK_ROCKET.id {
@@ -641,6 +645,11 @@ pub trait EntityBase: Send + Sync + std::any::Any {
     /// Extra metadata to accompany this entity when spawned for Bedrock clients (e.g. falling block variant, TNT fuse).
     fn entity_bedrock_spawn_metadata(&self) -> Option<SyncedActorDataList> {
         None
+    }
+
+    fn entity_bedrock_properties(&self) -> PropertySyncData {
+        self.get_mob()
+            .map_or_else(PropertySyncData::default, mob::Mob::mob_bedrock_properties)
     }
 
     /// What Bedrock needs beside the spawned actor.
@@ -1317,9 +1326,7 @@ pub trait EntityBase: Send + Sync + std::any::Any {
             y_body_rotation: body_yaw,
             attributes_list: Vec::new(),
             actor_data: metadata,
-            synced_properties: self
-                .get_mob()
-                .map_or_else(PropertySyncData::default, mob::Mob::mob_bedrock_properties),
+            synced_properties: self.entity_bedrock_properties(),
             actor_links: entity.bedrock_actor_links(),
             passenger_of_block: None,
         };

@@ -160,6 +160,20 @@ impl BedrockClient {
             }
         }
 
+        if let Some(pack) = built_in_pack() {
+            entries.push(PackInfoData {
+                pack_id_version: PackIdVersion::new(pack.id, BuiltInPack::VERSION.into()),
+                pack_size: pack.data.len() as u64,
+                cdn_url: String::new(),
+                content_key: String::new(),
+                subpack_name: String::new(),
+                content_identity: String::new(),
+                has_scripts: false,
+                is_addon_pack: false,
+                is_ray_tracing_capable: false,
+            });
+        }
+
         let packs_info = CResourcePacksInfo {
             resource_pack_required: br_config.force,
             has_addon_packs: false,

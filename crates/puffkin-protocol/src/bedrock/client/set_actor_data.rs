@@ -185,47 +185,114 @@ enum CreakingProperty {
 const CREAKING_PROPERTIES: [CreakingProperty; 2] =
     [CreakingProperty::SwayingTicks, CreakingProperty::State];
 
-/// Declares the Creaking's Molang properties during Bedrock login (protocol 2259).
+/// Declares the Molang properties of an actor during Bedrock login (protocol 2259).
+///
+/// [`PropertySyncData`] refers to them by their position.
 #[packet(165)]
-pub struct CCreakingPropertySchema;
+pub struct CActorPropertySchema {
+    pub actor: &'static str,
+    /// At most 32.
+    pub properties: Vec<ActorProperty>,
+}
 
-impl PacketWrite for CCreakingPropertySchema {
-    fn write<W: Write>(&self, writer: &mut W) -> Result<(), Error> {
-        let properties = CREAKING_PROPERTIES.map(|property| {
-            let mut entry = NbtCompound::new();
-            match property {
-                CreakingProperty::SwayingTicks => {
-                    entry.put_string("name", "minecraft:creaking_swaying_ticks".into());
-                    entry.put_int("type", 0);
-                    entry.put_int("min", 0);
-                    entry.put_int("max", 6);
-                }
-                CreakingProperty::State => {
-                    entry.put_string("name", "minecraft:creaking_state".into());
-                    entry.put_int("type", 3);
-                    let states = [
-                        "neutral",
-                        "hostile_observed",
-                        "hostile_unobserved",
-                        "twitching",
-                        "crumbling",
-                    ];
-                    entry.put_list(
-                        "enum",
-                        states.map(|name| NbtTag::String(name.into())).into(),
-                    );
-                }
+pub struct ActorProperty {
+    name: &'static str,
+    kind: ActorPropertyKind,
+}
+
+enum ActorPropertyKind {
+    Int { min: i32, max: i32 },
+    Float { min: f32, max: f32 },
+    Enum(&'static [&'static str]),
+}
+
+impl ActorProperty {
+    #[must_use]
+    pub const fn int(name: &'static str, min: i32, max: i32) -> Self {
+        Self {
+            name,
+            kind: ActorPropertyKind::Int { min, max },
+        }
+    }
+
+    #[must_use]
+    pub const fn float(name: &'static str, min: f32, max: f32) -> Self {
+        Self {
+            name,
+            kind: ActorPropertyKind::Float { min, max },
+        }
+    }
+
+    fn to_nbt(&self) -> NbtCompound {
+        let mut entry = NbtCompound::new();
+        entry.put_string("name", self.name.into());
+        match self.kind {
+            ActorPropertyKind::Int { min, max } => {
+                entry.put_int("type", 0);
+                entry.put_int("min", min);
+                entry.put_int("max", max);
             }
-            NbtTag::Compound(entry)
+            ActorPropertyKind::Float { min, max } => {
+                entry.put_int("type", 1);
+                entry.put_float("min", min);
+                entry.put_float("max", max);
+            }
+            ActorPropertyKind::Enum(names) => {
+                entry.put_int("type", 3);
+                let names = names.iter().map(|name| NbtTag::String((*name).into()));
+                entry.put_list("enum", names.collect());
+            }
+        }
+        entry
+    }
+}
+
+impl CActorPropertySchema {
+    #[must_use]
+    pub fn creaking() -> Self {
+        let properties = CREAKING_PROPERTIES.map(|property| match property {
+            CreakingProperty::SwayingTicks => {
+                ActorProperty::int("minecraft:creaking_swaying_ticks", 0, 6)
+            }
+            CreakingProperty::State => ActorProperty {
+                name: "minecraft:creaking_state",
+                kind: ActorPropertyKind::Enum(&[
+                    "neutral",
+                    "hostile_observed",
+                    "hostile_unobserved",
+                    "twitching",
+                    "crumbling",
+                ]),
+            },
         });
+        Self {
+            actor: "minecraft:creaking",
+            properties: properties.into(),
+        }
+    }
+}
+
+impl PacketWrite for CActorPropertySchema {
+    fn write<W: Write>(&self, writer: &mut W) -> Result<(), Error> {
+        let properties = self.properties.iter();
         let mut root = NbtCompound::new();
-        root.put_string("type", "minecraft:creaking".into());
-        root.put_list("properties", properties.into());
+        root.put_string("type", self.actor.into());
+        root.put_list(
+            "properties",
+            properties
+                .map(|property| NbtTag::Compound(property.to_nbt()))
+                .collect(),
+        );
         Nbt::from(root).write_to_writer_bedrock(writer)
     }
 }
 
 impl PropertySyncData {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.int_entries_list.is_empty() && self.float_entries_list.is_empty()
+    }
+
     #[must_use]
     pub fn creaking(swaying_ticks: i32, state: CreakingState) -> Self {
         let values = CREAKING_PROPERTIES.map(|property| match property {
@@ -537,13 +604,13 @@ mod tests {
 
     #[test]
     fn creaking_property_schema_matches_actor_indices() -> Result<(), Box<dyn std::error::Error>> {
-        use super::{CCreakingPropertySchema, CreakingState, PropertySyncData};
+        use super::{CActorPropertySchema, CreakingState, PropertySyncData};
         use crate::{Packet, serial::PacketWrite};
         use puffkin_nbt::{Nbt, deserializer::NbtReadHelperBedrock, tag::NbtTag};
 
-        assert_eq!(CCreakingPropertySchema::PACKET_ID, 165);
+        assert_eq!(CActorPropertySchema::PACKET_ID, 165);
         let mut bytes = Vec::new();
-        CCreakingPropertySchema.write(&mut bytes)?;
+        CActorPropertySchema::creaking().write(&mut bytes)?;
         assert_eq!(&bytes[..2], &[10, 0]);
         let mut input = std::io::Cursor::new(bytes.as_slice());
         let schema = Nbt::read(&mut NbtReadHelperBedrock::new(&mut input))?;

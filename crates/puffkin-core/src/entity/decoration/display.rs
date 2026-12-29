@@ -1,3 +1,6 @@
+mod actor;
+#[cfg(test)]
+mod molang;
 mod placement;
 mod text_shape;
 
@@ -12,7 +15,7 @@ use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::{
     bedrock::client::{
         CPrimitiveShapes,
-        set_actor_data::{MetadataValue, SyncedActorDataList, entity_data_key},
+        set_actor_data::{MetadataValue, PropertySyncData, SyncedActorDataList, entity_data_key},
     },
     codec::{item_stack_seralizer::ItemStackSerializer, var_int::VarInt},
     java::client::play::MetadataSerializer,
@@ -31,6 +34,7 @@ use crate::{
     server::Server,
     world::{bedrock_dimension_id, entity_islands::AuditedReach, entity_tracker::TrackedEntity},
 };
+use actor::{BedrockActor, Shown};
 use placement::{Place, Placement};
 use text_shape::{Animation, Frame};
 
@@ -714,6 +718,7 @@ fn read_floats<const N: usize>(tag: &NbtTag) -> Option<[f32; N]> {
 pub struct BlockDisplayEntity {
     pub display: DisplayEntity,
     pub block_state: AtomicI32,
+    bedrock: BedrockActor,
 }
 
 impl BlockDisplayEntity {
@@ -721,7 +726,12 @@ impl BlockDisplayEntity {
         Arc::new(Self {
             display: DisplayEntity::new(entity),
             block_state: AtomicI32::new(0),
+            bedrock: BedrockActor::default(),
         })
+    }
+
+    fn shown(&self) -> Shown {
+        Shown::Block(display_state_id(self.get_block_state()).unwrap_or(BlockStateId::AIR))
     }
 
     pub fn get_block_state(&self) -> i32 {
@@ -779,6 +789,28 @@ impl EntityBase for BlockDisplayEntity {
         );
     }
 
+    fn entity_bedrock_properties(&self) -> PropertySyncData {
+        self.bedrock.properties(&self.display, self.shown())
+    }
+
+    fn entity_bedrock_spawn_metadata(&self) -> Option<SyncedActorDataList> {
+        Some(BedrockActor::spawn_metadata())
+    }
+
+    fn send_bedrock_spawn_extras(
+        &self,
+        client: &BedrockClient,
+        send: &mut dyn FnMut(bytes::Bytes),
+    ) {
+        self.bedrock
+            .send_equipment(&self.display, self.shown(), client, send);
+    }
+
+    fn send_bedrock_changes(&self, tracked: &TrackedEntity) {
+        self.bedrock
+            .send_changes(&self.display, || self.shown(), tracked);
+    }
+
     fn get_entity(&self) -> &Entity {
         &self.display.entity
     }
@@ -832,6 +864,7 @@ pub struct ItemDisplayEntity {
     pub display: DisplayEntity,
     pub item_stack: Mutex<ItemStack>,
     pub item_display: AtomicU8,
+    bedrock: BedrockActor,
 }
 
 impl ItemDisplayEntity {
@@ -840,7 +873,15 @@ impl ItemDisplayEntity {
             display: DisplayEntity::new(entity),
             item_stack: Mutex::new(ItemStack::new(0, &puffkin_data::item::Item::AIR)),
             item_display: AtomicU8::new(0),
+            bedrock: BedrockActor::default(),
         })
+    }
+
+    fn shown(&self) -> Shown {
+        Shown::Item {
+            stack: self.get_item(),
+            context: self.get_item_display_mode(),
+        }
     }
 
     pub fn get_item(&self) -> ItemStack {
@@ -949,6 +990,28 @@ impl EntityBase for ItemDisplayEntity {
             puffkin_data::tracked_data::item_display::ITEM_DISPLAY,
             self.item_display.load(Ordering::Relaxed),
         );
+    }
+
+    fn entity_bedrock_properties(&self) -> PropertySyncData {
+        self.bedrock.properties(&self.display, self.shown())
+    }
+
+    fn entity_bedrock_spawn_metadata(&self) -> Option<SyncedActorDataList> {
+        Some(BedrockActor::spawn_metadata())
+    }
+
+    fn send_bedrock_spawn_extras(
+        &self,
+        client: &BedrockClient,
+        send: &mut dyn FnMut(bytes::Bytes),
+    ) {
+        self.bedrock
+            .send_equipment(&self.display, self.shown(), client, send);
+    }
+
+    fn send_bedrock_changes(&self, tracked: &TrackedEntity) {
+        self.bedrock
+            .send_changes(&self.display, || self.shown(), tracked);
     }
 
     fn get_entity(&self) -> &Entity {
@@ -1572,11 +1635,74 @@ mod tests {
         Ok(())
     }
 
+    fn bedrock_player(
+        client: &Arc<BedrockClient>,
+        world: &Arc<crate::world::World>,
+    ) -> Arc<Player> {
+        Arc::new(Player::new(
+            Arc::new(ClientPlatform::Bedrock(client.clone())),
+            GameProfile {
+                id: uuid::Uuid::new_v4(),
+                name: "Viewer".into(),
+                properties: arc_swap::ArcSwap::default(),
+                profile_actions: None,
+            },
+            PlayerConfig::default(),
+            world,
+            puffkin_util::GameMode::Survival,
+        ))
+    }
+
     fn spawns(packets: &[bytes::Bytes], actor: &str) -> bool {
         let is_actor = |part: &[u8]| part == actor.as_bytes();
         packets
             .iter()
             .any(|packet| packet.windows(actor.len()).any(is_actor))
+    }
+
+    #[tokio::test]
+    async fn bedrock_players_only_get_what_changed() -> Result<(), Box<dyn std::error::Error>> {
+        const ACTOR_DATA: u8 = 39;
+        const EQUIPMENT: u8 = 31;
+
+        let folder = tempfile::tempdir()?;
+        let server = crate::test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let client = bedrock_client(&server).await?;
+        let player = bedrock_player(&client, &world);
+        let block = BlockDisplayEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(0.0, 64.0, 0.0),
+            &EntityType::BLOCK_DISPLAY,
+        ));
+        block.set_block_state(Block::STONE.default_state.id.as_u16().into());
+        let tracked = TrackedEntity::new(block.clone(), 160, 3, false);
+        tracked.add_pairing(&player);
+        let spawned = bedrock_packets(&client).await;
+        assert!(spawns(&spawned, DisplayEntity::BEDROCK_IDENTIFIER));
+        assert!(spawned.iter().any(|packet| packet[0] == EQUIPMENT));
+        tracked.send_changes(&world);
+
+        let sent = async || {
+            bedrock_packets(&client).await;
+            tracked.send_changes(&world);
+            let packets = bedrock_packets(&client).await;
+            let packets = packets.iter().map(|packet| (packet[0], packet.len()));
+            packets.collect::<Vec<_>>()
+        };
+        assert_eq!(sent().await, []);
+        // The id of the packet and actor, no data, and two numbers: the scale and the counter
+        block.display.set_scale(Vector3::new(1.0, 2.0, 1.0));
+        let changes = sent().await;
+        assert!(matches!(changes[..], [(ACTOR_DATA, 5..20)]), "{changes:?}");
+        block.set_block_state(Block::DIRT.default_state.id.as_u16().into());
+        let changes = sent().await;
+        assert!(
+            matches!(changes[..], [(EQUIPMENT, _), (ACTOR_DATA, 5..15)]),
+            "{changes:?}"
+        );
+        server.shutdown().await;
+        Ok(())
     }
 
     /// Bedrock can't fade between two shapes, so each step of `interpolation_duration` is sent.
@@ -1586,18 +1712,7 @@ mod tests {
         let server = crate::test_support::server(&folder).await?;
         let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
         let client = bedrock_client(&server).await?;
-        let player = Arc::new(Player::new(
-            Arc::new(ClientPlatform::Bedrock(client.clone())),
-            GameProfile {
-                id: uuid::Uuid::new_v4(),
-                name: "Viewer".into(),
-                properties: arc_swap::ArcSwap::default(),
-                profile_actions: None,
-            },
-            PlayerConfig::default(),
-            &world,
-            puffkin_util::GameMode::Survival,
-        ));
+        let player = bedrock_player(&client, &world);
         let position = Vector3::new(0.0, 64.0, 0.0);
         let text = TextDisplayEntity::new(Entity::new(
             world.clone(),

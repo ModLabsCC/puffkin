@@ -69,6 +69,7 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub mod blob_cache;
+pub mod built_in_pack;
 pub mod level_chunk;
 pub mod login;
 pub mod versions;
@@ -157,7 +158,7 @@ pub struct BedrockStreamingPack {
     pub chunk_size: u32,
     pub chunk_count: u32,
     pub total_size: u64,
-    pub data: Arc<Vec<u8>>,
+    pub data: Bytes,
 }
 
 type TranslatedPacket = (Option<Bytes>, Vec<Bytes>);
