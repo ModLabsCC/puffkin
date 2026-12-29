@@ -351,13 +351,17 @@ impl<V: Hash + Eq + Copy + Default, const DIM: usize> PalettedContainer<V, DIM> 
         for y in diff_y..DIM {
             let z_start = if y == diff_y { diff_z } else { 0 };
             for z in z_start..DIM {
-                let x_start = if y == diff_y && z == diff_z {
-                    diff_x + 1
-                } else {
-                    0
-                };
+                let row: [V; DIM] = std::array::from_fn(|x| value_at(x, y, z));
+                let is_first_row = y == diff_y && z == diff_z;
+                let has_one_value = row.iter().fold(true, |all, &v| all & (v == last_val));
+                if has_one_value && !is_first_row && dense_cube.is_none() {
+                    counts[last_idx] += DIM as u16;
+                    indices[y][z] = [last_idx as u8; DIM];
+                    continue;
+                }
+                let x_start = if is_first_row { diff_x + 1 } else { 0 };
                 for x in x_start..DIM {
-                    let value = value_at(x, y, z);
+                    let value = row[x];
                     let index = if value == last_val {
                         counts[last_idx] += 1;
                         last_idx
