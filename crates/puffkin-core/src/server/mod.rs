@@ -66,7 +66,11 @@ use std::net::IpAddr;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32};
 use std::sync::{Arc, OnceLock, TryLockError};
-use std::{future::Future, sync::atomic::Ordering, time::Duration};
+use std::{
+    future::Future,
+    sync::atomic::Ordering,
+    time::{Duration, Instant},
+};
 use tokio::sync::OnceCell;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -2459,7 +2463,12 @@ impl Server {
 
     /// Ticks the game logic for all worlds. This is the part that is affected by `/tick freeze`.
     pub fn tick_worlds(self: &Arc<Self>) {
-        let start = std::time::Instant::now();
+        self.tick_worlds_since(Instant::now());
+    }
+
+    /// [`Self::tick_worlds`] for a tick that began at `start`. Extra redstone steps only get the
+    /// time that is left of it.
+    pub fn tick_worlds_since(self: &Arc<Self>, start: Instant) {
         let phase = scope::time(WorldId::NONE, Phase::Server);
         let source = crate::command::CommandSender::Console
             .into_source(self)
