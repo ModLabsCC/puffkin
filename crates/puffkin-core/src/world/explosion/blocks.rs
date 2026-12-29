@@ -289,7 +289,8 @@ pub(super) struct ExplosionBlocks<'w> {
 impl<'w> ExplosionBlocks<'w> {
     /// The blocks within `radius` of `center`, and at least those of the grid for its rays.
     pub fn around(world: &'w World, center: Vector3<f64>, radius: f64) -> Self {
-        let radius = radius.max(GRID_SIDE as f64 / 2.0);
+        // Whole, like the size of the cube.
+        let radius = radius.max(GRID_SIDE as f64 / 2.0).ceil();
         let chunk_at = |x: f64, z: f64| Vector2::new(floor_to_i32(x) >> 4, floor_to_i32(z) >> 4);
         let min = chunk_at(center.x - radius, center.z - radius);
         let max = chunk_at(center.x + radius, center.z + radius);

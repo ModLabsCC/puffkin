@@ -615,7 +615,8 @@ impl<'a> Explosion<'a> {
             if entity_base.get_player().is_some() {
                 entity_base.push_by(knockback);
             }
-        } else if entity_base.get_player().is_some() {
+        } else if controller.get_player().is_some() {
+            // What a player controls drops its velocity in its own tick, before the tracker sends it.
             entity.add_velocity(knockback);
         } else {
             // Players see it once at the end of the tick, not after each of many explosions.
@@ -1225,6 +1226,17 @@ mod tests {
                     through_world.to_bits(),
                     "at {at:?}"
                 );
+            }
+        }
+
+        // The blocks around a fractional radius start in the next chunk here.
+        let blocks = super::ExplosionBlocks::around(&world, Vector3::new(8.6, 64.5, 8.6), 8.5);
+        for y in 56..74 {
+            for along in -1..9 {
+                for position in [BlockPos::new(-1, y, along), BlockPos::new(along, y, -1)] {
+                    let state = world.get_block_state_id(&position);
+                    assert_eq!(blocks.state_id(&position), state, "{position:?}");
+                }
             }
         }
         world.level.shutdown().await;
