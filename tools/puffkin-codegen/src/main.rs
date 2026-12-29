@@ -333,7 +333,7 @@ pub fn array_to_tokenstream(array: &[String]) -> TokenStream {
 /// Writes a file to [`OUT_DIR`], unless it already has this content.
 ///
 /// # Arguments
-/// - `content` – Formatted source code, or the bytes that `Packed` in `puffkin-data` reads.
+/// - `content` – Formatted source code, or the bytes of a table.
 /// - `out_file` – The filename (relative to [`OUT_DIR`]) to write into.
 pub fn write_generated_file(content: impl AsRef<[u8]>, out_file: &str) {
     let content = content.as_ref();
@@ -345,12 +345,6 @@ pub fn write_generated_file(content: impl AsRef<[u8]>, out_file: &str) {
 
     fs::write(&path, content)
         .unwrap_or_else(|_| panic!("Failed to write to file: {}", path.display()));
-}
-
-/// Appends bytes in the form that `Packed::bytes` in `puffkin-data` reads.
-pub fn push_bytes(packed: &mut Vec<u8>, bytes: &[u8]) {
-    packed.extend(u32::try_from(bytes.len()).unwrap().to_le_bytes());
-    packed.extend_from_slice(bytes);
 }
 
 /// Error returned when `rustfmt` is unavailable or fails to format code.
