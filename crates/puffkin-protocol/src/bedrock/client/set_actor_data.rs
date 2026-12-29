@@ -7,6 +7,7 @@ use crate::{
     serial::PacketWrite,
 };
 use puffkin_macros::packet;
+use puffkin_nbt::{Nbt, NbtCompound, tag::NbtTag};
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use std::io::Error;
 
@@ -120,7 +121,7 @@ pub enum MetadataValue {
     Int(i32),
     Float(f32),
     String(String),
-    CompoundTag,
+    CompoundTag(NbtCompound),
     ItemPos(BlockPos),
     Int64(i64),
     Vec3(Vector3<f32>),
@@ -135,7 +136,7 @@ impl MetadataValue {
             Self::Int(_) => 2,
             Self::Float(_) => 3,
             Self::String(_) => 4,
-            Self::CompoundTag => 5,
+            Self::CompoundTag(_) => 5,
             Self::ItemPos(_) => 6,
             Self::Int64(_) => 7,
             Self::Vec3(_) => 8,
@@ -149,7 +150,7 @@ impl MetadataValue {
             Self::Int(v) => VarInt(*v).write(writer),
             Self::Float(v) => v.write(writer),
             Self::String(v) => v.write(writer),
-            Self::CompoundTag => Err(Error::other("CompoundTag not implemented")),
+            Self::CompoundTag(v) => Nbt::from(v.clone()).write_to_writer_bedrock(writer),
             Self::ItemPos(v) => v.write(writer),
             Self::Int64(v) => VarLong(*v).write(writer),
             Self::Vec3(v) => v.write(writer),
@@ -190,8 +191,6 @@ pub struct CCreakingPropertySchema;
 
 impl PacketWrite for CCreakingPropertySchema {
     fn write<W: Write>(&self, writer: &mut W) -> Result<(), Error> {
-        use puffkin_nbt::{Nbt, NbtCompound, tag::NbtTag};
-
         let properties = CREAKING_PROPERTIES.map(|property| {
             let mut entry = NbtCompound::new();
             match property {
@@ -580,6 +579,21 @@ mod tests {
             let index = usize::try_from(data.int_entries_list[&1])?;
             assert_eq!(names[index].extract_string(), Some(name));
         }
+        Ok(())
+    }
+
+    #[test]
+    fn an_actor_can_have_no_hit_box() -> Result<(), std::io::Error> {
+        use super::MetadataValue;
+        use crate::serial::PacketWrite;
+
+        let mut metadata = SyncedActorDataList::new();
+        let hit_box = MetadataValue::CompoundTag(puffkin_nbt::NbtCompound::new());
+        metadata.set(entity_data_key::HIT_BOX, hit_box);
+        let mut bytes = Vec::new();
+        metadata.write(&mut bytes)?;
+        // One value, its key, its type twice and an empty compound without a name
+        assert_eq!(bytes, [1, 118, 5, 5, 10, 0, 0]);
         Ok(())
     }
 
