@@ -699,6 +699,31 @@ impl puffkin::plugin::server::HostServerWithStore<PluginHostState> for HasSelf<P
             .map_err(|_| wasmtime::Error::msg("failed to add world resource"))
     }
 
+    async fn create_world_with_dimension_type(
+        accessor: &Accessor<PluginHostState, Self>,
+        _rep: Resource<Server>,
+        name: String,
+        dimension_type: String,
+        seed: Option<i64>,
+    ) -> wasmtime::Result<Result<Resource<puffkin::plugin::world::World>, String>> {
+        let server = accessor.server()?;
+        let world = run_blocking(accessor, move || {
+            let datapacks = &server.datapack_manager;
+            let dimension = datapacks
+                .dimension(&dimension_type, &dimension_type)
+                .ok_or_else(|| format!("unknown dimension type {dimension_type}"))?;
+            server.try_create_world_with_seed(name, dimension, seed)
+        })
+        .await?;
+
+        match world {
+            Ok(world) => Ok(Ok(accessor
+                .add_res(world)
+                .map_err(|_| wasmtime::Error::msg("failed to add world resource"))?)),
+            Err(err) => Ok(Err(err)),
+        }
+    }
+
     async fn create_world_with_worker(
         accessor: &Accessor<PluginHostState, Self>,
         _rep: Resource<Server>,
