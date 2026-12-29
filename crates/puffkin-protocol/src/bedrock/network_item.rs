@@ -1,9 +1,10 @@
 use std::io::{Error, ErrorKind, Read, Write};
 use std::num::NonZero;
 
+use puffkin_data::data_component::DataComponent;
 use puffkin_data::data_component_impl::{
-    CustomNameImpl, DyedColorImpl, EnchantmentGlintOverrideImpl, EnchantmentsImpl, LoreImpl,
-    PotionContentsImpl, StoredEnchantmentsImpl, TrimImpl,
+    CustomNameImpl, DyedColorImpl, EnchantmentGlintOverrideImpl, EnchantmentsImpl, ItemNameImpl,
+    LoreImpl, PotionContentsImpl, StoredEnchantmentsImpl, TrimImpl, get,
 };
 use puffkin_data::item::{BedrockItem, Item, JavaToBedrockItemMapping};
 use puffkin_data::item_stack::ItemStack;
@@ -303,6 +304,14 @@ pub fn bedrock_enchantment_id(name: &str) -> Option<i16> {
 
 const OPAQUE: i32 = 0xFF << 24;
 
+/// The name of an item that isn't the one of its base, which the client uses otherwise.
+fn own_item_name(stack: &ItemStack) -> Option<&ItemNameImpl> {
+    let name = stack.get_data_component::<ItemNameImpl>()?;
+    let mut base = stack.item.base().components.iter();
+    let (_, base_name) = base.find(|(id, _)| *id == DataComponent::ItemName)?;
+    (name != get::<ItemNameImpl>(*base_name)).then_some(name)
+}
+
 /// Converts the item's name, lore, enchantments, dye and trim to Bedrock item NBT.
 fn bedrock_item_nbt(stack: &ItemStack) -> Nbt {
     let legacy_text = |text: &TextComponent| text.0.to_bedrock_legacy(Locale::EnUs);
@@ -311,6 +320,9 @@ fn bedrock_item_nbt(stack: &ItemStack) -> Nbt {
     let mut display = NbtCompound::new();
     if let Some(custom_name) = stack.get_data_component::<CustomNameImpl>() {
         display.put_string("Name", legacy_text(&custom_name.name));
+    } else if let Some(name) = own_item_name(stack) {
+        // The client writes names of stacks in italics, which Java only does for custom names
+        display.put_string("Name", format!("§r{}", legacy_text(&name.text())));
     }
     let enchantments = stack
         .get_data_component::<EnchantmentsImpl>()
@@ -915,7 +927,7 @@ fn read_user_data(
 
 #[cfg(test)]
 mod tests {
-    use puffkin_data::Enchantment;
+    use puffkin_data::{Enchantment, custom_item};
 
     use super::*;
 
@@ -981,6 +993,27 @@ mod tests {
         let trim = nbt.get_compound("Trim").unwrap();
         assert_eq!(trim.get_string("Material"), Some("gold"));
         assert_eq!(trim.get_string("Pattern"), Some("coast"));
+    }
+
+    #[test]
+    fn items_show_a_name_that_their_base_does_not_have() {
+        let name = |stack: &ItemStack| {
+            let nbt = NetworkItemDescriptor::from(stack).nbt_data.root_tag;
+            let display = nbt.get_compound("display")?;
+            Some(display.get_string("Name")?.to_owned())
+        };
+        let ruby = || ItemNameImpl::Text(TextComponent::text("Ruby"));
+        let patch: custom_item::ComponentPatch =
+            vec![(DataComponent::ItemName, Some(Box::new(ruby())))];
+        let item = custom_item::add("network_item:ruby", &Item::EMERALD, patch).unwrap();
+        assert_eq!(name(&ItemStack::new(1, item)).as_deref(), Some("§rRuby"));
+
+        let mut stack = ItemStack::new(1, &Item::EMERALD);
+        assert_eq!(name(&stack), None);
+        stack.set_data_component(ruby());
+        assert_eq!(name(&stack).as_deref(), Some("§rRuby"));
+        stack.set_custom_name("Mine".to_owned());
+        assert_eq!(name(&stack).as_deref(), Some("Mine"));
     }
 
     #[test]
