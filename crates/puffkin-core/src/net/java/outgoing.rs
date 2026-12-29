@@ -170,11 +170,25 @@ pub(super) struct TickPackets {
     data: Vec<u8>,
     reserved: usize,
     longest: u8,
+    /// How long `data` was when it was last taken. The next tick needs about the same.
+    last_len: usize,
 }
 
 impl TickPackets {
+    pub(super) const fn is_empty(&self) -> bool {
+        self.data.is_empty()
+    }
+
+    /// Other threads wait while `data` grows, so it starts with room for a tick.
+    fn make_room(&mut self) {
+        if self.data.capacity() == 0 {
+            self.data.reserve(self.last_len.next_power_of_two());
+        }
+    }
+
     pub(super) fn push(&mut self, data: &[u8], len: u8) -> bool {
         debug_assert_eq!(usize::from(len), data.len());
+        self.make_room();
         self.data.push(len);
         self.data.extend_from_slice(data);
         self.longest = self.longest.max(len);
@@ -184,6 +198,7 @@ impl TickPackets {
 
     /// Moves the packets of `other` behind these.
     pub(super) fn append(&mut self, other: &mut Self) -> bool {
+        self.make_room();
         self.data.append(&mut other.data);
         self.longest = self.longest.max(std::mem::take(&mut other.longest));
         self.reserved += std::mem::take(&mut other.reserved);
@@ -213,7 +228,9 @@ impl TickPackets {
             data,
             reserved,
             longest,
+            ..
         } = std::mem::take(self);
+        self.last_len = data.len();
         Some((
             OutgoingPacket::Data {
                 data: data.into(),

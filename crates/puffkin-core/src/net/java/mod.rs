@@ -1036,13 +1036,17 @@ impl JavaClient {
             && self.suspend_flushing.load(Ordering::Acquire)
             && !self.translated_by_plugin
         {
-            if tracked_batch::collect(self, data, len) || self.close_token.is_cancelled() {
+            if tracked_batch::collect(self, data, len) {
                 return;
             }
             let mut held = self
                 .tick_packets
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // Asking for each packet costs more than the packet.
+            if held.is_empty() && self.close_token.is_cancelled() {
+                return;
+            }
             if self.suspend_flushing.load(Ordering::Acquire)
                 && !self.outgoing_packet_queue_send.is_closed()
             {
