@@ -31,6 +31,8 @@ enum TaskHandler {
     Repeating(RepeatingHandler),
 }
 
+pub(crate) const MILLIS_PER_TICK: u64 = 50;
+
 static TASK_HANDLERS: Registry<TaskHandler> = Registry::new();
 struct TaskIds {
     by_task: BTreeMap<u32, u32>,
