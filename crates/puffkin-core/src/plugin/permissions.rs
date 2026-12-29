@@ -33,7 +33,7 @@ pub const NETWORK_LOOPBACK: &str = "network.loopback";
 /// **Warning:** This is a powerful permission and should only be granted to trusted plugins.
 pub const NETWORK_OUTBOUND: &str = "network.outbound";
 
-/// Allows the plugin to make outbound HTTP connections.
+/// Allows the plugin to make outbound HTTP and WebSocket connections.
 ///
 /// This is separate from `network.outbound`. This allows the use of `wasi:http`; the other allows the more powerful `wasi:sockets`.
 pub const HTTP_OUTBOUND: &str = "http.outbound";
@@ -94,7 +94,7 @@ pub fn get_permission_description(permission: &str) -> Option<&'static str> {
             Some("Allows the plugin to make outbound TCP/UDP connections. (POWERFUL)")
         }
         HTTP_OUTBOUND => {
-            Some("Allows the plugin to make outbound HTTP requests (through `wasi:http`)")
+            Some("Allows the plugin to make outbound HTTP requests and WebSocket connections.")
         }
         FS_READ_DATA => Some("Allows the plugin to read files within its own data folder."),
         FS_WRITE_DATA => Some(

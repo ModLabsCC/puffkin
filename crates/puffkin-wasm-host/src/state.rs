@@ -3,6 +3,7 @@ use std::{
     sync::{Arc, Weak},
 };
 
+use tokio_util::sync::CancellationToken;
 use wasmtime::component::{Resource, ResourceTable};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 use wasmtime_wasi_http::{
@@ -148,6 +149,8 @@ pub struct PluginHostState {
     pub views: crate::views::Views,
     /// Where the runtime caches compiled Wasm, for modules the plugin hands to the server.
     pub cache_dir: Option<std::path::PathBuf>,
+    /// Cancelled when the plugin starts to unload, so that it does not wait for others any more.
+    pub unloading: CancellationToken,
 }
 
 impl Default for PluginHostState {
@@ -176,6 +179,7 @@ impl PluginHostState {
             native_data_folder: None,
             views: crate::views::Views::default(),
             cache_dir: None,
+            unloading: CancellationToken::new(),
         }
     }
 

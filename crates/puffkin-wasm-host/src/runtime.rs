@@ -584,6 +584,12 @@ pub async fn on_unload(
         return Ok(Ok(()));
     }
 
+    // If the Store fails here, `shutdown` returns the error.
+    let _ = wasm_plugin
+        .store
+        .call(|state| state.unloading.cancel())
+        .await;
+
     let plugin_instance = wasm_plugin.plugin_instance.clone();
     wasm_plugin
         .store

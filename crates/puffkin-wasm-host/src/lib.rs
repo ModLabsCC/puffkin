@@ -76,6 +76,7 @@ pub mod text;
 pub mod uuid;
 pub mod views;
 mod walking;
+mod websocket;
 pub mod world;
 pub mod worldgen_worker;
 
@@ -1115,6 +1116,9 @@ mod resource_with {
     impl FromResource for plugin::event::Event {
         type Internal = SharedEvent;
     }
+    impl FromResource for plugin::websocket::Websocket {
+        type Internal = Arc<crate::websocket::Connection>;
+    }
 }
 
 impl puffkin::plugin::java_packets::Host for PluginHostState {}
@@ -1198,6 +1202,7 @@ link_interfaces!(
     text,
     uuid,
     walking,
+    websocket,
 );
 
 pub fn prepare_plugin(

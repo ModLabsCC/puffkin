@@ -5,6 +5,8 @@
 
 pub mod client;
 pub mod jwt;
+mod websocket;
 
 pub use client::build_client;
 pub use p384;
+pub use websocket::{WebSocketError, open_websocket};
