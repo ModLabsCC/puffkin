@@ -66,10 +66,7 @@ fn assign_profession(world: &Arc<World>, mob: &dyn Mob, site: GlobalPos) -> bool
     let Some(villager) = mob.cast_any().downcast_ref::<VillagerEntity>() else {
         return false;
     };
-    let data = *villager
-        .villager_data
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let data = villager.villager_data.load();
     if data.profession_enum() != VillagerProfession::None {
         return false;
     }

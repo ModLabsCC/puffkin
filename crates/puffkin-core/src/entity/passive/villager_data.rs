@@ -2,6 +2,7 @@ use puffkin_data::item::Item;
 pub use puffkin_data::villager::{VillagerProfession, VillagerType};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
+use puffkin_util::wide_cell::Wide;
 use serde::Serialize;
 
 pub const BREEDING_FOOD_THRESHOLD: i32 = 12;
@@ -127,6 +128,25 @@ pub struct VillagerData {
     pub r#type: VarInt,
     pub profession: VarInt,
     pub level: VarInt,
+}
+
+impl Wide for VillagerData {
+    type Words = [u64; 3];
+
+    #[inline]
+    fn into_words(self) -> Self::Words {
+        [self.r#type, self.profession, self.level].map(|value| u64::from(value.0 as u32))
+    }
+
+    #[inline]
+    fn from_words(words: Self::Words) -> Self {
+        let [r#type, profession, level] = words.map(|word| VarInt(word as u32 as i32));
+        Self {
+            r#type,
+            profession,
+            level,
+        }
+    }
 }
 
 impl puffkin_protocol::java::client::play::MetadataSerializer for VillagerData {

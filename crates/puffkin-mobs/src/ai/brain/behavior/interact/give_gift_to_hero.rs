@@ -73,16 +73,13 @@ fn is_within_throwing_distance(tick: &BrainTick<'_>, player: &Arc<Player>) -> bo
 
 fn throw_gift(tick: &BrainTick<'_>, target: &Arc<dyn EntityBase>) {
     let is_baby = tick.mob.get_mob_entity().living_entity.is_baby();
-    let profession = tick.mob.cast_any().downcast_ref::<VillagerEntity>().map_or(
-        VillagerProfession::None,
-        |villager| {
-            villager
-                .villager_data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .profession_enum()
-        },
-    );
+    let profession = tick
+        .mob
+        .cast_any()
+        .downcast_ref::<VillagerEntity>()
+        .map_or(VillagerProfession::None, |villager| {
+            villager.villager_data.load().profession_enum()
+        });
     let Some(table) = tick
         .world
         .get_loot_table(loot_table_to_throw(is_baby, profession))

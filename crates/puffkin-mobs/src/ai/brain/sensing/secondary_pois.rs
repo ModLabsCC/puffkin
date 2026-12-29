@@ -19,15 +19,15 @@ impl Sensor for SecondaryPoiSensor {
         let Some(villager) = tick.mob.cast_any().downcast_ref::<VillagerEntity>() else {
             return;
         };
-        let profession = villager
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .profession_enum();
+        let profession = villager.villager_data.load().profession_enum();
         let secondary_poi = profession.secondary_poi();
         let Some(dimension) = Dimension::from_name(tick.world.dimension.minecraft_name) else {
             return;
         };
+        if secondary_poi.is_empty() {
+            tick.state.erase(types::SECONDARY_JOB_SITE.id());
+            return;
+        }
         let center = tick.mob.get_entity().block_pos.load();
         let mut job_sites = Vec::new();
         for x in -4..=4 {

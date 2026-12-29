@@ -104,11 +104,7 @@ fn activities(mob: &dyn Mob) -> Vec<ActivityData> {
     let Some(villager) = mob.cast_any().downcast_ref::<VillagerEntity>() else {
         return Vec::new();
     };
-    let profession = villager
-        .villager_data
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .profession_enum();
+    let profession = villager.villager_data.load().profession_enum();
     let is_baby = villager.get_mob_entity().living_entity.is_baby();
 
     let mut activities = Vec::new();

@@ -83,16 +83,8 @@ impl VillagerEntity {
                 .get_biome(&self.get_entity().block_pos.load())
                 .registry_id,
         );
-        let own_type = self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .type_enum();
-        let partner_type = partner
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .type_enum();
+        let own_type = self.villager_data.load().type_enum();
+        let partner_type = partner.villager_data.load().type_enum();
         let r#type = breed_type_roll(
             self.get_random().next_f64(),
             biome_type,
