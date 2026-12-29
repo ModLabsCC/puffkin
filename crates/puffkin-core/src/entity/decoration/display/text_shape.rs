@@ -273,7 +273,7 @@ impl Pose {
     fn new(transformation: &Transformation, orientation: Quaternion, lines: usize) -> Self {
         let transformation = transformation.with_unit_rotations();
         // Bedrock's text faces the other way
-        let turn = |x, y| {
+        let turn = |x: f64, y: f64| {
             orientation.transform(transformation.transform_direction(Vector3::new(-x, y, 0.0)))
         };
         let (right, up) = (turn(1.0, 0.0), turn(0.0, 1.0));

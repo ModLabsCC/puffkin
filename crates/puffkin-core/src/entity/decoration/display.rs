@@ -1830,11 +1830,8 @@ mod tests {
         // Without a new start, vanilla is already at the end
         text.display.set_scale(Vector3::new(1.0, 1.0, 1.0));
         tracked.send_changes(&world);
-        {
-            let bedrock = text.bedrock.lock().unwrap();
-            let (scale, _) = shown(&bedrock.as_ref().unwrap().1);
-            assert!((scale.unwrap() - java_scale(1.0).unwrap()).abs() < 1.0e-5)
-        };
+        let (scale, _) = shown(&text.bedrock.lock().unwrap().as_ref().unwrap().1);
+        assert!((scale.unwrap() - java_scale(1.0).unwrap()).abs() < 1.0e-5);
 
         let vehicle: Arc<dyn EntityBase> = BlockDisplayEntity::new(Entity::new(
             world.clone(),
@@ -1845,12 +1842,9 @@ mod tests {
             .get_entity()
             .add_passenger(vehicle.clone(), text.clone());
         tracked.send_changes(&world);
-        {
-            let bedrock = text.bedrock.lock().unwrap();
-            let (_, attached_to) = shown(&bedrock.as_ref().unwrap().1);
-            let vehicle_id = vehicle.get_entity().entity_id;
-            assert_eq!(attached_to, Some(VarLong(vehicle_id.into())))
-        };
+        let (_, attached_to) = shown(&text.bedrock.lock().unwrap().as_ref().unwrap().1);
+        let vehicle_id = vehicle.get_entity().entity_id;
+        assert_eq!(attached_to, Some(VarLong(vehicle_id.into())));
         assert!(vehicle.get_entity().bedrock_actor_links().is_empty());
 
         bedrock_packets(&client).await;
