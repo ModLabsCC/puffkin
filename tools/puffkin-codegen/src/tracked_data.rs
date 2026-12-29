@@ -143,9 +143,8 @@ fn generate_entity_modules(
         .flat_map(|entities| entities.keys().cloned())
         .collect();
 
+    let mut constants: BTreeMap<&str, BTreeMap<String, TokenStream>> = BTreeMap::new();
     for entity in &all_entities {
-        let entity_ident = format_ident!("{}", entity);
-
         let all_fields: BTreeSet<String> = versions
             .values()
             .filter_map(|entities| entities.get(entity))
@@ -153,15 +152,11 @@ fn generate_entity_modules(
             .map(|name| canonicalize_tracked_field_name(&name))
             .collect();
 
-        let mut field_consts = TokenStream::new();
-        let mut defined_idents = BTreeSet::new();
+        // The value of an alias is the name of another constant with the same number and type.
+        let mut entity_constants = BTreeMap::new();
 
         // 1. Generate base field constants
         for field in &all_fields {
-            let field_upper = field.to_uppercase();
-            let field_ident = format_ident!("{}", field_upper);
-            defined_idents.insert(field_upper.clone());
-
             let field_info = versions
                 .get(&LATEST_VERSION)
                 .or_else(|| versions.values().next_back())
@@ -175,12 +170,13 @@ fn generate_entity_modules(
 
             let type_const_ident = format_ident!("{}", latest_type.to_uppercase());
 
-            field_consts.extend(quote! {
-                pub const #field_ident: TrackedData = TrackedData {
+            let value = quote! {
+                TrackedData {
                     id: TrackedId(#id),
                     r#type: MetaDataType::#type_const_ident,
-                };
-            });
+                }
+            };
+            entity_constants.insert(field.to_uppercase(), value);
         }
 
         // 2. Generate normalized and semantic aliases
@@ -207,21 +203,51 @@ fn generate_entity_modules(
             add_semantic_aliases(entity, &field_upper, &mut candidate_aliases);
 
             for alias in candidate_aliases {
-                if !defined_idents.contains(&alias) && is_valid_ident(&alias) {
-                    defined_idents.insert(alias.clone());
-                    let alias_ident = format_ident!("{}", alias);
-                    field_consts.extend(quote! {
-                        pub const #alias_ident: TrackedData = #field_ident;
-                    });
+                if !entity_constants.contains_key(&alias) && is_valid_ident(&alias) {
+                    entity_constants.insert(alias, quote! { #field_ident });
                 }
             }
         }
+        constants.insert(entity, entity_constants);
+    }
 
+    // Most entities have all the constants of another one, like those of `entity`. Taking them
+    // from there keeps their number down, because the compiler checks each constant on its own.
+    let order = |entity: &str| (constants[entity].len(), entity.len(), entity.to_owned());
+    let same = |entity: &str, name: &str, value: &TokenStream| {
+        constants[entity]
+            .get(name)
+            .is_some_and(|other| other.to_string() == value.to_string())
+    };
+    for (entity, own) in &constants {
+        let base = constants
+            .iter()
+            .filter(|(other, _)| order(other) < order(entity))
+            .filter(|(_, inherited)| {
+                inherited
+                    .iter()
+                    .all(|(name, value)| same(entity, name, value))
+            })
+            .max_by_key(|(other, _)| order(other))
+            .map(|(other, _)| *other);
+        let import = base.map(|base| {
+            let base = format_ident!("{base}");
+            quote! { pub use super::#base::*; }
+        });
+        let own = own
+            .iter()
+            .filter(|(name, value)| base.is_none_or(|base| !same(base, name, value)))
+            .map(|(name, value)| {
+                let name = format_ident!("{name}");
+                quote! { pub const #name: TrackedData = #value; }
+            });
+        let entity = format_ident!("{entity}");
         modules.extend(quote! {
-            pub mod #entity_ident {
+            pub mod #entity {
                 use super::*;
+                #import
 
-                #field_consts
+                #(#own)*
             }
         });
     }
@@ -625,19 +651,22 @@ mod tests {
         assert!(flags.contains("TrackedId (8u8)"));
     }
 
+    /// The value of a constant, which can come from the module that `module` takes its others from.
     fn field_body(generated: &str, module: &str, field: &str) -> String {
         let module_src = generated
-            .split(&format!("pub mod {module}"))
+            .split(&format!("pub mod {module} "))
             .nth(1)
+            .and_then(|rest| rest.split("pub mod").next())
             .unwrap_or_else(|| panic!("{module} module"));
-        module_src
-            .split(field)
+        if let Some(rest) = module_src.split(&format!("pub const {field} ")).nth(1) {
+            return rest.split("pub const").next().unwrap().to_string();
+        }
+        let base = module_src
+            .split("pub use super :: ")
             .nth(1)
-            .unwrap_or_else(|| panic!("{module}::{field}"))
-            .split("pub const")
-            .next()
-            .expect("constant body")
-            .to_string()
+            .and_then(|rest| rest.split(' ').next())
+            .unwrap_or_else(|| panic!("{module}::{field}"));
+        field_body(generated, base, field)
     }
 
     #[test]

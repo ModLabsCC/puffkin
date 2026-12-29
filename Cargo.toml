@@ -411,6 +411,7 @@ minisign-verify = { version = "0.3.2", default-features = false }
 
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 xxhash-rust = { version = "0.8", default-features = false, features = [
+    "xxh3",
     "xxh64",
 ] }
 

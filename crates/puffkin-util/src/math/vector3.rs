@@ -3,7 +3,9 @@ use std::ops::{Add, AddAssign, Div, Mul, Sub};
 
 use super::position::BlockPos;
 use super::vector2::Vector2;
-use crate::math::{EPSILON, cos, pitch_towards, sin, vector_codec_impl, wrap_degrees, yaw_towards};
+use crate::math::{
+    EPSILON, cos, floor_to_i32, pitch_towards, sin, vector_codec_impl, wrap_degrees, yaw_towards,
+};
 use num_traits::{Float, Num};
 use puffkin_codecs::codec::list::validate_fixed_size;
 use puffkin_codecs::{DataResult, Decode, DynamicOps, Encode, FlatTryFrom};
@@ -653,9 +655,9 @@ impl<T: Math + Copy + Into<f64>> Vector3<T> {
         let y: f64 = self.y.into();
         let z: f64 = self.z.into();
         Vector3 {
-            x: x.floor() as i32,
-            y: y.floor() as i32,
-            z: z.floor() as i32,
+            x: floor_to_i32(x),
+            y: floor_to_i32(y),
+            z: floor_to_i32(z),
         }
     }
 
@@ -668,8 +670,8 @@ impl<T: Math + Copy + Into<f64>> Vector3<T> {
         let x: f64 = self.x.into();
         let z: f64 = self.z.into();
         Vector2 {
-            x: x.floor() as i32,
-            y: z.floor() as i32,
+            x: floor_to_i32(x),
+            y: floor_to_i32(z),
         }
     }
 }

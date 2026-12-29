@@ -1,4 +1,6 @@
-use crate::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach, MobState, PrioritizedGoal};
+use crate::entity::ai::goal::{
+    Controls, Goal, GoalReach, IdleReach, MobState, PrioritizedGoal, StartRoll,
+};
 use crate::entity::mob::Mob;
 use crossbeam::atomic::AtomicCell;
 use std::any::TypeId;
@@ -133,6 +135,7 @@ impl RegisteredGoal {
 struct Registration {
     mark: u64,
     start_condition: Option<MobState>,
+    start_roll: Option<StartRoll>,
     priority: u8,
     /// Its controls when it was registered. See [`GoalSelector::controls_vary`].
     initial_controls: Controls,
@@ -232,6 +235,8 @@ impl Owners {
 pub struct GoalSelector {
     /// Marks of the goals that may run. Most goals do not, and looking at each one takes long.
     running: AtomicU64,
+    /// Marks of the goals that were removed, also while somebody still goes through them.
+    removed: AtomicU64,
     /// [`Owners`] of the controls in the registry.
     owners: AtomicU64,
     disabled_controls: AtomicCell<Controls>,
@@ -251,7 +256,8 @@ impl GoalSelector {
         }
         registry.next_mark = registry.next_mark.saturating_add(1);
         registry.idle = None;
-        let (start_condition, controls) = (goal.start_condition(), goal.controls());
+        let (start_condition, start_roll) = (goal.start_condition(), goal.start_roll());
+        let controls = goal.controls();
         let goal = Arc::new(RegisteredGoal {
             mark,
             type_id: goal.type_id,
@@ -269,6 +275,7 @@ impl GoalSelector {
         Arc::make_mut(&mut registry.goals).push(Registration {
             mark,
             start_condition,
+            start_roll,
             priority,
             initial_controls: controls,
             goal,
@@ -320,6 +327,7 @@ impl GoalSelector {
                 return true;
             }
             entry.registered.store(false, Relaxed);
+            self.removed.fetch_or(entry.mark, Relaxed);
             self.set_running(entry, false);
             retired.push(entry.goal.clone());
             false
@@ -393,6 +401,13 @@ impl GoalSelector {
             reach.add(&report?);
         }
         Some(())
+    }
+
+    /// [`Self::candidate`] for a goal whose controls are free. Only looks at the goal if its mark
+    /// does not tell.
+    fn may_start(&self, entry: &Registration) -> bool {
+        let marks = self.running.load(Relaxed) | self.removed.load(Relaxed);
+        (marks & entry.mark == 0 && !self.controls_vary.load(Relaxed)) || self.candidate(entry)
     }
 
     fn candidate(&self, entry: &RegisteredGoal) -> bool {
@@ -473,7 +488,7 @@ impl GoalSelector {
             .filter_map(|control| owners.priority(control))
             .peekable();
         if owners.peek().is_none() {
-            return selector.candidate(entry);
+            return selector.may_start(entry);
         }
         if owners.any(|owner| owner <= entry.priority) {
             return false;
@@ -541,10 +556,21 @@ impl GoalSelector {
                 mob.get_mob_entity().process_navigation_updates();
                 continue;
             }
-            if !Self::can_replace_all(selector, entry, mob)
-                || Self::call(selector, entry, mob, None, |goal| goal.can_start(mob)) != Some(true)
-                || !Self::can_replace_all(selector, entry, mob)
-            {
+            if !Self::can_replace_all(selector, entry, mob) {
+                continue;
+            }
+            if entry.start_roll.is_some_and(|roll| !roll.is_won(mob)) {
+                mob.get_mob_entity().process_navigation_updates();
+                continue;
+            }
+            let can_start = Self::call(selector, entry, mob, None, |goal| {
+                if entry.start_roll.is_some() {
+                    goal.can_start_after_roll(mob)
+                } else {
+                    goal.can_start(mob)
+                }
+            });
+            if can_start != Some(true) || !Self::can_replace_all(selector, entry, mob) {
                 continue;
             }
             for control in Controls::ITER {
@@ -644,6 +670,7 @@ impl GoalSelector {
 }
 #[cfg(test)]
 mod tests {
+    use std::sync::Weak;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     use puffkin_data::attributes::Attributes;
@@ -653,8 +680,10 @@ mod tests {
 
     use super::*;
     use crate::entity::ai::goal::{
-        breed::BreedGoal, escape_danger::EscapeDangerGoal, follow_parent::FollowParentGoal,
-        revenge::RevengeGoal, swim::SwimGoal, tempt::TemptGoal, wander_around::WanderAroundGoal,
+        active_target::ActiveTargetGoal, breed::BreedGoal, escape_danger::EscapeDangerGoal,
+        follow_parent::FollowParentGoal, look_around::RandomLookAroundGoal,
+        look_at_entity::LookAtEntityGoal, revenge::RevengeGoal, swim::SwimGoal, tempt::TemptGoal,
+        wander_around::WanderAroundGoal,
     };
     use crate::entity::{Entity, mob::MobEntity};
     use crate::test_support::{HANG_TIMEOUT, world};
@@ -1214,6 +1243,47 @@ mod tests {
                     format!("{:?}", idle.reach),
                     format!("{asked:?}"),
                     "goal {index} of a mob that is {state}"
+                );
+            }
+        }
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    /// The selector draws the start roll of a goal itself. That must take the same random numbers
+    /// and have the same result as when the goal does it.
+    #[tokio::test]
+    async fn start_rolls_are_the_ones_of_the_goals() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let (world, mob) = probe(&folder);
+        let look_at = |chance| {
+            LookAtEntityGoal::new(
+                Weak::<ProbeMob>::new(),
+                &EntityType::PLAYER,
+                8.0,
+                chance,
+                false,
+            )
+        };
+        let mut goals: [Box<dyn Goal>; 5] = [
+            Box::new(RandomLookAroundGoal::default()),
+            Box::new(look_at(0.5)),
+            Box::new(WanderAroundGoal::with_interval(1.0, 4)),
+            Box::new(WanderAroundGoal::water_avoiding(1.0)),
+            ActiveTargetGoal::with_default(&mob.0, &EntityType::PLAYER, true),
+        ];
+        for (index, goal) in goals.iter_mut().enumerate() {
+            let roll = goal.start_roll().ok_or("no start roll")?;
+            let random = mob.get_random();
+            for seed in 0..200 {
+                random.set_seed(seed);
+                let expected = (goal.can_start(&mob), random.state());
+                random.set_seed(seed);
+                let starts = roll.is_won(&mob) && goal.can_start_after_roll(&mob);
+                assert_eq!(
+                    (starts, random.state()),
+                    expected,
+                    "goal {index}, seed {seed}"
                 );
             }
         }

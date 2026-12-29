@@ -72,11 +72,7 @@ impl Behavior for HarvestFarmland {
         let Some(villager) = tick.mob.cast_any().downcast_ref::<VillagerEntity>() else {
             return false;
         };
-        let profession = villager
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .profession_enum();
+        let profession = villager.villager_data.load().profession_enum();
         if profession != VillagerProfession::Farmer {
             return false;
         }

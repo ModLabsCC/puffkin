@@ -4187,6 +4187,7 @@ dependencies = [
  "puffkin-codecs",
  "puffkin-nbt",
  "quote",
+ "rustc-hash",
  "serde",
  "serde_json",
  "syn 3.0.10",

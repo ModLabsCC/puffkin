@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -56,7 +55,8 @@ pub struct DataItem {
 }
 
 pub struct SynchedEntityData {
-    items: Mutex<HashMap<TrackedData, DataItem>>,
+    /// In the order of their ids, in which vanilla sends them.
+    items: Mutex<Vec<DataItem>>,
     is_dirty: AtomicBool,
 }
 
@@ -66,12 +66,26 @@ impl Default for SynchedEntityData {
     }
 }
 
+/// Where the item of `tracked` is, or where it has to be inserted.
+fn find(items: &[DataItem], tracked: TrackedData) -> Result<usize, usize> {
+    let key = |tracked: TrackedData| (tracked.id.0, tracked.r#type);
+    items.binary_search_by_key(&key(tracked), |item| key(item.tracked))
+}
+
+/// Stores `item` where [`find`] said.
+fn put(items: &mut Vec<DataItem>, place: Result<usize, usize>, item: DataItem) {
+    match place {
+        Ok(at) => items[at] = item,
+        Err(at) => items.insert(at, item),
+    }
+}
+
 impl SynchedEntityData {
     /// An empty tracker; values are added by [`Self::define`] and [`Self::set`].
     #[must_use]
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
-            items: Mutex::new(HashMap::new()),
+            items: Mutex::new(Vec::new()),
             is_dirty: AtomicBool::new(false),
         }
     }
@@ -89,16 +103,15 @@ impl SynchedEntityData {
             .items
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        items.insert(
+        let item = DataItem {
             tracked,
-            DataItem {
-                tracked,
-                serializer: Box::new(holder),
-                canonical_bytes,
-                dirty: false,
-                is_default: true,
-            },
-        );
+            serializer: Box::new(holder),
+            canonical_bytes,
+            dirty: false,
+            is_default: true,
+        };
+        let place = find(&items, tracked);
+        put(&mut items, place, item);
     }
 
     /// Stores a tracked value and marks it dirty, returning whether it differs from
@@ -134,26 +147,21 @@ impl SynchedEntityData {
             .items
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(item) = items.get_mut(&tracked) {
-            if !force && item.canonical_bytes == new_canonical {
-                return false;
-            }
-            item.canonical_bytes = new_canonical;
-            item.serializer = Box::new(holder);
-            item.dirty = true;
-            item.is_default = false;
-        } else {
-            items.insert(
-                tracked,
-                DataItem {
-                    tracked,
-                    serializer: Box::new(holder),
-                    canonical_bytes: new_canonical,
-                    dirty: true,
-                    is_default: false,
-                },
-            );
+        let place = find(&items, tracked);
+        if let Ok(at) = place
+            && !force
+            && items[at].canonical_bytes == new_canonical
+        {
+            return false;
         }
+        let item = DataItem {
+            tracked,
+            serializer: Box::new(holder),
+            canonical_bytes: new_canonical,
+            dirty: true,
+            is_default: false,
+        };
+        put(&mut items, place, item);
         self.is_dirty.store(true, Ordering::Release);
         true
     }
@@ -185,7 +193,7 @@ impl SynchedEntityData {
         let mut buf = Vec::new();
         let mut has_any = false;
 
-        for item in items.values() {
+        for item in items.iter() {
             if filter(item) {
                 let before_len = buf.len();
                 if item
@@ -213,7 +221,7 @@ impl SynchedEntityData {
             .items
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        for item in items.values_mut() {
+        for item in items.iter_mut() {
             item.dirty = false;
         }
         self.is_dirty.store(false, Ordering::Release);
@@ -236,7 +244,9 @@ impl SynchedEntityData {
 
 #[cfg(test)]
 mod test {
-    use puffkin_data::tracked_data::player::PLAYER_MODE_CUSTOMISATION;
+    use puffkin_data::tracked_data::player::{
+        DATA_HEALTH_ID, DATA_SHARED_FLAGS_ID, PLAYER_MODE_CUSTOMISATION,
+    };
 
     use super::*;
 
@@ -257,6 +267,20 @@ mod test {
             data.pack_dirty_for_version(&JavaMinecraftVersion::V_1_20_5),
             current
         );
+    }
+
+    /// Vanilla walks an array of the values, so they go out in the order of their ids.
+    #[test]
+    fn values_are_sent_in_the_order_of_their_ids() {
+        let data = SynchedEntityData::new();
+        data.define(PLAYER_MODE_CUSTOMISATION, 1u8);
+        data.set(DATA_HEALTH_ID, 2.0f32);
+        data.set(DATA_SHARED_FLAGS_ID, 3u8);
+        data.set(PLAYER_MODE_CUSTOMISATION, 4u8);
+
+        let packed = data.get_all_values_for_version(&JavaMinecraftVersion::V_26_4);
+        let expected = [&[0, 0, 3][..], &[9, 3, 0x40, 0, 0, 0], &[16, 0, 4], &[255]].concat();
+        assert_eq!(packed.as_deref(), Some(&expected[..]));
     }
 
     /// A value still at the default the client assumes is not sent.

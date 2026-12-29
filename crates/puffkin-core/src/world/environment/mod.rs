@@ -1,4 +1,4 @@
-use puffkin_data::biome::{SpawnCosts, Spawner};
+use puffkin_data::biome::{Biome, SpawnCosts, Spawner};
 use puffkin_data::dimension::BedRule;
 use puffkin_data::entity::{EntityType, MobCategory};
 use puffkin_data::environment_attribute::{
@@ -46,14 +46,7 @@ impl<'a> EnvironmentAttributes<'a> {
 
                 // Weather modifier (WeatherAttributes.RAIN and THUNDER)
                 if self.world.dimension.has_skylight {
-                    let (rain_level, thunder_level) = {
-                        let weather = self
-                            .world
-                            .weather
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        (weather.rain_level, weather.thunder_level)
-                    };
+                    let (rain_level, thunder_level) = self.world.weather.published().levels();
                     level = Self::apply_weather_sky_light(level, rain_level, thunder_level);
                 }
                 level.clamp(0.0, 15.0)
@@ -245,14 +238,13 @@ impl<'a> EnvironmentAttributes<'a> {
         }
     }
 
-    /// Evaluates `EnvironmentAttributes.NATURAL_MOB_SPAWNS` spawner entries for `category` at `pos`.
+    /// Evaluates `EnvironmentAttributes.NATURAL_MOB_SPAWNS` spawner entries for `category` in `biome`.
     #[must_use]
-    pub fn get_natural_mob_spawners(
-        &self,
+    pub const fn get_natural_mob_spawners(
         category: &'static MobCategory,
-        pos: &BlockPos,
+        biome: &'static Biome,
     ) -> &'static [Spawner] {
-        let spawners = &self.world.get_biome(pos).spawners;
+        let spawners = &biome.spawners;
         match category.id {
             id if id == MobCategory::MONSTER.id => spawners.monster,
             id if id == MobCategory::CREATURE.id => spawners.creature,

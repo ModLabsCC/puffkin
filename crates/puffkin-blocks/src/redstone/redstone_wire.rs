@@ -197,7 +197,9 @@ impl BlockBehaviour for RedstoneWireBlock {
             below,
         ) {
             let state_id = blocks.get(Vector3::default()).id;
-            update_power_strength(args.world, args.position, state_id, &blocks, false);
+            if !update_power_strength(args.world, args.position, state_id, &blocks, false) {
+                args.world.skip_neighbor_updates(args.position, &blocks);
+            }
         } else {
             args.world
                 .break_block(args.position, None, BlockFlags::NOTIFY_ALL);
@@ -287,21 +289,23 @@ impl BlockBehaviour for RedstoneWireBlock {
 }
 
 /// Recalculates the power of the wire that has or, when it was just removed, had `state_id`.
+/// Returns whether it was wrong.
 fn update_power_strength(
     world: &Arc<World>,
     pos: &BlockPos,
     state_id: BlockStateId,
     blocks: &Surroundings,
     placed: bool,
-) {
+) -> bool {
     let mut wire = RedstoneWireProperties::from_state_id(state_id);
     let target_strength = calculate_target_strength(world, pos, blocks);
 
-    if wire.power != target_strength {
+    let is_wrong = wire.power != target_strength;
+    if is_wrong {
         if world.get_block_state_id(pos) == state_id {
             if world.level.redstone_config.mode == RedstoneMode::Optimized {
                 wire_network::update(world, pos, state_id, blocks, placed);
-                return;
+                return true;
             }
             wire.power = target_strength;
             let new_state_id = wire.to_state_id(&Block::REDSTONE_WIRE);
@@ -316,6 +320,7 @@ fn update_power_strength(
             update_neighbors_at(world, &block_pos, &Block::REDSTONE_WIRE);
         }
     }
+    is_wrong
 }
 
 fn calculate_target_strength(world: &World, pos: &BlockPos, blocks: &Surroundings) -> u8 {

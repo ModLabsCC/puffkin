@@ -22,13 +22,14 @@ fn is_sun_burn_tick(entity: &Entity) -> bool {
     let world = entity.world.load();
     let eye = entity.get_eye_pos().to_block_pos();
 
-    if !world.monsters_burn(&eye) {
-        return false;
-    }
     // One sky light read serves the brightness and the open-sky check.
     let sky_light = world.get_sky_light_level(&eye);
     // Vanilla getLightLevelDependentMagicValue: block light counts too.
     let brightness = world.light_level_dependent_magic_value_with_sky(&eye, sky_light);
+    // Vanilla looks at the biome first, which takes longer. Only the roll changes something.
+    if brightness <= DAYLIGHT_BRIGHTNESS || !world.monsters_burn(&eye) {
+        return false;
+    }
     // Nearly every tick ends at the roll: the sky and wet checks stay behind it.
     if !passes_burn_roll(brightness, || entity.random.next_f32()) {
         return false;

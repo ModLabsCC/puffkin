@@ -5,7 +5,7 @@
 
 use rustc_hash::FxHashSet;
 use sha2::{Digest, Sha256};
-use std::cell::RefCell;
+use std::cell::Cell;
 use std::sync::LazyLock;
 
 use puffkin_data::chunk::{Biome, BiomeTree, NETHER_BIOME_SOURCE, OVERWORLD_BIOME_SOURCE};
@@ -37,20 +37,45 @@ pub use puffkin_data::chunk::{
     Parameter, ParameterPoint, ParameterRange, TargetPoint, quantize_coord, unquantize_coord,
 };
 
-/// The bounds of a node. The last lane is empty, so that the others fill a vector register.
+/// Where the depth is in a climate.
+const DEPTH: usize = 4;
+
+/// How far `value` is outside of a range.
+#[inline(always)]
+fn distance_to_range(value: i32, min: i32, max: i32) -> i32 {
+    (value - max + 1).max(min - value).max(0)
+}
+
+/// The bounds of a node without its depth. The lanes of the depth and behind the last parameter
+/// are empty, so that the others fill a vector register.
 #[repr(C, align(64))]
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 struct FlatBounds {
     min: [i32; 8],
     max: [i32; 8],
 }
 
 impl FlatBounds {
+    fn new(parameters: &[ParameterRange; 7]) -> Self {
+        let lane = |i: usize| parameters.get(i).filter(|_| i != DEPTH);
+        Self {
+            min: std::array::from_fn(|i| lane(i).map_or(0, |range| range.min as i32)),
+            max: std::array::from_fn(|i| lane(i).map_or(1, |range| range.max as i32)),
+        }
+    }
+
+    fn union(self, other: &Self) -> Self {
+        Self {
+            min: std::array::from_fn(|i| self.min[i].min(other.min[i])),
+            max: std::array::from_fn(|i| self.max[i].max(other.max[i])),
+        }
+    }
+
     #[inline(always)]
     fn squared_distance(&self, p: &[i32; 8]) -> i64 {
         let mut distance = 0;
         for i in 0..8 {
-            let d = (p[i] - self.max[i] + 1).max(self.min[i] - p[i]).max(0);
+            let d = distance_to_range(p[i], self.min[i], self.max[i]);
             distance += i64::from(d) * i64::from(d);
         }
         distance
@@ -58,174 +83,227 @@ impl FlatBounds {
 }
 
 /// The children of a branch, or a leaf.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 struct FlatLink {
     child_or_leaf: i32,
     len: u32,
 }
 
+struct FlatLeaf {
+    biome: &'static Biome,
+    node: usize,
+    group: usize,
+}
+
+/// The leaves with the same range of depths.
+///
+/// Within a column of a chunk, only the depth changes. It moves all leaves of a group away by the
+/// same distance, so one search in each group is enough for the whole column.
+struct DepthGroup {
+    min: i32,
+    max: i32,
+    root: FlatLink,
+}
+
+impl DepthGroup {
+    #[inline]
+    fn squared_distance(&self, depth: i32) -> i64 {
+        i64::from(distance_to_range(depth, self.min, self.max)).pow(2)
+    }
+}
+
+/// Vanilla's trees have 4.
+const MAX_DEPTH_GROUPS: usize = 8;
+
+/// The biome tree of vanilla, split into one tree for each range of depths.
 struct FlatBiomeTree {
     bounds: Box<[FlatBounds]>,
     links: Box<[FlatLink]>,
-    leaves: Box<[&'static Biome]>,
-    root_len: usize,
+    /// In the order in which vanilla's search finds them.
+    leaves: Box<[FlatLeaf]>,
+    groups: Box<[DepthGroup]>,
 }
 
-#[derive(Clone, Copy)]
-struct CachedFlatLeaf {
-    kind: FlatTreeKind,
-    node_idx: usize,
-    point: [i32; 8],
-    biome: &'static Biome,
+/// A squared distance and the leaf that has it. Vanilla takes the first of equally close leaves,
+/// which is the lower one here.
+type Closest = (i64, usize);
+
+/// A climate without its depth, and the depth.
+fn split_depth(point: &TargetPoint) -> ([i32; 8], i32) {
+    let parameters = point.to_parameter_array();
+    let mut climate = std::array::from_fn(|i| {
+        parameters.get(i).map_or(0, |&value| {
+            value.clamp(-1_000_000_000, 1_000_000_000) as i32
+        })
+    });
+    let depth = std::mem::take(&mut climate[DEPTH]);
+    (climate, depth)
 }
 
 impl FlatBiomeTree {
     fn from_tree(root: &'static BiomeTree) -> Self {
-        fn build_children(
-            children: &'static [BiomeTree],
-            nodes: &mut Vec<(FlatBounds, FlatLink)>,
-            leaves: &mut Vec<&'static Biome>,
-        ) -> usize {
-            let start = nodes.len();
-            nodes.resize(
-                start + children.len(),
-                (FlatBounds::default(), FlatLink::default()),
-            );
-            for (i, child) in children.iter().enumerate() {
-                let params = match child {
-                    BiomeTree::Leaf { parameters, .. } | BiomeTree::Branch { parameters, .. } => {
-                        parameters
-                    }
-                };
-                let lane = |d: usize| params.get(d);
-                let bounds = FlatBounds {
-                    min: std::array::from_fn(|d| lane(d).map_or(0, |param| param.min as i32)),
-                    max: std::array::from_fn(|d| lane(d).map_or(1, |param| param.max as i32)),
-                };
-                match child {
-                    BiomeTree::Leaf { biome, .. } => {
-                        let leaf_idx = leaves.len();
-                        leaves.push(biome);
-                        let link = FlatLink {
-                            child_or_leaf: !(leaf_idx as i32),
-                            len: 0,
-                        };
-                        nodes[start + i] = (bounds, link);
-                    }
-                    BiomeTree::Branch {
-                        nodes: grand_children,
-                        ..
-                    } => {
-                        let child_start = build_children(grand_children, nodes, leaves);
-                        let link = FlatLink {
-                            child_or_leaf: child_start as i32,
-                            len: grand_children.len() as u32,
-                        };
-                        nodes[start + i] = (bounds, link);
+        fn collect_leaves(
+            node: &'static BiomeTree,
+            leaves: &mut Vec<(&'static [ParameterRange; 7], &'static Biome)>,
+        ) {
+            match node {
+                BiomeTree::Leaf { parameters, biome } => leaves.push((parameters, biome)),
+                BiomeTree::Branch { nodes, .. } => {
+                    for node in *nodes {
+                        collect_leaves(node, leaves);
                     }
                 }
             }
-            start
         }
 
-        let BiomeTree::Branch {
-            nodes: root_children,
-            ..
-        } = root
-        else {
-            unreachable!()
-        };
-        let mut nodes = Vec::with_capacity(8192);
-        let mut leaves = Vec::with_capacity(8192);
-        build_children(root_children, &mut nodes, &mut leaves);
+        /// Adds the part of `node` that has leaves of the depth. `next_leaf` counts all leaves.
+        fn build(
+            node: &'static BiomeTree,
+            depth: &ParameterRange,
+            next_leaf: &mut usize,
+            nodes: &mut Vec<(FlatBounds, FlatLink)>,
+        ) -> Option<(FlatBounds, FlatLink)> {
+            match node {
+                BiomeTree::Leaf { parameters, .. } => {
+                    let leaf = *next_leaf;
+                    *next_leaf += 1;
+                    (parameters[DEPTH] == *depth).then(|| {
+                        let link = FlatLink {
+                            child_or_leaf: !(leaf as i32),
+                            len: 0,
+                        };
+                        (FlatBounds::new(parameters), link)
+                    })
+                }
+                BiomeTree::Branch {
+                    nodes: children, ..
+                } => {
+                    let children: Vec<_> = children
+                        .iter()
+                        .filter_map(|child| build(child, depth, next_leaf, nodes))
+                        .collect();
+                    let bounds = children
+                        .iter()
+                        .map(|(bounds, _)| *bounds)
+                        .reduce(|all, bounds| all.union(&bounds))?;
+                    let link = FlatLink {
+                        child_or_leaf: nodes.len() as i32,
+                        len: children.len() as u32,
+                    };
+                    nodes.extend(children);
+                    Some((bounds, link))
+                }
+            }
+        }
+
+        let mut leaves = Vec::new();
+        collect_leaves(root, &mut leaves);
+        let mut depths: Vec<&ParameterRange> = Vec::new();
+        let mut leaves: Box<[FlatLeaf]> = leaves
+            .into_iter()
+            .map(|(parameters, biome)| {
+                let depth = &parameters[DEPTH];
+                let group = depths.iter().position(|&other| other == depth);
+                let group = group.unwrap_or_else(|| {
+                    depths.push(depth);
+                    depths.len() - 1
+                });
+                FlatLeaf {
+                    biome,
+                    node: 0,
+                    group,
+                }
+            })
+            .collect();
+        debug_assert!(depths.len() <= MAX_DEPTH_GROUPS);
+
+        let mut nodes = Vec::with_capacity(leaves.len() * 5 / 4);
+        let groups = depths
+            .into_iter()
+            .filter_map(|depth| {
+                let (_, root) = build(root, depth, &mut 0, &mut nodes)?;
+                Some(DepthGroup {
+                    min: depth.min as i32,
+                    max: depth.max as i32,
+                    root,
+                })
+            })
+            .collect();
+        for (node, (_, link)) in nodes.iter().enumerate() {
+            if link.child_or_leaf < 0 {
+                leaves[!link.child_or_leaf as usize].node = node;
+            }
+        }
         let (bounds, links): (Vec<_>, Vec<_>) = nodes.into_iter().unzip();
         Self {
             bounds: bounds.into_boxed_slice(),
             links: links.into_boxed_slice(),
-            leaves: leaves.into_boxed_slice(),
-            root_len: root_children.len(),
+            leaves,
+            groups,
         }
     }
 
-    #[inline]
-    fn get(
-        &self,
-        kind: FlatTreeKind,
-        p64: &[i64; 7],
-        cache: &mut Option<CachedFlatLeaf>,
-    ) -> &'static Biome {
-        let coordinate = |i: usize| p64[i].clamp(-1_000_000_000, 1_000_000_000) as i32;
-        let p: [i32; 8] = [
-            coordinate(0),
-            coordinate(1),
-            coordinate(2),
-            coordinate(3),
-            coordinate(4),
-            coordinate(5),
-            coordinate(6),
-            0,
-        ];
-        if let Some(prev) = cache
-            && prev.kind == kind
-            && p == prev.point
-        {
-            return prev.biome;
-        }
-        let (mut best_dist, mut best_idx) = if let Some(prev) = *cache
-            && prev.kind == kind
-        {
-            let dist = self.bounds[prev.node_idx].squared_distance(&p);
-            if dist == 0 {
-                if let Some(c) = cache {
-                    c.point = p;
-                }
-                return prev.biome;
-            }
-            (dist, prev.node_idx)
-        } else {
-            (i64::MAX, 0)
-        };
-        search(self, &p, &mut best_dist, &mut best_idx);
-        let leaf_idx = (!self.links[best_idx].child_or_leaf) as usize;
-        let biome = self.leaves[leaf_idx];
-        *cache = Some(CachedFlatLeaf {
-            kind,
-            node_idx: best_idx,
-            point: p,
-            biome,
+    fn squared_distance(&self, leaf: usize, climate: &[i32; 8], depth: i32) -> i64 {
+        let FlatLeaf { node, group, .. } = self.leaves[leaf];
+        self.bounds[node].squared_distance(climate) + self.groups[group].squared_distance(depth)
+    }
+
+    /// The biome of one climate. `last` is the leaf of the previous one, which vanilla only
+    /// leaves for a closer one.
+    fn get(&self, point: &TargetPoint, last: &mut Option<usize>) -> &'static Biome {
+        let (climate, depth) = split_depth(point);
+        let last_distance = last.map_or(i64::MAX, |leaf| {
+            self.squared_distance(leaf, &climate, depth)
         });
-        biome
+        let mut closest = (last_distance, last.unwrap_or(usize::MAX));
+        for group in &self.groups {
+            // Another leaf at the same distance can still be the first one.
+            let bound = closest.0.min(last_distance - 1) + 1;
+            let depth_distance = group.squared_distance(depth);
+            if let Some((distance, leaf)) =
+                search(self, group.root, &climate, bound - depth_distance)
+            {
+                closest = closest.min((distance + depth_distance, leaf));
+            }
+        }
+        *last = Some(closest.1);
+        self.leaves[closest.1].biome
     }
 
     #[inline(always)]
-    fn search(&self, p: &[i32; 8], best_dist: &mut i64, best_node: &mut usize) {
+    fn search(&self, root: FlatLink, climate: &[i32; 8], bound: i64) -> Option<Closest> {
         let mut stack = [(0, 0); MAX_TREE_DEPTH];
         let mut depth = 0;
-        let (mut node, mut end) = (0, self.root_len);
+        let mut closest = None;
+        let mut bound = bound;
+        let children = |link: FlatLink| {
+            let first = link.child_or_leaf as usize;
+            (first, first + link.len as usize)
+        };
+        let (mut node, mut end) = children(root);
         loop {
             while node < end {
                 let index = node;
                 node += 1;
-                let dist = self.bounds[index].squared_distance(p);
-                if dist >= *best_dist {
+                let distance = self.bounds[index].squared_distance(climate);
+                if distance >= bound {
                     continue;
                 }
                 let link = self.links[index];
                 if link.child_or_leaf < 0 {
-                    *best_dist = dist;
-                    *best_node = index;
-                    if dist == 0 {
-                        return;
+                    bound = distance;
+                    closest = Some((distance, !link.child_or_leaf as usize));
+                    if distance == 0 {
+                        return closest;
                     }
                 } else {
                     stack[depth] = (node, end);
                     depth += 1;
-                    node = link.child_or_leaf as usize;
-                    end = node + link.len as usize;
+                    (node, end) = children(link);
                 }
             }
             if depth == 0 {
-                return;
+                return closest;
             }
             depth -= 1;
             (node, end) = stack[depth];
@@ -237,8 +315,83 @@ impl FlatBiomeTree {
 const MAX_TREE_DEPTH: usize = 16;
 
 with_avx2! {
-    fn search(tree: &FlatBiomeTree, p: &[i32; 8], best_dist: &mut i64, best_node: &mut usize) {
-        tree.search(p, best_dist, best_node);
+    /// The first of the closest leaves below `root` that are closer than `bound`.
+    fn search(
+        tree: &FlatBiomeTree,
+        root: FlatLink,
+        climate: &[i32; 8],
+        bound: i64,
+    ) -> Option<Closest> {
+        tree.search(root, climate, bound)
+    }
+}
+
+/// The closest leaf of each depth group in one column.
+#[derive(Clone, Copy)]
+struct ColumnBiomes {
+    climate: [i32; 8],
+    closest: [Closest; MAX_DEPTH_GROUPS],
+}
+
+/// Looks up the biomes of a chunk one after another, with the same result as
+/// [`MultiNoiseBiomeSupplier::biome`].
+pub struct ChunkBiomeLookup {
+    tree: &'static FlatBiomeTree,
+    columns: [Option<ColumnBiomes>; BIOME_COLUMNS],
+    last: Option<usize>,
+}
+
+/// How many columns of biomes a chunk has.
+const BIOME_COLUMNS: usize = 16;
+
+impl ChunkBiomeLookup {
+    /// `column` is any number for the column of `point`.
+    pub fn biome(&mut self, column: usize, point: &TargetPoint) -> &'static Biome {
+        let (climate, depth) = split_depth(point);
+        let known = self.columns[column].filter(|column| column.climate == climate);
+        let column = known.unwrap_or_else(|| {
+            let found = self.search_column(column, climate);
+            self.columns[column] = Some(found);
+            found
+        });
+        let tree = self.tree;
+        let closest = tree
+            .groups
+            .iter()
+            .zip(column.closest)
+            .map(|(group, (distance, leaf))| (distance + group.squared_distance(depth), leaf))
+            .min();
+        let Some((distance, mut leaf)) = closest else {
+            return &Biome::PLAINS;
+        };
+        // Vanilla only leaves the last biome for a closer one.
+        if let Some(last) = self.last
+            && last != leaf
+            && tree.squared_distance(last, &climate, depth) == distance
+        {
+            leaf = last;
+        }
+        self.last = Some(leaf);
+        tree.leaves[leaf].biome
+    }
+
+    fn search_column(&self, column: usize, climate: [i32; 8]) -> ColumnBiomes {
+        let tree = self.tree;
+        // The leaves of the column next to it are close to this one too.
+        let neighbor = column
+            .checked_sub(1)
+            .and_then(|column| self.columns[column]);
+        let mut closest = [(i64::MAX, 0); MAX_DEPTH_GROUPS];
+        for (i, (group, closest)) in tree.groups.iter().zip(&mut closest).enumerate() {
+            let bound = neighbor.map_or(i64::MAX, |neighbor| {
+                let node = tree.leaves[neighbor.closest[i].1].node;
+                tree.bounds[node].squared_distance(&climate) + 1
+            });
+            if let Some(found) = search(tree, group.root, &climate, bound) {
+                *closest = found;
+            }
+        }
+        ColumnBiomes { climate, closest }
     }
 }
 
@@ -254,18 +407,13 @@ static NETHER_FLAT_TREE: LazyLock<FlatBiomeTree> =
     LazyLock::new(|| FlatBiomeTree::from_tree(&NETHER_BIOME_SOURCE));
 
 thread_local! {
-    /// A shortcut; check if last used biome is what we should use.
-    ///
-    /// Keyed by the tree the leaf came from. `BiomeTree::get` seeds its search distance from
-    /// this leaf and only accepts strictly closer nodes, so a leaf cached from one dimension's
-    /// tree would otherwise beat every node of another's and be returned unchanged. Vanilla
-    /// stores `lastResult` on the `RTree` itself rather than sharing one across all of them.
-    static LAST_FLAT_LEAF: RefCell<Option<CachedFlatLeaf>> =
-        const { RefCell::new(None) };
+    /// The leaf of the last biome of this thread, with the tree it came from. Vanilla stores
+    /// `lastResult` on the `RTree` itself rather than sharing one across all of them.
+    static LAST_FLAT_LEAF: Cell<Option<(FlatTreeKind, usize)>> = const { Cell::new(None) };
 }
 
 pub fn reset_last_biome_leaf() {
-    LAST_FLAT_LEAF.with_borrow_mut(|last_result| *last_result = None);
+    LAST_FLAT_LEAF.set(None);
 }
 
 pub trait BiomeSupplier {
@@ -295,18 +443,33 @@ impl MultiNoiseBiomeSupplier {
     const fn new(source: &'static BiomeTree, flat_kind: FlatTreeKind) -> Self {
         Self { source, flat_kind }
     }
+
+    fn flat_tree(&self) -> &'static FlatBiomeTree {
+        match self.flat_kind {
+            FlatTreeKind::Overworld => &OVERWORLD_FLAT_TREE,
+            FlatTreeKind::Nether => &NETHER_FLAT_TREE,
+        }
+    }
+
+    #[must_use]
+    pub fn chunk_lookup(&self) -> ChunkBiomeLookup {
+        ChunkBiomeLookup {
+            tree: self.flat_tree(),
+            columns: [None; BIOME_COLUMNS],
+            last: None,
+        }
+    }
 }
 
 impl BiomeSupplier for MultiNoiseBiomeSupplier {
     fn biome(&self, x: i32, y: i32, z: i32, noise: &mut MultiNoiseSampler<'_>) -> &'static Biome {
         let point = noise.sample(x, y, z);
-        let point_list = point.convert_to_list();
-        let flat_tree = match self.flat_kind {
-            FlatTreeKind::Overworld => &*OVERWORLD_FLAT_TREE,
-            FlatTreeKind::Nether => &*NETHER_FLAT_TREE,
-        };
-        LAST_FLAT_LEAF
-            .with_borrow_mut(|last_result| flat_tree.get(self.flat_kind, &point_list, last_result))
+        let mut last = LAST_FLAT_LEAF
+            .get()
+            .and_then(|(kind, leaf)| (kind == self.flat_kind).then_some(leaf));
+        let biome = self.flat_tree().get(&point, &mut last);
+        LAST_FLAT_LEAF.set(last.map(|leaf| (self.flat_kind, leaf)));
+        biome
     }
 }
 
@@ -454,6 +617,7 @@ pub fn hash_seed(seed: u64) -> i64 {
 #[cfg(test)]
 mod test {
     use puffkin_data::{chunk::Biome, dimension::Dimension};
+    use puffkin_util::random::{RandomImpl, legacy_rand::LegacyRand};
     use serde::Deserialize;
 
     use crate::{
@@ -461,7 +625,7 @@ mod test {
         generation::noise::router::multi_noise_sampler::MultiNoiseSampler,
     };
 
-    use super::{BiomeSupplier, MultiNoiseBiomeSupplier, hash_seed};
+    use super::{BIOME_COLUMNS, BiomeSupplier, MultiNoiseBiomeSupplier, TargetPoint, hash_seed};
 
     #[test]
     fn biome_desert() {
@@ -524,6 +688,50 @@ mod test {
                     data.x,
                     data.z
                 );
+            }
+        }
+    }
+
+    /// With climates in large steps, so that many leaves are equally close.
+    #[test]
+    fn lookups_find_the_same_biomes_as_vanillas_search() {
+        let mut random = LegacyRand::from_seed(1);
+        for supplier in [
+            MultiNoiseBiomeSupplier::OVERWORLD,
+            MultiNoiseBiomeSupplier::NETHER,
+        ] {
+            let tree = supplier.flat_tree();
+            let (mut vanilla_last, mut last) = (None, None);
+            for _ in 0..200 {
+                let mut lookup = supplier.chunk_lookup();
+                let mut vanilla_chunk_last = None;
+                let columns: [[i64; 5]; BIOME_COLUMNS] = std::array::from_fn(|_| {
+                    std::array::from_fn(|_| i64::from(random.next_bounded_i32(51) - 25) * 500)
+                });
+                for depth in -5..=13 {
+                    for (column, climate) in columns.iter().enumerate() {
+                        let &[temperature, humidity, continentalness, erosion, weirdness] = climate;
+                        let point = TargetPoint {
+                            temperature,
+                            humidity,
+                            continentalness,
+                            erosion,
+                            depth: depth * 1000,
+                            weirdness,
+                        };
+                        let parameters = point.to_parameter_array();
+                        assert_eq!(
+                            tree.get(&point, &mut last),
+                            supplier.source.get(&parameters, &mut vanilla_last),
+                            "{parameters:?}"
+                        );
+                        assert_eq!(
+                            lookup.biome(column, &point),
+                            supplier.source.get(&parameters, &mut vanilla_chunk_last),
+                            "{parameters:?}"
+                        );
+                    }
+                }
             }
         }
     }

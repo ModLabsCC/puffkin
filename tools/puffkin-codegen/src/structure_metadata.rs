@@ -1,12 +1,15 @@
-use heck::ToPascalCase;
+use indexmap::IndexSet;
 use proc_macro2::TokenStream;
-use quote::{format_ident, quote};
+use puffkin_util::BlockDirection;
+use quote::quote;
 use rayon::prelude::*;
 use std::{
     fs,
     io::Cursor,
     path::{Path, PathBuf},
 };
+
+use crate::write_generated_file;
 
 struct ParsedJigsaw {
     pos: [i32; 3],
@@ -23,7 +26,6 @@ struct ParsedJigsaw {
 
 struct ParsedTemplate {
     id: String,
-    const_name: String,
     size: [i32; 3],
     jigsaws: Vec<ParsedJigsaw>,
 }
@@ -207,32 +209,17 @@ fn parse_template_nbt(id: String, path: &Path) -> Option<ParsedTemplate> {
         }
     }
 
-    let const_name = id.to_uppercase().replace(['/', '-', ':', '.'], "_");
-
-    Some(ParsedTemplate {
-        id,
-        const_name,
-        size,
-        jigsaws,
-    })
+    Some(ParsedTemplate { id, size, jigsaws })
 }
 
-fn direction_to_tokens(dir: &str) -> TokenStream {
+fn parse_direction(dir: &str) -> BlockDirection {
     match dir {
-        "down" => quote!(puffkin_util::BlockDirection::Down),
-        "up" => quote!(puffkin_util::BlockDirection::Up),
-        "north" => quote!(puffkin_util::BlockDirection::North),
-        "south" => quote!(puffkin_util::BlockDirection::South),
-        "west" => quote!(puffkin_util::BlockDirection::West),
-        "east" => quote!(puffkin_util::BlockDirection::East),
-        _ => quote!(puffkin_util::BlockDirection::North),
-    }
-}
-
-fn joint_to_tokens(joint: &str) -> TokenStream {
-    match joint {
-        "aligned" => quote!(StaticJigsawJointType::Aligned),
-        _ => quote!(StaticJigsawJointType::Rollable),
+        "down" => BlockDirection::Down,
+        "up" => BlockDirection::Up,
+        "south" => BlockDirection::South,
+        "west" => BlockDirection::West,
+        "east" => BlockDirection::East,
+        _ => BlockDirection::North,
     }
 }
 
@@ -250,64 +237,50 @@ pub fn build() -> TokenStream {
 
     parsed_templates.sort_by(|a, b| a.id.cmp(&b.id));
 
-    let mut constants = Vec::new();
     let mut by_id_entries = Vec::new();
     let mut all_names = Vec::new();
+    let mut texts = IndexSet::new();
+    let mut templates = Vec::new();
+    let mut jigsaws = Vec::new();
+    let small = |number: i32| u8::try_from(number).unwrap();
 
-    for tmpl in &parsed_templates {
-        let const_ident = format_ident!("{}", tmpl.const_name);
+    for (index, tmpl) in parsed_templates.iter().enumerate() {
         let id_str = &tmpl.id;
-        let full_id = format!("minecraft:{id_str}");
-        let [sx, sy, sz] = tmpl.size;
+        by_id_entries.push(quote! { #id_str => &TEMPLATES[#index], });
+        all_names.push(format!("minecraft:{id_str}"));
 
-        let jigsaw_tokens: Vec<TokenStream> = tmpl
-            .jigsaws
-            .iter()
-            .map(|j| {
-                let [jx, jy, jz] = j.pos;
-                let j_name = &j.name;
-                let j_target = &j.target;
-                let j_pool = &j.pool;
-                let j_final_state = &j.final_state;
-                let j_joint = joint_to_tokens(&j.joint);
-                let j_facing = direction_to_tokens(&j.facing);
-                let j_up = direction_to_tokens(&j.up);
-                let j_sel = j.selection_priority;
-                let j_place = j.placement_priority;
+        templates.extend(tmpl.size.map(small));
+        templates.push(u8::try_from(tmpl.jigsaws.len()).unwrap());
 
-                quote! {
-                    StaticJigsawBlock {
-                        pos: [#jx, #jy, #jz],
-                        name: #j_name,
-                        target: #j_target,
-                        pool: #j_pool,
-                        final_state: #j_final_state,
-                        joint: #j_joint,
-                        facing: #j_facing,
-                        up: #j_up,
-                        selection_priority: #j_sel,
-                        placement_priority: #j_place,
-                    }
-                }
-            })
-            .collect();
-
-        constants.push(quote! {
-            pub const #const_ident: StaticStructureMetadata = StaticStructureMetadata {
-                size: [#sx, #sy, #sz],
-                jigsaws: &[#(#jigsaw_tokens),*],
-            };
-        });
-
-        by_id_entries.push(quote! {
-            #id_str => &StaticStructureMetadataList::#const_ident,
-        });
-
-        all_names.push(full_id);
+        for jigsaw in &tmpl.jigsaws {
+            jigsaws.extend(jigsaw.pos.map(small));
+            for text in [
+                &jigsaw.name,
+                &jigsaw.target,
+                &jigsaw.pool,
+                &jigsaw.final_state,
+            ] {
+                let (index, _) = texts.insert_full(text);
+                jigsaws.extend(u16::try_from(index).unwrap().to_le_bytes());
+            }
+            jigsaws.extend([
+                u8::from(jigsaw.joint == "aligned"),
+                parse_direction(&jigsaw.facing) as u8,
+                parse_direction(&jigsaw.up) as u8,
+                small(jigsaw.selection_priority),
+                small(jigsaw.placement_priority),
+            ]);
+        }
     }
 
+    let template_count = parsed_templates.len();
+    let jigsaw_count: usize = parsed_templates.iter().map(|t| t.jigsaws.len()).sum();
+    write_generated_file(&templates, "structure_metadata.bin");
+    write_generated_file(&jigsaws, "structure_jigsaws.bin");
+    let texts = texts.iter();
+
     quote! {
-        /* This file is generated. Do not edit manually. */
+        use puffkin_util::BlockDirection;
 
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
         pub enum StaticJigsawJointType {
@@ -324,8 +297,8 @@ pub fn build() -> TokenStream {
             pub pool: &'static str,
             pub final_state: &'static str,
             pub joint: StaticJigsawJointType,
-            pub facing: puffkin_util::BlockDirection,
-            pub up: puffkin_util::BlockDirection,
+            pub facing: BlockDirection,
+            pub up: BlockDirection,
             pub selection_priority: i32,
             pub placement_priority: i32,
         }
@@ -342,9 +315,85 @@ pub fn build() -> TokenStream {
             #(#by_id_entries)*
         };
 
-        impl StaticStructureMetadataList {
-            #(#constants)*
+        const TEXTS: &[&str] = &[#(#texts),*];
 
+        const DIRECTIONS: [BlockDirection; 6] = [
+            BlockDirection::Down,
+            BlockDirection::Up,
+            BlockDirection::North,
+            BlockDirection::South,
+            BlockDirection::West,
+            BlockDirection::East,
+        ];
+
+        static JIGSAWS: [StaticJigsawBlock; #jigsaw_count] = {
+            let (rows, rest) = include_bytes!("structure_jigsaws.bin").as_chunks();
+            assert!(rows.len() == #jigsaw_count && rest.is_empty());
+            let mut jigsaws = [const {
+                StaticJigsawBlock {
+                    pos: [0; 3],
+                    name: "",
+                    target: "",
+                    pool: "",
+                    final_state: "",
+                    joint: StaticJigsawJointType::Rollable,
+                    facing: BlockDirection::North,
+                    up: BlockDirection::Up,
+                    selection_priority: 0,
+                    placement_priority: 0,
+                }
+            }; #jigsaw_count];
+            let mut index = 0;
+            while index < rows.len() {
+                let [
+                    x, y, z,
+                    name_low, name_high,
+                    target_low, target_high,
+                    pool_low, pool_high,
+                    final_state_low, final_state_high,
+                    joint, facing, up,
+                    selection_priority, placement_priority,
+                ] = rows[index];
+                jigsaws[index] = StaticJigsawBlock {
+                    pos: [x as i32, y as i32, z as i32],
+                    name: TEXTS[name_low as usize | (name_high as usize) << 8],
+                    target: TEXTS[target_low as usize | (target_high as usize) << 8],
+                    pool: TEXTS[pool_low as usize | (pool_high as usize) << 8],
+                    final_state: TEXTS[final_state_low as usize | (final_state_high as usize) << 8],
+                    joint: match joint {
+                        0 => StaticJigsawJointType::Rollable,
+                        _ => StaticJigsawJointType::Aligned,
+                    },
+                    facing: DIRECTIONS[facing as usize],
+                    up: DIRECTIONS[up as usize],
+                    selection_priority: selection_priority as i32,
+                    placement_priority: placement_priority as i32,
+                };
+                index += 1;
+            }
+            jigsaws
+        };
+
+        static TEMPLATES: [StaticStructureMetadata; #template_count] = {
+            let (rows, rest) = include_bytes!("structure_metadata.bin").as_chunks();
+            assert!(rows.len() == #template_count && rest.is_empty());
+            let mut templates =
+                [const { StaticStructureMetadata { size: [0; 3], jigsaws: &[] } }; #template_count];
+            let mut all_jigsaws: &[StaticJigsawBlock] = &JIGSAWS;
+            let mut index = 0;
+            while index < rows.len() {
+                let [x, y, z, jigsaw_count] = rows[index];
+                let jigsaws;
+                (jigsaws, all_jigsaws) = all_jigsaws.split_at(jigsaw_count as usize);
+                templates[index] =
+                    StaticStructureMetadata { size: [x as i32, y as i32, z as i32], jigsaws };
+                index += 1;
+            }
+            assert!(all_jigsaws.is_empty());
+            templates
+        };
+
+        impl StaticStructureMetadataList {
             #[must_use]
             pub fn get(id: &str) -> Option<&'static StaticStructureMetadata> {
                 let key = id.strip_prefix("minecraft:").unwrap_or(id);

@@ -95,6 +95,55 @@ impl PartialEq for BlockState {
 impl Eq for BlockState {}
 
 impl BlockState {
+    /// Reads the table that `puffkin-codegen` writes. The rows are in the order of the ids.
+    pub(crate) const fn unpack<const COUNT: usize>(
+        packed: &[u8],
+        shape_lists: &[&'static [u16]],
+    ) -> [Self; COUNT] {
+        let (rows, rest) = packed.as_chunks();
+        assert!(rows.len() == COUNT && rest.is_empty());
+        let mut states = [const {
+            Self {
+                id: BlockStateId(0),
+                state_flags: 0,
+                side_flags: 0,
+                luminance: 0,
+                collision_shapes: &[],
+                outline_shapes: &[],
+                opacity: 0,
+                sound_type: 0,
+            }
+        }; COUNT];
+        let mut index = 0;
+        while index < COUNT {
+            let [
+                flags_low,
+                flags_high,
+                side_flags,
+                luminance,
+                opacity,
+                sound_type,
+                collision_low,
+                collision_high,
+                outline_low,
+                outline_high,
+            ] = rows[index];
+            states[index] = Self {
+                id: BlockStateId(index as u16),
+                state_flags: flags_low as u16 | (flags_high as u16) << 8,
+                side_flags,
+                luminance,
+                collision_shapes: shape_lists
+                    [collision_low as usize | (collision_high as usize) << 8],
+                outline_shapes: shape_lists[outline_low as usize | (outline_high as usize) << 8],
+                opacity,
+                sound_type,
+            };
+            index += 1;
+        }
+        states
+    }
+
     /// Vanilla `BlockState.hasBlockEntity`.
     #[inline]
     #[must_use]

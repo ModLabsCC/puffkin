@@ -15,7 +15,7 @@ use crate::net::bedrock::{
     custom_items::{self, KnownItems},
 };
 use crate::world::redstone::moving_blocks::MovingBlocks;
-use crossbeam::channel::Receiver;
+use crossbeam::{channel::Receiver, utils::CachePadded};
 use dashmap::{DashMap, Entry};
 use indexmap::IndexMap;
 use puffkin_data::chunk::Biome;
@@ -39,7 +39,7 @@ use puffkin_world::tick::{OrderedTick, set::TickSet};
 use puffkin_world::world_info::data_files::{read_forced_chunks, read_raids, read_world_border};
 use rayon::prelude::*;
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::{Arc, RwLock, Weak};
+use std::sync::{Arc, LazyLock, RwLock, Weak};
 use std::{collections::HashMap, sync::atomic::Ordering};
 use tracing::{debug, error, info, trace, warn};
 
@@ -226,14 +226,15 @@ pub mod waypoints;
 pub use environment::{EnvironmentAttributes, brightness, sleep_status, time, weather};
 pub use puffkin_data::environment_attribute::{Activity, MoonPhase};
 
-use crate::entity::mob::spawn::{
-    EntitySpawnReason, SpawnRuleLevel, finalize_spawn, save_with_riders,
+use crate::entity::mob::{
+    Mob,
+    spawn::{EntitySpawnReason, SpawnRuleLevel, finalize_spawn, save_with_riders},
 };
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::plugin::api::events::world::spawn_change::SpawnChangeEvent;
 use crate::plugin::api::events::{Cancellable, Payload};
 use crate::plugin::{HandlerMap, has_handlers};
-use crate::world::natural_spawner::{SpawnRegion, SpawnState, spawn_for_chunk};
+use crate::world::natural_spawner::{ChunkRows, NaturalSpawner, SpawnRegion, SpawnState};
 use crate::world::players::player_touch::{pickup_body, touch_entities};
 use crate::world::tick_graph::{IdleEntity, TickGraph};
 use puffkin_config::lighting::LightingEngineConfig;
@@ -477,9 +478,10 @@ pub struct World {
     block_ticks_this_tick: std::sync::Mutex<BlockTicksThisTick>,
     /// See [`World::neighbor_updates_observed`].
     neighbor_updates_observed: std::sync::atomic::AtomicBool,
+    /// How many blocks have changed, see [`World::count_block_change`].
+    block_changes: CachePadded<std::sync::atomic::AtomicU64>,
     /// A map of unsent block changes, keyed by block position.
     unsent_block_changes: std::sync::Mutex<BlockChanges>,
-    spawning_chunks: std::sync::Mutex<SpawningChunks>,
     /// Persisted vanilla POI storage for portals, test controllers, and other block POIs.
     pub portal_poi: std::sync::Mutex<portal::PortalPoiStorage>,
     pending_portal_teleports: crossbeam::queue::SegQueue<PendingPortalTeleport>,
@@ -542,7 +544,7 @@ pub struct World {
     pub custom_data: std::sync::Mutex<NbtCompound>,
     /// Persistent custom data for block entities at specific positions
     pub custom_block_entity_data: DashMap<BlockPos, NbtCompound, FxBuildHasher>,
-    pub(crate) encoded_chunk_cache: DashMap<Vector2<i32>, crate::net::chunk_sender::EncodedChunk>,
+    pub(crate) encoded_chunk_cache: crate::net::chunk_sender::EncodedChunkCache,
     /// Entity tracker responsible for tracking entity visibility and sending delta/status packets to watchers.
     pub entity_tracker: entity_tracker::EntityTracker,
     pub walkers: Walkers,
@@ -759,8 +761,8 @@ impl World {
             handling_tick: std::sync::atomic::AtomicBool::new(false),
             block_ticks_this_tick: std::sync::Mutex::default(),
             neighbor_updates_observed: std::sync::atomic::AtomicBool::new(false),
+            block_changes: CachePadded::default(),
             unsent_block_changes: std::sync::Mutex::default(),
-            spawning_chunks: std::sync::Mutex::default(),
             portal_poi: std::sync::Mutex::new(portal_poi),
             pending_portal_teleports: crossbeam::queue::SegQueue::new(),
             portal_tickets: std::sync::Mutex::default(),
@@ -799,7 +801,7 @@ impl World {
             pending_block_entity_migrations: crossbeam::queue::SegQueue::new(),
             custom_data: std::sync::Mutex::new(custom_data),
             custom_block_entity_data: DashMap::default(),
-            encoded_chunk_cache: DashMap::new(),
+            encoded_chunk_cache: crate::net::chunk_sender::EncodedChunkCache::default(),
             entity_tracker: entity_tracker::EntityTracker::new(),
             walkers: Walkers::default(),
             waypoints: waypoints::WaypointManager::default(),
@@ -2036,6 +2038,7 @@ impl World {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
+        let _unloads = self.level.hold_unloads();
         let mut to_reschedule = Vec::new();
         // Events queued by an event run in this same pass. The lock is only held to pop, so
         // handlers can queue new events.
@@ -3235,7 +3238,7 @@ impl World {
         let t_players = std::time::Instant::now();
         self.random
             .for_each(&players, |player| player.do_tick(server));
-        self.encoded_chunk_cache.clear();
+        self.encoded_chunk_cache.end_tick();
         // Vanilla `ServerPlayer.pushEntities`: one player after another, not while frozen
         if server.tick_rate_manager.runs_normally() {
             for player in players.iter() {
@@ -3364,18 +3367,17 @@ impl World {
                     }
                 }
                 let tag = Tag::current();
-                let reports: Vec<_> = tickable
+                let (mut reports, mut block_write_checks) = (Vec::new(), Vec::new());
+                tickable
                     .par_iter()
                     .map(|entity| {
                         let _scope = tag.enter();
-                        entity_islands::EntityReach::of(entity.as_ref(), islands_config)
+                        let report =
+                            entity_islands::EntityReach::of(entity.as_ref(), islands_config);
+                        let check = report.block_write_check(entity.as_ref());
+                        (report, check)
                     })
-                    .collect();
-                let block_write_checks: Vec<_> = reports
-                    .iter()
-                    .zip(tickable)
-                    .map(|(report, entity)| report.block_write_check(entity.as_ref()))
-                    .collect();
+                    .unzip_into_vecs(&mut reports, &mut block_write_checks);
                 let mut reaches = entity_islands::resolve(reports, islands_config)?;
                 entity_islands::prune_block_writes(
                     self,
@@ -3456,15 +3458,24 @@ impl World {
             + 1;
         // Only mobs navigate: walk the index's mob list, not every entity.
         for entity in self.entity_index.mobs(&self.entities) {
-            if let Some(mob) = entity.get_mob() {
-                mob.get_mob_entity()
-                    .on_navigation_block_changed(*position, self.uuid, sequence);
+            let Some(mob) = entity.get_mob().map(Mob::get_mob_entity) else {
+                continue;
+            };
+            // Means nothing to a mob without a path. A busy one sorts it out itself later.
+            let is_on_its_way = mob
+                .navigator
+                .try_lock()
+                .map_or(true, |navigator| navigator.is_in_progress());
+            if is_on_its_way {
+                mob.on_navigation_block_changed(*position, self.uuid, sequence);
             }
         }
         self.walkers.on_block_changed(*position);
     }
 
     pub fn register_block_change(&self, position: BlockPos, block_state_id: BlockStateId) {
+        // Plugins write to the chunk themselves and only call this.
+        self.count_block_change(&position);
         self.lock_unsent_changes().insert(&position, block_state_id);
     }
 
@@ -3757,7 +3768,6 @@ impl World {
     }
 
     /// Scheduled ticks, raids and chunks in the order of vanilla's `ServerLevel.tick`.
-    #[expect(clippy::too_many_lines)]
     pub fn tick_chunks(self: &Arc<Self>) {
         const BATCH_SIZE: usize = 32;
         let mut phase = scope::time(self.profiler_id, Phase::ScheduledTicks);
@@ -3810,49 +3820,40 @@ impl World {
         // Peaceful doesn't matter here: monsters are tried and `check_spawn_rules` refuses them.
         let spawn_enemies = spawn_monsters && spawn_mobs;
         let spawn_list = spawn_list_for_tick(self, &spawn_state, spawn_mobs, spawn_enemies);
-        let mut spawning_chunks = std::mem::take(
-            &mut *self
-                .spawning_chunks
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
-        spawning_chunks.collect(
-            &spawn_state,
-            &active_chunks,
-            &self.level,
-            self.random.is_in_order(),
-        );
-        self.random().shuffle(&mut spawning_chunks.chunks);
-        for (pos, chunk) in &spawning_chunks.chunks {
-            self.tick_spawning_chunk(*pos, chunk, &spawn_list, &spawn_state);
+        let spawner = NaturalSpawner::new(self, &spawn_state, &spawn_list, &active_chunks);
+        if self.random.is_in_order() {
+            let mut chunks = self.spawning_chunks_in_order(&spawn_state, &active_chunks);
+            self.random().shuffle(&mut chunks);
+            for (pos, chunk) in &chunks {
+                self.tick_spawning_chunk(*pos, chunk, &spawner);
+            }
+        } else {
+            let chunks = spawn_state.local_mob_cap_calculator.chunks_around_players();
+            self.tick_spawning_chunks(&chunks, &spawner);
         }
-        spawning_chunks.clear();
-        *self
-            .spawning_chunks
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = spawning_chunks;
 
         // 4. Ice, snow and random ticks
         phase.switch(Phase::Environment);
-        let in_order = if self.random.is_in_order() {
-            tick_order::ticking_order(&active_chunks)
-        } else {
-            Vec::new()
-        };
-        let any_order = active_chunks.iter().filter(|_| in_order.is_empty());
-        for &chunk_pos in in_order.iter().chain(any_order) {
-            self.tick_chunk_precipitation(chunk_pos, random_tick_speed);
-            self.level.collect_random_ticks(
-                &chunk_pos,
-                random_tick_speed,
-                |min| self.random.next_block_pos(min, 15),
-                &mut tick_data.random_ticks,
-            );
-            if self.random.is_in_order() {
+        if self.random.is_in_order() {
+            for chunk_pos in tick_order::ticking_order(&active_chunks) {
+                self.pick_precipitation(chunk_pos, random_tick_speed, |pos| {
+                    self.tick_precipitation(pos);
+                });
+                self.collect_random_ticks(
+                    chunk_pos,
+                    random_tick_speed,
+                    &mut tick_data.random_ticks,
+                );
                 for random_tick in tick_data.random_ticks.drain(..) {
                     self.random_tick(random_tick);
                 }
             }
+        } else {
+            let chunks: Vec<_> = active_chunks.iter().copied().collect();
+            self.tick_precipitation_in_any_order(&chunks, random_tick_speed);
+            self.collect_from_chunks(&chunks, &mut tick_data.random_ticks, |chunk_pos, ticks| {
+                self.collect_random_ticks(chunk_pos, random_tick_speed, ticks);
+            });
         }
         // Not in vanilla's order, which observers on crops can see.
         phase.switch(Phase::RandomTicks);
@@ -3878,6 +3879,37 @@ impl World {
             self.village_siege.tick(self, spawn_enemies);
             self.wandering_trader_spawner.tick(self);
         }
+    }
+
+    /// Lets `visit` add what it finds in each chunk. Several chunks do this at once.
+    fn collect_from_chunks<T: Send>(
+        &self,
+        chunks: &[Vector2<i32>],
+        found: &mut Vec<T>,
+        visit: impl Fn(Vector2<i32>, &mut Vec<T>) + Sync,
+    ) {
+        const BATCH_SIZE: usize = 64;
+        let tag = Tag::current();
+        let batches = chunks.par_chunks(BATCH_SIZE).flat_map_iter(|chunks| {
+            let _scope = tag.enter();
+            let mut found = Vec::new();
+            for &chunk_pos in chunks {
+                visit(chunk_pos, &mut found);
+            }
+            found
+        });
+        self.random.in_parallel(|| found.par_extend(batches));
+    }
+
+    fn collect_random_ticks(
+        &self,
+        chunk_pos: Vector2<i32>,
+        samples: i64,
+        ticks: &mut Vec<RandomTickSample>,
+    ) {
+        let pick = |min| self.random.next_block_pos(min, 15);
+        self.level
+            .collect_random_ticks(&chunk_pos, samples, pick, ticks);
     }
 
     fn random_tick(self: &Arc<Self>, sample: RandomTickSample) {
@@ -4117,18 +4149,13 @@ impl World {
 
         let min = BlockPos::floored_v(bounding_box.min.add_raw(0.0, -0.50001, 0.0));
         let max = bounding_box.max_block_pos();
-        let pos_iter = BlockPos::iterate(min, max);
         let ignored = entity.ignored_block_collisions();
 
-        for pos in pos_iter {
+        for (pos, state_id) in self.read_box(min, max).without_air() {
             if ignored.is_some_and(|(below, slope)| pos == below || slope == Some(pos)) {
                 continue;
             }
-            let state = self.get_block_state(&pos);
-
-            if state.is_air() {
-                continue;
-            }
+            let state = state_id.to_state();
 
             let block = Block::from_state_id(state.id);
             let mut collided = false;
@@ -4251,15 +4278,10 @@ impl World {
         let min = bounding_box.min_block_pos();
         let max = bounding_box.max_block_pos();
 
-        for pos in BlockPos::iterate(min, max) {
-            let state = self.get_block_state(&pos);
-            let collided = Self::check_collision(&bounding_box, pos, state, false, |_| ());
-
-            if collided {
-                return false;
-            }
-        }
-        !self.collides_with_moving_block(&bounding_box)
+        let is_free = self.read_box(min, max).without_air().all(|(pos, state)| {
+            !Self::check_collision(&bounding_box, pos, state.to_state(), false, |_| ())
+        });
+        is_free && !self.collides_with_moving_block(&bounding_box)
     }
 
     /// Whether a block a piston is moving reaches into `bounding_box`. Its shape comes from the
@@ -4396,52 +4418,113 @@ impl World {
         }
     }
 
+    /// The chunks where mobs can spawn, in vanilla's order.
+    fn spawning_chunks_in_order(
+        &self,
+        spawn_state: &SpawnState,
+        active_chunks: &FxHashSet<Vector2<i32>>,
+    ) -> Vec<(Vector2<i32>, Arc<ChunkData>)> {
+        let players = &spawn_state.local_mob_cap_calculator;
+        let mut positions = FxHashSet::default();
+        players.collect_spawning_chunks(active_chunks, &mut positions);
+        let in_order = players.chunks_around_players_in_order();
+        let chunks = in_order.iter().filter(|pos| positions.contains(pos));
+        chunks
+            .filter_map(|pos| Some((*pos, self.level.read_chunk_sync(pos, Arc::clone)?)))
+            .collect()
+    }
+
+    /// Runs [`Self::tick_spawning_chunk`] for those of `chunks` that are near players. Nearly all
+    /// attempts to spawn a mob fail, so the chunks look for places in parallel. Only those that
+    /// found one then take turns.
+    fn tick_spawning_chunks(self: &Arc<Self>, chunks: &[Vector2<i32>], spawner: &NaturalSpawner) {
+        const BATCH_SIZE: usize = 64;
+        let is_stormy = self.is_raining() && self.is_thundering();
+        let tag = Tag::current();
+        let mut found: Vec<_> = self.random.in_parallel(|| {
+            chunks
+                .par_chunks(BATCH_SIZE)
+                .flat_map_iter(|chunks| {
+                    let _scope = tag.enter();
+                    let _unloads = self.level.hold_unloads();
+                    let found = chunks.iter().filter_map(|&pos| {
+                        let (chunk, spawns) = spawner.find_spawns(pos)?;
+                        chunk.inhabited_time.fetch_add(1, Relaxed);
+                        let lightning = is_stormy && self.is_struck_by_lightning();
+                        (lightning || !spawns.is_empty()).then_some((pos, lightning, spawns))
+                    });
+                    found.collect::<Vec<_>>()
+                })
+                .collect()
+        });
+        // Vanilla shuffles all chunks, but the order of the others doesn't matter.
+        self.random().shuffle(&mut found);
+        for (pos, lightning, spawns) in found {
+            if lightning {
+                self.strike_chunk(pos);
+            }
+            spawner.spawn_found(spawns);
+        }
+    }
+
     fn tick_spawning_chunk(
         self: &Arc<Self>,
         chunk_pos: Vector2<i32>,
-        chunk: &Arc<ChunkData>,
-        spawn_list: &Vec<&'static MobCategory>,
-        spawn_state: &Arc<SpawnState>,
+        chunk: &ChunkData,
+        spawner: &NaturalSpawner,
     ) {
         chunk.inhabited_time.fetch_add(1, Relaxed);
         self.tick_thunder(chunk_pos);
-        if spawn_list.is_empty()
-            || !self
-                .worldborder
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .contains_chunk(chunk_pos.x, chunk_pos.y)
-        {
-            return;
-        }
-        spawn_for_chunk(
-            self,
-            chunk_pos,
-            chunk,
-            spawn_state,
-            spawn_list,
-            self.is_thundering(),
-        );
+        spawner.spawn_for_chunk(chunk_pos, chunk);
     }
 
-    fn tick_chunk_precipitation(self: &Arc<Self>, chunk_pos: Vector2<i32>, samples: i64) {
+    /// Passes on the columns of a chunk where [`Self::tick_precipitation`] runs in this tick.
+    fn pick_precipitation(
+        &self,
+        chunk_pos: Vector2<i32>,
+        samples: i64,
+        mut pick: impl FnMut(BlockPos),
+    ) {
         if !self.level.is_chunk_loaded(&chunk_pos) {
             return;
         }
         let min = BlockPos::new(chunk_pos.x << 4, 0, chunk_pos.y << 4);
         for _ in 0..samples {
             if self.random().next_bounded_i32(48) == 0 {
-                self.tick_precipitation(self.random.next_block_pos(min, 15));
+                pick(self.random.next_block_pos(min, 15));
             }
         }
     }
 
+    /// Only picks the columns in parallel. Ice and snow also update blocks in other chunks, so
+    /// they form one after another.
+    fn tick_precipitation_in_any_order(self: &Arc<Self>, chunks: &[Vector2<i32>], samples: i64) {
+        let mut columns = Vec::new();
+        self.collect_from_chunks(chunks, &mut columns, |chunk_pos, columns| {
+            self.pick_precipitation(chunk_pos, samples, |pos| {
+                if self.is_raining() || self.freezes_at_top(pos) {
+                    columns.push(pos);
+                }
+            });
+        });
+        for pos in columns {
+            self.tick_precipitation(pos);
+        }
+    }
+
+    /// Where rain and snow land in the column of `pos`.
+    fn precipitation_top(&self, pos: BlockPos) -> BlockPos {
+        let height = self.get_heightmap_height(MotionBlocking, pos.0.x, pos.0.z);
+        BlockPos::new(pos.0.x, height + 1, pos.0.z)
+    }
+
+    fn freezes_at_top(&self, pos: BlockPos) -> bool {
+        let top_pos = self.precipitation_top(pos);
+        self.should_freeze_at(self.get_biome(&top_pos), &top_pos.down())
+    }
+
     pub fn tick_precipitation(self: &Arc<Self>, pos: BlockPos) {
-        let top_pos = BlockPos::new(
-            pos.0.x,
-            self.get_heightmap_height(MotionBlocking, pos.0.x, pos.0.z) + 1,
-            pos.0.z,
-        );
+        let top_pos = self.precipitation_top(pos);
         let below_pos = top_pos.down();
         let biome = self.get_biome(&top_pos);
 
@@ -4557,11 +4640,19 @@ impl World {
     }
 
     fn tick_thunder(self: &Arc<Self>, chunk_pos: Vector2<i32>) {
-        if self.is_raining() && self.is_thundering() && self.random().next_bounded_i32(100_000) == 0
-        {
-            let min = BlockPos::new(chunk_pos.x << 4, 0, chunk_pos.y << 4);
-            self.strike_lightning_around(self.random.next_block_pos(min, 15));
+        if self.is_raining() && self.is_thundering() && self.is_struck_by_lightning() {
+            self.strike_chunk(chunk_pos);
         }
+    }
+
+    /// Whether lightning strikes a chunk in this tick, given a thunderstorm.
+    fn is_struck_by_lightning(&self) -> bool {
+        self.random().next_bounded_i32(100_000) == 0
+    }
+
+    fn strike_chunk(self: &Arc<Self>, chunk_pos: Vector2<i32>) {
+        let min = BlockPos::new(chunk_pos.x << 4, 0, chunk_pos.y << 4);
+        self.strike_lightning_around(self.random.next_block_pos(min, 15));
     }
 
     /// The part of vanilla's `ServerLevel.tickThunder` after the random column is drawn.
@@ -6688,7 +6779,7 @@ impl World {
     }
 
     /// Whether a plugin listens to the event.
-    pub(crate) fn is_observed<E: Payload + 'static>(&self) -> bool {
+    pub fn is_observed<E: Payload + 'static>(&self) -> bool {
         has_handlers::<E>(&self.plugin_handlers)
     }
 
@@ -8156,9 +8247,12 @@ impl World {
                         true
                     },
                 )?;
-                // Mark chunk dirty if it isn't already
-                if replaced_block_state_id != block_state_id && !chunk.is_dirty() {
-                    chunk.mark_dirty(true);
+                if replaced_block_state_id != block_state_id {
+                    self.count_block_change(position);
+                    // Mark chunk dirty if it isn't already
+                    if !chunk.is_dirty() {
+                        chunk.mark_dirty(true);
+                    }
                 }
                 if replaced_block_state_id != block_state_id
                     && replaced_block_state_id.to_block().has_block_entity()
@@ -8179,6 +8273,20 @@ impl World {
         old_state_id: BlockStateId,
         new_state_id: BlockStateId,
     ) {
+        /// A bit for each state that is one. Nearly no block change is about them.
+        static STATES: LazyLock<Box<[u64]>> = LazyLock::new(|| {
+            let is_poi = |state| u64::from(PoiType::from_state_id(state).is_some());
+            (0..=u16::MAX / 64)
+                .map(|word| (0..64).fold(0, |bits, bit| bits | is_poi(word * 64 + bit) << bit))
+                .collect()
+        });
+        let is_poi = |state: BlockStateId| {
+            let state = state.as_u16();
+            STATES[usize::from(state / 64)] >> (state % 64) & 1 != 0
+        };
+        if !is_poi(old_state_id) && !is_poi(new_state_id) {
+            return;
+        }
         let old = PoiType::from_state_id(old_state_id.as_u16());
         let new = PoiType::from_state_id(new_state_id.as_u16());
         if old == new {
@@ -9599,10 +9707,12 @@ impl World {
     where
         E: crate::plugin::api::events::Payload + crate::plugin::api::events::Cancellable + 'static,
     {
-        // TODO: skip the state reads when no handler listens; this runs on every fluid spread.
         let state_id = self.get_block_state_id(position);
         if Block::from_state_id(state_id) != block {
             return None;
+        }
+        if !self.is_observed::<E>() {
+            return Some(event);
         }
         if let Some(server) = self.server.upgrade() {
             event = server.plugin_manager.fire_blocking(&server, event);
@@ -11451,15 +11561,7 @@ pub fn bedrock_block_breaking_rate(speed: f32) -> i32 {
 /// Fixed radius-8 spawning footprint around every player that loads chunks,
 /// independent of simulation distance.
 pub fn natural_spawn_chunk_count(player_chunks: impl Iterator<Item = Vector2<i32>>) -> i32 {
-    let offsets =
-        puffkin_data::chunk_view_lut::get_chebyshev_square(natural_spawner::SPAWN_DISTANCE_CHUNK);
-    let mut chunks = FxHashSet::default();
-    for center in player_chunks {
-        for &(dx, dz) in offsets {
-            chunks.insert(center.add_raw(i32::from(dx), i32::from(dz)));
-        }
-    }
-    chunks.len() as i32
+    ChunkRows::around(player_chunks, natural_spawner::SPAWN_DISTANCE_CHUNK).count() as i32
 }
 
 #[derive(Default)]
@@ -11477,44 +11579,6 @@ impl NaturalSpawnChunkCache {
             self.player_chunks = player_chunks;
         }
         self.count
-    }
-}
-
-/// The chunks that mobs can spawn in. Reused between ticks so the buffers keep their capacity.
-#[derive(Default)]
-struct SpawningChunks {
-    positions: FxHashSet<Vector2<i32>>,
-    chunks: Vec<(Vector2<i32>, Arc<ChunkData>)>,
-}
-
-impl SpawningChunks {
-    fn collect(
-        &mut self,
-        spawn_state: &SpawnState,
-        active_chunks: &FxHashSet<Vector2<i32>>,
-        level: &Level,
-        in_order: bool,
-    ) {
-        spawn_state
-            .local_mob_cap_calculator
-            .collect_spawning_chunks(active_chunks, &mut self.positions);
-        self.chunks.extend(self.positions.iter().filter_map(|pos| {
-            level
-                .read_chunk_sync(pos, Arc::clone)
-                .map(|chunk| (*pos, chunk))
-        }));
-        if in_order {
-            let order = spawn_state
-                .local_mob_cap_calculator
-                .chunks_around_players_in_order();
-            self.chunks
-                .sort_by_cached_key(|(pos, _)| order.iter().position(|other| other == pos));
-        }
-    }
-
-    fn clear(&mut self) {
-        self.positions.clear();
-        self.chunks.clear();
     }
 }
 

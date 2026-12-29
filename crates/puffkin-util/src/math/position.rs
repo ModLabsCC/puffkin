@@ -1,5 +1,5 @@
 use super::{
-    get_section_cord,
+    floor_to_i32, get_section_cord,
     vector3::{self, Vector3},
 };
 use std::fmt;
@@ -439,9 +439,9 @@ impl BlockPos {
     #[must_use]
     pub const fn floored(x: f64, y: f64, z: f64) -> Self {
         Self(Vector3::new(
-            x.floor() as i32,
-            y.floor() as i32,
-            z.floor() as i32,
+            floor_to_i32(x),
+            floor_to_i32(y),
+            floor_to_i32(z),
         ))
     }
 
@@ -454,11 +454,7 @@ impl BlockPos {
     /// A `BlockPos` with each component floored to the nearest integer.
     #[must_use]
     pub const fn floored_v(pos: Vector3<f64>) -> Self {
-        Self(Vector3::new(
-            pos.x.floor() as i32,
-            pos.y.floor() as i32,
-            pos.z.floor() as i32,
-        ))
+        Self::floored(pos.x, pos.y, pos.z)
     }
 
     /// Creates a `BlockPos` by ceiling the given vector.
@@ -703,6 +699,8 @@ impl BlockPos {
     /// with more than eight entries would differ, but blocks near each other never fill one.
     pub fn sort_like_java_hash_set(positions: &mut [Self]) {
         const DEFAULT_CAPACITY: usize = 16;
+        /// Fewer positions are sorted faster by comparing them.
+        const MIN_COUNTED: usize = 64;
 
         // The table doubles when it is more than three quarters full.
         let mut capacity = DEFAULT_CAPACITY;
@@ -710,10 +708,30 @@ impl BlockPos {
             capacity *= 2;
         }
         // Stable, since a bucket keeps the order in which its entries were added.
-        positions.sort_by_key(|pos| {
+        let bucket_of = |pos: &Self| {
             let hash = pos.java_hash().cast_unsigned();
             (hash ^ (hash >> 16)) as usize & (capacity - 1)
-        });
+        };
+        if positions.len() < MIN_COUNTED {
+            positions.sort_by_key(bucket_of);
+            return;
+        }
+        // The table has fewer than three buckets per entry, so counting beats comparing.
+        let mut ends = vec![0u32; capacity];
+        for pos in &*positions {
+            ends[bucket_of(pos)] += 1;
+        }
+        let mut end = 0;
+        for bucket in &mut ends {
+            end += *bucket;
+            *bucket = end;
+        }
+        let unsorted = positions.to_vec();
+        for pos in unsorted.into_iter().rev() {
+            let end = &mut ends[bucket_of(&pos)];
+            *end -= 1;
+            positions[*end as usize] = pos;
+        }
     }
 
     /// Calculates the squared distance from this block's center `(x + 0.5, y + 0.5, z + 0.5)` to `(x, y, z)`.
@@ -989,6 +1007,20 @@ mod test {
                 0, 65, 35, 5, 70, 40, 10, 75, 45, 15, 80, 50, 20, 85, 55, 25, 90, 60, 30, 95
             ]
         );
+
+        // Enough entries to count them. Java's order as `order * 31 + hash` over all of them.
+        let mut positions = Vec::new();
+        for i in 0..1500 {
+            let pos = BlockPos::new(i * 7 % 13 - 1006, 58 + i * 5 % 11, i / 143 + 2336 + i % 3);
+            if !positions.contains(&pos) {
+                positions.push(pos);
+            }
+        }
+        BlockPos::sort_like_java_hash_set(&mut positions);
+        let order = positions.iter().fold(0i32, |order, pos| {
+            order.wrapping_mul(31).wrapping_add(pos.java_hash())
+        });
+        assert_eq!((positions.len(), order), (596, -885_031_451));
     }
 
     #[test]

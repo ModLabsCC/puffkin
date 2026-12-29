@@ -40,6 +40,18 @@ pub trait Goal: Send + Sync {
         None
     }
 
+    /// The random number that [`Self::can_start`] draws before anything else that matters. Most
+    /// mobs lose it most of the time, so the selector draws it before it reads the goal, and then
+    /// asks [`Self::can_start_after_roll`].
+    fn start_roll(&self) -> Option<StartRoll> {
+        None
+    }
+
+    /// The rest of [`Self::can_start`]. Belongs to [`Self::start_roll`].
+    fn can_start_after_roll(&mut self, mob: &dyn Mob) -> bool {
+        self.can_start(mob)
+    }
+
     /// When it's started, how should it continue to run?
     fn should_continue(&mut self, mob: &dyn Mob) -> bool {
         self.can_start(mob)
@@ -84,6 +96,24 @@ pub trait Goal: Send + Sync {
     /// the goal. Most goals of most mobs are idle, and asking each one takes long.
     fn idle_reach(&self) -> Option<IdleReach> {
         None
+    }
+}
+
+/// See [`Goal::start_roll`].
+#[derive(Clone, Copy)]
+pub enum StartRoll {
+    /// Won once in so many times.
+    OneIn(i32),
+    /// Won with this probability.
+    Chance(f32),
+}
+
+impl StartRoll {
+    pub fn is_won(self, mob: &dyn Mob) -> bool {
+        match self {
+            Self::OneIn(bound) => mob.get_random().next_bounded_i32(bound) == 0,
+            Self::Chance(chance) => mob.get_random().next_f32() < chance,
+        }
     }
 }
 
@@ -276,6 +306,14 @@ impl Goal for PrioritizedGoal {
 
     fn start_condition(&self) -> Option<MobState> {
         self.goal.start_condition()
+    }
+
+    fn start_roll(&self) -> Option<StartRoll> {
+        self.goal.start_roll()
+    }
+
+    fn can_start_after_roll(&mut self, mob: &dyn Mob) -> bool {
+        self.goal.can_start_after_roll(mob)
     }
 
     fn should_continue(&mut self, mob: &dyn Mob) -> bool {

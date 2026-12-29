@@ -4,7 +4,7 @@ use puffkin_protocol::java::client::play::{CGameEvent, GameEvent};
 use puffkin_util::published_mutex::Publish;
 use puffkin_util::random::RandomSource;
 use puffkin_world::world_info::{LevelData, data_files::WeatherData};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 // Weather timing constants
 const RAIN_DELAY_MIN: i32 = 12_000;
@@ -38,6 +38,19 @@ pub struct Weather {
 pub struct PublishedWeather {
     pub raining: AtomicBool,
     pub thundering: AtomicBool,
+    /// Bits of the rain level and of the thunder level.
+    levels: AtomicU64,
+}
+
+impl PublishedWeather {
+    /// The rain level and the thunder level.
+    pub fn levels(&self) -> (f32, f32) {
+        let levels = self.levels.load(Relaxed);
+        (
+            f32::from_bits((levels >> 32) as u32),
+            f32::from_bits(levels as u32),
+        )
+    }
 }
 
 impl Publish for Weather {
@@ -46,6 +59,9 @@ impl Publish for Weather {
     fn publish(&self, published: &PublishedWeather) {
         published.raining.store(self.is_raining(), Relaxed);
         published.thundering.store(self.is_thundering(), Relaxed);
+        let [rain, thunder] = [self.rain_level, self.thunder_level].map(f32::to_bits);
+        let levels = u64::from(rain) << 32 | u64::from(thunder);
+        published.levels.store(levels, Relaxed);
     }
 }
 

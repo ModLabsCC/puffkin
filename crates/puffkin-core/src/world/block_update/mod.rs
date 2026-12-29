@@ -9,6 +9,7 @@
 //! update still leaves the region, and no plugin listens to block physics. Decide from the
 //! `redstone_observer_clock_bench` gametest.
 
+mod settled;
 mod updater;
 
 use std::sync::{Arc, atomic::Ordering};
@@ -18,7 +19,7 @@ use puffkin_data::{Block, BlockDirection, BlockStateId, block_properties::is_air
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;
 
-use super::World;
+use super::{World, surroundings::Surroundings};
 use crate::block::OnNeighborUpdateArgs;
 use crate::plugin::api::events::{Payload, block::block_physics::BlockPhysicsEvent};
 
@@ -115,9 +116,8 @@ impl World {
         let (block, state_id) = self.get_block_and_state_id(position);
 
         // Build the event only for listeners; this runs for every neighbor update.
-        if updater::physics_listeners()
-            && let Some(server) = self.server.upgrade()
-        {
+        let has_listeners = updater::physics_listeners(&self.plugin_handlers);
+        if has_listeners && let Some(server) = self.server.upgrade() {
             let event = server.plugin_manager.fire_blocking(
                 &server,
                 BlockPhysicsEvent::new(self.clone(), *position, *source_position),
@@ -127,7 +127,15 @@ impl World {
             }
         }
 
-        if let Some(puffkin_block) = self.block_registry.get_puffkin_block(block.id) {
+        let puffkin_block = self.block_registry.get_puffkin_block(block.id);
+        let puffkin_fluid = Fluid::from_state_id(state_id)
+            .and_then(|fluid| Some((fluid, self.block_registry.get_puffkin_fluid(fluid.id)?)));
+        // A listener can have replaced the block.
+        if !has_listeners && puffkin_block.is_none() && puffkin_fluid.is_none() {
+            updater::settle(self, position);
+        }
+
+        if let Some(puffkin_block) = puffkin_block {
             puffkin_block.on_neighbor_update(OnNeighborUpdateArgs {
                 world: self,
                 block,
@@ -137,11 +145,23 @@ impl World {
             });
         }
 
-        if let Some(fluid) = Fluid::from_state_id(state_id)
-            && let Some(puffkin_fluid) = self.block_registry.get_puffkin_fluid(fluid.id)
-        {
+        if let Some((fluid, puffkin_fluid)) = puffkin_fluid {
             puffkin_fluid.on_neighbor_update(self, fluid, position, false);
         }
+    }
+
+    /// Skips the further neighbour updates at `position` in this cascade until a block near it
+    /// changes. For an update that did nothing and only looked at `blocks` around `position`.
+    pub fn skip_neighbor_updates(&self, position: &BlockPos, blocks: &Surroundings) {
+        if !blocks.have_block_entity() {
+            updater::settle(self, position);
+        }
+    }
+
+    /// Has to follow every change of a loaded block.
+    pub(super) fn count_block_change(&self, position: &BlockPos) {
+        let before = self.block_changes.fetch_add(1, Ordering::AcqRel);
+        updater::block_changed(self, position, before);
     }
 
     pub fn update_neighbour_for_output_signal(

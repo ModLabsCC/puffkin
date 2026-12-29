@@ -2,11 +2,14 @@ use heck::ToPascalCase;
 use std::{collections::BTreeMap, fs};
 
 use heck::ToShoutySnakeCase;
+use indexmap::IndexSet;
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use serde::Deserialize;
 use serde_json::Value;
 use syn::LitInt;
+
+use crate::write_generated_file;
 
 #[derive(Deserialize)]
 struct GeyserBiomeMapping {
@@ -231,27 +234,12 @@ enum TemperatureModifier {
 }
 
 /// An inclusive range used as one dimension in the multi-noise biome source tree.
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq, Hash)]
 struct ParameterRange {
     /// Lower bound of the noise range (inclusive).
     min: i64,
     /// Upper bound of the noise range (inclusive).
     max: i64,
-}
-
-impl ParameterRange {
-    /// Converts this parameter range into a `TokenStream` for use in generated code.
-    fn into_token_stream(self) -> TokenStream {
-        let min = self.min;
-        let max = self.max;
-
-        quote! {
-            ParameterRange {
-                min: #min,
-                max: #max
-            }
-        }
-    }
 }
 
 /// A node in the multi-noise biome source k-d tree, either a leaf (resolved biome)
@@ -277,39 +265,36 @@ enum BiomeTree {
 }
 
 impl BiomeTree {
-    /// Converts this biome tree node into a `TokenStream` for use in generated code.
-    fn into_token_stream(self) -> TokenStream {
-        match self {
-            Self::Leaf { parameters, biome } => {
-                let biome = format_ident!(
-                    "{}",
-                    biome
-                        .strip_prefix("minecraft:")
-                        .unwrap()
-                        .to_shouty_snake_case()
-                );
-                let parameters = parameters.map(ParameterRange::into_token_stream);
-                quote! {
-                    BiomeTree::Leaf {
-                        parameters: [#(#parameters),*],
-                        biome: &Biome::#biome
-                    }
+    /// Writes the rows that `BiomeTree::unpack` in the generated code reads, and returns their
+    /// number. The children of a node are next to each other, in the order of their parents.
+    fn pack(
+        &self,
+        biome_ids: &BTreeMap<String, u8>,
+        ranges: &mut IndexSet<ParameterRange>,
+        packed: &mut Vec<u8>,
+    ) -> usize {
+        let mut nodes = vec![self];
+        let mut index = 0;
+        while index < nodes.len() {
+            let (parameters, children, biome) = match nodes[index] {
+                Self::Leaf { parameters, biome } => {
+                    let name = biome.strip_prefix("minecraft:").unwrap();
+                    (parameters, [].as_slice(), biome_ids[name])
                 }
-            }
-            Self::Branch { parameters, nodes } => {
-                let nodes = nodes
-                    .into_iter()
-                    .map(Self::into_token_stream)
-                    .collect::<Vec<_>>();
-                let parameters = parameters.map(ParameterRange::into_token_stream);
-                quote! {
-                    BiomeTree::Branch {
-                        parameters: [#(#parameters),*],
-                        nodes: &[#(#nodes),*]
-                    }
+                Self::Branch { parameters, nodes } => {
+                    assert!(!nodes.is_empty());
+                    (parameters, &**nodes, 0)
                 }
+            };
+            for range in parameters {
+                let (range, _) = ranges.insert_full(*range);
+                packed.push(u8::try_from(range).unwrap());
             }
+            packed.extend([u8::try_from(children.len()).unwrap(), biome]);
+            nodes.extend(children);
+            index += 1;
         }
+        nodes.len()
     }
 }
 
@@ -360,6 +345,7 @@ pub fn build() -> TokenStream {
     let mut name_to_type = TokenStream::new();
     let mut id_to_type = TokenStream::new();
     let mut all_variants = TokenStream::new();
+    let mut biome_ids = BTreeMap::new();
 
     let charged_entities: std::collections::BTreeSet<_> = biomes
         .values()
@@ -510,13 +496,33 @@ pub fn build() -> TokenStream {
             };
         }]);
 
+        biome_ids.insert(name.clone(), biome.id);
         name_to_type.extend(quote! { #name => Some(&Self::#format_name), });
         id_to_type.extend(quote! { #index => Some(&Self::#format_name), });
         all_variants.extend(quote! { &Self::#format_name, });
     }
 
-    let overworld_tree = biome_trees.overworld.into_token_stream();
-    let nether_tree = biome_trees.nether.into_token_stream();
+    let mut parameter_ranges = IndexSet::new();
+    let trees = [
+        ("overworld", &biome_trees.overworld),
+        ("nether", &biome_trees.nether),
+    ]
+    .map(|(dimension, tree)| {
+        let mut packed = Vec::new();
+        let node_count = tree.pack(&biome_ids, &mut parameter_ranges, &mut packed);
+        let file = format!("biome_tree_{dimension}.bin");
+        write_generated_file(&packed, &file);
+        let source = format_ident!("{}_BIOME_SOURCE", dimension.to_uppercase());
+        let nodes = format_ident!("{}_BIOME_NODES", dimension.to_uppercase());
+        quote! {
+            static #nodes: [BiomeTree; #node_count] =
+                BiomeTree::unpack(include_bytes!(#file), &#nodes);
+            pub const #source: BiomeTree = BiomeTree::root(&#nodes);
+        }
+    });
+    let parameter_ranges = parameter_ranges.iter().map(|ParameterRange { min, max }| {
+        quote! { ParameterRange { min: #min, max: #max } }
+    });
     quote! {
         use crate::biome::de::Deserialize;
         use crate::entity_type::EntityType;
@@ -939,7 +945,52 @@ pub fn build() -> TokenStream {
 
 
         impl BiomeTree {
-           pub fn get(
+            /// `nodes` is the table that this makes, because branches refer to other nodes in it.
+            const fn unpack<const COUNT: usize>(
+                packed: &[u8],
+                nodes: &'static [Self; COUNT],
+            ) -> [Self; COUNT] {
+                const RANGES: &[ParameterRange] = &[#(#parameter_ranges),*];
+
+                let (rows, rest) = packed.as_chunks();
+                assert!(rows.len() == COUNT && rest.is_empty());
+                let mut tree = [const {
+                    Self::Branch { parameters: [RANGES[0]; 7], nodes: &[] }
+                }; COUNT];
+                let (_, mut rest) = nodes.split_at(1);
+                let mut index = 0;
+                while index < COUNT {
+                    let [a, b, c, d, e, f, g, child_count, biome] = rows[index];
+                    let parameters = [
+                        RANGES[a as usize],
+                        RANGES[b as usize],
+                        RANGES[c as usize],
+                        RANGES[d as usize],
+                        RANGES[e as usize],
+                        RANGES[f as usize],
+                        RANGES[g as usize],
+                    ];
+                    tree[index] = if child_count == 0 {
+                        Self::Leaf { parameters, biome: Biome::BUILT_IN[biome as usize] }
+                    } else {
+                        let children;
+                        (children, rest) = rest.split_at(child_count as usize);
+                        Self::Branch { parameters, nodes: children }
+                    };
+                    index += 1;
+                }
+                assert!(rest.is_empty());
+                tree
+            }
+
+            const fn root(nodes: &'static [Self]) -> Self {
+                match nodes[0] {
+                    Self::Leaf { parameters, biome } => Self::Leaf { parameters, biome },
+                    Self::Branch { parameters, nodes } => Self::Branch { parameters, nodes },
+                }
+            }
+
+            pub fn get(
                 &'static self,
                 point_list: &[i64; 7],
                 previous_result_node: &mut Option<&'static BiomeTree>,
@@ -1010,7 +1061,6 @@ pub fn build() -> TokenStream {
             }
         }
 
-        pub const OVERWORLD_BIOME_SOURCE: BiomeTree = #overworld_tree;
-        pub const NETHER_BIOME_SOURCE: BiomeTree = #nether_tree;
+        #(#trees)*
     }
 }

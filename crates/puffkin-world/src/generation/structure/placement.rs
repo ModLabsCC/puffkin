@@ -16,8 +16,11 @@ use std::f64::consts::PI;
 use std::sync::{Arc, Once, OnceLock};
 
 use crate::biome::{ActiveBiomeSupplier, BiomeSupplier, MultiNoiseBiomeSupplier};
+use crate::chunk_system::generation_pool::yield_to_other_threads;
+use crate::generation::biome_coords;
 use crate::generation::noise::router::{
-    multi_noise_sampler::MultiNoiseSampler, proto_noise_router::ProtoMultiNoiseRouter,
+    density_volume::DensityVolume, multi_noise_sampler::MultiNoiseSampler,
+    proto_noise_router::ProtoMultiNoiseRouter,
 };
 use dashmap::DashMap;
 use puffkin_data::chunk::Biome;
@@ -235,6 +238,7 @@ impl GlobalStructureCache {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         rayon::ThreadPoolBuilder::new()
                             .thread_name(|i| format!("Stronghold-Rings-{i}"))
+                            .start_handler(|_| yield_to_other_threads())
                             .build()
                             .map_or_else(
                                 |_| {
@@ -411,6 +415,19 @@ impl GlobalStructureCache {
         let mut found = 0;
 
         let radius = SEARCH_RADIUS >> 2;
+        let diameter = (radius * 2 + 1) as usize;
+        let step = biome_coords::to_block(1);
+        sampler.fill_volume(DensityVolume::new(
+            diameter,
+            1,
+            diameter,
+            biome_coords::to_block(noise_center_x - radius),
+            0,
+            biome_coords::to_block(noise_center_z - radius),
+            step,
+            step,
+            step,
+        ));
         for z in -radius..=radius {
             for x in -radius..=radius {
                 let noise_x = noise_center_x + x;

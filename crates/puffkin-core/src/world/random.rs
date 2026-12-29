@@ -3,7 +3,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicI32, Ordering::Relaxed},
 };
 
-use crossbeam::queue::SegQueue;
+use crossbeam::{queue::SegQueue, utils::CachePadded};
 use puffkin_nbt::NbtCompound;
 use puffkin_profiler::scope::Tag;
 use puffkin_util::{math::position::BlockPos, random::RandomSource};
@@ -16,11 +16,24 @@ pub struct WorldRandom {
     shared: Arc<RandomSource>,
     /// Vanilla `Level.randValue`, which picks the positions of random ticks.
     rand_value: AtomicI32,
-    /// One source per Rayon worker, so that parallel ticks don't share numbers.
-    workers: Box<[OnceLock<Arc<RandomSource>>]>,
+    /// One for each Rayon worker, so that parallel ticks don't share numbers.
+    workers: Box<[CachePadded<OnceLock<WorkerRandom>>]>,
     parallel: AtomicBool,
     in_order: AtomicBool,
     entity_seeds: OnceLock<Arc<EntitySeeds>>,
+}
+
+struct WorkerRandom {
+    source: Arc<RandomSource>,
+    rand_value: AtomicI32,
+}
+
+impl Default for WorkerRandom {
+    fn default() -> Self {
+        let source = Arc::<RandomSource>::default();
+        let rand_value = AtomicI32::new(source.next_i32());
+        Self { source, rand_value }
+    }
 }
 
 /// Gives new entities the same random numbers in every run, for tests that compare with a
@@ -83,7 +96,7 @@ impl Default for WorldRandom {
         Self {
             shared: Arc::default(),
             rand_value: AtomicI32::new(RandomSource::default().next_i32()),
-            workers: (0..workers).map(|_| OnceLock::new()).collect(),
+            workers: (0..workers).map(|_| CachePadded::default()).collect(),
             parallel: AtomicBool::new(false),
             in_order: AtomicBool::new(false),
             entity_seeds: OnceLock::new(),
@@ -96,12 +109,16 @@ impl WorldRandom {
     const SEPARATE_SEED: i64 = 0x5348_5546;
 
     pub fn get(&self) -> &Arc<RandomSource> {
-        if self.parallel.load(Relaxed)
-            && let Some(worker) = rayon::current_thread_index()
-        {
-            return self.workers[worker % self.workers.len()].get_or_init(Arc::default);
+        self.worker().map_or(&self.shared, |worker| &worker.source)
+    }
+
+    /// The numbers of this thread while the world ticks in parallel.
+    fn worker(&self) -> Option<&WorkerRandom> {
+        if !self.parallel.load(Relaxed) {
+            return None;
         }
-        &self.shared
+        let worker = rayon::current_thread_index()?;
+        Some(self.workers[worker % self.workers.len()].get_or_init(WorkerRandom::default))
     }
 
     /// Restarts the numbers. From now on everything ticks one after another, because the same
@@ -174,12 +191,14 @@ impl WorldRandom {
     #[inline]
     pub fn next_block_pos(&self, min: BlockPos, y_mask: i32) -> BlockPos {
         const ADDEND: i32 = 1_013_904_223;
-        let next = self
-            .rand_value
+        let rand_value = self
+            .worker()
+            .map_or(&self.rand_value, |worker| &worker.rand_value);
+        let next = rand_value
             .load(Relaxed)
             .wrapping_mul(3)
             .wrapping_add(ADDEND);
-        self.rand_value.store(next, Relaxed);
+        rand_value.store(next, Relaxed);
         let value = next >> 2;
         min.add(value & 15, (value >> 16) & y_mask, (value >> 8) & 15)
     }

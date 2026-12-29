@@ -1,16124 +1,3874 @@
 /* This file is generated. Do not edit manually. */
 pub use puffkin_util::loot_table::*;
+pub(crate) fn parse_predicate(json: &str) -> LootPredicateValue {
+    serde_json::from_str(json).unwrap_or_default()
+}
 static LOOT_PREDICATE_0: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [
-            (
-                "type".to_owned(),
-                LootPredicateValue::String("minecraft:match_block".to_owned()),
-            ),
-            (
-                "blocks".to_owned(),
-                LootPredicateValue::String("minecraft:acacia_door".to_owned()),
-            ),
-            (
-                "state".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "half".to_owned(),
-                        LootPredicateValue::String("lower".to_owned()),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            ),
-        ]
-        .into_iter()
-        .collect(),
+    crate::loot_table::parse_predicate(
+        "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:acacia_door\",\"state\":{\"half\":\"lower\"}}",
     )
 });
 static LOOT_PREDICATE_1: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [(
-            "items".to_owned(),
-            LootPredicateValue::String("minecraft:shears".to_owned()),
-        )]
-        .into_iter()
-        .collect(),
-    )
+    crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
 });
 static LOOT_PREDICATE_2: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [(
-            "predicates".to_owned(),
-            LootPredicateValue::Object(
-                [(
-                    "minecraft:enchantments".to_owned(),
-                    LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                        [
-                            (
-                                "enchantments".to_owned(),
-                                LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                            ),
-                            (
-                                "levels".to_owned(),
-                                LootPredicateValue::Object(
-                                    [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                        .into_iter()
-                                        .collect(),
-                                ),
-                            ),
-                        ]
-                        .into_iter()
-                        .collect(),
-                    )]),
-                )]
-                .into_iter()
-                .collect(),
-            ),
-        )]
-        .into_iter()
-        .collect(),
+    crate::loot_table::parse_predicate(
+        "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
     )
 });
 static LOOT_PREDICATE_3: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [(
-            "items".to_owned(),
-            LootPredicateValue::String("minecraft:shears".to_owned()),
-        )]
-        .into_iter()
-        .collect(),
-    )
+    crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
 });
 static LOOT_PREDICATE_4: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [(
-            "predicates".to_owned(),
-            LootPredicateValue::Object(
-                [(
-                    "minecraft:enchantments".to_owned(),
-                    LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                        [
-                            (
-                                "enchantments".to_owned(),
-                                LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                            ),
-                            (
-                                "levels".to_owned(),
-                                LootPredicateValue::Object(
-                                    [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                        .into_iter()
-                                        .collect(),
-                                ),
-                            ),
-                        ]
-                        .into_iter()
-                        .collect(),
-                    )]),
-                )]
-                .into_iter()
-                .collect(),
-            ),
-        )]
-        .into_iter()
-        .collect(),
+    crate::loot_table::parse_predicate(
+        "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
     )
 });
 static LOOT_PREDICATE_5: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [
-            (
-                "type".to_owned(),
-                LootPredicateValue::String("minecraft:match_block".to_owned()),
-            ),
-            (
-                "blocks".to_owned(),
-                LootPredicateValue::String("minecraft:acacia_slab".to_owned()),
-            ),
-            (
-                "state".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "type".to_owned(),
-                        LootPredicateValue::String("double".to_owned()),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            ),
-        ]
-        .into_iter()
-        .collect(),
+    crate::loot_table::parse_predicate(
+        "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:acacia_slab\",\"state\":{\"type\":\"double\"}}",
     )
 });
 static LOOT_PREDICATE_6: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [(
-            "predicates".to_owned(),
-            LootPredicateValue::Object(
-                [(
-                    "minecraft:enchantments".to_owned(),
-                    LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                        [
-                            (
-                                "enchantments".to_owned(),
-                                LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                            ),
-                            (
-                                "levels".to_owned(),
-                                LootPredicateValue::Object(
-                                    [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                        .into_iter()
-                                        .collect(),
-                                ),
-                            ),
-                        ]
-                        .into_iter()
-                        .collect(),
-                    )]),
-                )]
-                .into_iter()
-                .collect(),
-            ),
-        )]
-        .into_iter()
-        .collect(),
+    crate::loot_table::parse_predicate(
+        "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
     )
 });
 static LOOT_PREDICATE_7: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [(
-            "items".to_owned(),
-            LootPredicateValue::String("#minecraft:cluster_max_harvestables".to_owned()),
-        )]
-        .into_iter()
-        .collect(),
-    )
+    crate::loot_table::parse_predicate("{\"items\":\"#minecraft:cluster_max_harvestables\"}")
 });
 static LOOT_PREDICATE_8: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [
-            (
-                "type".to_owned(),
-                LootPredicateValue::String("minecraft:match_block".to_owned()),
-            ),
-            (
-                "blocks".to_owned(),
-                LootPredicateValue::String("minecraft:andesite_slab".to_owned()),
-            ),
-            (
-                "state".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "type".to_owned(),
-                        LootPredicateValue::String("double".to_owned()),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            ),
-        ]
-        .into_iter()
-        .collect(),
+    crate::loot_table::parse_predicate(
+        "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:andesite_slab\",\"state\":{\"type\":\"double\"}}",
     )
 });
 static LOOT_PREDICATE_9: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [(
-            "items".to_owned(),
-            LootPredicateValue::String("minecraft:shears".to_owned()),
-        )]
-        .into_iter()
-        .collect(),
-    )
+    crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
 });
-static LOOT_PREDICATE_10: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_10: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_11: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_12: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_12: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_13: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:bamboo_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_13: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:bamboo_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_14: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:bamboo_mosaic_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_14: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:bamboo_mosaic_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_15: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:bamboo_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_15: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:bamboo_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_16: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_16: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_17: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_17: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_18: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:beetroots".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("3".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_18: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:beetroots\",\"state\":{\"age\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_19: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:beetroots".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("3".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_19: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:beetroots\",\"state\":{\"age\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_20: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:birch_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_20: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:birch_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_21: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_22: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_22: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_23: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_24: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_24: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_25: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:birch_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_25: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:birch_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_26: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:black_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_26: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:black_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_27: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:black_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_27: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:black_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_28: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:black_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_28: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:black_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_29: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:black_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_29: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:black_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_30: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:black_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_30: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:black_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_31: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_31: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_32: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_32: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_33: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:black_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_33: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:black_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_34: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:blackstone_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_34: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:blackstone_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_35: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:blue_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_35: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:blue_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_36: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:blue_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_36: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:blue_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_37: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:blue_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_37: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:blue_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_38: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:blue_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_38: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:blue_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_39: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:blue_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_39: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:blue_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_40: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_40: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_41: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_41: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_42: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_42: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_43: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:blue_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_43: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:blue_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_44: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_44: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_45: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_45: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_46: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_46: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_47: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_47: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_48: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_48: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_49: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_49: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_50: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:brown_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_50: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:brown_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_51: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:brown_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_51: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:brown_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_52: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:brown_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_52: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:brown_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_53: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:brown_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_53: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:brown_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_54: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:brown_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_54: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:brown_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_55: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_55: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_56: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_56: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_57: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_57: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_58: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:brown_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_58: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:brown_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_59: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_59: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_60: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_60: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_61: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_61: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_62: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_63: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_63: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_64: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:calcite_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_64: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:calcite_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_65: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_65: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_66: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_66: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_67: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_67: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_68: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_68: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_69: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_69: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_70: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:carrots".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("7".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_70: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:carrots\",\"state\":{\"age\":\"7\"}}",
         )
-    });
-static LOOT_PREDICATE_71: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cave_vines".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "berries".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_71: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cave_vines\",\"state\":{\"berries\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_72: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cave_vines_plant".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "berries".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_72: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cave_vines_plant\",\"state\":{\"berries\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_73: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cherry_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_73: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cherry_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_74: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_75: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_75: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_76: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_77: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_77: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_78: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cherry_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_78: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cherry_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_79: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_79: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_80: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| LootPredicateValue::Object([].into_iter().collect()));
-static LOOT_PREDICATE_81: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cinnabar_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    std::sync::LazyLock::new(|| crate::loot_table::parse_predicate("{}"));
+static LOOT_PREDICATE_81: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cinnabar_brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_82: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cinnabar_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_82: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cinnabar_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_83: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_83: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_84: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_84: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_85: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cobbled_deepslate_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_85: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cobbled_deepslate_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_86: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cobblestone_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_86: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cobblestone_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_87: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_88: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_88: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_89: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cocoa".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("2".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_89: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cocoa\",\"state\":{\"age\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_90: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:composter".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "level".to_owned(),
-                            LootPredicateValue::String("8".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_90: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:composter\",\"state\":{\"level\":\"8\"}}",
         )
-    });
-static LOOT_PREDICATE_91: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:copper_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_91: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:copper_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_92: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_92: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_93: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_93: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_94: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:crimson_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_94: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:crimson_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_95: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_95: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_96: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:crimson_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_96: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:crimson_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_97: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cut_copper_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_97: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cut_copper_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_98: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cut_red_sandstone_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_98: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cut_red_sandstone_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_99: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cut_sandstone_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_99: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cut_sandstone_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_100: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cyan_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_100: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cyan_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_101: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cyan_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_101: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cyan_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_102: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cyan_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_102: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cyan_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_103: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cyan_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_103: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cyan_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_104: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cyan_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_104: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cyan_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_105: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_105: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_106: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_106: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_107: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:cyan_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_107: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:cyan_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_108: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:dark_oak_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_108: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:dark_oak_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_109: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_110: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_110: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_111: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_112: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_112: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_113: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_114: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_114: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_115: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:dark_oak_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_115: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:dark_oak_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_116: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:dark_prismarine_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_116: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:dark_prismarine_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_117: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_117: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_118: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_118: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_119: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_119: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_120: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_120: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_121: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_122: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_122: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_123: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_123: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_124: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_124: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_125: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_125: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_126: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_126: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_127: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_127: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_128: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:decorated_pot".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "cracked".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_128: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:decorated_pot\",\"state\":{\"cracked\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_129: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_129: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_130: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:deepslate_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_130: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:deepslate_brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_131: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_131: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_132: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_132: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_133: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_133: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_134: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_134: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_135: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_135: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_136: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_136: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_137: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_137: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_138: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_138: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_139: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:deepslate_tile_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_139: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:deepslate_tile_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_140: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_140: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_141: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:diorite_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_141: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:diorite_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_142: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_142: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_143: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:end_stone_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_143: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:end_stone_brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_144: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_144: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_145: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:exposed_copper_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_145: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:exposed_copper_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_146: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:exposed_cut_copper_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_146: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:exposed_cut_copper_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_147: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_148: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_148: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_149: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_149: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_150: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_150: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_151: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_152: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_152: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_153: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_154: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_154: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_155: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_155: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_156: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_156: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_157: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_157: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_158: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_159: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:glow_lichen".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "down".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_159: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:glow_lichen\",\"state\":{\"down\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_160: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:glow_lichen".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "up".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_160: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:glow_lichen\",\"state\":{\"up\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_161: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:glow_lichen".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "north".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_161: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:glow_lichen\",\"state\":{\"north\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_162: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:glow_lichen".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "south".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_162: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:glow_lichen\",\"state\":{\"south\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_163: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:glow_lichen".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "west".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_163: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:glow_lichen\",\"state\":{\"west\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_164: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:glow_lichen".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "east".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_164: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:glow_lichen\",\"state\":{\"east\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_165: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_165: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_166: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_166: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_167: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:granite_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_167: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:granite_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_168: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_168: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_169: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_169: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_170: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:gray_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_170: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:gray_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_171: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:gray_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_171: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:gray_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_172: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:gray_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_172: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:gray_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_173: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:gray_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_173: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:gray_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_174: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:gray_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_174: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:gray_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_175: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_175: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_176: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_176: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_177: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:gray_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_177: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:gray_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_178: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:green_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_178: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:green_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_179: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:green_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_179: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:green_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_180: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:green_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_180: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:green_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_181: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:green_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_181: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:green_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_182: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:green_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_182: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:green_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_183: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_183: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_184: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_184: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_185: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:green_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_185: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:green_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_186: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_187: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_187: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_188: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_188: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_189: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_189: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_190: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_190: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_191: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_191: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_192: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_192: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_193: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_193: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_194: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_194: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_195: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_195: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_196: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_196: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_197: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_197: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_198: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:iron_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_198: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:iron_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_199: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_199: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_200: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:jungle_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_200: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:jungle_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_201: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_202: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_202: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_203: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_204: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_204: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_205: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:jungle_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_205: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:jungle_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_206: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_206: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_207: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_207: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_208: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_209: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:large_fern".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_209: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:large_fern\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_210: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "block".to_owned(),
-                LootPredicateValue::Object(
-                    [
-                        (
-                            "blocks".to_owned(),
-                            LootPredicateValue::String("minecraft:large_fern".to_owned()),
-                        ),
-                        (
-                            "state".to_owned(),
-                            LootPredicateValue::Object(
-                                [(
-                                    "half".to_owned(),
-                                    LootPredicateValue::String("upper".to_owned()),
-                                )]
-                                .into_iter()
-                                .collect(),
-                            ),
-                        ),
-                    ]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"block\":{\"blocks\":\"minecraft:large_fern\",\"state\":{\"half\":\"upper\"}}}",
         )
     });
 static LOOT_PREDICATE_211: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_212: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:large_fern".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("upper".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_212: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:large_fern\",\"state\":{\"half\":\"upper\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_213: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "block".to_owned(),
-                LootPredicateValue::Object(
-                    [
-                        (
-                            "blocks".to_owned(),
-                            LootPredicateValue::String("minecraft:large_fern".to_owned()),
-                        ),
-                        (
-                            "state".to_owned(),
-                            LootPredicateValue::Object(
-                                [(
-                                    "half".to_owned(),
-                                    LootPredicateValue::String("lower".to_owned()),
-                                )]
-                                .into_iter()
-                                .collect(),
-                            ),
-                        ),
-                    ]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"block\":{\"blocks\":\"minecraft:large_fern\",\"state\":{\"half\":\"lower\"}}}",
         )
     });
-static LOOT_PREDICATE_214: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:leaf_litter".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "segment_amount".to_owned(),
-                            LootPredicateValue::String("1".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_214: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:leaf_litter\",\"state\":{\"segment_amount\":\"1\"}}",
         )
-    });
-static LOOT_PREDICATE_215: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:leaf_litter".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "segment_amount".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_215: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:leaf_litter\",\"state\":{\"segment_amount\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_216: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:leaf_litter".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "segment_amount".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_216: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:leaf_litter\",\"state\":{\"segment_amount\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_217: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:leaf_litter".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "segment_amount".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_217: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:leaf_litter\",\"state\":{\"segment_amount\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_218: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:light_blue_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_218: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:light_blue_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_219: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:light_blue_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_219: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:light_blue_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_220: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:light_blue_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_220: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:light_blue_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_221: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:light_blue_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_221: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:light_blue_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_222: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:light_blue_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_222: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:light_blue_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_223: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_223: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_224: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_224: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_225: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:light_blue_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_225: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:light_blue_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_226: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:light_gray_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_226: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:light_gray_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_227: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:light_gray_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_227: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:light_gray_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_228: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:light_gray_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_228: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:light_gray_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_229: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:light_gray_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_229: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:light_gray_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_230: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:light_gray_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_230: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:light_gray_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_231: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_231: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_232: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_232: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_233: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:light_gray_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_233: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:light_gray_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_234: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:lilac".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_234: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:lilac\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_235: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:lime_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_235: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:lime_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_236: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:lime_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_236: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:lime_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_237: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:lime_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_237: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:lime_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_238: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:lime_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_238: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:lime_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_239: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:lime_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_239: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:lime_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_240: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_240: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_241: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_241: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_242: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:lime_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_242: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:lime_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_243: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:magenta_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_243: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:magenta_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_244: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:magenta_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_244: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:magenta_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_245: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:magenta_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_245: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:magenta_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_246: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:magenta_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_246: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:magenta_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_247: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:magenta_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_247: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:magenta_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_248: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_248: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_249: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_249: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_250: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:magenta_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_250: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:magenta_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_251: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:mangrove_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_251: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:mangrove_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_252: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_253: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_253: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_254: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:mangrove_propagule".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("4".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_254: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:mangrove_propagule\",\"state\":{\"age\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_255: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:mangrove_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_255: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:mangrove_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_256: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_256: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_257: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_257: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_258: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:melon_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("0".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_258: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:melon_stem\",\"state\":{\"age\":\"0\"}}",
         )
-    });
-static LOOT_PREDICATE_259: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:melon_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("1".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_259: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:melon_stem\",\"state\":{\"age\":\"1\"}}",
         )
-    });
-static LOOT_PREDICATE_260: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:melon_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("2".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_260: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:melon_stem\",\"state\":{\"age\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_261: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:melon_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("3".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_261: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:melon_stem\",\"state\":{\"age\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_262: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:melon_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("4".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_262: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:melon_stem\",\"state\":{\"age\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_263: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:melon_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("5".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_263: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:melon_stem\",\"state\":{\"age\":\"5\"}}",
         )
-    });
-static LOOT_PREDICATE_264: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:melon_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("6".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_264: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:melon_stem\",\"state\":{\"age\":\"6\"}}",
         )
-    });
-static LOOT_PREDICATE_265: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:melon_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("7".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_265: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:melon_stem\",\"state\":{\"age\":\"7\"}}",
         )
-    });
-static LOOT_PREDICATE_266: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:mossy_cobblestone_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_266: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:mossy_cobblestone_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_267: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:mossy_stone_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_267: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:mossy_stone_brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_268: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:mud_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_268: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:mud_brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_269: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_269: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_270: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_270: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_271: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:nether_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_271: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:nether_brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_272: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_272: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_273: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_273: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_274: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_275: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:nether_wart".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("3".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_275: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:nether_wart\",\"state\":{\"age\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_276: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:nether_wart".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("3".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_276: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:nether_wart\",\"state\":{\"age\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_277: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:oak_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_277: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:oak_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_278: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_279: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_279: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_280: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_281: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_281: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_282: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_283: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_283: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_284: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:oak_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_284: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:oak_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_285: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:orange_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_285: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:orange_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_286: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:orange_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_286: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:orange_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_287: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:orange_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_287: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:orange_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_288: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:orange_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_288: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:orange_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_289: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:orange_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_289: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:orange_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_290: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_291: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_291: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_292: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_293: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_293: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_294: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_294: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_295: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_295: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_296: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:orange_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_296: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:orange_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_297: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:oxidized_copper_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_297: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:oxidized_copper_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_298: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:oxidized_cut_copper_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_298: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:oxidized_cut_copper_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_299: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_299: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_300: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:packed_ice_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_300: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:packed_ice_brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_301: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_302: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_302: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_303: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pale_moss_carpet".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "bottom".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_303: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pale_moss_carpet\",\"state\":{\"bottom\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_304: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pale_oak_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_304: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pale_oak_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_305: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_306: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_306: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_307: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_308: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_309: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pale_oak_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_310: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:peony".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_311: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:petrified_oak_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_312: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pink_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_313: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pink_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_314: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pink_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_315: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pink_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_316: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pink_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_317: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pink_petals".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "flower_amount".to_owned(),
-                            LootPredicateValue::String("1".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_318: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pink_petals".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "flower_amount".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_319: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pink_petals".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "flower_amount".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_320: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pink_petals".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "flower_amount".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_321: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_322: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_323: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pink_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_324: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pitcher_crop".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("0".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_325: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pitcher_crop".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_326: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pitcher_crop".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("1".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_327: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pitcher_crop".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_328: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pitcher_crop".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("2".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_329: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pitcher_crop".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_330: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pitcher_crop".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("3".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_331: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pitcher_crop".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_332: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pitcher_crop".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("4".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_333: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pitcher_crop".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_334: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pitcher_plant".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_335: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_336: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:polished_andesite_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_337: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String(
-                        "minecraft:polished_blackstone_brick_slab".to_owned(),
-                    ),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_338: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:polished_blackstone_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_339: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:polished_calcite_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_340: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:polished_calcite_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_341: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:polished_cinnabar_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_342: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:polished_deepslate_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_343: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:polished_diorite_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_344: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:polished_granite_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_345: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:polished_sulfur_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_346: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:polished_tuff_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_347: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:poplar_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_348: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:poplar_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_349: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:potatoes".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("7".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_350: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:potatoes".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("7".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_351: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:prismarine_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_352: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:prismarine_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_353: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pumpkin_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("0".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_354: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pumpkin_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("1".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_355: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pumpkin_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("2".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_356: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pumpkin_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("3".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_357: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pumpkin_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("4".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_358: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pumpkin_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("5".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_359: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pumpkin_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("6".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_360: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:pumpkin_stem".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("7".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_361: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:purple_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_362: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:purple_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_363: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:purple_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_364: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:purple_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_365: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:purple_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_366: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_367: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_368: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:purple_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_369: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:purpur_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_370: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:quartz_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_371: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:red_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_372: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:red_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_373: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:red_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_374: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:red_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_375: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:red_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_376: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
-        )
-    });
-static LOOT_PREDICATE_377: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:red_nether_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )
-    });
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
+    });
+static LOOT_PREDICATE_308: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
+        )
+    },
+);
+static LOOT_PREDICATE_309: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pale_oak_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_310: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:peony\",\"state\":{\"half\":\"lower\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_311: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:petrified_oak_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_312: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pink_bed\",\"state\":{\"part\":\"head\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_313: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pink_candle\",\"state\":{\"candles\":\"2\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_314: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pink_candle\",\"state\":{\"candles\":\"3\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_315: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pink_candle\",\"state\":{\"candles\":\"4\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_316: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pink_concrete_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_317: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pink_petals\",\"state\":{\"flower_amount\":\"1\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_318: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pink_petals\",\"state\":{\"flower_amount\":\"2\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_319: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pink_petals\",\"state\":{\"flower_amount\":\"3\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_320: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pink_petals\",\"state\":{\"flower_amount\":\"4\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_321: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
+        )
+    },
+);
+static LOOT_PREDICATE_322: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
+        )
+    },
+);
+static LOOT_PREDICATE_323: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pink_wool_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_324: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pitcher_crop\",\"state\":{\"age\":\"0\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_325: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pitcher_crop\",\"state\":{\"half\":\"lower\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_326: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pitcher_crop\",\"state\":{\"age\":\"1\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_327: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pitcher_crop\",\"state\":{\"half\":\"lower\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_328: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pitcher_crop\",\"state\":{\"age\":\"2\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_329: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pitcher_crop\",\"state\":{\"half\":\"lower\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_330: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pitcher_crop\",\"state\":{\"age\":\"3\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_331: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pitcher_crop\",\"state\":{\"half\":\"lower\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_332: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pitcher_crop\",\"state\":{\"age\":\"4\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_333: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pitcher_crop\",\"state\":{\"half\":\"lower\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_334: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pitcher_plant\",\"state\":{\"half\":\"lower\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_335: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
+        )
+    },
+);
+static LOOT_PREDICATE_336: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:polished_andesite_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_337: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:polished_blackstone_brick_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_338: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:polished_blackstone_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_339: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:polished_calcite_brick_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_340: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:polished_calcite_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_341: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:polished_cinnabar_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_342: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:polished_deepslate_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_343: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:polished_diorite_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_344: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:polished_granite_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_345: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:polished_sulfur_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_346: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:polished_tuff_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_347: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:poplar_door\",\"state\":{\"half\":\"lower\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_348: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:poplar_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_349: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:potatoes\",\"state\":{\"age\":\"7\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_350: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:potatoes\",\"state\":{\"age\":\"7\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_351: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:prismarine_brick_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_352: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:prismarine_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_353: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pumpkin_stem\",\"state\":{\"age\":\"0\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_354: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pumpkin_stem\",\"state\":{\"age\":\"1\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_355: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pumpkin_stem\",\"state\":{\"age\":\"2\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_356: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pumpkin_stem\",\"state\":{\"age\":\"3\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_357: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pumpkin_stem\",\"state\":{\"age\":\"4\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_358: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pumpkin_stem\",\"state\":{\"age\":\"5\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_359: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pumpkin_stem\",\"state\":{\"age\":\"6\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_360: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:pumpkin_stem\",\"state\":{\"age\":\"7\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_361: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:purple_bed\",\"state\":{\"part\":\"head\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_362: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:purple_candle\",\"state\":{\"candles\":\"2\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_363: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:purple_candle\",\"state\":{\"candles\":\"3\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_364: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:purple_candle\",\"state\":{\"candles\":\"4\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_365: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:purple_concrete_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_366: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
+        )
+    },
+);
+static LOOT_PREDICATE_367: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
+        )
+    },
+);
+static LOOT_PREDICATE_368: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:purple_wool_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_369: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:purpur_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_370: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:quartz_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_371: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:red_bed\",\"state\":{\"part\":\"head\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_372: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:red_candle\",\"state\":{\"candles\":\"2\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_373: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:red_candle\",\"state\":{\"candles\":\"3\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_374: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:red_candle\",\"state\":{\"candles\":\"4\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_375: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:red_concrete_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
+static LOOT_PREDICATE_376: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
+        )
+    },
+);
+static LOOT_PREDICATE_377: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:red_nether_brick_slab\",\"state\":{\"type\":\"double\"}}",
+        )
+    },
+);
 static LOOT_PREDICATE_378: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_379: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_379: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_380: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_381: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_381: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_382: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:red_sandstone_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_382: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:red_sandstone_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_383: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_383: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_384: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_384: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_385: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:red_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_385: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:red_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_386: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_386: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_387: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:resin_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_387: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:resin_brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_388: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:resin_clump".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "down".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_388: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:resin_clump\",\"state\":{\"down\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_389: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:resin_clump".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "up".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_389: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:resin_clump\",\"state\":{\"up\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_390: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:resin_clump".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "north".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_390: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:resin_clump\",\"state\":{\"north\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_391: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:resin_clump".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "south".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_391: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:resin_clump\",\"state\":{\"south\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_392: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:resin_clump".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "west".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_392: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:resin_clump\",\"state\":{\"west\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_393: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:resin_clump".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "east".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_393: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:resin_clump\",\"state\":{\"east\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_394: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:rose_bush".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_394: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:rose_bush\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_395: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sandstone_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_395: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sandstone_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_396: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_396: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_397: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_397: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_398: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_398: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_399: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_399: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_400: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_400: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_401: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sculk_vein".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "down".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_401: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sculk_vein\",\"state\":{\"down\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_402: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sculk_vein".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "up".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_402: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sculk_vein\",\"state\":{\"up\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_403: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sculk_vein".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "north".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_403: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sculk_vein\",\"state\":{\"north\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_404: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sculk_vein".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "south".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_404: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sculk_vein\",\"state\":{\"south\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_405: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sculk_vein".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "west".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_405: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sculk_vein\",\"state\":{\"west\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_406: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sculk_vein".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "east".to_owned(),
-                            LootPredicateValue::String("true".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_406: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sculk_vein\",\"state\":{\"east\":\"true\"}}",
         )
-    });
-static LOOT_PREDICATE_407: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_407: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_408: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sea_pickle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "pickles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_408: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sea_pickle\",\"state\":{\"pickles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_409: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sea_pickle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "pickles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_409: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sea_pickle\",\"state\":{\"pickles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_410: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sea_pickle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "pickles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_410: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sea_pickle\",\"state\":{\"pickles\":\"4\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_411: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_412: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:shelf_mushroom".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("1".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_412: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:shelf_mushroom\",\"state\":{\"age\":\"1\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_413: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_414: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_414: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_415: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_416: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_416: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_417: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_418: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:smooth_quartz_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_418: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:smooth_quartz_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_419: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:smooth_red_sandstone_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_419: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:smooth_red_sandstone_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_420: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:smooth_sandstone_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_420: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:smooth_sandstone_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_421: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:smooth_stone_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_421: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:smooth_stone_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_422: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("1".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_422: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"1\"}}",
         )
-    });
-static LOOT_PREDICATE_423: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_423: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_424: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_424: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_425: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_425: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_426: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("5".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_426: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"5\"}}",
         )
-    });
-static LOOT_PREDICATE_427: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("6".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_427: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"6\"}}",
         )
-    });
-static LOOT_PREDICATE_428: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("7".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_428: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"7\"}}",
         )
-    });
-static LOOT_PREDICATE_429: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("8".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_429: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"8\"}}",
         )
-    });
-static LOOT_PREDICATE_430: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_430: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_431: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("1".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_431: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"1\"}}",
         )
-    });
-static LOOT_PREDICATE_432: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_432: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_433: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_433: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_434: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_434: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_435: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("5".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_435: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"5\"}}",
         )
-    });
-static LOOT_PREDICATE_436: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("6".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_436: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"6\"}}",
         )
-    });
-static LOOT_PREDICATE_437: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "layers".to_owned(),
-                            LootPredicateValue::String("7".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_437: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow\",\"state\":{\"layers\":\"7\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_438: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| LootPredicateValue::Object([].into_iter().collect()));
-static LOOT_PREDICATE_439: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    std::sync::LazyLock::new(|| crate::loot_table::parse_predicate("{}"));
+static LOOT_PREDICATE_439: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_440: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:snow_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_440: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:snow_brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_441: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_441: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_442: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:spruce_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_442: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:spruce_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_443: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_444: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_444: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_445: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_446: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_446: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_447: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:spruce_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_447: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:spruce_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_448: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_448: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_449: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:stone_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_449: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:stone_brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_450: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:stone_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_450: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:stone_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_451: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:straw_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_451: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:straw_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_452: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sulfur_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_452: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sulfur_brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_453: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sulfur_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_453: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sulfur_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_454: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sunflower".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_454: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sunflower\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_455: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sweet_berry_bush".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("3".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_455: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sweet_berry_bush\",\"state\":{\"age\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_456: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sweet_berry_bush".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("2".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_456: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sweet_berry_bush\",\"state\":{\"age\":\"2\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_457: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_458: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_458: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_459: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_460: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:tall_grass".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_460: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:tall_grass\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_461: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "block".to_owned(),
-                LootPredicateValue::Object(
-                    [
-                        (
-                            "blocks".to_owned(),
-                            LootPredicateValue::String("minecraft:tall_grass".to_owned()),
-                        ),
-                        (
-                            "state".to_owned(),
-                            LootPredicateValue::Object(
-                                [(
-                                    "half".to_owned(),
-                                    LootPredicateValue::String("upper".to_owned()),
-                                )]
-                                .into_iter()
-                                .collect(),
-                            ),
-                        ),
-                    ]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"block\":{\"blocks\":\"minecraft:tall_grass\",\"state\":{\"half\":\"upper\"}}}",
         )
     });
 static LOOT_PREDICATE_462: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_463: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:tall_grass".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("upper".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_463: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:tall_grass\",\"state\":{\"half\":\"upper\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_464: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "block".to_owned(),
-                LootPredicateValue::Object(
-                    [
-                        (
-                            "blocks".to_owned(),
-                            LootPredicateValue::String("minecraft:tall_grass".to_owned()),
-                        ),
-                        (
-                            "state".to_owned(),
-                            LootPredicateValue::Object(
-                                [(
-                                    "half".to_owned(),
-                                    LootPredicateValue::String("lower".to_owned()),
-                                )]
-                                .into_iter()
-                                .collect(),
-                            ),
-                        ),
-                    ]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"block\":{\"blocks\":\"minecraft:tall_grass\",\"state\":{\"half\":\"lower\"}}}",
         )
     });
 static LOOT_PREDICATE_465: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_466: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:tnt".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "unstable".to_owned(),
-                            LootPredicateValue::String("false".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_466: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:tnt\",\"state\":{\"unstable\":\"false\"}}",
         )
-    });
-static LOOT_PREDICATE_467: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_467: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_468: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_468: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_469: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_469: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_470: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:tuff_brick_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_470: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:tuff_brick_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_471: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:tuff_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_471: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:tuff_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_472: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_472: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_473: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_474: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_474: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_475: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_476: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_476: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_477: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_478: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:warped_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_478: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:warped_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_479: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_479: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_480: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:warped_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_480: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:warped_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_481: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:waxed_copper_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_481: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:waxed_copper_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_482: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:waxed_cut_copper_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_482: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:waxed_cut_copper_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_483: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:waxed_exposed_copper_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_483: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:waxed_exposed_copper_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_484: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String(
-                        "minecraft:waxed_exposed_cut_copper_slab".to_owned(),
-                    ),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_484: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:waxed_exposed_cut_copper_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_485: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:waxed_oxidized_copper_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_485: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:waxed_oxidized_copper_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_486: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String(
-                        "minecraft:waxed_oxidized_cut_copper_slab".to_owned(),
-                    ),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_486: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:waxed_oxidized_cut_copper_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_487: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:waxed_weathered_copper_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_487: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:waxed_weathered_copper_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_488: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String(
-                        "minecraft:waxed_weathered_cut_copper_slab".to_owned(),
-                    ),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_488: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:waxed_weathered_cut_copper_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_489: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:weathered_copper_door".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "half".to_owned(),
-                            LootPredicateValue::String("lower".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_489: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:weathered_copper_door\",\"state\":{\"half\":\"lower\"}}",
         )
-    });
-static LOOT_PREDICATE_490: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:weathered_cut_copper_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_490: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:weathered_cut_copper_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_491: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_492: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_492: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_493: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_494: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_494: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_495: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:wheat".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("7".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_495: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:wheat\",\"state\":{\"age\":\"7\"}}",
         )
-    });
-static LOOT_PREDICATE_496: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:wheat".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("7".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_496: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:wheat\",\"state\":{\"age\":\"7\"}}",
         )
-    });
-static LOOT_PREDICATE_497: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:white_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_497: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:white_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_498: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:white_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_498: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:white_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_499: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:white_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_499: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:white_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_500: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:white_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_500: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:white_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_501: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:white_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_501: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:white_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_502: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_502: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_503: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_503: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_504: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:white_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_504: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:white_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
-static LOOT_PREDICATE_505: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:wildflowers".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "flower_amount".to_owned(),
-                            LootPredicateValue::String("1".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_505: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:wildflowers\",\"state\":{\"flower_amount\":\"1\"}}",
         )
-    });
-static LOOT_PREDICATE_506: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:wildflowers".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "flower_amount".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_506: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:wildflowers\",\"state\":{\"flower_amount\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_507: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:wildflowers".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "flower_amount".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_507: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:wildflowers\",\"state\":{\"flower_amount\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_508: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:wildflowers".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "flower_amount".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_508: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:wildflowers\",\"state\":{\"flower_amount\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_509: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:yellow_bed".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "part".to_owned(),
-                            LootPredicateValue::String("head".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_509: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:yellow_bed\",\"state\":{\"part\":\"head\"}}",
         )
-    });
-static LOOT_PREDICATE_510: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:yellow_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("2".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_510: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:yellow_candle\",\"state\":{\"candles\":\"2\"}}",
         )
-    });
-static LOOT_PREDICATE_511: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:yellow_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("3".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_511: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:yellow_candle\",\"state\":{\"candles\":\"3\"}}",
         )
-    });
-static LOOT_PREDICATE_512: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:yellow_candle".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "candles".to_owned(),
-                            LootPredicateValue::String("4".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_512: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:yellow_candle\",\"state\":{\"candles\":\"4\"}}",
         )
-    });
-static LOOT_PREDICATE_513: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:yellow_concrete_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_513: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:yellow_concrete_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_514: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_515: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_515: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_516: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "items".to_owned(),
-                LootPredicateValue::String("minecraft:shears".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"items\":\"minecraft:shears\"}")
     });
-static LOOT_PREDICATE_517: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_517: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_518: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_518: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_519: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "predicates".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:enchantments".to_owned(),
-                        LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                            [
-                                (
-                                    "enchantments".to_owned(),
-                                    LootPredicateValue::String("minecraft:silk_touch".to_owned()),
-                                ),
-                                (
-                                    "levels".to_owned(),
-                                    LootPredicateValue::Object(
-                                        [("min".to_owned(), LootPredicateValue::from(1i64))]
-                                            .into_iter()
-                                            .collect(),
-                                    ),
-                                ),
-                            ]
-                            .into_iter()
-                            .collect(),
-                        )]),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_519: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}",
         )
-    });
-static LOOT_PREDICATE_520: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:yellow_wool_slab".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "type".to_owned(),
-                            LootPredicateValue::String("double".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_520: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:yellow_wool_slab\",\"state\":{\"type\":\"double\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_521: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:entity_type".to_owned(),
-                LootPredicateValue::String("minecraft:piglin".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"minecraft:entity_type\":\"minecraft:piglin\"}")
     });
 static LOOT_PREDICATE_522: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:entity_type".to_owned(),
-                LootPredicateValue::String("minecraft:creeper".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"minecraft:entity_type\":\"minecraft:creeper\"}")
     });
 static LOOT_PREDICATE_523: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:entity_type".to_owned(),
-                LootPredicateValue::String("minecraft:skeleton".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"minecraft:entity_type\":\"minecraft:skeleton\"}")
     });
 static LOOT_PREDICATE_524: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:entity_type".to_owned(),
-                LootPredicateValue::String("minecraft:wither_skeleton".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:entity_type\":\"minecraft:wither_skeleton\"}",
         )
     });
 static LOOT_PREDICATE_525: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:entity_type".to_owned(),
-                LootPredicateValue::String("minecraft:zombie".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"minecraft:entity_type\":\"minecraft:zombie\"}")
     });
 static LOOT_PREDICATE_526: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "biomes".to_owned(),
-                LootPredicateValue::String("minecraft:bamboo_jungle".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"biomes\":\"minecraft:bamboo_jungle\"}")
     });
 static LOOT_PREDICATE_527: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "biomes".to_owned(),
-                LootPredicateValue::String("minecraft:cherry_grove".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"biomes\":\"minecraft:cherry_grove\"}")
     });
 static LOOT_PREDICATE_528: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "biomes".to_owned(),
-                LootPredicateValue::String("minecraft:birch_forest".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"biomes\":\"minecraft:birch_forest\"}")
     });
 static LOOT_PREDICATE_529: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "biomes".to_owned(),
-                LootPredicateValue::String("minecraft:dappled_forest".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"biomes\":\"minecraft:dappled_forest\"}")
     });
 static LOOT_PREDICATE_530: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "biomes".to_owned(),
-                LootPredicateValue::String("minecraft:flower_forest".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"biomes\":\"minecraft:flower_forest\"}")
     });
 static LOOT_PREDICATE_531: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "biomes".to_owned(),
-                LootPredicateValue::String("minecraft:pale_garden".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"biomes\":\"minecraft:pale_garden\"}")
     });
 static LOOT_PREDICATE_532: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "biomes".to_owned(),
-                LootPredicateValue::String("minecraft:swamp".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"biomes\":\"minecraft:swamp\"}")
     });
 static LOOT_PREDICATE_533: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "biomes".to_owned(),
-                LootPredicateValue::String("minecraft:windswept_forest".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"biomes\":\"minecraft:windswept_forest\"}")
     });
 static LOOT_PREDICATE_534: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "biomes".to_owned(),
-                LootPredicateValue::String("minecraft:sulfur_caves".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"biomes\":\"minecraft:sulfur_caves\"}")
     });
 static LOOT_PREDICATE_535: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:entity_type".to_owned(),
-                LootPredicateValue::String("#minecraft:skeletons".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"minecraft:entity_type\":\"#minecraft:skeletons\"}")
     });
 static LOOT_PREDICATE_536: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:entity_type".to_owned(),
-                LootPredicateValue::String("minecraft:fireball".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"minecraft:entity_type\":\"minecraft:fireball\"}")
     });
 static LOOT_PREDICATE_537: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:vehicle".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:entity_type".to_owned(),
-                        LootPredicateValue::String("minecraft:camel_husk".to_owned()),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:vehicle\":{\"minecraft:entity_type\":\"minecraft:camel_husk\"}}",
         )
     });
 static LOOT_PREDICATE_538: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:entity_type".to_owned(),
-                LootPredicateValue::String("minecraft:frog".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"minecraft:entity_type\":\"minecraft:frog\"}")
     });
 static LOOT_PREDICATE_539: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:type_specific/cube_mob".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "size".to_owned(),
-                        LootPredicateValue::Object(
-                            [("min".to_owned(), LootPredicateValue::from(2i64))]
-                                .into_iter()
-                                .collect(),
-                        ),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:type_specific/cube_mob\":{\"size\":{\"min\":2}}}",
         )
     });
-static LOOT_PREDICATE_540: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:frog/variant".to_owned(),
-                            LootPredicateValue::String("minecraft:warm".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:entity_type".to_owned(),
-                    LootPredicateValue::String("minecraft:frog".to_owned()),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_540: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:frog/variant\":\"minecraft:warm\"},\"minecraft:entity_type\":\"minecraft:frog\"}",
         )
-    });
-static LOOT_PREDICATE_541: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:frog/variant".to_owned(),
-                            LootPredicateValue::String("minecraft:cold".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:entity_type".to_owned(),
-                    LootPredicateValue::String("minecraft:frog".to_owned()),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_541: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:frog/variant\":\"minecraft:cold\"},\"minecraft:entity_type\":\"minecraft:frog\"}",
         )
-    });
-static LOOT_PREDICATE_542: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:frog/variant".to_owned(),
-                            LootPredicateValue::String("minecraft:temperate".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:entity_type".to_owned(),
-                    LootPredicateValue::String("minecraft:frog".to_owned()),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_542: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:frog/variant\":\"minecraft:temperate\"},\"minecraft:entity_type\":\"minecraft:frog\"}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_543: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:type_specific/raider".to_owned(),
-                LootPredicateValue::Object(
-                    [("is_captain".to_owned(), LootPredicateValue::Bool(true))]
-                        .into_iter()
-                        .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:type_specific/raider\":{\"is_captain\":true}}",
         )
     });
-static LOOT_PREDICATE_544: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("white".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_544: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"white\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_545: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("orange".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_545: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"orange\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_546: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("magenta".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_546: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"magenta\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_547: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("light_blue".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_547: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"light_blue\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_548: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("yellow".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_548: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"yellow\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_549: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("lime".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_549: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"lime\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_550: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("pink".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_550: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"pink\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_551: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("gray".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_551: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"gray\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_552: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("light_gray".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_552: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"light_gray\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_553: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("cyan".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_553: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"cyan\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_554: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("purple".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_554: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"purple\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_555: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("blue".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_555: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"blue\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_556: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("brown".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_556: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"brown\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_557: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("green".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_557: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"green\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_558: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("red".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_558: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"red\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_559: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("black".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_559: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"black\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_560: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:entity_type".to_owned(),
-                LootPredicateValue::String("minecraft:frog".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"minecraft:entity_type\":\"minecraft:frog\"}")
     });
 static LOOT_PREDICATE_561: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:entity_type".to_owned(),
-                LootPredicateValue::String("minecraft:frog".to_owned()),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"minecraft:entity_type\":\"minecraft:frog\"}")
     });
 static LOOT_PREDICATE_562: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:type_specific/cube_mob".to_owned(),
-                LootPredicateValue::Object(
-                    [("size".to_owned(), LootPredicateValue::from(1i64))]
-                        .into_iter()
-                        .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
-        )
+        crate::loot_table::parse_predicate("{\"minecraft:type_specific/cube_mob\":{\"size\":1}}")
     });
 static LOOT_PREDICATE_563: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:vehicle".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:entity_type".to_owned(),
-                        LootPredicateValue::String("minecraft:zombie_horse".to_owned()),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:vehicle\":{\"minecraft:entity_type\":\"minecraft:zombie_horse\"}}",
         )
     });
-static LOOT_PREDICATE_564: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:flags".to_owned(),
-                    LootPredicateValue::Object(
-                        [("is_baby".to_owned(), LootPredicateValue::Bool(true))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:vehicle".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:entity_type".to_owned(),
-                            LootPredicateValue::String("minecraft:chicken".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_564: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:flags\":{\"is_baby\":true},\"minecraft:vehicle\":{\"minecraft:entity_type\":\"minecraft:chicken\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_565: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:components".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:chicken/variant".to_owned(),
-                        LootPredicateValue::String("minecraft:temperate".to_owned()),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:chicken/variant\":\"minecraft:temperate\"}}",
         )
     });
 static LOOT_PREDICATE_566: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:components".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:chicken/variant".to_owned(),
-                        LootPredicateValue::String("minecraft:warm".to_owned()),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:chicken/variant\":\"minecraft:warm\"}}",
         )
     });
 static LOOT_PREDICATE_567: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:components".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:chicken/variant".to_owned(),
-                        LootPredicateValue::String("minecraft:cold".to_owned()),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:chicken/variant\":\"minecraft:cold\"}}",
         )
     });
 static LOOT_PREDICATE_568: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:type_specific/fishing_hook".to_owned(),
-                LootPredicateValue::Object(
-                    [("in_open_water".to_owned(), LootPredicateValue::Bool(true))]
-                        .into_iter()
-                        .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:type_specific/fishing_hook\":{\"in_open_water\":true}}",
         )
     });
-static LOOT_PREDICATE_569: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "biomes".to_owned(),
-                LootPredicateValue::Array(vec![
-                    LootPredicateValue::String("minecraft:jungle".to_owned()),
-                    LootPredicateValue::String("minecraft:sparse_jungle".to_owned()),
-                    LootPredicateValue::String("minecraft:bamboo_jungle".to_owned()),
-                ]),
-            )]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_569: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"biomes\":[\"minecraft:jungle\",\"minecraft:sparse_jungle\",\"minecraft:bamboo_jungle\"]}",
         )
-    });
-static LOOT_PREDICATE_570: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::String("minecraft:sweet_berry_bush".to_owned()),
-                ),
-                (
-                    "state".to_owned(),
-                    LootPredicateValue::Object(
-                        [("age".to_owned(), LootPredicateValue::String("3".to_owned()))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_570: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:sweet_berry_bush\",\"state\":{\"age\":\"3\"}}",
         )
-    });
+    },
+);
 static LOOT_PREDICATE_571: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:components".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:mooshroom/variant".to_owned(),
-                        LootPredicateValue::String("red".to_owned()),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:mooshroom/variant\":\"red\"}}",
         )
     });
 static LOOT_PREDICATE_572: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [(
-                "minecraft:components".to_owned(),
-                LootPredicateValue::Object(
-                    [(
-                        "minecraft:mooshroom/variant".to_owned(),
-                        LootPredicateValue::String("brown".to_owned()),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:mooshroom/variant\":\"brown\"}}",
         )
     });
-static LOOT_PREDICATE_573: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("white".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_PREDICATE_573: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"white\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_574: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("orange".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_574: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"orange\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_575: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("magenta".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_575: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"magenta\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_576: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("light_blue".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_576: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"light_blue\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_577: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("yellow".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_577: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"yellow\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_578: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("lime".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_578: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"lime\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_579: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("pink".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_579: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"pink\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_580: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("gray".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_580: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"gray\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_581: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("light_gray".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_581: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"light_gray\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_582: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("cyan".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_582: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"cyan\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_583: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("purple".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_583: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"purple\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_584: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("blue".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_584: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"blue\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_585: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("brown".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_585: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"brown\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_586: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("green".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_586: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"green\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_587: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("red".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_587: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"red\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
-static LOOT_PREDICATE_588: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "minecraft:components".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "minecraft:sheep/color".to_owned(),
-                            LootPredicateValue::String("black".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-                (
-                    "minecraft:type_specific/sheep".to_owned(),
-                    LootPredicateValue::Object(
-                        [("sheared".to_owned(), LootPredicateValue::Bool(false))]
-                            .into_iter()
-                            .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+    },
+);
+static LOOT_PREDICATE_588: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"minecraft:components\":{\"minecraft:sheep/color\":\"black\"},\"minecraft:type_specific/sheep\":{\"sheared\":false}}",
         )
-    });
+    },
+);
 pub static ARCHAEOLOGY_DESERT_PYRAMID: LootTable = LootTable {
     pools: &[LootPool {
         entries: &[
@@ -65080,103 +52830,26 @@ pub static TILL_ROOTED_DIRT: LootTable = LootTable {
     }],
     functions: &[],
 };
-static LOOT_NAMED_PREDICATE_0: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_block".to_owned()),
-                ),
-                (
-                    "blocks".to_owned(),
-                    LootPredicateValue::Array(vec![
-                        LootPredicateValue::String("minecraft:smoker".to_owned()),
-                        LootPredicateValue::String("minecraft:blast_furnace".to_owned()),
-                    ]),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_NAMED_PREDICATE_0: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_block\",\"blocks\":[\"minecraft:smoker\",\"minecraft:blast_furnace\"]}",
         )
-    });
+    },
+);
 static LOOT_NAMED_PREDICATE_1: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_tool".to_owned()),
-                ),
-                (
-                    "predicate".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "items".to_owned(),
-                            LootPredicateValue::String("minecraft:shears".to_owned()),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_tool\",\"predicate\":{\"items\":\"minecraft:shears\"}}",
         )
     });
-static LOOT_NAMED_PREDICATE_2: std::sync::LazyLock<LootPredicateValue> =
-    std::sync::LazyLock::new(|| {
-        LootPredicateValue::Object(
-            [
-                (
-                    "type".to_owned(),
-                    LootPredicateValue::String("minecraft:match_tool".to_owned()),
-                ),
-                (
-                    "predicate".to_owned(),
-                    LootPredicateValue::Object(
-                        [(
-                            "predicates".to_owned(),
-                            LootPredicateValue::Object(
-                                [(
-                                    "minecraft:enchantments".to_owned(),
-                                    LootPredicateValue::Array(vec![LootPredicateValue::Object(
-                                        [
-                                            (
-                                                "enchantments".to_owned(),
-                                                LootPredicateValue::String(
-                                                    "minecraft:silk_touch".to_owned(),
-                                                ),
-                                            ),
-                                            (
-                                                "levels".to_owned(),
-                                                LootPredicateValue::Object(
-                                                    [(
-                                                        "min".to_owned(),
-                                                        LootPredicateValue::from(1i64),
-                                                    )]
-                                                    .into_iter()
-                                                    .collect(),
-                                                ),
-                                            ),
-                                        ]
-                                        .into_iter()
-                                        .collect(),
-                                    )]),
-                                )]
-                                .into_iter()
-                                .collect(),
-                            ),
-                        )]
-                        .into_iter()
-                        .collect(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
+static LOOT_NAMED_PREDICATE_2: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(
+    || {
+        crate::loot_table::parse_predicate(
+            "{\"type\":\"minecraft:match_tool\",\"predicate\":{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}}",
         )
-    });
+    },
+);
 static LOOT_TABLES_BY_KEY: [(&str, &LootTable); 2946usize] = [
     ("archaeology/desert_pyramid", &ARCHAEOLOGY_DESERT_PYRAMID),
     ("archaeology/desert_well", &ARCHAEOLOGY_DESERT_WELL),

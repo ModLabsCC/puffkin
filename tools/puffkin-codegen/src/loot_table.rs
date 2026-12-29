@@ -35,32 +35,9 @@ pub(crate) struct Generator {
 }
 
 fn json_tokens(value: &Value) -> TokenStream {
-    match value {
-        Value::Null => quote! { LootPredicateValue::Null },
-        Value::Bool(value) => quote! { LootPredicateValue::Bool(#value) },
-        Value::Number(value) => {
-            if let Some(value) = value.as_i64() {
-                quote! { LootPredicateValue::from(#value) }
-            } else if let Some(value) = value.as_u64() {
-                quote! { LootPredicateValue::from(#value) }
-            } else {
-                let value = value.as_f64().unwrap();
-                quote! { LootPredicateValue::from(#value) }
-            }
-        }
-        Value::String(value) => quote! { LootPredicateValue::String(#value.to_owned()) },
-        Value::Array(values) => {
-            let values = values.iter().map(json_tokens);
-            quote! { LootPredicateValue::Array(vec![#(#values),*]) }
-        }
-        Value::Object(values) => {
-            let values = values.iter().map(|(key, value)| {
-                let value = json_tokens(value);
-                quote! { (#key.to_owned(), #value) }
-            });
-            quote! { LootPredicateValue::Object([#(#values),*].into_iter().collect()) }
-        }
-    }
+    let json = value.to_string();
+    assert_eq!(serde_json::from_str::<Value>(&json).unwrap(), *value);
+    quote! { crate::loot_table::parse_predicate(#json) }
 }
 
 fn number_tokens(provider: LootNumberProvider) -> TokenStream {
@@ -512,6 +489,11 @@ pub fn build() -> TokenStream {
     let predicates = generator.predicates;
     quote! {
         pub use puffkin_util::loot_table::*;
+
+        pub(crate) fn parse_predicate(json: &str) -> LootPredicateValue {
+            serde_json::from_str(json).unwrap_or_default()
+        }
+
         #predicates
         #declarations
         static LOOT_TABLES_BY_KEY: [(&str, &LootTable); #count] = [#(#rows),*];

@@ -15,7 +15,7 @@ pub mod walk_target;
 
 pub use codec::MemoryCodec;
 pub use global_pos::GlobalPos;
-pub use memory_set::MemorySet;
+pub use memory_set::{MemoryConditions, MemorySet};
 pub use nearest_visible::NearestVisibleLivingEntities;
 pub use position_tracker::{BlockPosTracker, EntityTracker, PositionTracker};
 pub use value::{DamageSourceMemory, MemoryValue, SpearStatus};
@@ -191,6 +191,11 @@ impl MemoryStore {
             *slot = Some(MemorySlot::empty());
             self.registered.insert(id);
         }
+    }
+
+    #[must_use]
+    pub const fn registered(&self) -> MemorySet {
+        self.registered
     }
 
     #[must_use]

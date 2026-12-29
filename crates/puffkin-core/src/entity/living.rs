@@ -1557,6 +1557,10 @@ impl LivingEntity {
 
     #[must_use]
     pub fn is_wearing_freeze_immune_wearables(&self) -> bool {
+        // Most mobs wear nothing, and every one asks in each tick.
+        if self.entity_equipment.published().is_empty() {
+            return false;
+        }
         self.entity_equipment.try_lock().is_ok_and(|equipment| {
             equipment.equipment.iter().any(|(slot, stack)| {
                 slot.is_armor_slot()

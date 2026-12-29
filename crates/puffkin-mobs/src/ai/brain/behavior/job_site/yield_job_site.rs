@@ -30,11 +30,7 @@ pub fn create(speed_modifier: f32) -> OneShot {
             if tick.mob.get_mob_entity().living_entity.is_baby() {
                 return false;
             }
-            let profession = villager
-                .villager_data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .profession_enum();
+            let profession = villager.villager_data.load().profession_enum();
             if profession != VillagerProfession::None {
                 return false;
             }
@@ -121,11 +117,7 @@ fn nearby_wants_jobsite(poi_type: PoiType, nearby: &VillagerEntity, poi_pos: Blo
     if has_potential_job_site {
         return false;
     }
-    let profession = nearby
-        .villager_data
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .profession_enum();
+    let profession = nearby.villager_data.load().profession_enum();
     if !profession.held_job_site().contains(&poi_type) {
         return false;
     }

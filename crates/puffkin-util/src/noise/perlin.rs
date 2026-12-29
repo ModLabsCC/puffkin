@@ -44,13 +44,26 @@ const PERSISTENCE: f64 = 0.5;
 const LACUNARITY: f64 = 2.0;
 /// Heights sampled at once. Covers a whole overworld column of noise cells.
 const HEIGHT_BATCH: usize = 64;
-/// Heights that [`add_run`] computes together.
-const RUN_LANES: usize = 8;
+/// Samples that are computed together.
+const LANES: usize = 8;
 /// From here on, [`add_run`] is faster than one height after the other.
 const MIN_RUN: usize = 3;
+/// Shorter runs are faster with [`add_heights`].
+const MIN_AVERAGE_RUN: usize = 4;
+/// From here on, [`sample_lanes`] is faster than one sample after the other.
+const MIN_LANES: usize = 3;
 
-pub trait Noise {
+pub trait Noise: Sized {
     fn get(&self, x: f64, y: f64, z: f64) -> f32;
+
+    fn sum_layers(layers: &[Layer<Self>], x: f64, y: f64, z: f64) -> f32 {
+        let mut value = 0.0f32;
+        for layer in layers {
+            let frequency = layer.frequency;
+            value += layer.amplitude * layer.noise.get(x * frequency, y * frequency, z * frequency);
+        }
+        value
+    }
 
     fn add_to_volume(
         &self,
@@ -72,9 +85,27 @@ pub fn wrap(x: f64) -> f64 {
     }
 }
 
+/// The first one is there again at the end, so that two in a row can be read at once.
+#[derive(Clone)]
+struct Permutations([u8; 257]);
+
+impl Permutations {
+    #[inline(always)]
+    fn get(&self, index: i32) -> i32 {
+        i32::from(self.0[(index & 0xFF) as usize])
+    }
+
+    /// The one at `index` and the one after it.
+    #[inline(always)]
+    fn pair(&self, index: i32) -> [i32; 2] {
+        let index = (index & 0xFF) as usize;
+        [i32::from(self.0[index]), i32::from(self.0[index + 1])]
+    }
+}
+
 #[derive(Clone)]
 pub struct PerlinNoise {
-    perms: [u8; 256],
+    perms: Permutations,
     pub offset_x: f64,
     pub offset_y: f64,
     pub offset_z: f64,
@@ -180,23 +211,24 @@ impl HeightSample {
     }
 }
 
-/// Heights from the bottom up.
+/// Heights from the bottom up, with room behind the last one, so that it can be read in whole lanes.
 struct Heights {
-    floor: [i32; HEIGHT_BATCH],
-    /// Has room behind the last height, so that its run can be read in whole lanes.
-    relative: [f32; HEIGHT_BATCH + RUN_LANES],
-    alpha: [f32; HEIGHT_BATCH + RUN_LANES],
+    floor: [i32; HEIGHT_BATCH + LANES],
+    relative: [f32; HEIGHT_BATCH + LANES],
+    alpha: [f32; HEIGHT_BATCH + LANES],
     /// Where the heights end that have the same floor.
     run_end: [usize; HEIGHT_BATCH],
+    has_long_runs: bool,
 }
 
 impl Heights {
     const fn new() -> Self {
         Self {
-            floor: [0; HEIGHT_BATCH],
-            relative: [0.0; HEIGHT_BATCH + RUN_LANES],
-            alpha: [0.0; HEIGHT_BATCH + RUN_LANES],
+            floor: [0; HEIGHT_BATCH + LANES],
+            relative: [0.0; HEIGHT_BATCH + LANES],
+            alpha: [0.0; HEIGHT_BATCH + LANES],
             run_end: [0; HEIGHT_BATCH],
+            has_long_runs: false,
         }
     }
 
@@ -207,13 +239,179 @@ impl Heights {
             self.relative[i] = height.relative;
             self.alpha[i] = height.alpha;
         }
+        let mut runs = 0;
         for i in (0..count).rev() {
             self.run_end[i] = if i + 1 < count && self.floor[i] == self.floor[i + 1] {
                 self.run_end[i + 1]
             } else {
+                runs += 1;
                 i + 1
             };
         }
+        self.has_long_runs = count >= runs * MIN_AVERAGE_RUN;
+    }
+}
+
+/// Where each lane is along one axis of the lattice.
+struct LaneAxis {
+    floor: [i32; LANES],
+    relative: [f32; LANES],
+    alpha: [f32; LANES],
+}
+
+impl LaneAxis {
+    /// `positions` include the offsets.
+    #[inline(always)]
+    fn new(positions: &[f64; LANES]) -> Self {
+        let mut axis = Self {
+            floor: [0; LANES],
+            relative: [0.0; LANES],
+            alpha: [0.0; LANES],
+        };
+        for i in 0..LANES {
+            axis.floor[i] = floor_to_i32(positions[i]);
+            axis.relative[i] = (positions[i] - f64::from(axis.floor[i])) as f32;
+            axis.alpha[i] = smoothstep(axis.relative[i]);
+        }
+        axis
+    }
+}
+
+/// The product with the gradient that `hash` stands for in [`GRADIENTS`]. Each gradient only adds
+/// or subtracts two of the values.
+#[inline(always)]
+fn gradient_dot(hash: i32, x: f32, y: f32, z: f32) -> f32 {
+    let hash = hash as u32 & 15;
+    let first = if hash < 8 { x } else { y };
+    let second = if hash < 4 {
+        y
+    } else if hash & 0b1101 == 0b1100 {
+        x
+    } else {
+        z
+    };
+    let first_sign = hash << 31;
+    let second_sign = (hash >> 1) << 31;
+    f32::from_bits(first.to_bits() ^ first_sign) + f32::from_bits(second.to_bits() ^ second_sign)
+}
+
+/// Like [`PerlinNoise::sample`] for a sample in each lane. `hashes` are the permutations at both
+/// sides along x.
+#[inline(always)]
+fn sample_lanes<'a>(
+    perms: impl Fn(usize) -> &'a Permutations,
+    hashes: &[[i32; 2]; LANES],
+    x: &LaneAxis,
+    y: &LaneAxis,
+    z: &LaneAxis,
+) -> [f32; LANES] {
+    // Of the corners, by their side along x, y and z.
+    let mut corners = [[0; LANES]; 8];
+    for i in 0..LANES {
+        let perms = perms(i);
+        for (side_x, hash) in hashes[i].into_iter().enumerate() {
+            for (side_y, hash) in perms.pair(hash + y.floor[i]).into_iter().enumerate() {
+                let [below, above] = perms.pair(hash + z.floor[i]);
+                corners[side_x * 4 + side_y * 2][i] = below;
+                corners[side_x * 4 + side_y * 2 + 1][i] = above;
+            }
+        }
+    }
+    let mut values = [0.0; LANES];
+    for i in 0..LANES {
+        let (x0, y0, z0) = (x.relative[i], y.relative[i], z.relative[i]);
+        let (x1, y1, z1) = (x0 - 1.0, y0 - 1.0, z0 - 1.0);
+        let along_x = |edge: usize, y: f32, z: f32| {
+            lerp(
+                x.alpha[i],
+                gradient_dot(corners[edge][i], x0, y, z),
+                gradient_dot(corners[edge + 4][i], x1, y, z),
+            )
+        };
+        values[i] = lerp(
+            z.alpha[i],
+            lerp(y.alpha[i], along_x(0, y0, z0), along_x(2, y1, z0)),
+            lerp(y.alpha[i], along_x(1, y0, z1), along_x(3, y1, z1)),
+        );
+    }
+    values
+}
+
+with_avx2! {
+    /// Adds the noise of a column at the heights from `first` on.
+    fn add_heights(
+        outputs: &mut [f32],
+        perms: &Permutations,
+        position: [f64; 2],
+        heights: &Heights,
+        first: usize,
+        amplitude: f32,
+    ) {
+        let x = LaneAxis::new(&[position[0]; LANES]);
+        let z = LaneAxis::new(&[position[1]; LANES]);
+        let hashes = [perms.pair(x.floor[0]); LANES];
+        for (outputs, first) in outputs.chunks_mut(LANES).zip((first..).step_by(LANES)) {
+            let lanes = first..first + LANES;
+            let mut y = LaneAxis {
+                floor: [0; LANES],
+                relative: [0.0; LANES],
+                alpha: [0.0; LANES],
+            };
+            y.floor.copy_from_slice(&heights.floor[lanes.clone()]);
+            y.relative.copy_from_slice(&heights.relative[lanes.clone()]);
+            y.alpha.copy_from_slice(&heights.alpha[lanes]);
+            let values = sample_lanes(|_| perms, &hashes, &x, &y, &z);
+            for (out, value) in outputs.iter_mut().zip(values) {
+                *out += amplitude * value;
+            }
+        }
+    }
+}
+
+with_avx2! {
+    /// The noise at several places of the same height.
+    fn sample_places(
+        perms: &Permutations,
+        x: &[f64; LANES],
+        z: &[f64; LANES],
+        height: HeightSample,
+    ) -> [f32; LANES] {
+        let x = LaneAxis::new(x);
+        let z = LaneAxis::new(z);
+        let y = LaneAxis {
+            floor: [height.floor; LANES],
+            relative: [height.relative; LANES],
+            alpha: [height.alpha; LANES],
+        };
+        let mut hashes = [[0; 2]; LANES];
+        for i in 0..LANES {
+            hashes[i] = perms.pair(x.floor[i]);
+        }
+        sample_lanes(|_| perms, &hashes, &x, &y, &z)
+    }
+}
+
+with_avx2! {
+    /// The noise of up to [`LANES`] layers at one place, without their amplitudes.
+    fn sample_layers(layers: &[Layer<PerlinNoise>], x: f64, y: f64, z: f64) -> [f32; LANES] {
+        let layer = |i: usize| &layers[i.min(layers.len() - 1)];
+        let mut lanes_x = [0.0; LANES];
+        let mut lanes_y = [0.0; LANES];
+        let mut lanes_z = [0.0; LANES];
+        for i in 0..LANES {
+            let Layer { noise, frequency, .. } = layer(i);
+            lanes_x[i] = wrap(x * frequency) + noise.offset_x;
+            lanes_y[i] = wrap(y * frequency) + noise.offset_y;
+            lanes_z[i] = wrap(z * frequency) + noise.offset_z;
+        }
+        let x = LaneAxis::new(&lanes_x);
+        let y = LaneAxis::new(&lanes_y);
+        let z = LaneAxis::new(&lanes_z);
+        let mut hashes = [[0; 2]; LANES];
+        for i in 0..LANES {
+            hashes[i] = layer(i).noise.perms.pair(x.floor[i]);
+        }
+        sample_lanes(|i| &layer(i).noise.perms, &hashes, &x, &y, &z)
     }
 }
 
@@ -228,15 +426,15 @@ with_avx2! {
         amplitude: f32,
     ) {
         let [below, above] = corners;
-        let relative = heights.relative[first..].as_chunks::<RUN_LANES>().0;
-        let alpha = heights.alpha[first..].as_chunks::<RUN_LANES>().0;
-        for ((outputs, relative), alpha) in outputs.chunks_mut(RUN_LANES).zip(relative).zip(alpha) {
-            let mut values = [0.0; RUN_LANES];
-            for i in 0..RUN_LANES {
+        let relative = heights.relative[first..].as_chunks::<LANES>().0;
+        let alpha = heights.alpha[first..].as_chunks::<LANES>().0;
+        for ((outputs, relative), alpha) in outputs.chunks_mut(LANES).zip(relative).zip(alpha) {
+            let mut values = [0.0; LANES];
+            for i in 0..LANES {
                 values[i] = amplitude * column.lerp(below, above, alpha[i], relative[i]);
             }
-            if let Ok(outputs) = <&mut [f32; RUN_LANES]>::try_from(&mut *outputs) {
-                for i in 0..RUN_LANES {
+            if let Ok(outputs) = <&mut [f32; LANES]>::try_from(&mut *outputs) {
+                for i in 0..LANES {
                     outputs[i] += values[i];
                 }
             } else {
@@ -253,16 +451,14 @@ impl PerlinNoise {
         let offset_x = random.next_f64() * NOISE_OFFSET_SCALE;
         let offset_y = random.next_f64() * NOISE_OFFSET_SCALE;
         let offset_z = random.next_f64() * NOISE_OFFSET_SCALE;
-        let mut perms = [0u8; 256];
-        for (i, perm) in perms.iter_mut().enumerate() {
-            *perm = i as u8;
-        }
+        let mut perms = std::array::from_fn(|i| i as u8);
         for i in 0..256 {
             let offset = random.next_bounded_i32((256 - i) as i32) as usize;
             perms.swap(i, offset + i);
         }
+        perms[256] = perms[0];
         Self {
-            perms,
+            perms: Permutations(perms),
             offset_x,
             offset_y,
             offset_z,
@@ -270,13 +466,8 @@ impl PerlinNoise {
     }
 
     #[inline]
-    fn permute(&self, x: i32) -> i32 {
-        i32::from(self.perms[(x & 0xFF) as usize])
-    }
-
-    #[inline]
     fn permute_to_grad(&self, x: i32) -> &'static [f32; 3] {
-        &GRADIENTS[(self.permute(x) & 15) as usize]
+        &GRADIENTS[(self.perms.get(x) & 15) as usize]
     }
 
     /// `x` and `z` include the offsets.
@@ -288,9 +479,10 @@ impl PerlinNoise {
         let relative_z = (z - f64::from(floor_z)) as f32;
         let (x0, x1) = (relative_x, relative_x - 1.0);
         let (z0, z1) = (relative_z, relative_z - 1.0);
+        let [x0_hash, x1_hash] = self.perms.pair(floor_x);
         Column {
-            x0: self.permute(floor_x),
-            x1: self.permute(floor_x + 1),
+            x0: x0_hash,
+            x1: x1_hash,
             floor_z,
             relative_x: Lanes([x0, x0, x1, x1]),
             relative_z: Lanes([z0, z1, z0, z1]),
@@ -301,8 +493,8 @@ impl PerlinNoise {
 
     #[inline(always)]
     fn corners(&self, column: &Column, y: i32) -> Corners {
-        let x0 = self.permute(column.x0 + y) + column.floor_z;
-        let x1 = self.permute(column.x1 + y) + column.floor_z;
+        let x0 = self.perms.get(column.x0 + y) + column.floor_z;
+        let x1 = self.perms.get(column.x1 + y) + column.floor_z;
         let x0z0 = self.permute_to_grad(x0);
         let x0z1 = self.permute_to_grad(x0 + 1);
         let x1z0 = self.permute_to_grad(x1);
@@ -347,9 +539,14 @@ impl PerlinNoise {
                         continue;
                     }
                     let x = wrap(f64::from(volume.block_x(index_x)) * xz_scale) + self.offset_x;
-                    let column = self.column(x, z);
                     let bottom = volume.index_unchecked(index_x, first_y, index_z);
                     let outputs = &mut buffer[bottom..bottom + end];
+                    if !heights.has_long_runs && end - first >= MIN_LANES {
+                        let outputs = &mut outputs[first..];
+                        add_heights(outputs, &self.perms, [x, z], &heights, first, amplitude);
+                        continue;
+                    }
+                    let column = self.column(x, z);
                     let mut floor = heights.floor[first];
                     let mut corners = [
                         self.corners(&column, floor),
@@ -395,6 +592,26 @@ impl Noise for PerlinNoise {
         )
     }
 
+    fn sum_layers(layers: &[Layer<Self>], x: f64, y: f64, z: f64) -> f32 {
+        let mut value = 0.0f32;
+        for layers in layers.chunks(LANES) {
+            let samples = if layers.len() >= MIN_LANES {
+                sample_layers(layers, x, y, z)
+            } else {
+                let mut samples = [0.0; LANES];
+                for (sample, layer) in samples.iter_mut().zip(layers) {
+                    let frequency = layer.frequency;
+                    *sample = layer.noise.get(x * frequency, y * frequency, z * frequency);
+                }
+                samples
+            };
+            for (layer, sample) in layers.iter().zip(samples) {
+                value += layer.amplitude * sample;
+            }
+        }
+        value
+    }
+
     fn add_to_volume(
         &self,
         buffer: &mut [f32],
@@ -405,13 +622,31 @@ impl Noise for PerlinNoise {
     ) {
         if y_scale == 0.0 {
             let height = HeightSample::new(self.offset_y);
-            let mut columns = buffer.chunks_exact_mut(volume.size_y);
-            for index_z in 0..volume.size_z {
-                let z = wrap(f64::from(volume.block_z(index_z)) * xz_scale) + self.offset_z;
-                for index_x in 0..volume.size_x {
-                    let x = wrap(f64::from(volume.block_x(index_x)) * xz_scale) + self.offset_x;
-                    let value = amplitude * self.sample(x, z, height);
-                    for out in columns.next().into_iter().flatten() {
+            let columns = volume.size_x * volume.size_z;
+            let place = |column: usize| {
+                let x = f64::from(volume.block_x(column % volume.size_x)) * xz_scale;
+                let z = f64::from(volume.block_z(column / volume.size_x)) * xz_scale;
+                [wrap(x) + self.offset_x, wrap(z) + self.offset_z]
+            };
+            let mut outputs = buffer.chunks_exact_mut(volume.size_y);
+            for first in (0..columns).step_by(LANES) {
+                let count = LANES.min(columns - first);
+                let values = if count >= MIN_LANES {
+                    let places: [_; LANES] =
+                        std::array::from_fn(|i| place(first + i.min(count - 1)));
+                    let [x, z] = [0, 1].map(|axis: usize| places.map(|place| place[axis]));
+                    sample_places(&self.perms, &x, &z, height)
+                } else {
+                    let mut values = [0.0; LANES];
+                    for (i, value) in values[..count].iter_mut().enumerate() {
+                        let [x, z] = place(first + i);
+                        *value = self.sample(x, z, height);
+                    }
+                    values
+                };
+                for (value, outputs) in values[..count].iter().zip(outputs.by_ref()) {
+                    let value = amplitude * value;
+                    for out in outputs {
                         *out += value;
                     }
                 }
@@ -543,12 +778,7 @@ impl NoiseStack<SmearedPerlinNoise> {
 
 impl<N: Noise> Noise for NoiseStack<N> {
     fn get(&self, x: f64, y: f64, z: f64) -> f32 {
-        let mut value = 0.0f32;
-        for layer in &self.layers {
-            let frequency = layer.frequency;
-            value += layer.amplitude * layer.noise.get(x * frequency, y * frequency, z * frequency);
-        }
-        value
+        N::sum_layers(&self.layers, x, y, z)
     }
 
     fn add_to_volume(
@@ -803,5 +1033,60 @@ impl Noise for NormalNoise {
     ) {
         self.stack
             .add_to_volume(buffer, volume, xz_scale, y_scale, amplitude);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::random::xoroshiro128::Xoroshiro;
+
+    fn assert_volumes_match_samples<N: Noise>(mut new_noise: impl FnMut() -> N) {
+        const XZ_SCALE: f64 = 0.75;
+        let layers = (0..11)
+            .map(|i| Layer {
+                noise: new_noise(),
+                frequency: LACUNARITY.powi(i - 7),
+                amplitude: 1.0 / (i + 1) as f32,
+            })
+            .collect();
+        let stack = NoiseStack::new(layers);
+        let expected = |x: f64, y: f64, z: f64| {
+            stack.layers.iter().fold(0.0, |sum, layer| {
+                let [x, y, z] = [x, y, z].map(|position| position * layer.frequency);
+                sum + layer.amplitude * layer.noise.get(x, y, z)
+            })
+        };
+        for volume in [
+            DensityVolume::with_block_step(16, 1, 16, -1250, 63, 3750),
+            DensityVolume::with_block_step(2, 130, 3, 11, -64, -7),
+            DensityVolume::with_block_step(7, 5, 1, -3, -2, 40_000_000),
+            DensityVolume::new(5, 49, 5, -16, -64, 32, 4, 8, 4),
+        ] {
+            for y_scale in [0.0, 0.125, 1.0] {
+                let mut values = vec![0.0; volume.size()];
+                stack.add_to_volume(&mut values, &volume, XZ_SCALE, y_scale, 1.0);
+                for z in 0..volume.size_z {
+                    for x in 0..volume.size_x {
+                        for y in 0..volume.size_y {
+                            let value = values[volume.index_unchecked(x, y, z)];
+                            let x = f64::from(volume.block_x(x)) * XZ_SCALE;
+                            let y = f64::from(volume.block_y(y)) * y_scale;
+                            let z = f64::from(volume.block_z(z)) * XZ_SCALE;
+                            let expected = expected(x, y, z).to_bits();
+                            assert_eq!(value.to_bits(), expected, "{x} {y} {z}");
+                            assert_eq!(stack.get(x, y, z).to_bits(), expected, "{x} {y} {z}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn vectors_give_the_same_noise_as_single_samples() {
+        let mut random = Xoroshiro::from_seed(42);
+        assert_volumes_match_samples(|| PerlinNoise::new(&mut random));
+        assert_volumes_match_samples(|| SmearedPerlinNoise::new(&mut random, 0.25));
     }
 }
