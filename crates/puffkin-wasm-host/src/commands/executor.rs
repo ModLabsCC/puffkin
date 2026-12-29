@@ -14,10 +14,11 @@ use crate::{
 };
 use puffkin_core::{
     command::{
-        context::command_context::CommandContext,
+        context::{command_context::CommandContext, string_range::StringRange},
         errors::error_types::DISPATCHER_PARSE_EXCEPTION,
         node::{CommandExecutor, CommandExecutorResult, dispatcher::CommandDispatcher},
         suggestion::{
+            Suggestion,
             provider::SuggestionProvider,
             suggestions::{Suggestions, SuggestionsBuilder},
         },
@@ -152,6 +153,22 @@ impl CommandExecutor for WasmCommandExecutor {
     }
 }
 
+/// The part of `input` that the suggestions of a plugin replace.
+///
+/// That is the whole argument, unless the plugin names a part of it. Nothing is a part of it only
+/// at the end, where the player types.
+fn replaced_range(input: &str, argument: usize, start: u32, length: u32) -> StringRange {
+    let start = start as usize;
+    let end = start.saturating_add(length as usize);
+    let is_part =
+        start >= argument && input.get(start..end).is_some() && (start < end || end == input.len());
+    if is_part {
+        StringRange::between(start, end)
+    } else {
+        StringRange::between(argument.min(input.len()), input.len())
+    }
+}
+
 pub struct WasmCommandSuggestionProvider {
     pub handler_id: u32,
     pub plugin: Arc<WasmPlugin>,
@@ -202,16 +219,25 @@ impl SuggestionProvider for WasmCommandSuggestionProvider {
                         guest.with(|mut store| {
                             response.map(|response| {
                                 let mut builder = builder;
+                                let range = replaced_range(
+                                    &builder.input,
+                                    builder.start,
+                                    response.start,
+                                    response.length,
+                                );
                                 for suggestion in response.values {
-                                    if let Some(tooltip) = suggestion.tooltip {
-                                        let text = store
+                                    let tooltip = suggestion.tooltip.map(|tooltip| {
+                                        store
                                             .data_mut()
                                             .take(tooltip)
-                                            .expect("Invalid text component");
-                                        builder =
-                                            builder.suggest_with_tooltip(suggestion.value, text);
-                                    } else {
-                                        builder = builder.suggest(suggestion.value);
+                                            .expect("Invalid text component")
+                                    });
+                                    if suggestion.value != range.substring_slice(&builder.input) {
+                                        builder.result.push(Suggestion::new(
+                                            range,
+                                            suggestion.value,
+                                            tooltip,
+                                        ));
                                     }
                                 }
                                 builder.build()
@@ -238,5 +264,24 @@ impl SuggestionProvider for WasmCommandSuggestionProvider {
                 Err(error) => suggestions(Err(error)),
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_plugin_replaces_a_part_of_its_argument() {
+        let input = "lp user Zoë per";
+        let part = |start, length| replaced_range(input, 3, start, length).substring_slice(input);
+        assert_eq!(part(13, 3), "per");
+        assert_eq!(part(3, 13), "user Zoë per");
+        assert_eq!(part(16, 0), "");
+
+        // Outside of the argument, empty in the middle, too long or inside of a character
+        for (start, length) in [(0, 2), (3, 0), (13, 4), (11, 5), (u32::MAX, u32::MAX)] {
+            assert_eq!(part(start, length), "user Zoë per", "{start} {length}");
+        }
     }
 }

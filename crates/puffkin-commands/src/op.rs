@@ -29,10 +29,10 @@ impl CommandExecutor for OpCommandExecutor {
         let server = context.server();
         let profiles = GameProfileArgumentType::get(context, ARG_TARGETS)?;
 
-        let mut config = server.data.operator_config.write().unwrap();
-        let mut successes: i32 = 0;
         let new_level = server.basic_config.op_permission_level;
+        let mut granted = Vec::new();
 
+        let mut config = server.data.operator_config.write().unwrap();
         for profile in profiles {
             let maybe_existing_entry = config.ops.iter_mut().find(|o| o.uuid == profile.id);
 
@@ -47,7 +47,15 @@ impl CommandExecutor for OpCommandExecutor {
                 let op_entry = Op::new(profile.id, profile.name.clone(), new_level, false);
                 config.ops.push(op_entry);
             }
+            granted.push(profile);
+        }
+        if !granted.is_empty() {
+            config.save();
+        }
+        // The new commands ask plugins for permissions, and those may ask who is an operator
+        drop(config);
 
+        for profile in &granted {
             if let Some(player) = server.get_player_by_uuid(profile.id) {
                 let command_dispatcher = server.command_dispatcher.load();
                 player.set_permission_lvl(server, new_level, &command_dispatcher);
@@ -61,18 +69,12 @@ impl CommandExecutor for OpCommandExecutor {
                 ),
                 true,
             );
-
-            successes += 1;
         }
 
-        if successes > 0 {
-            config.save();
-        }
-
-        if successes == 0 {
+        if granted.is_empty() {
             Err(ALREADY_OP_ERROR_TYPE.create_without_context())
         } else {
-            Ok(successes)
+            Ok(granted.len() as i32)
         }
     }
 }
