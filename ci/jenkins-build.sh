@@ -13,10 +13,12 @@ cache="$HOME/.cache/puffkin-ci"
 out="$PWD/target/jenkins"
 mkdir -p "$cache" "$out"
 
+docker build --quiet --tag puffkin-ci - < ci/Dockerfile
+
 # The node also hosts running servers. They get the CPU first, and if the node runs out of memory
 # the build is killed instead of a server.
 docker run --rm --init \
     --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
     --cpus 12 --cpu-shares 256 --memory 24g --memory-swap 24g --oom-score-adj 1000 --pids-limit 4096 \
     --volume "$PWD:/src:ro" --volume "$out:/out" --volume "$cache:/cache" \
-    rust:1.100.1-bookworm /src/ci/build.sh
+    puffkin-ci /src/ci/build.sh

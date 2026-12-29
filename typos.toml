@@ -16,6 +16,8 @@ fo = "fo"
 undescore = "undescore"
 replaceables = "replaceables"
 convertable = "convertable"
+# The start of `give` in a test for command suggestions
+giv = "giv"
 # File name extension of WorldEdit
 schem = "schem"
 

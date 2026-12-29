@@ -251,7 +251,7 @@ Size new tests like the ones next to them: usually one focused test per behaviou
 
 ### GameTests before a push
 
-Before you push a change to `main` that can affect the running server, build it and run the GameTests that cover it. This includes Rust code, assets, generated data and dependencies. Jenkins doesn't run GameTests, and Puffcube starts using every passing `main` build by itself. Skip them for changes that only touch docs, CI or development tools.
+Before you push a change to `main` that can affect the running server, build it and run the GameTests that cover it. This includes Rust code, assets, generated data and dependencies. Jenkins runs all of them once in every build, but a failure there costs you a whole build, and Puffcube starts using every passing `main` build by itself. Skip them for changes that only touch docs, CI or development tools.
 
 Pick the tests from your diff:
 

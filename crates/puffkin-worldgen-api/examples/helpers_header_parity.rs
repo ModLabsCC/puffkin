@@ -1,6 +1,6 @@
 //! Prints helper results as `name hex-bits` lines over the fixed input set of
 //! `crates/puffkin-worldgen-api/tests/header_parity/helpers_parity.c`, which prints the same lines
-//! from `puffkin_worldgen_helpers.h`. `.github/scripts/worldgen_header_parity.sh` diffs the two.
+//! from `puffkin_worldgen_helpers.h`. `ci/worldgen_header_parity.sh` diffs the two.
 
 use std::io::{self, BufWriter, Write};
 
