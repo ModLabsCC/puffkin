@@ -4,8 +4,8 @@
 #![cfg(target_family = "wasm")]
 
 use puffkin_plugin_api::{
-    Context, EventPriority, ItemStack, ItemStackExt, Menu, MenuItem, Player, Plugin,
-    PluginMetadata, Result, Server, TextComponent,
+    Context, Enchantment, EventPriority, Item, ItemStack, ItemStackExt, Menu, MenuItem, Player,
+    Plugin, PluginMetadata, Result, Server, TextComponent,
     ai::{AiGoal, register_ai_goal},
     commands::{CommandHandler, CommandSuggestionHandler},
     data_pack,
@@ -309,6 +309,22 @@ async fn register_closures(context: &Context) {
         if chat.message == "shop" {
             open_shop(&chat.player).await;
         }
+        if chat.message == "compass" {
+            let compass = Item::of("compass")
+                .count(2)
+                .name("<green>To the spawn")
+                .lore(["Right-click", "to go there"])
+                .enchant(Enchantment::Sharpness, 3)
+                .unbreakable()
+                .data("fixture", "price", 100)
+                .action("spawn");
+            assert!(chat.player.give(compass).await.is_none());
+        }
+    });
+    context.on_item_use("spawn", async |click| {
+        assert!(click.block.is_none());
+        let reply = ipc::send_ipc_message("slow".into(), Vec::new()).await;
+        assert!(matches!(reply, Ok(Ok(_))));
     });
 }
 

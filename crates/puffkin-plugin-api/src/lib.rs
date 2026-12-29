@@ -45,6 +45,7 @@ pub mod events;
 pub mod gametest;
 mod registry;
 pub mod scheduler;
+pub mod skin;
 pub mod worldgen;
 
 /// The generated `puffkin:plugin@0.2.1` guest bindings
@@ -118,7 +119,7 @@ pub use game_events_wit::GameEvent;
 pub use host::game_rules::{GameRule, GameRuleValue};
 pub use host::world::{ChunkBuffer, GenerationPhase};
 pub use inventory::{Inventory, PlayerInventory};
-pub use item::{IntoItemKey, ItemStackExt};
+pub use item::{IntoItemKey, Item, ItemClick, ItemStackExt, ItemUse};
 pub use menu::{Menu, MenuClick, MenuItem, MenuView};
 pub use mobs::{
     Ageable, AgeableData, Cat, CatData, Creeper, CreeperData, DyeColor, Enderman, EndermanData,
@@ -133,6 +134,7 @@ pub use recipe::{
     RegistrableRecipe, ShapedRecipeBuilder, ShapelessRecipeBuilder,
 };
 pub use screens_wit::Screen;
+pub use skin::Skin;
 pub use statistics_wit::{CustomStatistic, StatisticCategory};
 pub use team::{PlayerTeamExt, ScoreboardTeamExt, Team, TeamSettingsBuilder};
 pub use wit::puffkin::plugin::attributes::{Attribute, AttributeModifier, ModifierOperation};

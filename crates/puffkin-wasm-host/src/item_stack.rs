@@ -8,10 +8,11 @@ use crate::puffkin::plugin::attributes::{
 use crate::puffkin::plugin::data_components::DataComponent as WitDataComponent;
 use crate::puffkin::plugin::enchantments::Enchantment as WitEnchantment;
 use crate::puffkin::plugin::item_stack::{
-    CustomEnchantmentValue as WitCustomEnchantmentValue,
+    ComponentValue as WitComponentValue, CustomEnchantmentValue as WitCustomEnchantmentValue,
     DataComponentValue as WitDataComponentValue, EnchantmentValue as WitEnchantmentValue,
     Host as ItemStackInterfaceHost, HostItemStack,
-    ItemAttributeModifier as WitItemAttributeModifier, ItemStack as ItemStackHandle,
+    ItemAttributeModifier as WitItemAttributeModifier, ItemProperties as WitItemProperties,
+    ItemStack as ItemStackHandle,
 };
 use crate::puffkin::plugin::text::TextComponent as WitTextComponent;
 use crate::state::PluginHostState;
@@ -26,14 +27,15 @@ use puffkin_data::data_component::DataComponent;
 use puffkin_data::data_component_impl::combat::{Modifier, Operation};
 use puffkin_data::data_component_impl::{
     AttributeModifiersImpl, CustomNameImpl, EnchantmentsImpl, LoreImpl, MAX_ENCHANTMENT_LEVEL,
-    StoredEnchantmentsImpl,
+    StoredEnchantmentsImpl, TooltipDisplayImpl,
 };
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::{ItemStack, UNKNOWN_ENCHANTMENTS};
-use puffkin_nbt::tag::NbtTag;
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::codec::data_component::{deserialize, serialize};
-use puffkin_util::random::RandomSource;
+use puffkin_util::{random::RandomSource, text::TextComponent};
 use std::borrow::Cow;
+use tracing::warn;
 
 pub(crate) fn to_wit_data_component(id: DataComponent) -> WitDataComponent {
     // SAFETY: WIT enum is generated in the same order as the internal enum
@@ -109,6 +111,46 @@ fn level_by_name(stack: &ItemStack, name: &str) -> Option<u32> {
     Some(level.max(1) as u32)
 }
 
+fn add_modifier(stack: &mut ItemStack, modifier: WitItemAttributeModifier) {
+    let attr = super::living_entity::from_wit_attribute(modifier.attribute);
+    let slot = super::enchantment::to_data_slot(modifier.slot);
+    let op = from_wit_item_operation(modifier.modifier.operation);
+    let mod_id = modifier.modifier.id;
+
+    let mut current_mods = stack
+        .get_data_component::<AttributeModifiersImpl>()
+        .map_or_else(Vec::new, |comp| {
+            comp.attribute_modifiers.clone().into_owned()
+        });
+
+    current_mods.retain(|m| !(m.r#type == attr && m.id.as_ref() == mod_id && m.slot == slot));
+    current_mods.push(Modifier {
+        r#type: attr,
+        id: Cow::Owned(mod_id),
+        amount: modifier.modifier.amount,
+        operation: op,
+        slot,
+        display: puffkin_data::data_component_impl::ModifierDisplay::Default,
+    });
+
+    stack.set_data_component(AttributeModifiersImpl {
+        attribute_modifiers: Cow::Owned(current_mods),
+    });
+}
+
+fn new_stack(registry_key: &str, count: u8) -> ItemStack {
+    let key = registry_key
+        .strip_prefix("minecraft:")
+        .unwrap_or(registry_key);
+    ItemStack::new(count, Item::from_registry_key(key).unwrap_or(&Item::AIR))
+}
+
+/// Clients show the text of plugins on items in italics unless it says otherwise.
+fn not_italic(mut text: TextComponent) -> TextComponent {
+    text.0.style.italic.get_or_insert(false);
+    text
+}
+
 #[must_use]
 pub fn to_wit_attribute(attr: &Attributes) -> WitAttribute {
     // SAFETY: WIT enum is generated in the same order as the internal ID
@@ -171,13 +213,65 @@ impl HostItemStack for PluginHostState {
         registry_key: String,
         count: u8,
     ) -> wasmtime::Result<Resource<ItemStackHandle>> {
-        let item = puffkin_data::item::Item::from_registry_key(
-            registry_key
-                .strip_prefix("minecraft:")
-                .unwrap_or(&registry_key),
-        )
-        .unwrap_or(&puffkin_data::item::Item::AIR);
-        let stack = puffkin_data::item_stack::ItemStack::new(count, item);
+        self.add(Arc::new(Mutex::new(new_stack(&registry_key, count))))
+    }
+
+    fn create(
+        &mut self,
+        registry_key: String,
+        count: u8,
+        properties: WitItemProperties,
+    ) -> wasmtime::Result<Resource<ItemStackHandle>> {
+        let mut stack = new_stack(&registry_key, count);
+        let mut components = NbtCompound::new();
+        for component in &properties.components {
+            let value = from_wit_nbt_tree(&component.value).map_err(wasmtime::Error::msg)?;
+            components.put(&component.name, value);
+        }
+        stack.read_components(&components);
+        for WitComponentValue { name, .. } in &properties.components {
+            let id = DataComponent::try_from_name(name.trim_start_matches('!'));
+            if !stack.patch.iter().any(|(read, _)| Some(*read) == id) {
+                let plugin = self.name.as_deref().unwrap_or("unknown");
+                warn!("Plugin {plugin} made {registry_key} without {name}, which it cannot have");
+            }
+        }
+
+        if let Some(name) = properties.name {
+            let name = not_italic(self.take(name)?);
+            stack.set_data_component(CustomNameImpl { name });
+        }
+        if !properties.lore.is_empty() {
+            let lines = properties.lore.into_iter();
+            let lines = lines.map(|line| self.take(line).map(not_italic));
+            stack.set_lore(lines.collect::<Result<_, _>>()?);
+        }
+        for value in properties.enchantments {
+            set_level(
+                &mut stack,
+                from_wit_enchantment(value.enchantment),
+                value.level,
+            );
+        }
+        for value in properties.custom_enchantments {
+            set_level_by_name(&mut stack, &value.enchantment_id, value.level);
+        }
+        for modifier in properties.attribute_modifiers {
+            add_modifier(&mut stack, modifier);
+        }
+        for data in properties.custom_data {
+            let value = from_wit_nbt_tree(&data.value).map_err(wasmtime::Error::msg)?;
+            stack.set_custom_data(&data.namespace, &data.key, value);
+        }
+        if !properties.hidden.is_empty() {
+            let hidden = properties.hidden.into_iter().map(from_wit_data_component);
+            let mut display = stack
+                .get_data_component::<TooltipDisplayImpl>()
+                .cloned()
+                .unwrap_or_default();
+            display.hidden_components.to_mut().extend(hidden);
+            stack.set_data_component(display);
+        }
         self.add(Arc::new(Mutex::new(stack)))
     }
 
@@ -619,32 +713,7 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
         modifier: WitItemAttributeModifier,
     ) -> wasmtime::Result<()> {
         let stack = accessor.get_res(&res)?;
-        let mut stack = stack.lock().await;
-        let attr = super::living_entity::from_wit_attribute(modifier.attribute);
-        let slot = super::enchantment::to_data_slot(modifier.slot);
-        let op = from_wit_item_operation(modifier.modifier.operation);
-        let mod_id = modifier.modifier.id;
-
-        let mut current_mods = stack
-            .get_data_component::<AttributeModifiersImpl>()
-            .map_or_else(Vec::new, |comp| {
-                comp.attribute_modifiers.clone().into_owned()
-            });
-
-        current_mods.retain(|m| !(m.r#type == attr && m.id.as_ref() == mod_id && m.slot == slot));
-        current_mods.push(Modifier {
-            r#type: attr,
-            id: Cow::Owned(mod_id),
-            amount: modifier.modifier.amount,
-            operation: op,
-            slot,
-            display: puffkin_data::data_component_impl::ModifierDisplay::Default,
-        });
-
-        stack.set_data_component(AttributeModifiersImpl {
-            attribute_modifiers: Cow::Owned(current_mods),
-        });
-
+        add_modifier(&mut *stack.lock().await, modifier);
         Ok(())
     }
 
@@ -939,6 +1008,9 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::puffkin::plugin::item_stack::CustomDataValue as WitCustomDataValue;
+    use puffkin_core::command::{snbt::SnbtParser, string_reader::StringReader};
+    use puffkin_util::text::color::NamedColor;
 
     #[test]
     fn enchantments_go_where_vanilla_has_them() {
@@ -965,5 +1037,103 @@ mod tests {
             set_level_by_name(&mut stack, "test:lifesteal", 0);
             assert!(stack.are_items_and_components_equal(&plain));
         }
+    }
+
+    #[test]
+    fn an_item_gets_everything_in_one_call() {
+        let mut state = PluginHostState::new();
+        let mut text = |text: TextComponent| state.add(text).expect("insert text");
+        let component = |name: &str, value: NbtTag| WitComponentValue {
+            name: name.into(),
+            value: to_wit_nbt_tree(value),
+        };
+        let properties = WitItemProperties {
+            name: Some(text(
+                TextComponent::text("Fire sword").color_named(NamedColor::Red),
+            )),
+            lore: vec![
+                text(TextComponent::text("Burns")),
+                text(TextComponent::text("Hot").italic()),
+            ],
+            enchantments: vec![WitEnchantmentValue {
+                enchantment: WitEnchantment::Sharpness,
+                level: 3,
+            }],
+            custom_enchantments: vec![WitCustomEnchantmentValue {
+                enchantment_id: "minecraft:unbreaking".into(),
+                level: 2,
+            }],
+            attribute_modifiers: vec![WitItemAttributeModifier {
+                attribute: WitAttribute::MaxHealth,
+                modifier: WitAttributeModifier {
+                    id: "test:health".into(),
+                    amount: 4.0,
+                    operation: WitModifierOperation::Add,
+                },
+                slot: crate::puffkin::plugin::enchantments::AttributeModifierSlot::OffHand,
+            }],
+            custom_data: vec![WitCustomDataValue {
+                namespace: "test".into(),
+                key: "action".into(),
+                value: to_wit_nbt_tree(NbtTag::String("burn".into())),
+            }],
+            hidden: vec![WitDataComponent::Enchantments],
+            components: vec![
+                component("unbreakable", NbtTag::Compound(NbtCompound::new())),
+                component("minecraft:item_model", NbtTag::String("test:fire".into())),
+                component("!minecraft:rarity", NbtTag::Compound(NbtCompound::new())),
+                component("minecraft:no_such_component", NbtTag::Int(1)),
+            ],
+        };
+        let item = HostItemStack::create(&mut state, "diamond_sword".into(), 1, properties)
+            .expect("create item");
+        let stack = state.get(&item).expect("get item").blocking_lock().clone();
+        let components = stack.to_nbt().expect("an item");
+        let components = components.get_compound("components").expect("components");
+
+        let snbt = |text: &str| SnbtParser::parse_for_commands(&mut StringReader::new(text));
+        // The format of vanilla's `/give`
+        for (name, expected) in [
+            (
+                "custom_name",
+                r#"{text: "Fire sword", color: "red", italic: 0b}"#,
+            ),
+            (
+                "lore",
+                r#"[{text: "Burns", italic: 0b}, {text: "Hot", italic: 1b}]"#,
+            ),
+            (
+                "enchantments",
+                r#"{"minecraft:sharpness": 3, "minecraft:unbreaking": 2}"#,
+            ),
+            ("custom_data", r#"{test: {action: "burn"}}"#),
+            ("unbreakable", "{}"),
+            ("item_model", r#""test:fire""#),
+        ] {
+            let component = components.get(&format!("minecraft:{name}"));
+            let expected = snbt(expected).expect("valid SNBT");
+            assert_eq!(component, Some(&expected), "{name}");
+        }
+        assert!(components.has("!minecraft:rarity"));
+        let display = components
+            .get("minecraft:tooltip_display")
+            .expect("display");
+        assert!(
+            display
+                .to_string()
+                .contains(r#"hidden_components: ["minecraft:enchantments"]"#)
+        );
+        // The sword keeps its own damage and speed
+        let modifiers = stack.get_data_component::<AttributeModifiersImpl>();
+        let modifiers = &modifiers.expect("modifiers").attribute_modifiers;
+        let ids: Vec<_> = modifiers.iter().map(|modifier| &*modifier.id).collect();
+        assert_eq!(
+            ids,
+            [
+                "minecraft:base_attack_damage",
+                "minecraft:base_attack_speed",
+                "test:health"
+            ]
+        );
     }
 }

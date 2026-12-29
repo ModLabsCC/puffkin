@@ -214,6 +214,8 @@ struct State {
     answer: std::sync::Mutex<(u32, Option<&'static str>)>,
     is_bedrock: std::sync::atomic::AtomicBool,
     has_left: std::sync::atomic::AtomicBool,
+    // Whether the use of an item was cancelled
+    is_cancelled: std::sync::atomic::AtomicBool,
     // Signals that the guest entered the host import and is now waiting on it
     entered: Notify,
     // Held by the host import until the test lets the awaited work finish
@@ -295,8 +297,15 @@ async fn instantiate(
         .expect("WASI seed")
         .func_wrap("get-insecure-seed", |_, (): ()| Ok(((1u64, 2u64),)))
         .expect("hash seed");
+    // The clock stands still: a click is told from the one before it by the time
+    linker
+        .instance("wasi:clocks/monotonic-clock@0.3.0")
+        .expect("WASI clock")
+        .func_wrap("now", |_, (): ()| Ok((1_000_000_000u64,)))
+        .expect("time");
     install_sdk_host(&mut linker);
     install_menu_host(&mut linker).expect("menu host");
+    install_item_host(&mut linker).expect("item host");
 
     linker
         .define_unknown_imports_as_traps(component)
@@ -429,6 +438,7 @@ struct EventResource;
 struct GuiResource;
 struct InventoryResource;
 struct BedrockPlayerResource;
+struct PlayerInventoryResource;
 
 #[expect(
     clippy::too_many_lines,
@@ -861,9 +871,11 @@ fn install_menu_events(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> 
             "inventory-click" => "click",
             "inventory-close" => "close",
             "bedrock-form-response" => "answer",
+            "player-interact" => "use",
             _ => "other",
         };
-        assert_eq!(params[3], Val::Bool(false), "the server waits for {kind}");
+        // Only to cancel what the item does otherwise
+        assert_eq!(params[3], Val::Bool(kind == "use"), "waiting for {kind}");
         store.data_mut().add_id(kind, *id);
         Ok(())
     })?;
@@ -1122,6 +1134,104 @@ fn install_menu_texts(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> {
     Ok(())
 }
 
+/// The part of the host that builds items and lets players use them.
+fn install_item_host(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> {
+    let mut items = linker.instance("puffkin:plugin/item-stack@0.2.1")?;
+    items.func_new(
+        "[static]item-stack.create",
+        |mut store, _, params, results| {
+            let [Val::String(key), Val::U8(count), Val::Record(properties)] = params else {
+                return Err(wasmtime::Error::msg(
+                    "expected a key, a count and properties",
+                ));
+            };
+            for (name, value) in properties {
+                let is_empty = matches!(value, Val::List(list) if list.is_empty());
+                // Texts are resources, which the test reads by their order
+                if !is_empty && name != "name" && name != "lore" {
+                    store.data().record(format!("{name}: {value:?}"));
+                }
+            }
+            let texts = store.data().texts.lock().expect("texts").join(", ");
+            store.data().record(format!("{key} {count} {texts}"));
+            results[0] = own::<ItemResource>(&mut store);
+            release_values(&mut store, params)
+        },
+    )?;
+
+    let mut player = linker.instance("puffkin:plugin/player@0.2.1")?;
+    player.func_wrap(
+        "[method]player.get-inventory",
+        |_, (_player,): (Resource<PlayerResource>,)| {
+            Ok((Resource::<PlayerInventoryResource>::new_own(0),))
+        },
+    )?;
+    let mut inventory = linker.instance("puffkin:plugin/inventory@0.2.1")?;
+    inventory.resource(
+        "player-inventory",
+        ResourceType::host::<PlayerInventoryResource>(),
+        |_, _| Ok(()),
+    )?;
+    inventory.func_wrap_concurrent(
+        "[method]player-inventory.give-item",
+        |accessor,
+         (_inventory, _item, drops): (
+            Resource<PlayerInventoryResource>,
+            Resource<ItemResource>,
+            bool,
+        )| {
+            accessor.with(|mut store| store.data_mut().record(format!("give, drops {drops}")));
+            Box::pin(async { Ok((None::<Resource<ItemResource>>,)) })
+        },
+    )?;
+    inventory.func_new(
+        "[method]player-inventory.get-item-in-hand",
+        |mut store, _, params, results| {
+            assert_eq!(params[1], Val::Enum("right".into()));
+            results[0] = Val::Option(Some(Box::new(own::<ItemResource>(&mut store))));
+            release_value(&mut store, &params[0])
+        },
+    )?;
+
+    let mut event = linker.instance("puffkin:plugin/event@0.2.1")?;
+    event.func_new(
+        "[method]event.get-player-interact",
+        |mut store, _, params, results| {
+            results[0] = Val::Result(Ok(Some(Box::new(Val::Record(vec![
+                ("player".into(), own::<PlayerResource>(&mut store)),
+                ("action".into(), Val::Enum("right-click-air".into())),
+                ("clicked-pos".into(), Val::Option(None)),
+                ("clicked-face".into(), Val::Option(None)),
+                ("hand".into(), Val::Enum("right".into())),
+                ("block".into(), Val::String("minecraft:air".into())),
+                ("cancelled".into(), Val::Bool(false)),
+            ])))));
+            release_values(&mut store, params)
+        },
+    )?;
+    event.func_new(
+        "[method]event.set-player-interact",
+        |mut store, _, params, results| {
+            let Val::Record(interact) = &params[1] else {
+                return Err(wasmtime::Error::msg("expected an event"));
+            };
+            let is_cancelled = interact[6].1 == Val::Bool(true);
+            store
+                .data()
+                .is_cancelled
+                .store(is_cancelled, Ordering::SeqCst);
+            results[0] = Val::Result(Ok(None));
+            release_values(&mut store, params)
+        },
+    )?;
+    Ok(())
+}
+
+fn string_tag(value: &str) -> Val {
+    let value = Val::String(value.into());
+    Val::Variant("string-tag".into(), Some(Box::new(value)))
+}
+
 /// The texts on the buttons of a simple form
 fn form_labels(
     store: &mut impl wasmtime::AsContextMut<Data = Arc<State>>,
@@ -1350,6 +1460,70 @@ async fn menus_run_their_buttons_and_leave_nothing_behind() {
 }
 
 #[tokio::test]
+async fn items_are_built_in_one_call_and_run_their_action() {
+    let (engine, component) = fixture();
+    let (release, released) = oneshot::channel();
+    let state = State {
+        release: std::sync::Mutex::new(Some(released)),
+        ..State::default()
+    };
+    let (mut store, instance) = instantiate(engine, component, state).await;
+    let state = Arc::clone(store.data());
+    let init = export_func(&mut store, &instance, "init-plugin");
+    let on_load = export_func(&mut store, &instance, "on-load");
+    let handle_event = export_func(&mut store, &instance, "handle-event");
+    store
+        .run_concurrent(async |accessor| {
+            let dispatch = async |handler: u32| {
+                let server = owned::<ServerResource>(accessor);
+                let params = [Val::U32(handler), server, owned::<EventResource>(accessor)];
+                handle_event
+                    .call_concurrent(accessor, &params, &mut [])
+                    .await
+                    .expect("event");
+                state.take_calls()
+            };
+            init.call_concurrent(accessor, &[], &mut [])
+                .await
+                .expect("init");
+            call(accessor, &on_load, &[owned::<ContextResource>(accessor)]).await;
+            state.take_calls();
+            state.texts.lock().expect("texts").clear();
+
+            state.chat.lock().expect("chat").0 = "compass".into();
+            let calls = dispatch(state.id("event", 2)).await;
+            assert_eq!(calls.len(), 5, "built with other calls: {calls:?}");
+            let [enchantments, data, components, item, give] = &calls[..] else {
+                return;
+            };
+            assert!(enchantments.contains("sharpness") && enchantments.contains("U32(3)"));
+            for part in ["price", "S32(100)", "action", "spawn"] {
+                assert!(data.contains(part), "{part} in {data}");
+            }
+            assert!(components.contains("unbreakable"));
+            let texts = "<green>To the spawn, Right-click, to go there";
+            assert_eq!(*item, format!("minecraft:compass 2 {texts}"));
+            assert_eq!(give, "give, drops false");
+
+            // The event is over while the action still waits, and one click counts once
+            let none: [&str; 0] = [];
+            assert_eq!(dispatch(state.id("use", 0)).await, none);
+            assert!(!state.is_cancelled.load(Ordering::SeqCst));
+            *state.custom_data.lock().expect("custom data") = Some(Val::Record(vec![
+                ("root".into(), Val::U32(0)),
+                ("tags".into(), Val::List(vec![string_tag("spawn")])),
+            ]));
+            assert_eq!(dispatch(state.id("use", 0)).await, none);
+            assert!(state.is_cancelled.load(Ordering::SeqCst));
+            state.entered.notified().await;
+            dispatch(state.id("use", 0)).await;
+            release.send(()).expect("the action waits");
+        })
+        .await
+        .expect("items");
+}
+
+#[tokio::test]
 async fn menus_are_forms_on_bedrock() {
     let (engine, component) = fixture();
     let state = State::default();
@@ -1520,7 +1694,8 @@ fn release_value(
                 EnchantmentResource,
                 EventResource,
                 InventoryResource,
-                BedrockPlayerResource
+                BedrockPlayerResource,
+                PlayerInventoryResource
             );
             Err(wasmtime::Error::msg("unrecognized fixture resource"))
         }

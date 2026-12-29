@@ -6,8 +6,8 @@
 //!
 //! ```rust,ignore
 //! Menu::new("Shop", 3)
-//!     .border(ItemStack::of("gray_stained_glass_pane", 1))
-//!     .button(13, ItemStack::of("diamond_sword", 1), async |click| {
+//!     .border(Item::of("gray_stained_glass_pane").hide_tooltip())
+//!     .button(13, Item::of("diamond_sword").name("<aqua>Sword"), async |click| {
 //!         click.player.send_system_message("<green>Bought!".into(), false);
 //!         click.menu.close().await;
 //!     })
@@ -42,17 +42,17 @@ use std::{
     collections::BTreeMap,
     mem,
     sync::{
-        Arc, Mutex, MutexGuard, Once, PoisonError,
+        Arc, Mutex, Once,
         atomic::{AtomicBool, Ordering},
     },
 };
 
 use crate::{
-    Event, EventType, Inventory, ItemStack, Player, Screen, TextComponent, events,
+    Event, EventType, Inventory, Item, ItemStack, Player, Screen, TextComponent, events,
+    ext::uuid::UuidKey,
     forms::{FormResponse, SimpleFormBuilder},
     gui::Gui,
-    registry::LocalBoxFuture,
-    uuid::Uuid,
+    registry::{LocalBoxFuture, lock},
 };
 
 pub use crate::common::ClickType;
@@ -66,10 +66,6 @@ const SCREENS: [Screen; 6] = [
     Screen::Generic9x5,
     Screen::Generic9x6,
 ];
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// A click on a button of a [`Menu`]
 #[non_exhaustive]
@@ -127,7 +123,7 @@ impl Button {
 
 /// An item in a [`Menu`], which can be a button
 ///
-/// An [`ItemStack`] turns into one that does nothing on a click
+/// An [`ItemStack`] and an [`Item`] turn into one that does nothing on a click
 #[derive(Clone)]
 pub struct MenuItem {
     item: Arc<ItemStack>,
@@ -138,11 +134,11 @@ impl MenuItem {
     /// An item that runs a closure when a player clicks it
     #[must_use]
     pub fn button(
-        item: ItemStack,
+        item: impl Into<ItemStack>,
         on_click: impl AsyncFn(MenuClick) + Send + Sync + 'static,
     ) -> Self {
         Self {
-            item: Arc::new(item),
+            item: Arc::new(item.into()),
             button: Some(Arc::new(Button {
                 is_running: AtomicBool::new(false),
                 on_click: Box::new(on_click),
@@ -157,6 +153,12 @@ impl From<ItemStack> for MenuItem {
             item: Arc::new(item),
             button: None,
         }
+    }
+}
+
+impl From<Item> for MenuItem {
+    fn from(item: Item) -> Self {
+        item.build().into()
     }
 }
 
@@ -304,14 +306,14 @@ impl Menu {
     }
 
     /// Shows an item in the outer slots where nothing else is
-    pub fn border(mut self, item: ItemStack) -> Self {
-        self.content.border = Some(Arc::new(item));
+    pub fn border(mut self, item: impl Into<ItemStack>) -> Self {
+        self.content.border = Some(Arc::new(item.into()));
         self
     }
 
     /// Shows an item in every slot where nothing else is
-    pub fn fill(mut self, item: ItemStack) -> Self {
-        self.content.fill = Some(Arc::new(item));
+    pub fn fill(mut self, item: impl Into<ItemStack>) -> Self {
+        self.content.fill = Some(Arc::new(item.into()));
         self
     }
 
@@ -325,7 +327,7 @@ impl Menu {
     pub fn button(
         self,
         slot: u32,
-        item: ItemStack,
+        item: impl Into<ItemStack>,
         on_click: impl AsyncFn(MenuClick) + Send + Sync + 'static,
     ) -> Self {
         self.item(slot, MenuItem::button(item, on_click))
@@ -346,14 +348,14 @@ impl Menu {
     }
 
     /// Shows a button to the page before, as long as there is one
-    pub fn previous_page(mut self, slot: u32, item: ItemStack) -> Self {
-        self.content.previous = Some((slot, Arc::new(item)));
+    pub fn previous_page(mut self, slot: u32, item: impl Into<ItemStack>) -> Self {
+        self.content.previous = Some((slot, Arc::new(item.into())));
         self
     }
 
     /// Shows a button to the page after, as long as there is one
-    pub fn next_page(mut self, slot: u32, item: ItemStack) -> Self {
-        self.content.next = Some((slot, Arc::new(item)));
+    pub fn next_page(mut self, slot: u32, item: impl Into<ItemStack>) -> Self {
+        self.content.next = Some((slot, Arc::new(item.into())));
         self
     }
 
@@ -423,7 +425,7 @@ impl Menu {
             shown: Mutex::new(None),
         };
         let view = MenuView::new(player, form, self.content, self.on_close);
-        let previous = lock(&FORM_VIEWS).insert(form_key(&player.get_id()), view.clone());
+        let previous = lock(&FORM_VIEWS).insert(player.get_id().key(), view.clone());
         if let Some(previous) = previous {
             previous.end().await;
         }
@@ -654,7 +656,7 @@ impl MenuView {
                 lock(&SCREEN_VIEWS).remove(id);
             }
             Target::Form { .. } => {
-                let key = form_key(&self.0.player.get_id());
+                let key = self.0.player.get_id().key();
                 let mut views = lock(&FORM_VIEWS);
                 if views
                     .get(&key)
@@ -674,16 +676,10 @@ impl MenuView {
     }
 }
 
-type FormKey = (u64, u64);
-
 /// The open menus by the ID the server gave them
 static SCREEN_VIEWS: Mutex<BTreeMap<u64, MenuView>> = Mutex::new(BTreeMap::new());
 /// The menus of Bedrock players, who have one at a time
-static FORM_VIEWS: Mutex<BTreeMap<FormKey, MenuView>> = Mutex::new(BTreeMap::new());
-
-const fn form_key(player: &Uuid) -> FormKey {
-    (player.high, player.low)
-}
+static FORM_VIEWS: Mutex<BTreeMap<UuidKey, MenuView>> = Mutex::new(BTreeMap::new());
 
 /// Closes the menus that are still open when the plugin unloads
 pub(crate) async fn close_all() {
@@ -697,10 +693,10 @@ pub(crate) async fn close_all() {
 fn listen() {
     static LISTENING: Once = Once::new();
     LISTENING.call_once(|| {
-        events::listen_raw(EventType::InventoryClick, clicked);
-        events::listen_raw(EventType::InventoryClose, closed);
-        events::listen_raw(EventType::BedrockFormResponse, answered);
-        events::listen_raw(EventType::PlayerLeave, left);
+        events::listen_raw(EventType::InventoryClick, false, clicked);
+        events::listen_raw(EventType::InventoryClose, false, closed);
+        events::listen_raw(EventType::BedrockFormResponse, false, answered);
+        events::listen_raw(EventType::PlayerLeave, false, left);
     });
 }
 
@@ -740,7 +736,7 @@ async fn answered(event: &Event) {
     let Ok(answer) = event.get_bedrock_form_response() else {
         return;
     };
-    let key = form_key(&answer.player.get_id());
+    let key = answer.player.get_id().key();
     let Some(view) = lock(&FORM_VIEWS).get(&key).cloned() else {
         return;
     };
@@ -768,7 +764,7 @@ async fn left(event: &Event) {
         return;
     };
     let player = leave.player.get_id();
-    let form = lock(&FORM_VIEWS).get(&form_key(&player)).cloned();
+    let form = lock(&FORM_VIEWS).get(&player.key()).cloned();
     let screens = lock(&SCREEN_VIEWS).clone();
     for view in screens.into_values().chain(form) {
         if view.0.player.get_id() == player {

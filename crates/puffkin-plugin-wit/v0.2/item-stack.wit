@@ -33,8 +33,43 @@ interface item-stack {
 
     use common.{nbt-entry, nbt-tree, nbt-tag};
 
+    /// A namespaced custom data value of an item stack.
+    record custom-data-value {
+        namespace: string,
+        key: string,
+        value: nbt-tree,
+    }
+
+    /// A data component by its name, with the value that commands and data packs give it.
+    record component-value {
+        name: string,
+        value: nbt-tree,
+    }
+
+    /// What an item stack has besides its type and count.
+    record item-properties {
+        /// The custom name. It is not italic unless the text says so.
+        name: option<text-component>,
+        /// The lines below the name. They are not italic unless the text says so.
+        lore: list<text-component>,
+        enchantments: list<enchantment-value>,
+        /// Enchantments of data packs and plugins.
+        custom-enchantments: list<custom-enchantment-value>,
+        /// Added to the modifiers that the item has anyway.
+        attribute-modifiers: list<item-attribute-modifier>,
+        custom-data: list<custom-data-value>,
+        /// Components that the tooltip leaves out.
+        hidden: list<data-component>,
+        /// Any other components, such as `minecraft:unbreakable`. Those that cannot be read are
+        /// left out, with a line in the log.
+        components: list<component-value>,
+    }
+
     resource item-stack {
         constructor(registry-key: string, count: u8);
+
+        /// Creates an item stack with everything it has in one call.
+        create: static func(registry-key: string, count: u8, properties: item-properties) -> item-stack;
 
         /// Returns the unique registry key of the item (e.g., "minecraft:diamond").
         get-registry-key: async func() -> string;

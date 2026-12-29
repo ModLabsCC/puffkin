@@ -313,10 +313,11 @@ impl<F: AsyncFn(&Event) + Send + Sync> ErasedEventHandler for RawHandler<F> {
 /// Listens for this crate itself, which has no [`Context`] when it needs an event
 pub(crate) fn listen_raw(
     event_type: EventType,
+    blocking: bool,
     handler: impl AsyncFn(&Event) + Send + Sync + 'static,
 ) {
     let id = EVENT_HANDLERS.register(Arc::new(RawHandler(handler)));
-    crate::host::event::register_handler(id, event_type, EventPriority::Normal, false);
+    crate::host::event::register_handler(id, event_type, EventPriority::Normal, blocking);
 }
 
 pub(crate) async fn dispatch(event_id: u32, server: Server, event: &Event) {

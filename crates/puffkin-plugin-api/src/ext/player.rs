@@ -7,6 +7,15 @@ use crate::wit::puffkin::plugin::player::{
 };
 use crate::wit::puffkin::plugin::text::TextComponent;
 
+impl Player {
+    /// Gives an item to the player and returns what did not fit into the inventory
+    ///
+    /// [`give_item`](crate::PlayerInventory::give_item) can drop that in front of the player instead
+    pub async fn give(&self, item: impl Into<ItemStack>) -> Option<ItemStack> {
+        self.get_inventory().give_item(item.into(), false).await
+    }
+}
+
 /// Extension trait providing batch access and helper utilities for player ender chest inventories.
 pub trait PlayerEnderChestExt {
     /// Returns all 27 slots of the player's ender chest.
