@@ -12,6 +12,15 @@ export CARGO_BUILD_JOBS=3
 # Fat LTO is too slow and memory hungry to run on every push.
 export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 
+# Claude sessions in the cloud start with Claude's Git identity, and main cannot be corrected later.
+# Commits up to this one are older than the check.
+git -C /src log --format='%h %ae %ce %(trailers:key=Co-Authored-By,separator=%x20)' \
+    bc2f90e11113ac6ee15adee52625aa64008b33f0.. > /tmp/authors
+if grep -iF noreply@anthropic.com /tmp/authors; then
+    echo 'These commits name Claude as author, committer or co-author. AGENTS.md says how to commit.' >&2
+    exit 1
+fi
+
 # Builds of different branches share the cache, so only one may run at a time.
 exec 9>/cache/lock
 flock --nonblock 9 || { echo 'Waiting for another Puffkin build'; flock 9; }
