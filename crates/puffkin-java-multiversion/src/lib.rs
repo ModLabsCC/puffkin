@@ -19,7 +19,7 @@ mod translate;
 
 pub use block_states::ClientBlockStates;
 pub use packet::translator::{
-    PlayTranslator, connection_packet_from_current, connection_packet_to_current,
+    ChunkTranslator, PlayTranslator, connection_packet_from_current, connection_packet_to_current,
     play_packet_answer, play_packet_to_current,
 };
 pub use translate::{inventory::read_item_for_version, item::write_item_for_version};

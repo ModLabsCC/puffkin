@@ -93,6 +93,56 @@ struct PlayerViewSnapshot<'a> {
     view_distance: i32,
 }
 
+/// Finds views by place, so that an entity only looks at the players around it.
+#[derive(Default)]
+struct ViewCells(FxHashMap<Vector2<i32>, Vec<usize>>);
+
+impl ViewCells {
+    /// About as wide as a view, so that most views touch four cells.
+    const CELL_BITS: i32 = 5;
+
+    fn new(views: impl Iterator<Item = Cylindrical>) -> Self {
+        let mut cells = Self::default();
+        for (index, view) in views.enumerate() {
+            // Further than `Cylindrical::is_within_distance` reaches.
+            let reach = i32::from(view.view_distance.get()) + 2;
+            let range = |center: i32| {
+                (center - reach) >> Self::CELL_BITS..=(center + reach) >> Self::CELL_BITS
+            };
+            for x in range(view.center.x) {
+                for z in range(view.center.y) {
+                    cells.0.entry(Vector2::new(x, z)).or_default().push(index);
+                }
+            }
+        }
+        cells
+    }
+
+    /// All views that can reach `chunk`, in order, and some that don't.
+    fn near(&self, chunk: Vector2<i32>) -> &[usize] {
+        let cell = Vector2::new(chunk.x >> Self::CELL_BITS, chunk.y >> Self::CELL_BITS);
+        self.0.get(&cell).map_or(&[], Vec::as_slice)
+    }
+}
+
+struct PlayerViews<'a> {
+    snapshots: Vec<PlayerViewSnapshot<'a>>,
+    cells: ViewCells,
+    by_player: FxHashMap<Uuid, usize>,
+}
+
+impl<'a> PlayerViews<'a> {
+    fn new(snapshots: Vec<PlayerViewSnapshot<'a>>) -> Self {
+        Self {
+            cells: ViewCells::new(snapshots.iter().map(|view| view.watched)),
+            by_player: (snapshots.iter().enumerate())
+                .map(|(index, view)| (view.player.gameprofile.id, index))
+                .collect(),
+            snapshots,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BedrockUpdate {
     Hand(u8),
@@ -845,25 +895,27 @@ impl TrackedEntity {
         }
     }
 
-    fn update_players_from_snapshots(
-        &self,
-        snapshots: &[PlayerViewSnapshot<'_>],
-        chunk_changed: bool,
-    ) {
-        if snapshots.is_empty() {
-            return;
-        }
+    fn update_players_from_views(&self, views: &PlayerViews<'_>, chunk_changed: bool) {
         let entity_chunk = self.entity.get_entity().chunk_pos.load();
-        let mut lazy_state: Option<(Vector3<f64>, u32)> = None;
-        for snap in snapshots {
-            if snap.entity_id == self.entity_id {
-                continue;
-            }
-            if !snap
-                .watched
+        let watched = |view: &PlayerViewSnapshot<'_>| {
+            view.watched
                 .is_within_distance(entity_chunk.x, entity_chunk.y)
-            {
-                self.remove_player(snap.player);
+        };
+        let too_far: Vec<_> = self
+            .seen_by
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .keys()
+            .filter_map(|id| Some(&views.snapshots[*views.by_player.get(id)?]))
+            .filter(|view| view.entity_id != self.entity_id && !watched(view))
+            .collect();
+        for view in too_far {
+            self.remove_player(view.player);
+        }
+        let mut lazy_state: Option<(Vector3<f64>, u32)> = None;
+        for &index in views.cells.near(entity_chunk) {
+            let snap = &views.snapshots[index];
+            if snap.entity_id == self.entity_id || !watched(snap) {
                 continue;
             }
             let (entity_pos, effective_range) = *lazy_state.get_or_insert_with(|| {
@@ -2156,10 +2208,15 @@ impl EntityTracker {
         }
         let chunks: FxHashSet<_> = chunks.iter().copied().collect();
         let entity_id = player.get_entity().entity_id;
-        for tracked in self.tracking_snapshot(|tracked| {
-            tracked.entity_id != entity_id
-                && chunks.contains(&tracked.entity.get_entity().chunk_pos.load())
-        }) {
+        let all = self.all_tracked();
+        let there: Vec<_> = all
+            .iter()
+            .filter(|tracked| {
+                tracked.entity_id != entity_id
+                    && chunks.contains(&tracked.entity.get_entity().chunk_pos.load())
+            })
+            .collect();
+        for tracked in there {
             tracked.update_player(player, world);
         }
     }
@@ -2204,7 +2261,7 @@ impl EntityTracker {
 
     pub fn update_all(&self, world: &World) {
         let players = world.players.load();
-        let all_snapshots: Vec<PlayerViewSnapshot<'_>> = players
+        let snapshots = players
             .iter()
             .map(|player| {
                 let entity = player.get_entity();
@@ -2217,6 +2274,7 @@ impl EntityTracker {
                 }
             })
             .collect();
+        let all_views = PlayerViews::new(snapshots);
 
         let tracked_entities = self.all_tracked();
 
@@ -2236,7 +2294,7 @@ impl EntityTracker {
                 } else {
                     *moved_slot = true;
                     let chunk_changed = old_pos.x != new_pos.x || old_pos.z != new_pos.z;
-                    tracked.update_players_from_snapshots(&all_snapshots, chunk_changed);
+                    tracked.update_players_from_views(&all_views, chunk_changed);
                     if section_changed {
                         tracked.last_section_pos.store(new_pos);
                     }
@@ -2246,18 +2304,18 @@ impl EntityTracker {
             .collect();
 
         if !moved_player_ids.is_empty() {
-            let moved_snapshots: Vec<PlayerViewSnapshot<'_>> = all_snapshots
-                .iter()
-                .copied()
-                .filter(|snap| moved_player_ids.contains(&snap.entity_id))
-                .collect();
+            let moved_views = PlayerViews::new(
+                (all_views.snapshots.iter().copied())
+                    .filter(|view| moved_player_ids.contains(&view.entity_id))
+                    .collect(),
+            );
             tracked_entities
                 .par_iter()
                 .zip(entity_moved.par_iter())
                 .for_each(|(tracked, &moved)| {
                     let _scope = tag.enter();
                     if !moved {
-                        tracked.update_players_from_snapshots(&moved_snapshots, false);
+                        tracked.update_players_from_views(&moved_views, false);
                     }
                 });
         }
@@ -2295,8 +2353,35 @@ mod tests {
         client::play::{CBundleDelimiter, CEntityStatus, CKeepAlive, CSpawnEntity},
         packet_decoder::TCPNetworkDecoder,
     };
-    use std::time::Duration;
+    use puffkin_util::random::{RandomImpl, legacy_rand::LegacyRand};
+    use std::{num::NonZero, time::Duration};
     use tokio::io::BufReader;
+
+    #[test]
+    fn entities_find_every_view_that_reaches_them() {
+        let mut random = LegacyRand::from_seed(7);
+        let mut next = |bound: i32| random.next_bounded_i32(bound);
+        let views: Vec<_> = (0..200)
+            .map(|_| {
+                let center = Vector2::new(next(300) - 150, next(300) - 150);
+                let distance = NonZero::new(1 + next(32) as u8).unwrap();
+                Cylindrical::new(center, distance)
+            })
+            .collect();
+        let cells = ViewCells::new(views.iter().copied());
+        for x in -200..200 {
+            for z in -200..200 {
+                let reaching = (0..views.len()).filter(|&i| views[i].is_within_distance(x, z));
+                let near = cells.near(Vector2::new(x, z));
+                assert!(near.is_sorted());
+                assert!(
+                    reaching
+                        .clone()
+                        .all(|index| near.binary_search(&index).is_ok())
+                );
+            }
+        }
+    }
 
     // The writer emits event extras before processing a replacement pairing.
     // The handler may enqueue that pairing behind the first marker.

@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use puffkin_data::dimension::Dimension;
 use puffkin_protocol::{
     ConnectionState, VarInt,
     ser::{NetworkReadExt, NetworkWriteExt},
@@ -36,7 +37,45 @@ pub struct PlayTranslator {
     profiles: Profiles,
 }
 
+/// Translates chunks, which only depend on the version and world of a client.
+#[derive(Clone, PartialEq)]
+pub struct ChunkTranslator {
+    version: JavaMinecraftVersion,
+    dimension: Dimension,
+}
+
+impl ChunkTranslator {
+    /// [`PlayTranslator::translate`] of a chunk packet, for all clients with this translator.
+    pub fn translate<E>(
+        &self,
+        packet: &[u8],
+        send: impl FnMut(&[u8]) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let mut translator = PlayTranslator::new(self.version);
+        translator.world.dimension = self.dimension.clone();
+        translator.translate(packet, send)
+    }
+}
+
 impl PlayTranslator {
+    /// Whether the client is in another world after `packet`, so that [`Self::for_chunks`] changes.
+    #[must_use]
+    pub fn changes_world(mut packet: &[u8]) -> bool {
+        use ids::clientbound::play;
+
+        (packet.get_var_int())
+            .is_ok_and(|id| id.0 == play::LOGIN.current() || id.0 == play::RESPAWN.current())
+    }
+
+    /// `None` if the client gets chunks as they are.
+    #[must_use]
+    pub fn for_chunks(&self) -> Option<ChunkTranslator> {
+        (!shares_current_layouts(self.version)).then(|| ChunkTranslator {
+            version: self.version,
+            dimension: self.world.dimension.clone(),
+        })
+    }
+
     #[must_use]
     pub fn new(version: JavaMinecraftVersion) -> Self {
         Self {

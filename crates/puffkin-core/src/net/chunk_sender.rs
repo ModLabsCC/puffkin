@@ -2,10 +2,15 @@ use bytes::Bytes;
 use dashmap::DashMap;
 use rayon::prelude::*;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::num::NonZero;
-use std::sync::{Arc, Weak};
+use std::sync::{
+    Arc, LazyLock, Weak,
+    atomic::{AtomicU64, Ordering},
+};
 use tracing::warn;
+use xxhash_rust::xxh3::xxh3_128_with_seed;
 
 use crate::net::java::chunk_data::CChunkData;
 use puffkin_profiler::scope::Tag;
@@ -18,7 +23,7 @@ use puffkin_world::cylindrical_chunk_iterator::Cylindrical;
 use puffkin_world::level::{Level, SyncChunk};
 
 use crate::net::ClientPlatform;
-use crate::net::java::{Enqueued, JavaClient};
+use crate::net::java::{Enqueued, JavaClient, shared_frames::SharedFrames};
 
 const MIN_CHUNKS_PER_TICK: f32 = 0.01;
 const MAX_CHUNKS_PER_TICK: f32 = 64.0;
@@ -28,6 +33,10 @@ const MAX_CONCURRENT_BATCHES: u16 = 10;
 const MAX_ENCODE_ATTEMPTS: u8 = 3;
 /// Ticks a chunk cancelled by `ChunkSend` waits before it is offered again.
 const CANCELLED_RETRY_TICKS: u64 = 20;
+/// How long the compressed form of a sent chunk is kept for the next player who gets it.
+const FRAMES_KEPT_TICKS: u64 = 200;
+/// Random, so that nobody can build a chunk with the hash of another one.
+static HASH_SEED: LazyLock<u64> = LazyLock::new(rand::random);
 
 pub struct PreparedChunk {
     pub position: Vector2<i32>,
@@ -127,6 +136,7 @@ pub struct PreparedBatch {
 pub struct EncodedChunk {
     pub position: Vector2<i32>,
     pub payload: Bytes,
+    pub(in crate::net) frames: Arc<SharedFrames>,
     pub chunk_ref: Weak<ChunkData>,
 }
 
@@ -138,6 +148,47 @@ impl EncodedChunk {
         };
 
         self.position == candidate.position && Arc::ptr_eq(&held, &candidate.chunk)
+    }
+}
+
+struct RecentFrames {
+    payload_hash: u128,
+    frames: Arc<SharedFrames>,
+    last_sent: u64,
+}
+
+/// The chunk packets of a world: encoded once a tick, and compressed again only once they change.
+#[derive(Default)]
+pub struct EncodedChunkCache {
+    encoded: DashMap<Vector2<i32>, EncodedChunk, FxBuildHasher>,
+    recent: DashMap<Vector2<i32>, RecentFrames, FxBuildHasher>,
+    tick: AtomicU64,
+}
+
+impl EncodedChunkCache {
+    fn frames_of(&self, pos: Vector2<i32>, payload: &[u8]) -> Arc<SharedFrames> {
+        let payload_hash = xxh3_128_with_seed(payload, *HASH_SEED);
+        let last_sent = self.tick.load(Ordering::Relaxed);
+        let mut recent = self.recent.entry(pos).or_insert_with(|| RecentFrames {
+            payload_hash,
+            frames: Arc::default(),
+            last_sent,
+        });
+        if recent.payload_hash != payload_hash {
+            recent.payload_hash = payload_hash;
+            recent.frames = Arc::default();
+        }
+        recent.last_sent = last_sent;
+        recent.frames.clone()
+    }
+
+    pub fn end_tick(&self) {
+        self.encoded.clear();
+        let tick = self.tick.fetch_add(1, Ordering::Relaxed);
+        if tick.is_multiple_of(FRAMES_KEPT_TICKS / 10) {
+            self.recent
+                .retain(|_, recent| recent.last_sent + FRAMES_KEPT_TICKS > tick);
+        }
     }
 }
 
@@ -519,58 +570,15 @@ impl ChunkSender {
         })
     }
 
-    pub fn encode_batch(
-        batch: &PreparedBatch,
-        cache: &mut FxHashMap<Vector2<i32>, EncodedChunk>,
-    ) -> Vec<EncodedChunk> {
-        let cached_map = &*cache;
-        let tag = Tag::current();
-
-        let encoded_results: Vec<Option<EncodedChunk>> = batch
-            .chunks
-            .par_iter()
-            .map(|candidate| {
-                let _scope = tag.enter();
-                let pos = candidate.position;
-                if let Some(cached) = cached_map.get(&pos)
-                    && cached.is_fresh_for(candidate)
-                {
-                    return Some(cached.clone());
-                }
-
-                let chunk = &candidate.chunk;
-                let mut chunk_buf = Vec::with_capacity(32 * 1024);
-                let biomes = CachedChunkBiomeResolver::new(
-                    chunk,
-                    &batch.loaded_chunks,
-                    batch.biome_zoom_seed,
-                )
-                .fill_sections();
-                let packet = CChunkData::new(chunk, &biomes, batch.has_skylight);
-                JavaClient::write_packet(&packet, &mut chunk_buf).ok()?;
-
-                Some(EncodedChunk {
-                    position: pos,
-                    payload: Bytes::from(chunk_buf),
-                    chunk_ref: Arc::downgrade(chunk),
-                })
-            })
-            .collect();
-
-        let mut output = Vec::with_capacity(encoded_results.len());
-        for encoded in encoded_results.into_iter().flatten() {
-            cache.insert(encoded.position, encoded.clone());
-            output.push(encoded);
-        }
-
-        output
-    }
-
     #[must_use]
     pub fn encode_batch_shared(
         batch: &PreparedBatch,
-        cache: &dashmap::DashMap<Vector2<i32>, EncodedChunk>,
+        cache: &EncodedChunkCache,
     ) -> Vec<EncodedChunk> {
+        thread_local! {
+            /// Packets wait in queues, so they only get as much memory as they need.
+            static BUFFER: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+        }
         let tag = Tag::current();
         batch
             .chunks
@@ -578,14 +586,13 @@ impl ChunkSender {
             .filter_map(|candidate| {
                 let _scope = tag.enter();
                 let pos = candidate.position;
-                if let Some(cached) = cache.get(&pos)
+                if let Some(cached) = cache.encoded.get(&pos)
                     && cached.is_fresh_for(candidate)
                 {
                     return Some(cached.value().clone());
                 }
 
                 let chunk = &candidate.chunk;
-                let mut chunk_buf = Vec::with_capacity(32 * 1024);
                 let biomes = CachedChunkBiomeResolver::new(
                     chunk,
                     &batch.loaded_chunks,
@@ -593,20 +600,25 @@ impl ChunkSender {
                 )
                 .fill_sections();
                 let packet = CChunkData::new(chunk, &biomes, batch.has_skylight);
-                JavaClient::write_packet(&packet, &mut chunk_buf).ok()?;
+                let payload = BUFFER.with_borrow_mut(|buffer| {
+                    buffer.clear();
+                    JavaClient::write_packet(&packet, &mut *buffer).ok()?;
+                    Some(Bytes::copy_from_slice(buffer))
+                })?;
 
                 let encoded = EncodedChunk {
                     position: pos,
-                    payload: Bytes::from(chunk_buf),
+                    frames: cache.frames_of(pos, &payload),
+                    payload,
                     chunk_ref: Arc::downgrade(chunk),
                 };
-                cache.insert(pos, encoded.clone());
+                cache.encoded.insert(pos, encoded.clone());
                 Some(encoded)
             })
             .collect()
     }
 
-    /// Chunks `encode_batch` dropped stay pending, retried a bounded number of times.
+    /// Chunks [`Self::encode_batch_shared`] dropped stay pending, retried a bounded number of times.
     fn settle_unencoded(&mut self, batch: &PreparedBatch, encoded_chunks: &[EncodedChunk]) {
         for candidate in &batch.chunks {
             let pos = candidate.position;
@@ -657,8 +669,9 @@ impl ChunkSender {
             }
 
             let enqueued = match client {
-                ClientPlatform::Java(java_client) => java_client
-                    .try_enqueue_packet_data_tracked(chunk.payload.clone(), batch_start.as_ref()),
+                ClientPlatform::Java(java_client) => {
+                    java_client.try_enqueue_chunk(chunk, batch_start.as_ref())
+                }
                 ClientPlatform::Bedrock(_) => {
                     client.try_enqueue_packet(chunk.payload.clone());
                     Enqueued::Queued
@@ -820,6 +833,32 @@ mod tests {
         assert!(repeated.is_empty());
         assert_eq!(sender.sent_chunks_count(), 1);
         assert_eq!(sender.send_quota, 0.0);
+    }
+
+    #[test]
+    fn frames_are_kept_until_the_chunk_changes_or_nobody_gets_it() {
+        let cache = EncodedChunkCache::default();
+        let pos = Vector2::new(3, -2);
+        let first = cache.frames_of(pos, b"stone");
+        for _ in 0..3 {
+            for _ in 1..FRAMES_KEPT_TICKS {
+                cache.end_tick();
+            }
+            assert!(Arc::ptr_eq(&first, &cache.frames_of(pos, b"stone")));
+        }
+        assert!(!Arc::ptr_eq(
+            &first,
+            &cache.frames_of(Vector2::new(3, -1), b"stone")
+        ));
+
+        let changed = cache.frames_of(pos, b"dirt");
+        assert!(!Arc::ptr_eq(&first, &changed));
+        assert!(Arc::ptr_eq(&changed, &cache.frames_of(pos, b"dirt")));
+
+        for _ in 0..FRAMES_KEPT_TICKS * 2 {
+            cache.end_tick();
+        }
+        assert!(cache.recent.is_empty());
     }
 
     #[test]
