@@ -1,14 +1,16 @@
 # Contributing to Puffkin
 
-ModLabsCC develops Puffkin entirely with AI. Agents can take a change from investigation through implementation, testing and review. We evaluate each change on correctness, performance, compatibility and evidence. No separate authorship labels, model declarations or manual handoff are required.
+Thank you for helping. Bug reports, ideas and tests with real players are as useful as code. The [goal of Puffkin](README.md#goal) says what fits in. Open an issue before you start on something large, so that we can say early whether it does.
+
+ModLabsCC develops Puffkin entirely with AI. Agents can take a change from investigation through implementation, testing and review, and people are just as welcome to write one themselves. We evaluate each change on correctness, performance, compatibility and evidence. No separate authorship labels, model declarations or manual handoff are required.
 
 ## Workflow
 
 1. Read [AGENTS.md](AGENTS.md) and the [Puffkin development skill](.agents/skills/puffkin-contributing/SKILL.md). Check the current branch and preserve unrelated edits.
-2. Keep code, discussions and reports in the private Puffkin repository. Use `origin/main` as the default base. [Upstream](UPSTREAM.md) is a reference for inherited code and comparative benchmarks.
-3. Make focused changes. Use signed, scoped conventional commits. Push, open a PR or update issues only as authorized by the task. Follow repository permissions and branch protections.
+2. Keep code, discussions and reports in the Puffkin repository, not in Pumpkin's. Use `origin/main` as the default base. [Upstream](UPSTREAM.md) is a reference for inherited code and comparative benchmarks.
+3. Make focused changes. Use signed, scoped conventional commits. Agents only push, open a PR or update issues as authorized by their task. Follow repository permissions and branch protections.
 4. Report what changed, how it was verified and which risks remain. Distinguish automated tests, bot sessions and real-client observations. Include relevant captures when available.
-5. Jenkins checks `main` and every pull request from a branch of this repository. It skips those from forks, because their code would run on our build machine. Read the whole change first, then push it to a branch here.
+5. Pull requests from forks are welcome. Jenkins doesn't build them by itself, because their code would run on our build machine. A maintainer reads the whole change first and then pushes it to a branch here, where Jenkins checks it.
 
 ## Coding guidelines
 

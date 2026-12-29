@@ -4,7 +4,7 @@ Puffkin is developed entirely with AI. Follow [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Project
 
-Puffkin is ModLabsCC's private Rust Minecraft server derived from Pumpkin. Keep the native and Wasm APIs, world formats and upstream attribution. It is a hard fork, so nothing is merged from upstream any more. [UPSTREAM.md](UPSTREAM.md) says where it left off and lists the former names. Name new crates `puffkin-*`. `crates/puffkin/src/former_names.rs` moves servers from before the renaming over and will be removed. Don't read former names anywhere else. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. `crates/puffkin-jar` converts the simple ones to Wasm instead. Fabric mods require another runtime.
+Puffkin is ModLabsCC's Rust Minecraft server, derived from Pumpkin. Keep the native and Wasm APIs, world formats and upstream attribution. It is a hard fork, so nothing is merged from upstream any more. [UPSTREAM.md](UPSTREAM.md) says where it left off and lists the former names. Name new crates `puffkin-*`. `crates/puffkin/src/former_names.rs` moves servers from before the renaming over and will be removed. Don't read former names anywhere else. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. `crates/puffkin-jar` converts the simple ones to Wasm instead. Fabric mods require another runtime.
 
 Things worth knowing before you start:
 
@@ -145,7 +145,7 @@ Read [Mob AI in CONTRIBUTING.md](CONTRIBUTING.md#mob-ai) before changing goals, 
 This section covers changes to the plugin API inside this repo. How to write a plugin is documented in `puffkin-plugin-api`, not here.
 
 - **Mind the licenses.** The server is GPL-3.0, but `puffkin-plugin-api` and `puffkin-plugin-wit` are MIT OR Apache-2.0. Don't move or copy server code into those crates. Plugin authors depend on them under the permissive license.
-- Treat WIT as a compatibility boundary. Prefer additive changes and document the impact on existing bindings. Keep the private interfaces in this repository.
+- Treat WIT as a compatibility boundary. Prefer additive changes and document the impact on existing bindings. Keep Puffkin's own interfaces in this repository.
 - **Change the layers together.** A WIT change also needs the host implementation for that API version (`crates/puffkin-wasm-host/`, with the bindings and the list of async imports in `crates/puffkin-plugin-bindings/`, and a new interface also in a `link_interfaces!` list), the SDK (`puffkin-plugin-api`) and sometimes the runtime (`puffkin-plugin-runtime`). Run `cargo run --locked -p puffkin-codegen -- wit` afterwards, because WIT data and packet mappings are generated. Breaking changes to the native plugin API bump `PLUGIN_API_VERSION` in `plugin/mod.rs`.
 - **Converted Bukkit plugins use the WIT too.** `crates/puffkin-jar/java` is a Java library on top of it. When its test `whole_library_fits_the_interface` fails after a WIT change, adapt the library and run `crates/puffkin-jar/tools/build.sh`. Leave out what cannot behave as on Paper: a plugin that uses it then runs on Java.
 - **Keep events working.** When you port gameplay that a plugin could want to observe or cancel, check whether an event for it already exists in `plugin/api/events/`. If it does, keep its contract: fire it at the same point existing callers do, fill in the same payload, and if it's cancellable, skip the effect when `cancelled()` returns true. Look at how the event is fired elsewhere before wiring it up. A port that skips an existing event silently breaks every plugin that relied on it.
@@ -294,6 +294,6 @@ Find the cause and prove the gain with `puffkin-perf`. [PROFILING.md](PROFILING.
 
 ## GitHub workflow
 
-Work in the private `ModLabsCC/puffkin` repository. Treat upstream as a read-only reference. Agents can implement, review, commit, push, manage issues and open PRs within the authorization given for the task. Respect branch protection and preserve commit signing.
+Work in the `ModLabsCC/puffkin` repository. Treat upstream as a read-only reference. Agents can implement, review, commit, push, manage issues and open PRs within the authorization given for the task. Respect branch protection and preserve commit signing.
 
 Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) when opening a PR. Report what changed, checks performed, limitations and any compatibility impact. Do not claim a review, play test or recording that did not happen.

@@ -2,7 +2,7 @@
 
 **Checkpoint · 22 December 2026 · Experimental**
 
-Keep this build on disposable worlds or internal copies with a known restore path. Use BlazeFolia for customers who depend on Bukkit, Paper or Folia plugins. Puffkin [runs Bukkit plugins](README.md#bukkit-plugins) with an incomplete API, so test each plugin first. It is the candidate for lightweight SMPs and events using its supported native and Wasm APIs.
+Keep this build on disposable worlds or copies with a known restore path. Use BlazeFolia for customers who depend on Bukkit, Paper or Folia plugins. Puffkin [runs Bukkit plugins](README.md#bukkit-plugins) with an incomplete API, so test each plugin first. It is the candidate for lightweight SMPs and events using its supported native and Wasm APIs.
 
 [Hosting measurements](benchmarks/2026-12-22-hosting.md) · [Recorded samples](benchmarks/2026-12-22-hosting.json) · [Reproduction guide](benchmarks/README.md)
 
@@ -46,7 +46,7 @@ Formatting and Clippy passed for the affected code. Cargo flagged a future Rust 
 - [ ] Interrupt a disposable server during generation and save. Test a full disk and write errors. Restore a backup and document recovery and rollback before opening persistent worlds.
 - [ ] Test real Java clients in survival near the ground, with authentication, encryption, compression, slow connections, packet loss and disconnects mid-batch. Verify no packet reordering, missed observations, leaked pending bytes or stale player tracking.
 - [ ] Exercise native and Wasm plugins that observe, cancel and transform outgoing packets, rewrite legacy versions, change worlds and persist data. Publish a tested version and plugin compatibility matrix.
-- [ ] Review dependency risks, third-party notices and distribution requirements. Keep private changes inside the private repository.
+- [ ] Review dependency risks, third-party notices and distribution requirements.
 - [x] Add [versioned vanilla recording, replay and seeded tests](tools/parity/README.md) for circuits, hopper timing, displays and interaction history.
 - [ ] Before release, replay both suites on the candidate and run fresh randomized comparisons. Expand coverage to cross-chunk tick order, restarts and client-visible display metadata.
 

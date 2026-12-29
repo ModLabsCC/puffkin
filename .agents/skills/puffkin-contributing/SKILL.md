@@ -1,13 +1,13 @@
 ---
 name: puffkin-contributing
-description: "Develop and review changes in ModLabsCC/puffkin. Use for code, documentation, performance work, testing, merges and GitHub tasks in the private Puffkin repository."
+description: "Develop and review changes in ModLabsCC/puffkin. Use for code, documentation, performance work, testing, merges and GitHub tasks in the Puffkin repository."
 ---
 
 # Working on Puffkin
 
 Read the root `AGENTS.md` and applicable directory guides. Puffkin uses AI throughout development. Apply the same review and verification standards to all work.
 
-Keep changes in private `ModLabsCC/puffkin`. Follow the task authorization for commits, pushes, PRs, reviews and issue updates. Respect branch protections and never publish private code to Pumpkin's repositories.
+Keep changes in `ModLabsCC/puffkin`. Follow the task authorization for commits, pushes, PRs, reviews and issue updates. Respect branch protections and never publish Puffkin's code to Pumpkin's repositories.
 
 ## Before you start
 

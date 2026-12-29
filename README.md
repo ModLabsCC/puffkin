@@ -1,10 +1,13 @@
-# Puffkin
+<h1 align="center">
+  <a href="https://puffcube.net/puffkin"><img src="docs/header.svg" width="100%" alt="Puffkin, the Minecraft server for hosts and networks"></a>
+</h1>
 
-Puffkin is ModLabsCC's private Rust Minecraft server for server hosts and network owners. It is a hard fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin/commit/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c) for Minecraft Java 26.4.1. The original source history and [GPLv3 license](LICENSE) are retained. The first changes of our own date to 2026-12-22. Nothing is merged from upstream any more. [UPSTREAM.md](UPSTREAM.md) records the last commit merged and every pull request taken over.
+**Puffkin runs Minecraft Java 26.4.1 as one fast, native program, written in Rust.** Bedrock players and older Java versions join the same world. Voice chat, Axiom, resource packs and plugins are built in.
 
-**Experimental.** Test on disposable copies of worlds. Native and Wasm plugins have to be built with Puffkin's own [plugin API](crates/puffkin-plugin-api). [Bukkit, Spigot and Paper plugins](#bukkit-plugins) run on the Open Bukkit Layer, without a second server. Folia plugins and plugins that need Paper itself require a Java server such as BlazeFolia.
+[Website](https://puffcube.net/puffkin) · [Docs](https://puffcube.net/puffkin/docs) · [Build and run](#build-and-run) · [Contribute](#contributing) · [What works](STATUS.md) · [Parity](PARITY.md) · [Benchmarks](benchmarks/servers.md)
 
-[Release and hosting checklist](RELEASE_CHECKLIST.md) · [Latest hosting measurements](benchmarks/2026-12-22-hosting.md)
+> [!WARNING]
+> Puffkin is experimental. Try it on a copy of your world.
 
 ## Goal
 
@@ -21,10 +24,6 @@ Puffkin is ModLabsCC's private Rust Minecraft server for server hosts and networ
 
 [AGENTS.md](AGENTS.md#goal) says how this decides what we build.
 
-## Development
-
-ModLabsCC develops Puffkin entirely with AI. See the [development workflow](CONTRIBUTING.md) and [vanilla parity checks](INTEGRATION_TESTING.md#vanilla-parity-checks) for how changes are verified. [PARITY.md](PARITY.md) shows how close Puffkin is to vanilla.
-
 ## Build and run
 
 Use stable Rust with Cargo and a C toolchain. The build downloads Minecraft data on first use.
@@ -38,12 +37,22 @@ cd "$HOME/puffkin-test"
 
 Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. The server reports [crashes](#crash-reports) to its developers. It sends no other telemetry and does not look for updates. When a Bedrock player joins with a new skin, their login data goes to the service that [converts their skin](#bedrock-skins). New configs turn server links off. Java-only servers skip Bedrock key discovery.
 
+## Contributing
+
+Everybody can help, with code, bug reports, ideas, or by trying Puffkin with real players.
+
+- **Found a bug?** [Open an issue](https://github.com/ModLabsCC/puffkin/issues/new/choose). Please report [security problems](SECURITY.md) privately.
+- **Looking for something to do?** [PARITY.md](PARITY.md) lists where Puffkin still differs from vanilla, and [STATUS.md](STATUS.md) what doesn't work yet.
+- **Changing the code?** [CONTRIBUTING.md](CONTRIBUTING.md) says how a change gets in. [AGENTS.md](AGENTS.md) shows where things are and which rules apply.
+
+We develop Puffkin entirely with AI. Changes by people are just as welcome, and all of them go through the same [checks](INTEGRATION_TESTING.md#vanilla-parity-checks).
+
 ## Hosting behavior
 
 - Terrain generation keeps at most 2 MiB of **unused density buffer payload** per generation worker. A live calculation can allocate what it needs. All dimensions share up to 16 low-priority workers, one for each available CPU. With a CPU quota, one CPU is left to the tick.
 - Once generation goes idle, the scheduler uses its existing wakeups to discard cached buffers on their owning threads. This works even with players still connected.
 - After the last player leaves, the Linux glibc dedicated server asks the allocator to return unused pages after three and fifteen empty samples, about one second apart. Rejoins reset the sequence. World saving, simulation and plugin timers keep running.
-- See [measurements and limitations](benchmarks/README.md) before choosing a hosting quota. Keep issue reports and changes inside ModLabsCC.
+- See the [measurements and limitations](benchmarks/README.md) before choosing a hosting quota, and the [checklist for releases and hosting](RELEASE_CHECKLIST.md) for what is still open.
 
 ## Pelican
 
@@ -134,6 +143,10 @@ These settings have the same name and meaning as in `voicechat-server.properties
 | `broadcast_range` | Not needed. Voice is sent to everyone within the voice distance. |
 | `threaded_server_support` | Not needed. |
 
+## Plugins
+
+Plugins for Puffkin are WebAssembly components or native libraries, built with its own [plugin API](crates/puffkin-plugin-api). [Your first plugin](https://puffcube.net/puffkin/docs/first-plugin) shows how to start.
+
 ## Bukkit plugins
 
 Put Bukkit, Spigot or Paper plugin jars into `plugins/`. They run on the [Open Bukkit Layer](https://github.com/hthoene/open-bukkit-layer), which implements the plugin API on top of Puffkin inside the same process.
@@ -147,6 +160,7 @@ Put Bukkit, Spigot or Paper plugin jars into `plugins/`. They run on the [Open B
 - Permission plugins such as LuckPerms also decide about Puffkin's own permissions, for example `voicechat:speak`, `axiom.default` or `minecraft:command.time`.
 - Players stay connected through a [restart](#restarts-without-disconnects) with Bukkit plugins too. The plugins start anew and see those players join again.
 - All plugin code runs on one thread of its own, which is the main thread as far as plugins can tell. The tick waits for the events that plugins listen to and for the tasks they schedule.
+- Folia plugins and plugins that need Paper itself still need a Java server.
 - Not every part of the API works yet. Structures, raids, loot tables, mob goals, maps, trading and anvil menus, dialogs, world creation, chunk events and recipes for furnaces and brewing stands do not. A plugin that asks for them gets an error in the log.
 
 ## Schematics
@@ -182,7 +196,7 @@ Bedrock players see the skins and capes of Java players, and Java players see th
 
 ## License & Attribution
 
-Puffkin builds on the work of the [Pumpkin contributors](https://github.com/Pumpkin-MC/Pumpkin/graphs/contributors). [Everybody who built it](https://puffcube.net/puffkin/contributors) is on our website, with the parts they worked on. The [original project documentation](https://github.com/Pumpkin-MC/Pumpkin/blob/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c/README.md) describes the server it started from.
+Puffkin began on 2026-12-22 as a hard fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin/commit/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c) and builds on the work of the [Pumpkin contributors](https://github.com/Pumpkin-MC/Pumpkin/graphs/contributors). It keeps their history and license. Nothing is merged from there any more, and [UPSTREAM.md](UPSTREAM.md) lists the last commit and every pull request we took over. [Everybody who built it](https://puffcube.net/puffkin/contributors) is on our website, with the parts they worked on. The [original project documentation](https://github.com/Pumpkin-MC/Pumpkin/blob/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c/README.md) describes the server it started from.
 
 * **Puffkin Server**: Licensed under the [GNU General Public License v3.0 (GPLv3)](LICENSE).
 * **Plugin API (`puffkin-plugin-api` & `puffkin-plugin-wit`)**: Dual-licensed under [MIT](crates/puffkin-plugin-api/LICENSE-MIT) OR [Apache-2.0](crates/puffkin-plugin-api/LICENSE-APACHE) for maximum flexibility when writing plugins.
@@ -190,4 +204,5 @@ Puffkin builds on the work of the [Pumpkin contributors](https://github.com/Pump
 * **3D models of Bedrock skins (`puffkin-bedrock-skins`)**: In the file format of [Customizable Player Models](https://github.com/tom5454/CustomPlayerModels) by tom5454, licensed under [MIT](crates/puffkin-bedrock-skins/LICENSE-CPM).
 * **Optimized redstone (`wire_network.rs` in `puffkin-blocks`)**: Based on [Alternate Current](https://github.com/SpaceWalkerRS/alternate-current) by Space Walker, licensed under [MIT](crates/puffkin-blocks/LICENSE-ALTERNATE-CURRENT).
 * **Parity tests**: The idea to record scenarios on vanilla and compare every tick comes from [Hannes](https://github.com/hthoene) and [Soulshale](https://github.com/hthoene/soulshale), licensed under [Apache-2.0](https://github.com/hthoene/soulshale/blob/dev/LICENSE). We also use Soulshale's scenarios and its recorder, which are not part of this repository.
+* **Puff**: The owl and the [header image](docs/header.svg) belong to ModLabsCC and are not under the GPL.
 * **Third-Party Assets & Data**: Bedrock mappings, protocol conversion data, and Minecraft assets are subject to their respective licenses and attribution terms. See [assets/NOTICE.md](assets/NOTICE.md) for full details.
