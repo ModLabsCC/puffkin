@@ -26,6 +26,7 @@ use puffkin_core::{
 use puffkin_plugin_bindings as bindings;
 use puffkin_plugin_bindings::PluginPre;
 pub use puffkin_plugin_bindings::puffkin;
+use puffkin_plugin_runtime::{ComputeLimit, failure_reason};
 use puffkin_util::published_mutex::{Publish, PublishedMutex, PublishingGuard};
 
 use tokio::runtime::Handle;
@@ -86,7 +87,7 @@ impl CorePlugin for WasmPluginHandle {
         Box::pin(async move {
             runtime::on_load(&self.0, context)
                 .await
-                .map_err(|err| err.to_string())
+                .map_err(|error| failure_reason(&error))
                 .flatten()
         })
     }
@@ -95,7 +96,7 @@ impl CorePlugin for WasmPluginHandle {
         Box::pin(async move {
             runtime::on_unload(&self.0, context)
                 .await
-                .map_err(|err| err.to_string())
+                .map_err(|error| failure_reason(&error))
                 .flatten()
         })
     }
@@ -110,7 +111,7 @@ impl CorePlugin for WasmPluginHandle {
         Box::pin(async move {
             runtime::handle_ipc_message(&self.0, &sender_own, &message_own)
                 .await
-                .map_err(|err| err.to_string())
+                .map_err(|error| failure_reason(&error))
                 .flatten()
         })
     }
@@ -1236,6 +1237,7 @@ pub async fn init_plugin(
         },
     );
     store.limiter(|state| &mut state.limits);
+    ComputeLimit::default().apply(&mut store);
     let plugin = legacy_sync_reentry
         .scope_bootstrap(plugin_pre.instantiate_async(&mut store))
         .await

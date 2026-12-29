@@ -12,6 +12,7 @@ use puffkin_util::{
     math::{position::BlockPos, vector3::Vector3},
 };
 
+use super::redstone_computers::rotated;
 use puffkin_core::server::server_test_manager::server_world;
 
 fn hopper_state(facing: FacingHopper, enabled: bool) -> BlockStateId {
@@ -271,8 +272,8 @@ pub async fn test_crafter_crafts_iron_ingot_from_nuggets(
     let chest = BlockPos::new(2, 1, 1);
     let mut props = CrafterLikeProperties::default(&Block::CRAFTER);
     props.orientation = Orientation::EastUp;
-    test.set_block(&crafter, props.to_state_id(&Block::CRAFTER))
-        .await?;
+    let crafter_state = rotated(&test, props.to_state_id(&Block::CRAFTER)).await?;
+    test.set_block(&crafter, crafter_state).await?;
     test.set_block_default(&chest, &Block::CHEST).await?;
 
     for slot in 0..9 {
@@ -299,8 +300,8 @@ pub async fn test_crafter_disabled_slots_skip_items(test: GameTestContext) -> Ga
     let chest = BlockPos::new(2, 1, 1);
     let mut props = CrafterLikeProperties::default(&Block::CRAFTER);
     props.orientation = Orientation::EastUp;
-    test.set_block(&crafter, props.to_state_id(&Block::CRAFTER))
-        .await?;
+    let crafter_state = rotated(&test, props.to_state_id(&Block::CRAFTER)).await?;
+    test.set_block(&crafter, crafter_state).await?;
     test.set_block_default(&chest, &Block::CHEST).await?;
 
     // Two planks vertically craft 4 sticks

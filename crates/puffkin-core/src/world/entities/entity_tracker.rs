@@ -2629,7 +2629,8 @@ impl EntityTracker {
 mod tests {
     use super::*;
     use crate::test_support::{
-        java_sound_recipient, read_java_packets_through_marker, server, world_in_dimension,
+        HANG_TIMEOUT, java_sound_recipient, read_java_packets_through_marker, server,
+        world_in_dimension,
     };
     use crate::{
         entity::{
@@ -2651,7 +2652,6 @@ mod tests {
     };
     use puffkin_protocol::ser::NetworkWriteExt;
     use puffkin_util::{math::boundingbox::BoundingBox, text::TextComponent};
-    use std::time::Duration;
     use tokio::io::BufReader;
 
     // The writer emits event extras before processing a replacement pairing.
@@ -2660,10 +2660,7 @@ mod tests {
         let client = viewer.client.java().ok_or("Expected a Java client")?;
         for _ in 0..2 {
             let marker = client.serialize_packet(&CKeepAlive::new(71))?;
-            assert!(
-                tokio::time::timeout(Duration::from_secs(5), client.wait_for_packet(marker))
-                    .await?
-            );
+            assert!(tokio::time::timeout(HANG_TIMEOUT, client.wait_for_packet(marker)).await?);
         }
         Ok(())
     }
@@ -3251,7 +3248,7 @@ mod tests {
         assert!(client.try_send_packet(&CKeepAlive::new(73)));
         let version = CURRENT_MC_VERSION;
         let mut decoder = TCPNetworkDecoder::new(BufReader::new(peer));
-        tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::time::timeout(HANG_TIMEOUT, async {
             let mut packets = Vec::new();
             loop {
                 let packet = decoder.get_raw_packet().await?;
@@ -3539,7 +3536,7 @@ mod tests {
         // then on a replacement tracker as in same-dimension respawn.
         for respawn in [false, true] {
             assert!(client.try_send_packet(&CKeepAlive::new(74)));
-            tokio::time::timeout(Duration::from_secs(5), observer.entered.notified()).await?;
+            tokio::time::timeout(HANG_TIMEOUT, observer.entered.notified()).await?;
             if respawn {
                 world.entity_tracker.respawn_entity(&mob, &world);
             } else {
@@ -3561,7 +3558,7 @@ mod tests {
             .ok_or("Expected a replacement tracker")?;
         observer.stall_removal.store(true, Relaxed);
         replacement.remove_player(&viewer);
-        tokio::time::timeout(Duration::from_secs(5), observer.entered.notified()).await?;
+        tokio::time::timeout(HANG_TIMEOUT, observer.entered.notified()).await?;
         world.entity_tracker.respawn_entity(&mob, &world);
         let fresh = world
             .entity_tracker
@@ -3575,7 +3572,7 @@ mod tests {
         fresh.remove_player(&viewer);
         // The entity can disappear before the writer reaches its spawn and final event.
         assert!(client.try_send_packet(&CKeepAlive::new(74)));
-        tokio::time::timeout(Duration::from_secs(5), observer.entered.notified()).await?;
+        tokio::time::timeout(HANG_TIMEOUT, observer.entered.notified()).await?;
         fresh.add_pairing(&viewer);
         fresh.send_to_tracking_players(
             &CEntityStatus::new(
@@ -3604,7 +3601,7 @@ mod tests {
         let status = CEntityStatus::to_id(version);
         let keep_alive = CKeepAlive::to_id(version);
         let mut decoder = TCPNetworkDecoder::new(BufReader::new(peer));
-        let packets = tokio::time::timeout(Duration::from_secs(5), async {
+        let packets = tokio::time::timeout(HANG_TIMEOUT, async {
             let mut observed = Vec::new();
             loop {
                 let packet = decoder.get_raw_packet().await?;

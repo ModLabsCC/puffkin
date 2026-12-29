@@ -5,7 +5,7 @@ use std::{
     fs,
     net::SocketAddr,
     path::Path,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock, Weak},
 };
 use wasmtime::{Cache, CacheConfig, Engine, component::Component, component::Linker};
 use wasmtime_wasi::{FsPerms, WasiCtxBuilder, sockets::SocketAddrUse};
@@ -18,7 +18,7 @@ use crate::{
     state::PluginHostState,
 };
 use puffkin_core::plugin::{Context, PluginMetadata, cache::calculate_hash_for_bytes, permissions};
-use puffkin_plugin_runtime::RuntimeSpawner;
+use puffkin_plugin_runtime::{DriverJoin, DriverState, RuntimeSpawner, count_epochs};
 
 #[derive(Clone, Copy, Default)]
 struct SocketPolicy {
@@ -352,8 +352,11 @@ fn new_engine(cache_dir: &Path) -> Result<Engine, PluginInitError> {
     config.wasm_gc(true);
     config.wasm_exceptions(true);
     config.wasm_function_references(true);
+    config.epoch_interruption(true);
 
-    Engine::new(&config).map_err(PluginInitError::EngineCreationFailed)
+    let engine = Engine::new(&config).map_err(PluginInitError::EngineCreationFailed)?;
+    count_epochs(&engine).map_err(|error| PluginInitError::EngineCreationFailed(error.into()))?;
+    Ok(engine)
 }
 
 fn setup_linker(engine: &Engine, links: &[LinkFn]) -> wasmtime::Result<Linker<PluginHostState>> {
@@ -511,8 +514,10 @@ pub async fn on_load(
     let server = context.server.clone();
     let name = metadata.name.clone();
 
+    let driver = wasm_plugin.store.driver_join();
+    let weak_context = Arc::downgrade(&context);
     let plugin_instance = wasm_plugin.plugin_instance.clone();
-    wasm_plugin
+    let loaded = wasm_plugin
         .store
         .call_guest(move |mut guest| {
             Box::pin(async move {
@@ -538,20 +543,44 @@ pub async fn on_load(
                 plugin.call_on_load(&mut guest, context_res).await
             })
         })
+        .await;
+    if matches!(loaded, Ok(Ok(()))) {
+        drop(tokio::spawn(unload_after_crash(driver, weak_context)));
+    }
+    loaded
+}
+
+/// Unloads a plugin whose Store failed, for example because it computed without end. Nothing of
+/// it can run any more, but the server would still call its handlers.
+async fn unload_after_crash(mut driver: DriverJoin, context: Weak<Context>) {
+    let Err(error) = driver.wait().await else {
+        return;
+    };
+    let Some(context) = context.upgrade() else {
+        return;
+    };
+    // Fails if the plugin is being unloaded already, which then reports the error.
+    if context
+        .plugin_manager
+        .unload_context(&context)
         .await
+        .is_ok()
+    {
+        let name = &context.get_metadata().name;
+        let error = error.to_string();
+        let reason = error.lines().next().unwrap_or_default();
+        tracing::error!("Unloaded plugin {name}, because it crashed: {reason}");
+    }
 }
 
 pub async fn on_unload(
-    wasm_plugin: &WasmPlugin,
+    wasm_plugin: &Arc<WasmPlugin>,
     context: Arc<Context>,
 ) -> Result<Result<(), String>, wasmtime::Error> {
-    let loaded_plugin = wasm_plugin
-        .store
-        .call(|state| state.plugin.as_ref().and_then(std::sync::Weak::upgrade))
-        .await?;
-
-    if let Some(plugin) = loaded_plugin {
-        plugin.task_scheduler.disable_plugin(&plugin);
+    wasm_plugin.task_scheduler.disable_plugin(wasm_plugin);
+    // Its crash has been logged, and it cannot run to clean up.
+    if matches!(wasm_plugin.store.state(), DriverState::Failed(_)) {
+        return Ok(Ok(()));
     }
 
     let plugin_instance = wasm_plugin.plugin_instance.clone();

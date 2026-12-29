@@ -26,12 +26,15 @@ public final class BlockBreakBridge extends Bridge {
         return made;
     }
 
-    public void write(int event, Event changed) {
+    public boolean write(int event, Event changed) {
         BlockBreakEvent made = (BlockBreakEvent) changed;
         wit.event.BlockBreakEvent data = wit.event.Event.getBlockBreak(event);
+        if (data == null) {
+            return false;
+        }
         data.exp = made.getExpToDrop();
         data.shouldDrop = made.isDropItems();
         data.cancelled = made.isCancelled();
-        wit.event.Event.setBlockBreak(event, data);
+        return wit.event.Event.setBlockBreak(event, data);
     }
 }

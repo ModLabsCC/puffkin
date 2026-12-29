@@ -11,6 +11,7 @@ use super::native_export::{NativeExportJob, NativeExportPool};
 use crate::{
     activity::Activity,
     chain::{ReentryContext, ReentryState, RootAdmissionGuard, sync_scope},
+    lifecycle::failure_message,
 };
 
 /// Capability available while one synchronous legacy guest call is active.
@@ -160,7 +161,7 @@ pub(super) struct GuestCallFailure {
 
 impl GuestCallFailure {
     fn record(&self, error: &wasmtime::Error) {
-        let _ = self.message.set(format!("{error:#}"));
+        let _ = self.message.set(failure_message(error));
     }
 
     pub(super) fn message(&self) -> Option<String> {
