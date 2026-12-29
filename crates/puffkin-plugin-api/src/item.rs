@@ -1,5 +1,43 @@
 #![allow(async_fn_in_trait)]
 
+//! Names of items and helpers for [`ItemStack`]s.
+//!
+//! # Your own items
+//!
+//! A plugin adds items with the data pack in its plugin file, see
+//! [`data_pack!`](crate::data_pack). The file `data/my_plugin/item/ruby.json` is the item
+//! `my_plugin:ruby`:
+//!
+//! ```json
+//! {
+//!   "base": "minecraft:emerald",
+//!   "components": {
+//!     "item_name": { "text": "Ruby", "color": "red" },
+//!     "max_stack_size": 16
+//!   }
+//! }
+//! ```
+//!
+//! It works like the vanilla item in `base` and has the components of that one, except for those
+//! that the file sets. `"!minecraft:food": {}` takes one away. It is an item of its own in
+//! recipes, tags and loot tables, and wherever a plugin names items:
+//!
+//! ```rust,ignore
+//! use puffkin_plugin_api::{ItemStack, item::ItemStackExt};
+//!
+//! async fn is_ruby(stack: &ItemStack) -> bool {
+//!     stack.matches_item("my_plugin:ruby").await
+//! }
+//!
+//! let rubies = ItemStack::new("my_plugin:ruby", 3);
+//! ```
+//!
+//! Players see the vanilla item with the name and the other components of yours. A picture of its
+//! own takes a resource pack and the component `item_model`.
+//!
+//! A changed item takes a restart of the server. Items of a plugin that is gone stay where they
+//! are, cannot be used and come back with the plugin.
+
 use crate::wit::puffkin::plugin::item_stack::ItemStack;
 
 /// Trait for converting types into a valid Minecraft item registry key (e.g. `"minecraft:diamond"`).
