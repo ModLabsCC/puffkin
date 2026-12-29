@@ -285,7 +285,7 @@ fn gradient_dot(hash: i32, x: f32, y: f32, z: f32) -> f32 {
     let first = if hash < 8 { x } else { y };
     let second = if hash < 4 {
         y
-    } else if hash & 13 == 12 {
+    } else if hash & 0b1101 == 0b1100 {
         x
     } else {
         z
@@ -595,15 +595,16 @@ impl Noise for PerlinNoise {
     fn sum_layers(layers: &[Layer<Self>], x: f64, y: f64, z: f64) -> f32 {
         let mut value = 0.0f32;
         for layers in layers.chunks(LANES) {
-            let mut samples = [0.0; LANES];
-            if layers.len() >= MIN_LANES {
-                samples = sample_layers(layers, x, y, z);
+            let samples = if layers.len() >= MIN_LANES {
+                sample_layers(layers, x, y, z)
             } else {
+                let mut samples = [0.0; LANES];
                 for (sample, layer) in samples.iter_mut().zip(layers) {
                     let frequency = layer.frequency;
                     *sample = layer.noise.get(x * frequency, y * frequency, z * frequency);
                 }
-            }
+                samples
+            };
             for (layer, sample) in layers.iter().zip(samples) {
                 value += layer.amplitude * sample;
             }
@@ -630,18 +631,19 @@ impl Noise for PerlinNoise {
             let mut outputs = buffer.chunks_exact_mut(volume.size_y);
             for first in (0..columns).step_by(LANES) {
                 let count = LANES.min(columns - first);
-                let mut values = [0.0; LANES];
-                if count >= MIN_LANES {
+                let values = if count >= MIN_LANES {
                     let places: [_; LANES] =
                         std::array::from_fn(|i| place(first + i.min(count - 1)));
                     let [x, z] = [0, 1].map(|axis: usize| places.map(|place| place[axis]));
-                    values = sample_places(&self.perms, &x, &z, height);
+                    sample_places(&self.perms, &x, &z, height)
                 } else {
+                    let mut values = [0.0; LANES];
                     for (i, value) in values[..count].iter_mut().enumerate() {
                         let [x, z] = place(first + i);
                         *value = self.sample(x, z, height);
                     }
-                }
+                    values
+                };
                 for (value, outputs) in values[..count].iter().zip(outputs.by_ref()) {
                     let value = amplitude * value;
                     for out in outputs {
