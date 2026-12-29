@@ -38,6 +38,9 @@ cargo fmt --check
 typos
 # Not the advisories, because a new one would stop every build until somebody looks at it.
 cargo deny check bans licenses sources
+# The license texts of all libraries have to come with the program.
+export PUFFKIN_LICENSES=/tmp/licenses.gz
+python3 ci/licenses.py "$PUFFKIN_LICENSES"
 
 # What puffcube.net/puffkin shows. First, because a table it cannot read should not cost an hour.
 python3 -m unittest discover -s ci
@@ -85,6 +88,8 @@ cd /tmp/gametests
 cp report.xml /out/gametests.xml
 [ "$tests" = passed ]
 
+# Fails if they are missing.
+"$CARGO_TARGET_DIR/release/puffkin" --licenses | grep '^wasmtime '
 install -m 755 "$CARGO_TARGET_DIR/release/puffkin" /out/puffkin-X64-Linux
 cd /out
 sha256sum puffkin-X64-Linux > puffkin-X64-Linux.sha256

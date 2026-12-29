@@ -44,7 +44,8 @@ Formatting and Clippy passed for the affected code. Cargo flagged a future Rust 
 - [ ] Interrupt a disposable server during generation and save. Test a full disk and write errors. Restore a backup and document recovery and rollback before opening persistent worlds.
 - [ ] Test real Java clients in survival near the ground, with authentication, encryption, compression, slow connections, packet loss and disconnects mid-batch. Verify no packet reordering, missed observations, leaked pending bytes or stale player tracking.
 - [ ] Exercise native and Wasm plugins that observe, cancel and transform outgoing packets, rewrite legacy versions, change worlds and persist data. Publish a tested version and plugin compatibility matrix.
-- [ ] Review dependency risks, third-party notices and distribution requirements.
+- [x] Put the licenses of all libraries into the program (`puffkin --licenses`).
+- [ ] Review dependency risks and distribution requirements.
 - [x] Add [versioned vanilla recording, replay and seeded tests](tools/parity/README.md) for circuits, hopper timing, displays and interaction history.
 - [ ] Before release, replay both suites on the candidate and run fresh randomized comparisons. Expand coverage to cross-chunk tick order, restarts and client-visible display metadata.
 
