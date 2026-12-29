@@ -1628,11 +1628,13 @@ impl BedrockClient {
                         if self.is_closed() || !self.is_registered_in_parent() {
                             None
                         } else {
-                            server.add_player(
-                                Arc::new(ClientPlatform::Bedrock(self.clone())),
-                                profile,
-                                Some(config),
-                            )
+                            server
+                                .add_player(
+                                    Arc::new(ClientPlatform::Bedrock(self.clone())),
+                                    profile,
+                                    Some(config),
+                                )
+                                .await
                         }
                     }
                     Err(err) => {

@@ -1389,7 +1389,7 @@ impl Server {
         Some((respawn_world, Some(data)))
     }
 
-    pub fn add_player(
+    pub async fn add_player(
         self: &Arc<Self>,
         client: Arc<ClientPlatform>,
         profile: GameProfile,
@@ -1400,7 +1400,7 @@ impl Server {
             return None;
         }
         let id = profile.id;
-        let joined = self.load_and_admit_player(client, profile, config);
+        let joined = self.load_and_admit_player(client, profile, config).await;
         if joined.is_none() {
             self.close_session(id);
         }
@@ -1471,7 +1471,7 @@ impl Server {
             .contains_key(&id)
     }
 
-    fn load_and_admit_player(
+    async fn load_and_admit_player(
         self: &Arc<Self>,
         client: Arc<ClientPlatform>,
         profile: GameProfile,
@@ -1517,16 +1517,17 @@ impl Server {
             advancements.player = Arc::downgrade(&player);
         };
 
-        self.admit_new_player(player, world, config)
+        self.admit_new_player(player, world, config).await
     }
 
-    fn admit_new_player(
+    /// Only the joining player waits for the plugins here, so they can take the time they need.
+    async fn admit_new_player(
         self: &Arc<Self>,
         player: Arc<Player>,
         world: Arc<World>,
         config: Option<PlayerConfig>,
     ) -> Option<(Arc<Player>, Arc<World>)> {
-        send_cancellable_blocking! {{
+        send_cancellable! {{
             self;
             &mut PlayerLoginEvent::new(player.clone(), TextComponent::text("You have been kicked from the server"));
             'after: {
@@ -1693,8 +1694,8 @@ impl Server {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .player = Arc::downgrade(&player);
 
-        let Some((player, world)) = self.admit_new_player(player, world.clone(), Some(config))
-        else {
+        let admitted = self.admit_new_player(player, world.clone(), Some(config));
+        let Some((player, world)) = admitted.await else {
             return Err("Simulated player login was cancelled".to_string());
         };
         world.announce_player_join(&player, self, true).await;

@@ -269,11 +269,12 @@ async fn play_java_connection(
     let mut java_client = JavaClient::from_pending(pending, profile.clone(), config.clone());
     java_client.start_outgoing_packet_task();
 
-    if let Some((player, world)) = server.add_player(
+    let joined = server.add_player(
         Arc::new(ClientPlatform::Java(java_client)),
         profile,
         Some(config),
-    ) {
+    );
+    if let Some((player, world)) = joined.await {
         let mut placed = false;
         if let ClientPlatform::Java(client) = player.client.as_ref() {
             client.set_player(player.clone());
@@ -800,11 +801,12 @@ impl PuffkinServer {
                     client.await_tasks().await;
                 }
                 PacketHandlerResult::ReadyToPlay(profile, config) => {
-                    if let Some((player, _world)) = server.add_player(
+                    let joined = server.add_player(
                         Arc::new(ClientPlatform::Bedrock(client.clone())),
                         profile,
                         Some(config),
-                    ) {
+                    );
+                    if let Some((player, _world)) = joined.await {
                         client.progress_player_packets(&player).await;
                         client.close().await;
                         client.await_tasks().await;
