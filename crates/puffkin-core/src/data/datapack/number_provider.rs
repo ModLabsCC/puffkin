@@ -240,7 +240,7 @@ impl ContextFloatProvider {
                     sum += input.get_float_unsafe(rng)?;
                 }
                 let count = inputs.len() as f32;
-                (count != 0.0).then(|| sum / count)
+                (count != 0.0).then_some(sum / count)
             }
             Self::Difference { left, right } => {
                 Some(left.get_float_unsafe(rng)? - right.get_float_unsafe(rng)?)

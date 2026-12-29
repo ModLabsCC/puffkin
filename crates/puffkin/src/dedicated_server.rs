@@ -232,7 +232,7 @@ pub async fn run(options: DedicatedServerOptions) {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     tokio::select! {
         () = puffkin_server.start() => {}
-        () = crate::idle_trim::run(&puffkin_server) => unreachable!(),
+        never = crate::idle_trim::run(&puffkin_server) => never,
     }
     #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
     puffkin_server.start().await;

@@ -1,7 +1,7 @@
 use colored::{ColoredString, Colorize};
 use serde::de::{Error, IgnoredAny, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
-use std::fmt::Formatter;
+use std::{fmt::Formatter, str::FromStr};
 
 /// Text color for chat components.
 ///
@@ -497,10 +497,10 @@ impl std::fmt::Display for NamedColor {
     }
 }
 
-impl TryFrom<&str> for NamedColor {
-    type Error = ();
+impl FromStr for NamedColor {
+    type Err = ();
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "black" => Ok(Self::Black),
             "dark_blue" => Ok(Self::DarkBlue),
@@ -520,6 +520,14 @@ impl TryFrom<&str> for NamedColor {
             "white" => Ok(Self::White),
             _ => Err(()),
         }
+    }
+}
+
+impl TryFrom<&str> for NamedColor {
+    type Error = ();
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        value.parse()
     }
 }
 
