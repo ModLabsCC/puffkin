@@ -130,6 +130,8 @@ interface item-stack {
         /// Adds a line to the lore of this item stack.
         add-lore: async func(line: text-component);
 
+        /// Returns the name that players see: the custom name, or else the item's own.
+        get-name: async func() -> text-component;
         /// Returns the custom name of this item stack, if set.
         get-custom-name: async func() -> option<text-component>;
         /// Sets the custom name of this item stack.

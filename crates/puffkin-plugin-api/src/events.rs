@@ -302,6 +302,23 @@ where
     }
 }
 
+struct RawHandler<F>(F);
+
+impl<F: AsyncFn(&Event) + Send + Sync> ErasedEventHandler for RawHandler<F> {
+    fn handle_erased<'a>(&'a self, _server: Server, event: &'a Event) -> LocalBoxFuture<'a, ()> {
+        Box::pin((self.0)(event))
+    }
+}
+
+/// Listens for this crate itself, which has no [`Context`] when it needs an event
+pub(crate) fn listen_raw(
+    event_type: EventType,
+    handler: impl AsyncFn(&Event) + Send + Sync + 'static,
+) {
+    let id = EVENT_HANDLERS.register(Arc::new(RawHandler(handler)));
+    crate::host::event::register_handler(id, event_type, EventPriority::Normal, false);
+}
+
 pub(crate) async fn dispatch(event_id: u32, server: Server, event: &Event) {
     // The registry lock is released before the handler runs
     if let Some(handler) = EVENT_HANDLERS.get(event_id) {
@@ -423,12 +440,12 @@ impl Context {
 ///
 /// The handler, and everything its struct owns, is released; a dispatch already running keeps its
 /// own handle and finishes
-///
-/// The WIT has no `unregister-event`, so the host is not told: it keeps dispatching to the
-/// id until the plugin unloads, and each of those calls now does nothing. For a blocking handler
-/// that is a round trip with no effect
 pub fn unregister_event_handler(handler_id: u32) -> bool {
-    EVENT_HANDLERS.take(handler_id).is_some()
+    let was_registered = EVENT_HANDLERS.take(handler_id).is_some();
+    if was_registered {
+        crate::host::event::unregister_handler(handler_id);
+    }
+    was_registered
 }
 
 // Implements `EventKind` for each record and re-exports it from this module

@@ -4,4 +4,5 @@ mod block;
 pub mod display;
 mod game_rules;
 pub mod player;
+mod text;
 mod uuid;

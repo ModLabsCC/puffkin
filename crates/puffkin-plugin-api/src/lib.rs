@@ -31,6 +31,7 @@ pub mod inventory;
 pub mod item;
 mod keys;
 pub mod logging;
+pub mod menu;
 pub mod mobs;
 pub mod permissions;
 pub mod persistent_data;
@@ -118,6 +119,7 @@ pub use host::game_rules::{GameRule, GameRuleValue};
 pub use host::world::{ChunkBuffer, GenerationPhase};
 pub use inventory::{Inventory, PlayerInventory};
 pub use item::{IntoItemKey, ItemStackExt};
+pub use menu::{Menu, MenuClick, MenuItem, MenuView};
 pub use mobs::{
     Ageable, AgeableData, Cat, CatData, Creeper, CreeperData, DyeColor, Enderman, EndermanData,
     EntityCastExt, Fox, FoxData, IronGolem, IronGolemData, MobCast, MobData, Sheep, SheepData,
@@ -311,7 +313,7 @@ pub mod runtime {
             },
             world::{ChunkBuffer, Entity, GenerationPhase},
         },
-        scheduler, worldgen,
+        menu, scheduler, worldgen,
     };
 
     pub use crate::gametest::{
@@ -334,6 +336,7 @@ pub mod runtime {
     }
 
     pub async fn on_unload(context: Context) -> Result<()> {
+        menu::close_all().await;
         plugin().on_unload(context).await
     }
 

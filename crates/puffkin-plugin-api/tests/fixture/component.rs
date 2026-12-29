@@ -4,7 +4,8 @@
 #![cfg(target_family = "wasm")]
 
 use puffkin_plugin_api::{
-    Context, EventPriority, Plugin, PluginMetadata, Result, Server, TextComponent,
+    Context, EventPriority, ItemStack, ItemStackExt, Menu, MenuItem, Player, Plugin,
+    PluginMetadata, Result, Server, TextComponent,
     ai::{AiGoal, register_ai_goal},
     commands::{CommandHandler, CommandSuggestionHandler},
     data_pack,
@@ -19,6 +20,7 @@ use puffkin_plugin_api::{
         ipc, scheduler,
         world::{ChunkBuffer, Entity},
     },
+    menu::ClickType,
     register_plugin,
     scheduler::{schedule_delayed_task, schedule_repeating_task},
     worldgen::{ChunkGenerator, register_chunk_generator},
@@ -123,8 +125,8 @@ impl Plugin for Fixture {
 
     async fn on_load(&self, context: Context) -> Result<()> {
         use puffkin_plugin_api::{
-            ItemStack, ItemStackExt, PlayerCooldownExt, PlayerEnderChestExt,
-            enchantment::EnchantmentBuilder, recipe::ShapedRecipeBuilder,
+            PlayerCooldownExt, PlayerEnderChestExt, enchantment::EnchantmentBuilder,
+            recipe::ShapedRecipeBuilder,
         };
         context.register_event_handler::<PlayerChatEvent, _>(
             ChatGuard,
@@ -199,8 +201,7 @@ impl Plugin for Fixture {
     ) -> Result<ipc::IpcMessage> {
         if sender == "helpers" {
             use puffkin_plugin_api::{
-                IntoBlockKey, IntoItemKey, ItemStack, ItemStackExt, PersistentDataHolder,
-                TransformationBuilder,
+                IntoBlockKey, IntoItemKey, PersistentDataHolder, TransformationBuilder,
                 enchantment::EnchantmentBuilder,
                 forms::{FormResponse, SimpleFormBuilder},
                 recipe::{Ingredient, ShapedRecipeBuilder},
@@ -303,6 +304,39 @@ async fn register_closures(context: &Context) {
     });
     context
         .register_command(heal.then(color), "fixture.heal".into())
+        .await;
+    context.listen::<PlayerChatEvent>(async |_server, chat| {
+        if chat.message == "shop" {
+            open_shop(&chat.player).await;
+        }
+    });
+}
+
+async fn open_shop(player: &Player) {
+    let item = |name: &str| ItemStack::of(name, 1);
+    let button = |name: &'static str| {
+        MenuItem::button(item(name), async move |click| {
+            if click.kind == ClickType::Drop {
+                let _ = ipc::send_ipc_message("slow".into(), Vec::new()).await;
+            }
+            let clicked = format!("{name}_{:?}_{}", click.kind, click.slot);
+            click.menu.set_item(4, item(&clicked.to_lowercase())).await;
+        })
+    };
+    Menu::new("Shop", 1)
+        .fill(item("glass"))
+        .item(0, item("sign"))
+        .item(1, button("sword"))
+        .button(2, item("door"), async |click| click.menu.close().await)
+        .list(5..7, [button("a"), button("b"), button("c")])
+        .next_page(8, item("arrow"))
+        .free_slots([3])
+        .on_close(async |menu| {
+            assert!(!menu.is_open());
+            let reply = ipc::send_ipc_message("closed".into(), Vec::new()).await;
+            assert!(matches!(reply, Ok(Ok(_))));
+        })
+        .open(player)
         .await;
 }
 

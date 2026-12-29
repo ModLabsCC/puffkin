@@ -38,6 +38,9 @@ pub struct InventoryClickEvent {
 
     /// Whether this is a step of dragging the cursor's stack over slots.
     pub is_drag_step: bool,
+
+    /// The ID of the plugin menu that was clicked, if it was one.
+    pub menu: Option<u64>,
 }
 
 impl InventoryClickEvent {
@@ -53,6 +56,8 @@ impl InventoryClickEvent {
     /// - `clicked_item`: The item stack that was in the slot being clicked.
     /// - `cursor`: The item stack on the cursor.
     /// - `hotbar_button`: The hotbar button pressed (0-8).
+    /// - `is_drag_step`: Whether this is a step of a drag.
+    /// - `menu`: The ID of the plugin menu, if it is one.
     ///
     /// # Returns
     ///
@@ -68,6 +73,7 @@ impl InventoryClickEvent {
         cursor: Option<ItemStack>,
         hotbar_button: i32,
         is_drag_step: bool,
+        menu: Option<u64>,
     ) -> Self {
         Self {
             player: Arc::clone(player),
@@ -79,6 +85,7 @@ impl InventoryClickEvent {
             cursor,
             hotbar_button,
             is_drag_step,
+            menu,
             cancelled: false,
         }
     }

@@ -729,6 +729,14 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
         Ok(())
     }
 
+    async fn get_name(
+        accessor: &Accessor<PluginHostState, Self>,
+        res: Resource<ItemStackHandle>,
+    ) -> wasmtime::Result<Resource<WitTextComponent>> {
+        let name = accessor.get_res(&res)?.lock().await.translated_name();
+        accessor.add_res(name)
+    }
+
     async fn get_custom_name(
         accessor: &Accessor<PluginHostState, Self>,
         res: Resource<ItemStackHandle>,
