@@ -4,24 +4,14 @@
 use std::time::Duration;
 
 use futures::{SinkExt, StreamExt};
+use puffkin_auth::{WebSocketError, open_websocket};
 use puffkin_core::net::bedrock::skin::SkinLogin;
 use puffkin_protocol::Property;
-use reqwest::{
-    StatusCode, Url,
-    header::{CONNECTION, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_VERSION, UPGRADE},
-};
+use reqwest::{Url, header::HeaderMap};
 use serde_json::{Value, json};
 use thiserror::Error;
-use tokio_tungstenite::{
-    WebSocketStream,
-    tungstenite::{
-        self, Message,
-        handshake::{client::generate_key, derive_accept_key},
-        protocol::{Role, WebSocketConfig},
-    },
-};
+use tokio_tungstenite::tungstenite::{self, Message};
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Signing a skin takes a while, and others may be waiting for it as well.
 const RESULT_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
@@ -43,9 +33,7 @@ pub enum ApiError {
     #[error("the URL has to start with wss://")]
     InvalidUrl,
     #[error("{0}")]
-    Http(#[from] reqwest::Error),
-    #[error("it answered with status {0} and not as a WebSocket")]
-    NoWebSocket(StatusCode),
+    Connect(#[from] WebSocketError),
     #[error("{0}")]
     WebSocket(#[from] Box<tungstenite::Error>),
     #[error("it sent an invalid message")]
@@ -66,25 +54,16 @@ impl From<tungstenite::Error> for ApiError {
 
 pub struct SkinApi {
     url: Url,
-    client: reqwest::Client,
 }
 
 impl SkinApi {
     pub fn new(url: &str) -> Result<Self, ApiError> {
-        let mut url = Url::parse(url).map_err(|_| ApiError::InvalidUrl)?;
-        let scheme = match url.scheme() {
-            "wss" => "https",
-            "ws" if is_this_machine(&url) => "http",
-            _ => return Err(ApiError::InvalidUrl),
-        };
-        url.set_scheme(scheme).map_err(|()| ApiError::InvalidUrl)?;
-        let client = puffkin_auth::build_client(|builder| {
-            builder
-                .connect_timeout(CONNECT_TIMEOUT)
-                .http1_only()
-                .redirect(reqwest::redirect::Policy::none())
-        })?;
-        Ok(Self { url, client })
+        let url = Url::parse(url).map_err(|_| ApiError::InvalidUrl)?;
+        match url.scheme() {
+            "wss" => Ok(Self { url }),
+            "ws" if is_this_machine(&url) => Ok(Self { url }),
+            _ => Err(ApiError::InvalidUrl),
+        }
     }
 
     /// Converts the skin from a login to `textures` for the Java profile.
@@ -95,7 +74,8 @@ impl SkinApi {
     }
 
     async fn exchange(&self, login: &SkinLogin) -> Result<Property, ApiError> {
-        let mut socket = self.connect().await?;
+        let mut socket =
+            open_websocket(self.url.clone(), HeaderMap::new(), MAX_MESSAGE_BYTES).await?;
         let mut sent = false;
         while let Some(message) = socket.next().await {
             let Message::Text(text) = message? else {
@@ -117,30 +97,6 @@ impl SkinApi {
             }
         }
         Err(ApiError::Closed)
-    }
-
-    async fn connect(&self) -> Result<WebSocketStream<reqwest::Upgraded>, ApiError> {
-        let key = generate_key();
-        let response = self
-            .client
-            .get(self.url.clone())
-            .header(CONNECTION, "Upgrade")
-            .header(UPGRADE, "websocket")
-            .header(SEC_WEBSOCKET_VERSION, "13")
-            .header(SEC_WEBSOCKET_KEY, &key)
-            .send()
-            .await?;
-        let accepts = (response.headers().get(SEC_WEBSOCKET_ACCEPT)).is_some_and(|accept| {
-            accept.as_bytes() == derive_accept_key(key.as_bytes()).as_bytes()
-        });
-        if response.status() != StatusCode::SWITCHING_PROTOCOLS || !accepts {
-            return Err(ApiError::NoWebSocket(response.status()));
-        }
-        let config = WebSocketConfig::default()
-            .max_message_size(Some(MAX_MESSAGE_BYTES))
-            .max_frame_size(Some(MAX_MESSAGE_BYTES));
-        let stream = response.upgrade().await?;
-        Ok(WebSocketStream::from_raw_socket(stream, Role::Client, Some(config)).await)
     }
 }
 

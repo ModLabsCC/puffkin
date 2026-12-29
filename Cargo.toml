@@ -368,6 +368,10 @@ slotmap = { version = "1.1", default-features = false, features = ["std"] }
 time = { version = "0.3", default-features = false, features = ["std"] }
 arc-swap = { version = "1.9", default-features = false }
 tokio-util = { version = "0.7.20", default-features = false }
+# No TLS or connect feature, because it runs over connections of our HTTP client.
+tokio-tungstenite = { version = "0.29.0", default-features = false, features = [
+    "handshake",
+] }
 toml-spanner = { version = "1.0.3", default-features = false, features = [
     "derive",
     "from-toml",
