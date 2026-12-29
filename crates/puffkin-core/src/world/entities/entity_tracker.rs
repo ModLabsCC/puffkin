@@ -2711,7 +2711,7 @@ mod tests {
     use puffkin_protocol::ser::NetworkWriteExt;
     use puffkin_util::random::{RandomImpl, legacy_rand::LegacyRand};
     use puffkin_util::{math::boundingbox::BoundingBox, text::TextComponent};
-    use std::{num::NonZero, time::Duration};
+    use std::num::NonZero;
     use tokio::io::BufReader;
 
     #[test]
