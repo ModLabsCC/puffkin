@@ -406,18 +406,17 @@ fn execute(world: &Arc<World>, kind: UpdateKind) {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use std::sync::{Arc, atomic::Ordering};
 
     use super::{
         BlockPhysicsEvent, CascadeGuard, MAX_CHAINED_UPDATES, PENDING_UPDATES, PHYSICS_LISTENERS,
-        SHAPE_LIMIT, SameWorld, UPDATE_LIMIT, UpdateKind, UpdateStack, physics_listeners,
+        SHAPE_LIMIT, SameWorld, UPDATE_LIMIT, UpdateKind, UpdateStack, physics_listeners, settle,
     };
     use crate::plugin::{BoxFuture, EventPriority, EventRwHandler, PluginManager};
     use crate::server::Server;
-    use puffkin_data::{BlockDirection, BlockId, BlockStateId};
-    use puffkin_util::math::position::BlockPos;
-    use puffkin_util::math::vector3::Vector3;
-    use puffkin_world::world::BlockFlags;
+    use puffkin_data::{Block, BlockDirection, BlockId, BlockStateId};
+    use puffkin_util::math::{position::BlockPos, vector2::Vector2, vector3::Vector3};
+    use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
     const OVERWORLD: &str = "overworld";
     const NETHER: &str = "nether";
@@ -531,6 +530,45 @@ mod tests {
         assert!(physics_listeners(&manager.handlers));
         PHYSICS_LISTENERS.set(None);
         assert!(!physics_listeners(&PluginManager::new(Vec::new()).handlers));
+    }
+
+    /// Plugins write to the chunk themselves and then only call `register_block_change`.
+    #[tokio::test]
+    async fn a_direct_write_to_a_chunk_brings_skipped_updates_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let world = crate::test_support::world(&folder);
+        let chunk = ChunkData::empty_sync(0, 0);
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), chunk.clone());
+        let (position, beside) = (BlockPos::new(4, 64, 4), BlockPos::new(5, 64, 4));
+        let is_skipped = || {
+            PENDING_UPDATES.with_borrow_mut(|stack| {
+                let update = UpdateKind::Neighbor {
+                    source_position: position,
+                    direction: None,
+                    source_block: BlockId::AIR,
+                };
+                stack.stage(&world, std::iter::once(update));
+                stack.next_effective(&world).is_none()
+            })
+        };
+
+        let _guard = CascadeGuard;
+        PENDING_UPDATES.with_borrow_mut(|stack| {
+            stack.running = true;
+            let changes = world.block_changes.load(Ordering::Acquire);
+            stack.settled.restart(changes);
+        });
+        assert!(!is_skipped());
+        settle(&world, &position);
+        assert!(is_skipped());
+
+        let power = Block::REDSTONE_BLOCK.default_state.id;
+        chunk.set_block_absolute_y(5, 64, 4, power);
+        world.register_block_change(beside, power);
+        assert!(!is_skipped());
     }
 
     #[test]
