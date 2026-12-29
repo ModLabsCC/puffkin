@@ -13,6 +13,8 @@ use serde::de::{Deserializer, Error};
 use serde_json::{Map, Value};
 use tracing::error;
 
+use super::tag_loader::full_id;
+
 pub(super) const REGISTRY: &str = "minecraft:dimension_type";
 
 /// `DimensionType.Y_SIZE`, the most blocks a dimension can be high.
@@ -146,9 +148,7 @@ fn read(name: &str, definition: Value) -> Result<Dimension, String> {
         monster_spawn_light_level: definition.monster_spawn_light_level,
         monster_spawn_block_light_limit: definition.monster_spawn_block_light_limit,
         timelines: timelines.map(leak),
-        default_clock: definition
-            .default_clock
-            .map(|clock| leak(&namespaced(&clock))),
+        default_clock: definition.default_clock.map(|clock| leak(&full_id(&clock))),
         skybox: definition.skybox.unwrap_or(Skybox::Overworld),
         ..Dimension::OVERWORLD
     };
@@ -174,14 +174,6 @@ pub(super) fn with_height(
 
 fn leak(name: &str) -> &'static str {
     Box::leak(name.into())
-}
-
-fn namespaced(name: &str) -> String {
-    if name.contains(':') {
-        name.to_owned()
-    } else {
-        format!("minecraft:{name}")
-    }
 }
 
 /// The limits of the codec and those of the `DimensionType` constructor.
@@ -225,7 +217,7 @@ fn check(definition: &Definition) -> Result<(), String> {
 /// A tag with `#`, a block or a list of blocks.
 fn infiniburn(value: &Value) -> Result<Infiniburn, String> {
     if let Some(tag) = value.as_str().and_then(|name| name.strip_prefix('#')) {
-        return Ok(Infiniburn::Tag(leak(&namespaced(tag))));
+        return Ok(Infiniburn::Tag(leak(&full_id(tag))));
     }
     let blocks = match value {
         Value::Array(blocks) => blocks.as_slice(),

@@ -16,6 +16,7 @@ use crate::{
 /// `FluidState.isFull`
 const FULL_FLUID_LEVEL: i16 = 8;
 
+#[derive(Debug)]
 pub struct GeodeFeature {
     /* Block settings */
     pub filling_provider: crate::generation::block_state_provider::BlockStateProvider,

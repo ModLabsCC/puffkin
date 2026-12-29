@@ -3,6 +3,7 @@ use puffkin_util::{math::position::BlockPos, random::RandomGenerator};
 use crate::generation::feature::features::ore::OreTarget;
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct ReplaceSingleBlockFeature {
     pub targets: Vec<OreTarget>,
 }

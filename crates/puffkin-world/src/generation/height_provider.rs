@@ -1,15 +1,19 @@
 use std::num::NonZero;
 
 use puffkin_util::{
+    math::pool::{Pool, Weighted},
     random::{RandomGenerator, RandomImpl},
     y_offset::YOffset,
 };
 use tracing::warn;
 
+#[derive(Debug)]
 pub enum HeightProvider {
     Uniform(UniformHeightProvider),
     Trapezoid(TrapezoidHeightProvider),
+    BiasedToBottom(BiasedToBottomHeightProvider),
     VeryBiasedToBottom(VeryBiasedToBottomHeightProvider),
+    WeightedList(Vec<Weighted<Self>>),
 }
 
 impl HeightProvider {
@@ -17,11 +21,42 @@ impl HeightProvider {
         match self {
             Self::Uniform(provider) => provider.get(random, min_y, height),
             Self::Trapezoid(provider) => provider.get(random, min_y, height),
+            Self::BiasedToBottom(provider) => provider.get(random, min_y, height),
             Self::VeryBiasedToBottom(provider) => provider.get(random, min_y, height),
+            Self::WeightedList(distribution) => Pool::get(distribution, random)
+                .map_or(i32::from(min_y), |provider| {
+                    provider.get(random, min_y, height)
+                }),
         }
     }
 }
 
+#[derive(Debug)]
+pub struct BiasedToBottomHeightProvider {
+    pub min_inclusive: YOffset,
+    pub max_inclusive: YOffset,
+    pub inner: i32,
+}
+
+impl BiasedToBottomHeightProvider {
+    pub fn get(&self, random: &mut RandomGenerator, min_y: i16, height: u16) -> i32 {
+        let min = self.min_inclusive.get_y(min_y, height);
+        let max = self.max_inclusive.get_y(min_y, height);
+        let range = (max - min + 1).saturating_sub(self.inner);
+        if range <= 0 {
+            warn!(
+                "Empty height range: min={min}, max={max}, inner={}",
+                self.inner
+            );
+            return min;
+        }
+
+        let limit = random.next_bounded_i32(range);
+        random.next_bounded_i32(limit + self.inner) + min
+    }
+}
+
+#[derive(Debug)]
 pub struct VeryBiasedToBottomHeightProvider {
     pub min_inclusive: YOffset,
     pub max_inclusive: YOffset,
@@ -45,6 +80,7 @@ impl VeryBiasedToBottomHeightProvider {
     }
 }
 
+#[derive(Debug)]
 pub struct UniformHeightProvider {
     pub min_inclusive: YOffset,
     pub max_inclusive: YOffset,
@@ -64,6 +100,7 @@ impl UniformHeightProvider {
     }
 }
 
+#[derive(Debug)]
 pub struct TrapezoidHeightProvider {
     pub min_inclusive: YOffset,
     pub max_inclusive: YOffset,

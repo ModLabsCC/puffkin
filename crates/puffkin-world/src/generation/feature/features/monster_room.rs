@@ -15,6 +15,7 @@ const DUNGEON_MOBS: [&str; 4] = [
     "minecraft:spider",
 ];
 
+#[derive(Debug)]
 pub struct DungeonFeature;
 
 impl DungeonFeature {

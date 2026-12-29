@@ -11,6 +11,7 @@ const UNCLUSTERED_REACH: i32 = 8;
 const CLUSTERED_SIZE: i32 = 50;
 const UNCLUSTERED_SIZE: i32 = 15;
 
+#[derive(Debug)]
 pub struct BasaltColumnsFeature {
     pub height: IntProvider,
     pub reach: IntProvider,

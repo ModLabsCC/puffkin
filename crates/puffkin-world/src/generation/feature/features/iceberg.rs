@@ -8,6 +8,7 @@ use puffkin_util::{
 
 use crate::{block::BlockStateCodec, generation::proto_chunk::GenerationCache};
 
+#[derive(Debug)]
 pub struct IcebergFeature {
     pub main_block: BlockStateCodec,
 }

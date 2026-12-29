@@ -4,6 +4,7 @@ use super::GrowingTree;
 use crate::generation::feature::features::tree::FoliageAttachment;
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct RandomSpreadFoliagePlacer {
     pub foliage_height: IntProvider,
     pub leaf_placement_attempts: i32,

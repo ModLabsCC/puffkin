@@ -254,11 +254,8 @@ fn extract_u8_array(
                     puffkin_nbt::tag::NbtTag::Int(x) => *x as u8,
                     puffkin_nbt::tag::NbtTag::Short(x) => *x as u8,
                     puffkin_nbt::tag::NbtTag::String(s) => {
-                        let name = s.strip_prefix("minecraft:").unwrap_or(s);
-                        if let Some(biome) = puffkin_data::biome::Biome::from_name(name) {
+                        if let Some(biome) = Biome::from_name(s) {
                             biome.id
-                        } else if let Some(custom) = crate::biome::custom::id(s) {
-                            custom
                         } else if s.contains(':') {
                             return Err(ChunkParsingError::MissingCustomBiome(Box::from(
                                 s.as_ref(),
@@ -323,16 +320,11 @@ fn biome_compound(
         .palette
         .iter()
         .map(|&val| {
-            if let Some(custom) = biome_name(val) {
-                return NbtTag::String(custom);
-            }
-            let name = puffkin_data::biome::Biome::from_id(val).map_or("plains", |b| b.registry_id);
-            let full_name = if name.starts_with("minecraft:") {
-                name.to_string()
-            } else {
-                format!("minecraft:{name}")
-            };
-            NbtTag::String(full_name.into())
+            let name = biome_name(val).unwrap_or_else(|| {
+                let biome = Biome::from_id(val).unwrap_or(&Biome::PLAINS);
+                biome.full_name().into()
+            });
+            NbtTag::String(name)
         })
         .collect();
     b_comp.put_list("palette", biome_palette_tags);
@@ -622,8 +614,7 @@ fn read_pump_v4_biome_table(
     let mut next_custom_id = u8::MAX;
     for _ in 0..count {
         let name = read_pump_str(buf, "biome name")?;
-        let key = name.strip_prefix("minecraft:").unwrap_or(name);
-        let id = if let Some(biome) = Biome::from_name(key) {
+        let id = if let Some(biome) = Biome::from_name(name) {
             biome.id
         } else {
             while Biome::from_id(next_custom_id).is_some() && next_custom_id > 0 {
@@ -817,9 +808,7 @@ impl ChunkData {
         position: Vector2<i32>,
     ) -> Result<Self, ChunkParsingError> {
         if chunk_data.starts_with(&pump::PUMP_CHUNK_MAGIC) {
-            return Self::decode_pump(chunk_data, position, |_, name| {
-                crate::biome::custom::id(name)
-            });
+            return Self::decode_pump(chunk_data, position, |_, _| None);
         }
 
         let mut root_tag = Self::read_nbt(chunk_data)?;
@@ -1132,13 +1121,13 @@ impl ChunkData {
     }
 
     pub fn internal_to_bytes(&self) -> Result<Bytes, ChunkSerializingError> {
-        self.to_anvil_bytes(crate::biome::custom::name)
+        self.to_anvil_bytes(|_| None)
     }
 
     #[allow(clippy::too_many_lines)]
     fn to_anvil_bytes(
         &self,
-        biome_name: impl Fn(u8) -> Option<Box<str>>,
+        unknown_biome_name: impl Fn(u8) -> Option<Box<str>>,
     ) -> Result<Bytes, ChunkSerializingError> {
         use puffkin_nbt::tag::NbtTag;
 
@@ -1283,19 +1272,19 @@ impl ChunkData {
             if let Some(block_biomes) = block_biomes {
                 section_comp.put_compound(
                     "biomes",
-                    biome_compound(block_biomes[i].to_disk_nbt(), &biome_name),
+                    biome_compound(block_biomes[i].to_disk_nbt(), &unknown_biome_name),
                 );
                 // Vanilla saves the noise biomes too while a chunk is still generating, and
                 // ignores them in a full one. Here they also mark the chunk as per-block when
                 // every section has a single biome, which reads the same in both layouts.
                 section_comp.put_compound(
                     "noise_biomes",
-                    biome_compound(biome_lock[i].to_disk_nbt(), &biome_name),
+                    biome_compound(biome_lock[i].to_disk_nbt(), &unknown_biome_name),
                 );
             } else {
                 section_comp.put_compound(
                     "biomes",
-                    biome_compound(biome_lock[i].to_disk_nbt(), &biome_name),
+                    biome_compound(biome_lock[i].to_disk_nbt(), &unknown_biome_name),
                 );
             }
 
@@ -1378,13 +1367,13 @@ impl ChunkData {
     }
 
     pub fn internal_to_pump_bytes(&self) -> Result<Bytes, ChunkSerializingError> {
-        self.to_pump_bytes_with_custom_biomes(crate::biome::custom::name)
+        self.to_pump_bytes_with_unknown_biomes(|_| None)
     }
 
     #[allow(clippy::too_many_lines)]
-    fn to_pump_bytes_with_custom_biomes(
+    fn to_pump_bytes_with_unknown_biomes(
         &self,
-        custom_biome_name: impl Fn(u8) -> Option<Box<str>>,
+        unknown_biome_name: impl Fn(u8) -> Option<Box<str>>,
     ) -> Result<Bytes, ChunkSerializingError> {
         let is_light_correct = self.light_populated.load(Ordering::Relaxed);
         let block_entities_nbt = {
@@ -1440,7 +1429,7 @@ impl ChunkData {
                     block_biomes,
                     &biome_lock,
                     section_coords::block_to_section(self.section.min_y),
-                    &custom_biome_name,
+                    &unknown_biome_name,
                 ),
             );
         }
@@ -1559,16 +1548,14 @@ impl ChunkData {
 
         out.put_u16(biome_table.len() as u16);
         for biome_id in biome_table {
-            if let Some(biome) = Biome::from_id(biome_id) {
-                write_pump_resource_location(&mut out, biome.registry_id);
-            } else if let Some(name) = custom_biome_name(biome_id) {
-                if name.len() > PUMP_MAX_STRING_BYTES {
-                    return Err(ChunkSerializingError::BiomeNameTooLong(biome_id));
-                }
-                write_pump_str(&mut out, &name);
-            } else {
-                write_pump_resource_location(&mut out, "plains");
+            let name = unknown_biome_name(biome_id).unwrap_or_else(|| {
+                let biome = Biome::from_id(biome_id).unwrap_or(&Biome::PLAINS);
+                biome.full_name().into()
+            });
+            if name.len() > PUMP_MAX_STRING_BYTES {
+                return Err(ChunkSerializingError::BiomeNameTooLong(biome_id));
             }
+            write_pump_str(&mut out, &name);
         }
 
         out.put_u16(block_tick_table.len() as u16);
@@ -1647,9 +1634,7 @@ impl ChunkData {
         chunk_data: &[u8],
         position: Vector2<i32>,
     ) -> Result<Self, ChunkParsingError> {
-        let mut chunk = Self::decode_pump(chunk_data, position, |_, name| {
-            crate::biome::custom::id(name)
-        })?;
+        let mut chunk = Self::decode_pump(chunk_data, position, |_, _| None)?;
         // Done here and not in `decode_pump`, which the converters also call.
         chunk.restore_block_biomes()?;
         Ok(chunk)
@@ -1684,7 +1669,7 @@ impl ChunkData {
         })
         .map_err(ChunkReadingError::ParsingError)?;
         chunk
-            .to_pump_bytes_with_custom_biomes(|id| names.get(&id).cloned())
+            .to_pump_bytes_with_unknown_biomes(|id| names.get(&id).cloned())
             .map_err(Into::into)
     }
 
@@ -2782,10 +2767,8 @@ mod tests {
     /// How a build that predates per-block biomes sees a pump chunk: the noise biomes, and the
     /// tag as one more preserved tag it saves back untouched. `decode_pump` reads the same way.
     fn loaded_by_an_older_build(pump: &Bytes) -> ChunkData {
-        let chunk = ChunkData::decode_pump(pump, Vector2::new(0, 0), |_, name| {
-            crate::biome::custom::id(name)
-        })
-        .expect("an older build reads the chunk");
+        let chunk = ChunkData::decode_pump(pump, Vector2::new(0, 0), |_, _| None)
+            .expect("an older build reads the chunk");
         assert_eq!(
             chunk.section.get_block_biome(5, chunk.section.min_y, 0),
             None
@@ -2966,11 +2949,8 @@ mod tests {
     /// The tag names its biomes, so one that a plugin registers comes back as well.
     #[test]
     fn block_biomes_keep_a_custom_biome_by_name() {
-        use crate::biome::custom;
-
         let id = 247;
-        let name = "puffkin_test:block_biome_tag";
-        custom::register(id, name);
+        crate::biome::add_biome(id, "puffkin_test:block_biome_tag");
         let chunk = per_block_chunk();
         if let Some(sections) = chunk.section.block_biome_sections.write().unwrap().as_mut() {
             sections[0].set(9, 0, 0, id);
@@ -3179,12 +3159,10 @@ mod tests {
 
     #[test]
     fn pump_biomes_resolve_by_name_when_raw_ids_change() {
-        use crate::biome::custom;
-
         let old_id = 245;
         let new_id = 246;
         let name = "puffkin_test:pump_saved_biome";
-        custom::register(old_id, name);
+        crate::biome::add_biome(old_id, name);
         let chunk = ChunkData::empty(0, 0);
         {
             let mut sections = chunk.section.biome_sections.write().unwrap();
@@ -3195,7 +3173,7 @@ mod tests {
 
         let bytes = chunk.internal_to_pump_bytes().expect("chunk saves");
         assert_eq!(bytes[4], PUMP_CHUNK_VERSION);
-        custom::register(old_id, "puffkin_test:pump_reused_biome_id");
+        crate::biome::add_biome(old_id, "puffkin_test:pump_reused_biome_id");
         assert!(matches!(
             ChunkData::internal_from_pump_bytes(&bytes, Vector2::new(0, 0)),
             Err(ChunkParsingError::MissingCustomBiome(missing)) if &*missing == name
@@ -3203,7 +3181,7 @@ mod tests {
 
         let converted = ChunkData::pump_to_anvil_bytes(&bytes, Vector2::new(0, 0))
             .expect("offline conversion preserves unregistered biomes");
-        custom::register(new_id, name);
+        crate::biome::add_biome(new_id, name);
         let anvil = ChunkData::internal_from_bytes(&converted, Vector2::new(0, 0))
             .expect("converted chunk loads under the new registry");
         assert_eq!(
@@ -3427,7 +3405,7 @@ mod tests {
 
     #[test]
     fn extract_u8_array_resolves_runtime_biome_names() {
-        crate::biome::custom::register(250, "puffkin_test:custom_biome");
+        crate::biome::add_biome(250, "puffkin_test:custom_biome");
         let list_tag = NbtTag::List(vec![NbtTag::String(
             "puffkin_test:custom_biome".to_string().into(),
         )]);

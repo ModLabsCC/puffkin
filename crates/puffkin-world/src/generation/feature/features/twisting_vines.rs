@@ -6,6 +6,7 @@ use puffkin_util::{
 
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct TwistingVinesFeature {
     pub spread_width: i32,
     pub spread_height: i32,

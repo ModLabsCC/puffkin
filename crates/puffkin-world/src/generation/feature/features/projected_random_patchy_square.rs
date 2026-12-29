@@ -11,6 +11,7 @@ use crate::{
     world::WorldPortalExt,
 };
 
+#[derive(Debug)]
 pub struct ProjectedRandomPatchySquareFeature {
     pub block: BlockStateProvider,
     pub project_through: BlockPredicate,

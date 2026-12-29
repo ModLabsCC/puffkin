@@ -1,4 +1,5 @@
 pub mod advancement_loader;
+mod biome_loader;
 pub mod context_provider_loader;
 pub mod damage_type_loader;
 mod dimension_type;
@@ -52,6 +53,7 @@ use crate::server::Server;
 use crate::server::recipe::RecipeManager;
 use crate::world::loot::LootTableHandle;
 
+use self::biome_loader::WorldgenDefinitions;
 use self::context_provider_loader::ContextProviderRegistry;
 use self::damage_type_loader::{DamageTypeDefinition, DamageTypeEntry, DamageTypeRegistry};
 use self::dynamic_registry_loader::Definitions;
@@ -499,6 +501,7 @@ impl DatapackManager {
                     .entry(dimension_type::REGISTRY.to_owned())
                     .or_default(),
             ),
+            worldgen: WorldgenDefinitions::take(&mut definitions),
         };
         // Enchantments name these, and clients leave over a tag they do not get.
         let mut tags = pack_tags.resolve_built_in_elements(&self.dynamic_registry_manager);
@@ -989,6 +992,19 @@ impl DatapackManager {
             .get_registry_entries(registry_id)
     }
 
+    /// Adds a biome, written like in a data pack, until the server stops, and returns its raw id.
+    /// Its features have to be in a data pack already.
+    pub fn register_biome(
+        &self,
+        name: &str,
+        definition: &serde_json::Value,
+    ) -> Result<u8, dynamic_registry_manager::RegisterEntryError> {
+        self.dynamic_registry_manager
+            .register_biome(name, definition)
+    }
+
+    /// Adds an entry for clients. The server itself only learns the name of a biome from this, see
+    /// [`Self::register_biome`].
     pub fn register_dynamic_registry_entry(
         &self,
         registry_id: &str,

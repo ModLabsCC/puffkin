@@ -10,7 +10,7 @@ use puffkin_nbt::deserializer::{NbtReadHelperJava, NbtStreamReader};
 use puffkin_nbt::tag::NbtTag;
 use serde_json::Value;
 
-use super::{dimension_type, enchantment_loader};
+use super::{biome_loader, dimension_type, enchantment_loader};
 
 pub const DYNAMIC_REGISTRIES: &[(&str, &[&str])] = &[
     ("minecraft:wolf_variant", &["wolf_variant", "wolf_variants"]),
@@ -229,10 +229,15 @@ pub const DYNAMIC_REGISTRIES: &[(&str, &[&str])] = &[
 ];
 
 /// The registries whose entries the server itself uses, besides handing them to clients.
-const DEFINED_REGISTRIES: [&str; 3] = [
+const DEFINED_REGISTRIES: [&str; 8] = [
     "minecraft:dimension",
     dimension_type::REGISTRY,
     enchantment_loader::REGISTRY,
+    biome_loader::REGISTRY,
+    biome_loader::FEATURE_REGISTRY,
+    biome_loader::PLACED_FEATURE_REGISTRY,
+    biome_loader::BLOCK_STATE_PROVIDER_REGISTRY,
+    biome_loader::CARVER_REGISTRY,
 ];
 
 /// The JSON of the entries of these registries.

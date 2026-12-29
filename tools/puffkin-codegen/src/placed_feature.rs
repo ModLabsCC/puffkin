@@ -1,3 +1,4 @@
+use crate::configured_feature::value_to_block_list;
 use heck::ToPascalCase;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
@@ -58,6 +59,8 @@ pub fn build_enum() -> TokenStream {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub enum PlacedFeature {
             #(#variants)*
+            #[doc = " One that a data pack adds."]
+            Added(u16),
         }
 
         impl PlacedFeature {
@@ -65,18 +68,20 @@ pub fn build_enum() -> TokenStream {
                 let name = name.strip_prefix("minecraft:").unwrap_or(name);
                 match name {
                     #(#from_name_arms)*
-                    _ => None,
+                    _ => crate::added_feature::PLACED.id(name).map(Self::Added),
                 }
             }
 
-            pub const fn to_name(&self) -> &'static str {
+            pub fn to_name(&self) -> &'static str {
                 match self {
                     #(#to_name_arms)*
+                    Self::Added(id) => crate::added_feature::PLACED.name(*id),
                 }
             }
 
+            /// The names of the features that are built in.
             #[must_use]
-            pub const fn all_names() -> &'static [&'static str] {
+            pub const fn built_in_names() -> &'static [&'static str] {
                 &[#(#all_names_tokens),*]
             }
         }
@@ -104,7 +109,7 @@ pub fn build() -> TokenStream {
             use crate::generation::block_predicate::{
                 AllOfBlockPredicate, AnyOfBlockPredicate, BlockPredicate,
                 HasSturdyFacePredicate, InsideWorldBoundsBlockPredicate,
-                MatchingBlockTagPredicate, MatchingBlocksBlockPredicate, MatchingBlocksWrapper,
+                MatchingBlockTagPredicate, MatchingBlocksBlockPredicate,
                 MatchingFluidsBlockPredicate, NotBlockPredicate, OffsetBlocksBlockPredicate,
                 ReplaceableBlockPredicate, SolidBlockPredicate, WouldSurviveBlockPredicate,
                 HeightRangeBlockPredicate, BelowHeightmapBlockPredicate,
@@ -386,27 +391,12 @@ pub fn value_to_placement_modifier(v: &Value) -> TokenStream {
 /// # Returns
 /// A `BlockPredicate` variant token stream, or `compile_error!` for unknown types.
 pub fn value_to_block_predicate(v: &Value) -> TokenStream {
-    // Handle bare string values: "#minecraft:some_tag" is a block-tag predicate,
-    // "true" (or any non-# string) is AlwaysTrue.
-    if let Some(s) = v.as_str() {
-        if let Some(tag) = s.strip_prefix('#') {
-            let tag_ident = quote::format_ident!("{}", tag.to_uppercase().replace([':', '-'], "_"));
-            return quote! {
-                BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
-                    offset: OffsetBlocksBlockPredicate { offset: None },
-                    tag: puffkin_data::tag::Block::#tag_ident,
-                })
-            };
-        }
-        return quote! { BlockPredicate::AlwaysTrue };
-    }
-
     let type_str = v["type"].as_str().unwrap_or("");
     match type_str {
         "minecraft:true" | "" => quote! { BlockPredicate::AlwaysTrue },
         "minecraft:matching_blocks" => {
             let offset = value_to_offset_predicate(&v["offset"]);
-            let blocks = value_to_matching_blocks_wrapper(&v["blocks"]);
+            let blocks = value_to_block_list(&v["blocks"]);
             quote! {
                 BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                     offset: #offset,
@@ -421,17 +411,29 @@ pub fn value_to_block_predicate(v: &Value) -> TokenStream {
             quote! {
                 BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                     offset: #offset,
-                    tag: puffkin_data::tag::Block::#tag_ident,
+                    tag: puffkin_data::loaded_tags::HolderSet::Tag(&puffkin_data::tag::Block::#tag_ident),
                 })
             }
         }
         "minecraft:matching_fluids" => {
             let offset = value_to_offset_predicate(&v["offset"]);
-            let fluids = value_to_matching_blocks_wrapper(&v["fluids"]);
+            let fluids = value_to_fluid_list(&v["fluids"]);
+            let source = match v["state"].as_object() {
+                None => quote! { None },
+                Some(properties) => {
+                    assert!(
+                        properties.keys().eq(["source"]),
+                        "unknown fluid properties: {properties:?}"
+                    );
+                    let is_source = properties["source"] == "true";
+                    quote! { Some(#is_source) }
+                }
+            };
             quote! {
                 BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                     offset: #offset,
                     fluids: #fluids,
+                    source: #source,
                 })
             }
         }
@@ -787,27 +789,18 @@ fn value_to_offset_predicate(v: &Value) -> TokenStream {
     }
 }
 
-/// Converts a blocks/fluids JSON value into a `MatchingBlocksWrapper` token stream.
-///
-/// # Arguments
-/// - `v` – Either a single string (one block/fluid name) or an array of strings.
-///
-/// # Returns
-/// `MatchingBlocksWrapper::Single(…)` or `MatchingBlocksWrapper::Multiple(…)`.
-fn value_to_matching_blocks_wrapper(v: &Value) -> TokenStream {
-    match v {
-        Value::String(s) => {
-            quote! { MatchingBlocksWrapper::Single(#s.to_string()) }
-        }
-        Value::Array(arr) => {
-            let items: Vec<TokenStream> = arr
-                .iter()
-                .filter_map(|s| s.as_str().map(|s| quote! { #s.to_string() }))
-                .collect();
-            quote! { MatchingBlocksWrapper::Multiple(vec![#(#items),*]) }
-        }
-        _ => quote! { MatchingBlocksWrapper::Single(String::new()) },
-    }
+/// The fluids of a `matching_fluids` predicate, which vanilla gives by one or more names.
+fn value_to_fluid_list(v: &Value) -> TokenStream {
+    let names = v
+        .as_array()
+        .map_or_else(|| vec![v], |names| names.iter().collect());
+    let fluids = names.into_iter().map(|name| {
+        let name = name.as_str().expect("fluids must be given by their names");
+        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+        let ident = format_ident!("{}", name.to_uppercase());
+        quote! { puffkin_data::fluid::Fluid::#ident.id }
+    });
+    quote! { const { puffkin_data::loaded_tags::HolderSet::Direct(&[#(#fluids),*]) } }
 }
 
 /// Converts a block-state JSON object into a `BlockStateCodec` token stream.

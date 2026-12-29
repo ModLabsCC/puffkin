@@ -6,6 +6,7 @@ use puffkin_util::{
 
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct DeltaFeatureFeature {
     pub contents: &'static BlockState,
     pub rim: &'static BlockState,

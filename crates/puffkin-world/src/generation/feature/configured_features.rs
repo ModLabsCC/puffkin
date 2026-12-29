@@ -1,8 +1,3 @@
-use std::{
-    collections::{HashMap, HashSet},
-    sync::LazyLock,
-};
-
 use puffkin_util::{math::position::BlockPos, random::RandomGenerator};
 
 use super::features::{
@@ -75,26 +70,27 @@ use super::features::{
     weeping_vines::WeepingVinesFeature,
     weighted_random_selector::WeightedRandomFeature,
 };
+use super::registry::FeatureRegistry;
+use crate::generation::block_state_provider::BlockStateProvider;
 use crate::generation::proto_chunk::GenerationCache;
 use crate::world::WorldPortalExt;
 
-pub static CONFIGURED_FEATURES: LazyLock<
-    HashMap<puffkin_data::configured_feature::ConfiguredFeature, ConfiguredFeature>,
-> = LazyLock::new(build_configured_features);
+pub static CONFIGURED_FEATURES: FeatureRegistry<
+    puffkin_data::configured_feature::ConfiguredFeature,
+    ConfiguredFeature,
+> = FeatureRegistry::new(build_configured_features);
 
-pub static BONE_MEAL_FEATURES: LazyLock<
-    HashSet<puffkin_data::configured_feature::ConfiguredFeature>,
-> = LazyLock::new(|| {
+/// Whether bone meal on grass can place it, when it is in the biome.
+#[must_use]
+pub fn spawns_from_bone_meal(key: puffkin_data::configured_feature::ConfiguredFeature) -> bool {
     puffkin_data::tag::get_tag_values(
         puffkin_data::tag::RegistryKey::WorldgenConfiguredFeature,
         "minecraft:can_spawn_from_bone_meal",
     )
-    .unwrap_or_default()
-    .iter()
-    .filter_map(puffkin_data::configured_feature::ConfiguredFeature::from_name)
-    .collect()
-});
+    .is_some_and(|names| names.contains(key.to_name()))
+}
 
+#[derive(Debug)]
 pub enum ConfiguredFeature {
     NoOp,
     Tree(Box<TreeFeature>),
@@ -520,7 +516,8 @@ include!("../../../../puffkin-data/src/generated/configured_features_generated.r
 
 #[cfg(test)]
 mod tests {
-    use super::{BONE_MEAL_FEATURES, CONFIGURED_FEATURES, ConfiguredFeature};
+    use super::{CONFIGURED_FEATURES, ConfiguredFeature, spawns_from_bone_meal};
+    use puffkin_data::configured_feature::ConfiguredFeature as Key;
     use puffkin_util::{
         math::position::BlockPos,
         random::{RandomGenerator, xoroshiro128::Xoroshiro},
@@ -528,9 +525,14 @@ mod tests {
 
     #[test]
     fn bonemeal_feature_tag_resolves_to_placeable_blocks() {
-        assert_eq!(BONE_MEAL_FEATURES.len(), 8);
+        let features: Vec<_> = Key::built_in_names()
+            .iter()
+            .filter_map(|name| Key::from_name(name))
+            .filter(|key| spawns_from_bone_meal(*key))
+            .collect();
+        assert_eq!(features.len(), 8);
         let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(0));
-        for key in BONE_MEAL_FEATURES.iter() {
+        for key in &features {
             let Some(ConfiguredFeature::SimpleBlock(feature)) = CONFIGURED_FEATURES.get(key) else {
                 panic!("bonemeal feature {key:?} must place a block");
             };

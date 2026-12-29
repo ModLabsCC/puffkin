@@ -1,19 +1,21 @@
 use super::java_hash_set::JavaBlockPosHashSet;
 
+use puffkin_data::loaded_tags::HolderSet;
 use puffkin_util::{
     math::{position::BlockPos, vector3::Vector3, vertical_surface_type::VerticalSurfaceType},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::generation::block_predicate::BlockPredicate;
 use crate::generation::block_state_provider::BlockStateProvider;
+use crate::generation::feature::placed_features::PlacedFeatureWrapper;
 use crate::generation::proto_chunk::GenerationCache;
 use crate::world::WorldPortalExt;
 
+#[derive(Debug)]
 pub struct VegetationPatchFeature {
-    pub replaceable: BlockPredicate,
+    pub replaceable: HolderSet,
     pub ground_state: BlockStateProvider,
-    pub vegetation_feature: Box<crate::generation::feature::placed_features::PlacedFeature>,
+    pub vegetation_feature: Box<PlacedFeatureWrapper>,
     pub surface: VerticalSurfaceType,
     pub depth: puffkin_util::math::int_provider::IntProvider,
     pub extra_bottom_block_chance: f32,
@@ -82,7 +84,7 @@ impl VegetationPatchFeature {
         block_registry: &dyn WorldPortalExt,
         random: &mut RandomGenerator,
         origin: BlockPos,
-        replaceable: &BlockPredicate,
+        replaceable: &HolderSet,
         x_radius: i32,
         z_radius: i32,
     ) -> JavaBlockPosHashSet {
@@ -167,7 +169,7 @@ impl VegetationPatchFeature {
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        replaceable: &BlockPredicate,
+        replaceable: &HolderSet,
         random: &mut RandomGenerator,
         mut below_pos: BlockPos,
         depth: i32,
@@ -182,7 +184,7 @@ impl VegetationPatchFeature {
             let below_block_id = below_state_raw.to_block_id();
 
             if state_block_id != below_block_id {
-                if !replaceable.test(block_registry, chunk, &below_pos) {
+                if !replaceable.contains(below_block_id.as_u16()) {
                     return i != 0;
                 }
 

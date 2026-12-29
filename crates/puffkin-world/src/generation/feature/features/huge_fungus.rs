@@ -10,6 +10,7 @@ use crate::{
     world::WorldPortalExt,
 };
 
+#[derive(Debug)]
 pub struct HugeFungusFeature {
     pub valid_base_block: &'static BlockState,
     pub stem_state: &'static BlockState,

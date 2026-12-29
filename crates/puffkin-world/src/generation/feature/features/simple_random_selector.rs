@@ -4,10 +4,11 @@ use puffkin_util::{
 };
 
 use crate::generation::proto_chunk::GenerationCache;
-use crate::{generation::feature::placed_features::PlacedFeature, world::WorldPortalExt};
+use crate::{generation::feature::placed_features::PlacedFeatureWrapper, world::WorldPortalExt};
 
+#[derive(Debug)]
 pub struct SimpleRandomFeature {
-    pub features: Vec<PlacedFeature>,
+    pub features: Vec<PlacedFeatureWrapper>,
 }
 
 impl SimpleRandomFeature {

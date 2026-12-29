@@ -369,7 +369,8 @@ interface server {
         /// Registers a custom biome in `minecraft:worldgen/biome` and returns its network biome ID (`u8`).
         /// Clients receive the biome via `RegistryData` during configuration, so this fails once any
         /// player has joined. At 256 biomes, existing custom IDs can still be updated,
-        /// but adding a new ID fails.
+        /// but adding a new ID fails. A biome of the plugin's data pack can also have mobs, features,
+        /// carvers, music and sounds.
         @since(version = 0.2.1)
         register-custom-biome: func(config: custom-biome-config) -> result<u8, string>;
 

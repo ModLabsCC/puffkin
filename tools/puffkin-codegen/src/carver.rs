@@ -23,9 +23,11 @@ pub fn build() -> TokenStream {
     }
 
     let mut carver_instances = Vec::new();
+    let mut carver_arms = Vec::new();
 
     for (name, data) in carvers {
         let variant_name = format_ident!("{}", name.to_uppercase());
+        carver_arms.push(quote! { #name => Some(&#variant_name), });
         let carver_type = data["type"].as_str().unwrap_or("");
 
         let prob = data["probability"].as_f64().unwrap_or(0.0) as f32;
@@ -200,6 +202,17 @@ pub fn build() -> TokenStream {
             pub probability: f32,
             pub y: HeightProvider,
             pub additional: CarverAdditionalConfig,
+        }
+
+        impl CarverConfig {
+            /// Vanilla's carver with this name, which has no namespace.
+            #[must_use]
+            pub fn built_in(name: &str) -> Option<&'static Self> {
+                match name {
+                    #(#carver_arms)*
+                    _ => None,
+                }
+            }
         }
 
         use super::*;

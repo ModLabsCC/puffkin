@@ -10,6 +10,7 @@ use crate::{
     world::WorldPortalExt,
 };
 
+#[derive(Debug)]
 pub struct BlockColumnFeature {
     pub layers: Vec<Layer>,
     pub direction: BlockDirection,
@@ -17,6 +18,7 @@ pub struct BlockColumnFeature {
     pub prioritize_tip: bool,
 }
 
+#[derive(Debug)]
 pub struct Layer {
     pub height: IntProvider,
     pub provider: BlockStateProvider,

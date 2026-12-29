@@ -7,6 +7,7 @@ use puffkin_util::{
 use crate::generation::proto_chunk::GenerationCache;
 use crate::{generation::block_state_provider::BlockStateProvider, world::WorldPortalExt};
 
+#[derive(Debug)]
 pub struct NetherForestVegetationFeature {
     pub state_provider: BlockStateProvider,
     pub spread_width: i32,

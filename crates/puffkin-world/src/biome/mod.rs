@@ -13,8 +13,18 @@ use puffkin_util::with_avx2;
 
 use crate::generation::noise::router::multi_noise_sampler::MultiNoiseSampler;
 use crate::world_info::BiomeSource;
+
+/// Adds a biome with the content of the plains.
+#[cfg(test)]
+pub(crate) fn add_biome(id: u8, registry_id: &'static str) {
+    puffkin_data::custom_biome::add(Biome {
+        id,
+        registry_id,
+        ..Biome::PLAINS
+    });
+}
+
 pub mod cached_chunk_resolver;
-pub mod custom;
 pub mod end;
 pub mod multi_noise;
 pub mod position_finder;
@@ -375,8 +385,7 @@ impl ActiveBiomeSupplier {
     pub fn check(source: &BiomeSource) -> Result<(), String> {
         let unsupported = match source {
             BiomeSource::Fixed { biome, .. } => {
-                let name = biome.strip_prefix("minecraft:").unwrap_or(biome);
-                (Biome::from_name(name).is_none()).then(|| format!("there is no biome {biome}"))
+                (Biome::from_name(biome).is_none()).then(|| format!("there is no biome {biome}"))
             }
             BiomeSource::WithPreset { preset, .. } => MultiNoiseBiomeSupplier::from_preset(preset)
                 .is_none()
@@ -394,8 +403,7 @@ impl ActiveBiomeSupplier {
     ) -> Self {
         match source {
             Some(BiomeSource::Fixed { biome, .. }) => {
-                let clean = biome.strip_prefix("minecraft:").unwrap_or(biome);
-                let resolved = puffkin_data::biome::Biome::from_name(clean)
+                let resolved = puffkin_data::biome::Biome::from_name(biome)
                     .unwrap_or(&puffkin_data::biome::Biome::PLAINS);
                 Self::Fixed(FixedBiomeSupplier::new(resolved))
             }

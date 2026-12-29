@@ -7,6 +7,7 @@ use puffkin_util::random::{RandomGenerator, RandomImpl};
 use super::{FoliageAttachment, GrowingTree};
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct PoplarTrunkPlacer {
     pub trunk_height_above_branches: IntProvider,
     pub branch_amount: IntProvider,

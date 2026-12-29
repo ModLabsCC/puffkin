@@ -8,6 +8,7 @@ use crate::world::WorldPortalExt;
 
 use super::ore::{OreFeature, OreTarget};
 
+#[derive(Debug)]
 pub struct ScatteredOreFeature {
     pub size: i32,
     pub discard_chance_on_air_exposure: f32,

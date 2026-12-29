@@ -14,6 +14,7 @@ use crate::{
     world::WorldPortalExt,
 };
 
+#[derive(Debug)]
 pub struct SingleBlockPillarFeature {
     pub block: BlockStateProvider,
     pub can_replace: BlockPredicate,

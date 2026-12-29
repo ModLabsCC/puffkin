@@ -3,6 +3,7 @@ use puffkin_util::{math::position::BlockPos, random::RandomImpl};
 use super::DecoratorContext;
 use crate::generation::{block_state_provider::BlockStateProvider, proto_chunk::GenerationCache};
 
+#[derive(Debug)]
 pub struct AlterGroundTreeDecorator {
     pub provider: BlockStateProvider,
 }

@@ -9,6 +9,7 @@ use crate::{
     world::WorldPortalExt,
 };
 
+#[derive(Debug)]
 pub struct CoralClawFeature {
     pub feature: PlacedFeatureWrapper,
 }

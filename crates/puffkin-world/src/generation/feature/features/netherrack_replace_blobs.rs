@@ -7,6 +7,7 @@ use puffkin_util::{
 use crate::generation::proto_chunk::GenerationCache;
 use crate::world::WorldPortalExt;
 
+#[derive(Debug)]
 pub struct ReplaceBlobsFeature {
     pub target: &'static BlockState,
     pub state: &'static BlockState,

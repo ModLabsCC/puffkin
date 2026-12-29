@@ -7,6 +7,7 @@ use crate::generation::proto_chunk::GenerationCache;
 /// How many vines hang below the one next to a leaf at most.
 const MAX_HANGING_VINES: i32 = 4;
 
+#[derive(Debug)]
 pub struct LeavesVineTreeDecorator {
     pub probability: f32,
 }

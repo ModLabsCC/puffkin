@@ -42,13 +42,7 @@ impl FlatGenerator {
 
     #[must_use]
     pub fn new(seed: Seed, dimension: Dimension, settings: &FlatPresetSettings) -> Self {
-        let biome = Biome::from_name(
-            settings
-                .biome
-                .strip_prefix("minecraft:")
-                .unwrap_or(&settings.biome),
-        )
-        .unwrap_or(&Biome::PLAINS);
+        let biome = Biome::from_name(&settings.biome).unwrap_or(&Biome::PLAINS);
         let states: Vec<_> = settings
             .layers
             .iter()

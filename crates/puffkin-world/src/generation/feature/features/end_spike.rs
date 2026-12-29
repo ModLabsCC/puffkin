@@ -8,6 +8,7 @@ use puffkin_util::{
 use crate::generation::proto_chunk::GenerationCache;
 use crate::{generation::section_coords, world::WorldPortalExt};
 
+#[derive(Debug)]
 pub struct EndSpikeFeature {
     pub crystal_invulnerable: bool,
     pub spikes: Vec<Spike>,

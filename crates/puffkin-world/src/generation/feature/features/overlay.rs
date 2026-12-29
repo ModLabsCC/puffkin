@@ -5,6 +5,7 @@ use crate::{
     world::WorldPortalExt,
 };
 
+#[derive(Debug)]
 pub struct OverlayFeature {
     pub features: Vec<PlacedFeatureWrapper>,
 }

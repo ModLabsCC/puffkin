@@ -11,11 +11,13 @@ use crate::generation::block_state_provider::BlockStateProvider;
 use crate::generation::feature::features::tree::{GrowingTree, TreeFeature};
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct AboveRootPlacement {
     pub above_root_provider: BlockStateProvider,
     pub above_root_placement_chance: f32,
 }
 
+#[derive(Debug)]
 pub struct MangroveRootPlacement {
     pub can_grow_through: HolderSet,
     pub muddy_roots_in: HolderSet,
@@ -25,6 +27,7 @@ pub struct MangroveRootPlacement {
     pub random_skew_chance: f32,
 }
 
+#[derive(Debug)]
 pub struct MangroveRootPlacer {
     pub trunk_offset_y: IntProvider,
     pub root_provider: BlockStateProvider,

@@ -406,64 +406,45 @@ impl puffkin::plugin::server::HostServer for PluginHostState {
             return Ok(Err(e));
         }
 
-        let fmt_hex = |rgb: u32| format!("#{:06x}", rgb & 0x00FF_FFFF);
-
-        let mut effects = puffkin_nbt::compound::NbtCompound::new();
-        effects.put_string("water_color", fmt_hex(config.water_color));
-        if let Some(grass) = config.grass_color {
-            effects.put_string("grass_color", fmt_hex(grass));
+        let color = |rgb: u32| format!("#{:06x}", rgb & 0x00FF_FFFF);
+        let mut effects = serde_json::json!({ "water_color": color(config.water_color) });
+        for (key, rgb) in [
+            ("grass_color", config.grass_color),
+            ("foliage_color", config.foliage_color),
+        ] {
+            if let Some(rgb) = rgb {
+                effects[key] = color(rgb).into();
+            }
         }
-        if let Some(foliage) = config.foliage_color {
-            effects.put_string("foliage_color", fmt_hex(foliage));
+        let mut attributes =
+            serde_json::json!({ "minecraft:visual/sky_color": color(config.sky_color) });
+        for (key, rgb) in [
+            ("minecraft:visual/fog_color", config.fog_color),
+            ("minecraft:visual/water_fog_color", config.water_fog_color),
+        ] {
+            if let Some(rgb) = rgb {
+                attributes[key] = color(rgb).into();
+            }
         }
+        let definition = serde_json::json!({
+            "temperature": config.temperature,
+            "downfall": config.downfall,
+            "has_precipitation": config.has_precipitation,
+            "effects": effects,
+            "attributes": attributes,
+            "carvers": [],
+            "features": [],
+        });
 
-        let mut attributes = puffkin_nbt::compound::NbtCompound::new();
-        attributes.put_string("minecraft:visual/sky_color", fmt_hex(config.sky_color));
-        if let Some(fog) = config.fog_color {
-            attributes.put_string("minecraft:visual/fog_color", fmt_hex(fog));
-        }
-        if let Some(water_fog) = config.water_fog_color {
-            attributes.put_string("minecraft:visual/water_fog_color", fmt_hex(water_fog));
-        }
-
-        let mut root = puffkin_nbt::compound::NbtCompound::new();
-        root.put_double("temperature", f64::from(config.temperature));
-        root.put_double("downfall", f64::from(config.downfall));
-        root.put_bool("has_precipitation", config.has_precipitation);
-        root.put_compound("effects", effects);
-        root.put_compound("attributes", attributes);
-        root.put_list("carvers", Vec::new());
-        root.put_list("features", Vec::new());
-
-        let nbt_bytes = puffkin_nbt::Nbt::from(root)
-            .write_unnamed()
-            .to_vec()
-            .into_boxed_slice();
-
-        // Chunks store biomes as `u8`, so the registry cannot grow past 256 entries.
-        let raw_id = server.datapack_manager.register_dynamic_registry_entry(
-            "minecraft:worldgen/biome",
-            id,
-            nbt_bytes,
-            u32::from(u8::MAX),
-        );
-        let raw_id = match raw_id {
-            Ok(raw_id) => u8::try_from(raw_id).ok(),
+        let result = server.datapack_manager.register_biome(&id, &definition);
+        Ok(result.map_err(|error| match error {
             // Clients only receive registries once, during configuration.
-            Err(RegisterEntryError::SentToClient) => {
-                return Ok(Err(
-                    "custom biomes must be registered before any player joins".to_string(),
-                ));
+            RegisterEntryError::SentToClient => {
+                "custom biomes must be registered before any player joins".to_string()
             }
-            Err(RegisterEntryError::RawIdLimit) => None,
-            Err(RegisterEntryError::InvalidEntry) => {
-                return Ok(Err("the biome is not valid".to_string()));
-            }
-        };
-        let Some(raw_id) = raw_id else {
-            return Ok(Err("biome registry is full (256 biomes)".to_string()));
-        };
-        Ok(Ok(raw_id))
+            RegisterEntryError::RawIdLimit => "biome registry is full (256 biomes)".to_string(),
+            RegisterEntryError::InvalidEntry(reason) => reason,
+        }))
     }
 
     fn get_biome_raw_id(

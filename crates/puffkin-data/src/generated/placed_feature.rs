@@ -300,6 +300,8 @@ pub enum PlacedFeature {
     WildflowersMeadow,
     YellowPoplar,
     YellowPoplarLeafLitter,
+    #[doc = " One that a data pack adds."]
+    Added(u16),
 }
 impl PlacedFeature {
     pub fn from_name(name: &str) -> Option<Self> {
@@ -604,10 +606,10 @@ impl PlacedFeature {
             "wildflowers_meadow" => Some(Self::WildflowersMeadow),
             "yellow_poplar" => Some(Self::YellowPoplar),
             "yellow_poplar_leaf_litter" => Some(Self::YellowPoplarLeafLitter),
-            _ => None,
+            _ => crate::added_feature::PLACED.id(name).map(Self::Added),
         }
     }
-    pub const fn to_name(&self) -> &'static str {
+    pub fn to_name(&self) -> &'static str {
         match self {
             Self::Acacia => "acacia",
             Self::AcaciaChecked => "acacia_checked",
@@ -908,10 +910,12 @@ impl PlacedFeature {
             Self::WildflowersMeadow => "wildflowers_meadow",
             Self::YellowPoplar => "yellow_poplar",
             Self::YellowPoplarLeafLitter => "yellow_poplar_leaf_litter",
+            Self::Added(id) => crate::added_feature::PLACED.name(*id),
         }
     }
+    #[doc = r" The names of the features that are built in."]
     #[must_use]
-    pub const fn all_names() -> &'static [&'static str] {
+    pub const fn built_in_names() -> &'static [&'static str] {
         &[
             "minecraft:acacia",
             "minecraft:acacia_checked",

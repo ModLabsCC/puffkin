@@ -10,12 +10,14 @@ use puffkin_util::{
 use crate::generation::proto_chunk::{GenerationCache, ProtoChunk};
 use crate::{generation::rule::RuleTest, world::WorldPortalExt};
 
+#[derive(Debug)]
 pub struct OreFeature {
     pub size: i32,
     pub discard_chance_on_air_exposure: f32,
     pub targets: Vec<OreTarget>,
 }
 
+#[derive(Debug)]
 pub struct OreTarget {
     pub target: RuleTest,
     pub state: &'static BlockState,

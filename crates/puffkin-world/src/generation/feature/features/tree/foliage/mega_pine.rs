@@ -7,6 +7,7 @@ use super::{FoliageShape, GrowingTree, is_outside_round_row};
 use crate::generation::feature::features::tree::FoliageAttachment;
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct MegaPineFoliagePlacer {
     pub crown_height: IntProvider,
 }

@@ -1,9 +1,7 @@
 use puffkin_data::block_properties::is_air;
 use puffkin_data::{Block, BlockDirection, BlockStateId};
 use puffkin_util::HeightMap;
-use std::collections::HashMap;
 use std::iter;
-use std::sync::LazyLock;
 
 use puffkin_util::biome::FOLIAGE_NOISE;
 use puffkin_util::math::int_provider::IntProvider;
@@ -17,11 +15,14 @@ use crate::generation::proto_chunk::GenerationCache;
 use crate::world::WorldPortalExt;
 
 use super::configured_features::{CONFIGURED_FEATURES, ConfiguredFeature};
+use super::registry::FeatureRegistry;
 
-pub static PLACED_FEATURES: LazyLock<
-    HashMap<puffkin_data::placed_feature::PlacedFeature, PlacedFeature>,
-> = LazyLock::new(build_placed_features);
+pub static PLACED_FEATURES: FeatureRegistry<
+    puffkin_data::placed_feature::PlacedFeature,
+    PlacedFeature,
+> = FeatureRegistry::new(build_placed_features);
 
+#[derive(Debug)]
 pub enum PlacedFeatureWrapper {
     Direct(PlacedFeature),
     Named(puffkin_data::placed_feature::PlacedFeature),
@@ -58,12 +59,14 @@ impl PlacedFeatureWrapper {
     }
 }
 
+#[derive(Debug)]
 pub struct PlacedFeature {
     /// The name of the configuired feature
     pub feature: Feature,
     pub placement: Vec<PlacementModifier>,
 }
 
+#[derive(Debug)]
 pub enum Feature {
     Named(puffkin_data::configured_feature::ConfiguredFeature),
     Inlined(Box<ConfiguredFeature>),
@@ -211,6 +214,7 @@ where
     generated
 }
 
+#[derive(Debug)]
 pub enum PlacementModifier {
     BlockPredicateFilter(BlockFilterPlacementModifier),
     RarityFilter(RarityFilterPlacementModifier),
@@ -295,6 +299,7 @@ impl PlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct NoiseBasedCountPlacementModifier {
     pub to_count_ratio: i32,
     pub factor: f64,
@@ -309,6 +314,7 @@ impl CountPlacementModifierBase for NoiseBasedCountPlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct NoiseThresholdCountPlacementModifier {
     pub noise_level: f64,
     pub below_noise: i32,
@@ -326,6 +332,7 @@ impl CountPlacementModifierBase for NoiseThresholdCountPlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct EnvironmentScanPlacementModifier {
     pub direction_of_search: BlockDirection,
     pub target_condition: BlockPredicate,
@@ -371,6 +378,7 @@ impl EnvironmentScanPlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct RandomOffsetPlacementModifier {
     pub xz_spread: IntProvider,
     pub y_spread: IntProvider,
@@ -385,6 +393,7 @@ impl RandomOffsetPlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct OffsetPlacementModifier {
     pub x: IntProvider,
     pub y: IntProvider,
@@ -400,6 +409,7 @@ impl OffsetPlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct CuboidPlacementModifier {
     pub xz_size: IntProvider,
     pub y_size: IntProvider,
@@ -430,6 +440,7 @@ impl CuboidPlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct CountOnEveryLayerPlacementModifier {
     pub count: IntProvider,
 }
@@ -500,6 +511,7 @@ impl CountOnEveryLayerPlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct BlockFilterPlacementModifier {
     pub predicate: BlockPredicate,
 }
@@ -517,6 +529,7 @@ impl ConditionalPlacementModifier for BlockFilterPlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct SurfaceThresholdFilterPlacementModifier {
     pub heightmap: HeightMap,
     pub min_inclusive: Option<i32>,
@@ -539,6 +552,7 @@ impl ConditionalPlacementModifier for SurfaceThresholdFilterPlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct RarityFilterPlacementModifier {
     pub chance: u32,
 }
@@ -556,6 +570,7 @@ impl ConditionalPlacementModifier for RarityFilterPlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct SquarePlacementModifier;
 
 impl SquarePlacementModifier {
@@ -566,6 +581,7 @@ impl SquarePlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct CountPlacementModifier {
     pub count: IntProvider,
 }
@@ -576,6 +592,7 @@ impl CountPlacementModifierBase for CountPlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct SurfaceWaterDepthFilterPlacementModifier {
     pub max_water_depth: i32,
 }
@@ -595,6 +612,7 @@ impl ConditionalPlacementModifier for SurfaceWaterDepthFilterPlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct BiomePlacementModifier;
 
 impl ConditionalPlacementModifier for BiomePlacementModifier {
@@ -617,6 +635,7 @@ impl ConditionalPlacementModifier for BiomePlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct HeightRangePlacementModifier {
     pub height: HeightProvider,
 }
@@ -635,6 +654,7 @@ impl HeightRangePlacementModifier {
     }
 }
 
+#[derive(Debug)]
 pub struct HeightmapPlacementModifier {
     pub heightmap: HeightMap,
 }
@@ -690,11 +710,6 @@ pub trait ConditionalPlacementModifier {
 // in `src/generated` so it's easier to find when upgrading MC versions.
 // the path is relative to this file (up two levels to reach `src`).
 
-/// Returns all placed feature names for tab-completion in `/place feature`.
-#[must_use]
-pub const fn all_placed_feature_names() -> &'static [&'static str] {
-    puffkin_data::placed_feature::PlacedFeature::all_names()
-}
 include!("../../../../puffkin-data/src/generated/placed_features_generated.rs");
 
 #[cfg(test)]

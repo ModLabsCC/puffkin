@@ -3472,11 +3472,11 @@ pub(crate) fn to_wit_biome(
         .registry_id
         .strip_prefix("minecraft:")
         .unwrap_or(biome.registry_id);
-    let index = puffkin_data::biome::Biome::ALL
+    let index = puffkin_data::biome::Biome::BUILT_IN
         .binary_search_by_key(&name, |b| b.registry_id)
         .map_err(|_| wasmtime::Error::msg(format!("Unknown biome: {}", biome.registry_id)))?;
 
-    // SAFETY: The WIT enum is generated with variants matching Biome::ALL in alphabetical order.
+    // SAFETY: The WIT enum is generated with variants matching Biome::BUILT_IN in alphabetical order.
     Ok(unsafe { std::mem::transmute::<u8, puffkin::plugin::biomes::Biome>(index as u8) })
 }
 
@@ -3484,9 +3484,9 @@ pub(crate) fn from_wit_biome(
     biome: puffkin::plugin::biomes::Biome,
 ) -> wasmtime::Result<&'static puffkin_data::biome::Biome> {
     let index = biome as usize;
-    puffkin_data::biome::Biome::ALL
-        .get(index)
-        .copied()
+    u8::try_from(index)
+        .ok()
+        .and_then(puffkin_data::biome::Biome::from_id)
         .ok_or_else(|| wasmtime::Error::msg(format!("Invalid biome index: {index}")))
 }
 

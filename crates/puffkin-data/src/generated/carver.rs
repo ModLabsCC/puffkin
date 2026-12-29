@@ -83,6 +83,19 @@ pub struct CarverConfig {
     pub y: HeightProvider,
     pub additional: CarverAdditionalConfig,
 }
+impl CarverConfig {
+    #[doc = r" Vanilla's carver with this name, which has no namespace."]
+    #[must_use]
+    pub fn built_in(name: &str) -> Option<&'static Self> {
+        match name {
+            "canyon" => Some(&CANYON),
+            "cave" => Some(&CAVE),
+            "cave_extra_underground" => Some(&CAVE_EXTRA_UNDERGROUND),
+            "nether_cave" => Some(&NETHER_CAVE),
+            _ => None,
+        }
+    }
+}
 use super::*;
 pub const CANYON: CarverConfig = CarverConfig {
     probability: 0.01f32,

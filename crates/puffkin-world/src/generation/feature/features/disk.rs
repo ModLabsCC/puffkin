@@ -7,6 +7,7 @@ use crate::generation::{
 };
 use crate::world::WorldPortalExt;
 
+#[derive(Debug)]
 pub struct DiskFeature {
     pub state_provider: BlockStateProvider,
     pub target: BlockPredicate,

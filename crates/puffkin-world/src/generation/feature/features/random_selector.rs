@@ -6,11 +6,13 @@ use puffkin_util::{
 use crate::generation::proto_chunk::GenerationCache;
 use crate::{generation::feature::placed_features::PlacedFeatureWrapper, world::WorldPortalExt};
 
+#[derive(Debug)]
 pub struct RandomFeature {
     pub features: Vec<RandomFeatureEntry>,
     pub default: Box<PlacedFeatureWrapper>,
 }
 
+#[derive(Debug)]
 pub struct RandomFeatureEntry {
     pub feature: PlacedFeatureWrapper,
     pub chance: f32,

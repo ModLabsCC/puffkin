@@ -2,6 +2,8 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use puffkin_data::biome::Biome;
+use puffkin_data::custom_biome;
 use puffkin_data::custom_dimension;
 use puffkin_data::dimension::Dimension;
 use puffkin_data::enchantment::Enchantment;
@@ -13,8 +15,9 @@ use puffkin_nbt::Nbt;
 use puffkin_nbt::deserializer::{NbtReadHelperJava, NbtStreamReader};
 use puffkin_util::version::JavaMinecraftVersion;
 
-use super::dynamic_registry_loader::for_clients;
-use super::{dimension_type, enchantment_loader};
+use super::biome_loader::{Worldgen, WorldgenDefinitions};
+use super::dynamic_registry_loader::{for_clients, json_to_registry_nbt_bytes};
+use super::{biome_loader, dimension_type, enchantment_loader};
 
 /// Represents a single dynamic registry holding all its entries in canonical network order.
 #[derive(Clone, Debug, Default)]
@@ -108,6 +111,7 @@ impl DynamicRegistry {
 pub(super) struct RegistryContents {
     pub enchantments: HashMap<String, serde_json::Value>,
     pub dimension_types: Vec<Dimension>,
+    pub worldgen: WorldgenDefinitions,
 }
 
 #[derive(Debug, Default)]
@@ -155,8 +159,8 @@ pub enum RegisterEntryError {
     SentToClient,
     /// A new entry would get a raw ID above the limit.
     RawIdLimit,
-    /// The data of the entry can't be read.
-    InvalidEntry,
+    /// The entry can't be read, for this reason.
+    InvalidEntry(String),
 }
 
 impl Default for DynamicRegistryManager {
@@ -250,18 +254,17 @@ impl DynamicRegistryManager {
             }
         }
 
-        if let Some(biomes) = merged_registries.get("minecraft:worldgen/biome") {
-            if biomes.len() > usize::from(u8::MAX) + 1 {
-                return Err(RegisterEntryError::RawIdLimit);
-            }
-            puffkin_world::biome::custom::replace(biomes.entries.iter().enumerate().filter_map(
-                |(index, entry)| {
-                    let id = u8::try_from(index).ok()?;
-                    puffkin_data::biome::Biome::from_id(id)
-                        .is_none()
-                        .then_some((id, entry.entry_id.as_str()))
-                },
-            ));
+        // The chunks of open worlds keep biomes by their raw id, and vanilla doesn't reload them.
+        let biomes = if self.has_open_worlds() {
+            reg_guard.get(biome_loader::REGISTRY).cloned()
+        } else {
+            self.base_registries
+                .get(biome_loader::REGISTRY)
+                .map(|vanilla| Worldgen::read(vanilla, contents.worldgen).map(Worldgen::install))
+                .transpose()?
+        };
+        if let Some(biomes) = biomes {
+            merged_registries.insert(biome_loader::REGISTRY.to_owned(), biomes);
         }
         self.use_dimension_types(&reg_guard, &mut merged_registries, contents.dimension_types);
         publish(custom_registries);
@@ -274,6 +277,13 @@ impl DynamicRegistryManager {
         *reg_guard = merged_registries;
         *order_guard = order;
         Ok(())
+    }
+
+    fn has_open_worlds(&self) -> bool {
+        self.dimension_types
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .in_use
     }
 
     /// Gives the types of data packs their ids. Vanilla does not reload types either, so the
@@ -352,7 +362,9 @@ impl DynamicRegistryManager {
             .get(dimension_type::REGISTRY)
             .and_then(|registry| registry.get_entry_data(dimension.type_name))
             .and_then(|data| dimension_type::with_height(data, min_y, height, logical_height))
-            .ok_or(RegisterEntryError::InvalidEntry)?;
+            .ok_or_else(|| {
+                RegisterEntryError::InvalidEntry(format!("can't read {}", dimension.type_name))
+            })?;
         let id = Self::insert_entry(
             &mut registries,
             &mut order,
@@ -426,13 +438,57 @@ impl DynamicRegistryManager {
         )
         .ok_or(RegisterEntryError::RawIdLimit)?;
 
-        if reg_id == "minecraft:worldgen/biome"
+        if reg_id == biome_loader::REGISTRY
             && let Ok(id) = u8::try_from(raw_id)
+            && Biome::from_id(id).is_none()
         {
-            puffkin_world::biome::custom::register(id, &normalized_entry);
+            custom_biome::add(biome_loader::without_content(id, &normalized_entry));
         }
         self.has_runtime_entries.store(true, Ordering::Relaxed);
         Ok(raw_id)
+    }
+
+    /// Adds the biome `name` to those of the data packs, or changes the one with this name.
+    pub fn register_biome(
+        &self,
+        name: &str,
+        definition: &serde_json::Value,
+    ) -> Result<u8, RegisterEntryError> {
+        let mut registries = self
+            .registries
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut order = self
+            .synced_order
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Checked under the write lock, see `get_synced_registries_for_client`.
+        if self.sent_to_client.load(Ordering::SeqCst) {
+            return Err(RegisterEntryError::SentToClient);
+        }
+
+        let registry = registries
+            .get(biome_loader::REGISTRY)
+            .ok_or_else(|| RegisterEntryError::InvalidEntry("there are no biomes".to_owned()))?;
+        let id = registry
+            .get_raw_id(name)
+            .unwrap_or(registry.len() as u32)
+            .try_into()
+            .map_err(|_| RegisterEntryError::RawIdLimit)?;
+        let biome = biome_loader::read(id, name, definition, registry)
+            .map_err(RegisterEntryError::InvalidEntry)?;
+        Self::insert_entry(
+            &mut registries,
+            &mut order,
+            biome_loader::REGISTRY,
+            name,
+            for_clients(json_to_registry_nbt_bytes(definition)),
+            u8::MAX.into(),
+        )
+        .ok_or(RegisterEntryError::RawIdLimit)?;
+        custom_biome::add(biome);
+        self.has_runtime_entries.store(true, Ordering::Relaxed);
+        Ok(id)
     }
 
     /// Adds the enchantment `name` to those of the data packs, with the next free id.
@@ -701,22 +757,17 @@ mod tests {
         let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
         let registry = "minecraft:worldgen/biome";
         let initial = manager.get_registry_entries(registry).len();
-        let entries = (initial..=256)
-            .map(|i| {
-                let entry_id = format!("test:biome_{i}");
-                (
-                    entry_id.clone(),
-                    RegistryEntryData {
-                        entry_id,
-                        data: None,
-                    },
-                )
-            })
+        let biomes = (initial..=256)
+            .map(|i| (format!("test:biome_{i}"), biome()))
             .collect();
+        let contents = RegistryContents {
+            worldgen: WorldgenDefinitions::of_biomes(biomes),
+            ..Default::default()
+        };
         let mut published = false;
         let result = manager.apply_custom_registries(
-            HashMap::from([(registry.into(), entries)]),
-            RegistryContents::default(),
+            HashMap::new(),
+            contents,
             |_, _| false,
             |_| {
                 published = true;
@@ -734,20 +785,15 @@ mod tests {
         let id = manager.register_entry(registry, "test:kept".into(), Box::new([1]), u32::MAX);
 
         let mut published = false;
-        let custom = HashMap::from([(
-            registry.to_string(),
-            HashMap::from([(
-                "test:datapack".to_string(),
-                RegistryEntryData {
-                    entry_id: "test:datapack".to_string(),
-                    data: None,
-                },
-            )]),
-        )]);
+        let biomes = HashMap::from([("test:datapack".to_owned(), biome())]);
+        let contents = RegistryContents {
+            worldgen: WorldgenDefinitions::of_biomes(biomes),
+            ..Default::default()
+        };
         assert_eq!(
             manager.apply_custom_registries(
-                custom,
-                RegistryContents::default(),
+                HashMap::new(),
+                contents,
                 |_, _| false,
                 |_| published = true
             ),
@@ -772,6 +818,64 @@ mod tests {
         );
 
         assert_eq!(result, Err(RegisterEntryError::SentToClient));
+    }
+
+    fn biome() -> serde_json::Value {
+        serde_json::json!({
+            "has_precipitation": true,
+            "temperature": 0.5,
+            "downfall": 0.5,
+            "effects": {"water_color": "#3f76e4"},
+            "carvers": [],
+            "features": []
+        })
+    }
+
+    /// Chunks in memory keep biomes by their raw id.
+    #[test]
+    fn biomes_keep_their_ids_once_a_world_is_open() {
+        let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
+        let load = |names: &[&str]| {
+            let biomes = names.iter().map(|name| ((*name).to_owned(), biome()));
+            let contents = RegistryContents {
+                worldgen: WorldgenDefinitions::of_biomes(biomes.collect()),
+                ..Default::default()
+            };
+            manager
+                .apply_custom_registries(HashMap::new(), contents, |_, _| false, |_| {})
+                .unwrap();
+        };
+        load(&["test:b"]);
+        let id = manager.get_raw_id(biome_loader::REGISTRY, "test:b");
+        load(&["test:b", "test:c"]);
+        assert!(manager.contains_entry(biome_loader::REGISTRY, "test:c"));
+        manager
+            .dimension("minecraft:overworld", "minecraft:overworld")
+            .unwrap();
+
+        load(&["test:a", "test:b"]);
+
+        assert!(!manager.contains_entry(biome_loader::REGISTRY, "test:a"));
+        assert!(manager.contains_entry(biome_loader::REGISTRY, "test:c"));
+        assert_eq!(manager.get_raw_id(biome_loader::REGISTRY, "test:b"), id);
+    }
+
+    #[test]
+    fn registered_biomes_are_checked() {
+        let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
+        let count = manager.get_registry_entries(biome_loader::REGISTRY).len();
+
+        let refused = manager.register_biome("test:broken", &serde_json::json!({}));
+        assert!(matches!(refused, Err(RegisterEntryError::InvalidEntry(_))));
+        // Loaded twice, as when its plugin is loaded again.
+        for _ in 0..2 {
+            let id = manager.register_biome("test:added", &biome());
+            assert_eq!(id.map(usize::from), Ok(count));
+        }
+
+        let entries = manager.get_registry_entries(biome_loader::REGISTRY);
+        assert_eq!(entries.len(), count + 1);
+        assert_eq!(entries[count].entry_id, "test:added");
     }
 
     #[test]

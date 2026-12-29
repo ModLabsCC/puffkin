@@ -6,6 +6,7 @@ use puffkin_util::{
 use super::{FoliageAttachment, GrowingTree, giant::GiantTrunkPlacer};
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct MegaJungleTrunkPlacer;
 
 impl MegaJungleTrunkPlacer {

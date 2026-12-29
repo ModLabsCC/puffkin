@@ -7,6 +7,7 @@ use puffkin_util::{
 
 use crate::generation::{noise::WATER_BLOCK, proto_chunk::GenerationCache};
 
+#[derive(Debug)]
 pub struct DesertWellFeature;
 
 impl DesertWellFeature {

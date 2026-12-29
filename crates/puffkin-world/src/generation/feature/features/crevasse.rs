@@ -12,6 +12,7 @@ use crate::world::WorldPortalExt;
 
 const MAX_STEP_HEIGHT_DIFFERENCE: i32 = 1;
 
+#[derive(Debug)]
 pub struct CrevasseFeature {
     pub max_width: i32,
     pub max_length: i32,
