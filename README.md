@@ -80,6 +80,7 @@ Put resource packs for Java players as `.zip` files into `resource_packs/`, next
 - Clients download over HTTP from the Java port, at the address they joined with. Anyone who can reach the port and knows a file name can download the pack.
 - Set `folder_url` if clients cannot reach the server like that, for example behind Velocity, BungeeCord or protection that only lets Minecraft through. It is the address of a web server with the same files, or of a proxy to the Java port. A pack `my.zip` is then downloaded from `<folder_url>/my.zip`.
 - Packs for Bedrock players are in the same folder but still have to be listed under `[resource_pack.bedrock]`.
+- Bedrock players are also offered a small pack that the server makes itself. It shows [displays and the pictures of custom items](docs/bedrock-displays.md).
 
 ## Voice chat
 
@@ -166,11 +167,12 @@ Bedrock players see the skins and capes of Java players, and Java players see th
 
 ## License & Attribution
 
-Puffkin builds on the work of the [Pumpkin contributors](https://github.com/Pumpkin-MC/Pumpkin/graphs/contributors). The [original project documentation](https://github.com/Pumpkin-MC/Pumpkin/blob/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c/README.md) describes the server it started from.
+Puffkin builds on the work of the [Pumpkin contributors](https://github.com/Pumpkin-MC/Pumpkin/graphs/contributors). [Everybody who built it](https://puffcube.net/puffkin/contributors) is on our website, with the parts they worked on. The [original project documentation](https://github.com/Pumpkin-MC/Pumpkin/blob/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c/README.md) describes the server it started from.
 
 * **Puffkin Server**: Licensed under the [GNU General Public License v3.0 (GPLv3)](LICENSE).
 * **Plugin API (`puffkin-plugin-api` & `puffkin-plugin-wit`)**: Dual-licensed under [MIT](crates/puffkin-plugin-api/LICENSE-MIT) OR [Apache-2.0](crates/puffkin-plugin-api/LICENSE-APACHE) for maximum flexibility when writing plugins.
 * **Axiom (`puffkin-axiom`)**: Based on [AxiomPaperPlugin](https://github.com/Moulberry/AxiomPaperPlugin) by Moulberry, licensed under [MIT](crates/puffkin-axiom/LICENSE-AXIOM).
 * **3D models of Bedrock skins (`puffkin-bedrock-skins`)**: In the file format of [Customizable Player Models](https://github.com/tom5454/CustomPlayerModels) by tom5454, licensed under [MIT](crates/puffkin-bedrock-skins/LICENSE-CPM).
 * **Optimized redstone (`wire_network.rs` in `puffkin-blocks`)**: Based on [Alternate Current](https://github.com/SpaceWalkerRS/alternate-current) by Space Walker, licensed under [MIT](crates/puffkin-blocks/LICENSE-ALTERNATE-CURRENT).
+* **Parity tests**: The idea to record scenarios on vanilla and compare every tick comes from [Hannes](https://github.com/hthoene) and [Soulshale](https://github.com/hthoene/soulshale), licensed under [Apache-2.0](https://github.com/hthoene/soulshale/blob/dev/LICENSE). We also use Soulshale's scenarios and its recorder, which are not part of this repository.
 * **Third-Party Assets & Data**: Bedrock mappings, protocol conversion data, and Minecraft assets are subject to their respective licenses and attribution terms. See [assets/NOTICE.md](assets/NOTICE.md) for full details.

@@ -6,7 +6,7 @@ use puffkin_core::entity::mob::species_data::SpeciesData;
 use puffkin_data::Enchantment;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::effect::StatusEffect;
-use puffkin_data::item::{Item, JavaToBedrockItemMapping};
+use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::loaded_tags::HolderSet;
 use puffkin_data::potion::Effect;
@@ -42,6 +42,7 @@ use puffkin_core::entity::{
     experience_orb::ExperienceOrbEntity,
     mob::{Mob, MobEntity},
 };
+use puffkin_core::net::bedrock::custom_items::KnownItems;
 use puffkin_core::world::World;
 
 pub mod ai;
@@ -1099,24 +1100,24 @@ impl VillagerEntity {
         }
     }
 
-    fn bedrock_trade_item(stack: &ItemStack, count: u8) -> NbtCompound {
+    fn bedrock_trade_item(stack: &ItemStack, count: u8, known_items: KnownItems) -> NbtCompound {
         let mut item = NbtCompound::new();
         if stack.is_empty() {
             return item;
         }
-        let Some(mapping) = JavaToBedrockItemMapping::from_java_item_id(stack.item.base().id)
-        else {
+        let Some(shown) = known_items.name(stack.item) else {
             return item;
         };
         item.put_byte("Count", count as i8);
-        item.put_short("Damage", mapping.bedrock_data as i16);
-        item.put_string("Name", mapping.bedrock_item.registry_key.to_owned());
+        item.put_short("Damage", shown.data as i16);
+        item.put_string("Name", shown.name.to_owned());
         item
     }
 
     fn bedrock_trade_data(
         offers: &[puffkin_protocol::java::client::play::MerchantOffer],
         level: i32,
+        known_items: KnownItems,
     ) -> NbtCompound {
         use puffkin_nbt::tag::NbtTag;
 
@@ -1149,7 +1150,7 @@ impl VillagerEntity {
             recipe.put_float("priceMultiplierB", 0.0);
             recipe.put_compound(
                 "sell",
-                Self::bedrock_trade_item(&offer.output.0, offer.output.0.item_count),
+                Self::bedrock_trade_item(&offer.output.0, offer.output.0.item_count, known_items),
             );
             recipe.put_int("buyCountA", i32::from(base_cost.item_count));
             recipe.put_int(
@@ -1161,14 +1162,17 @@ impl VillagerEntity {
             );
             recipe.put_int("demand", offer.demand);
             recipe.put_int("tier", (index as i32 / 2).min(tier));
-            recipe.put_compound("buyA", Self::bedrock_trade_item(base_cost, adjusted_count));
+            recipe.put_compound(
+                "buyA",
+                Self::bedrock_trade_item(base_cost, adjusted_count, known_items),
+            );
             // TODO(buyB): duplicated in `villager/mod.rs` and `wandering_trader.rs`;
             // unify into one trade-recipe codec shared by `Villager` and `WanderingTrader`.
             // Bedrock always sends `buyB`, an empty compound for "no second cost".
             recipe.put_compound(
                 "buyB",
                 offer.cost_b.as_ref().map_or_else(NbtCompound::new, |cost| {
-                    Self::bedrock_trade_item(&cost.0, cost.0.item_count)
+                    Self::bedrock_trade_item(&cost.0, cost.0.item_count, known_items)
                 }),
             );
             recipe.put_int("uses", offer.uses);
@@ -1226,6 +1230,7 @@ impl VillagerEntity {
             true,
             true,
         );
+        let known_items = player.client.known_bedrock_items();
         let bedrock = CUpdateTrade {
             container_id: sync_id,
             r#type: 15,
@@ -1236,7 +1241,7 @@ impl VillagerEntity {
             display_name: ScreenHandlerFactory::get_display_name(self).to_pretty_console(),
             use_new_trade_screen: true,
             using_economy_trade: true,
-            data: Self::bedrock_trade_data(offers, villager_data.level.0),
+            data: Self::bedrock_trade_data(offers, villager_data.level.0, known_items),
         };
         player.client.try_enqueue_packet_editioned(&java, &bedrock);
     }

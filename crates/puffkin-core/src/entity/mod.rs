@@ -5,13 +5,14 @@ use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::{
     entity::{
         ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag},
-        decoration::leash_knot::LeashKnotEntity,
+        decoration::{display::DisplayEntity, leash_knot::LeashKnotEntity},
         item::ItemEntity,
     },
     net::{ClientPlatform, bedrock::BedrockClient, java::JavaClient},
     server::Server,
     world::{
         Explosion, World,
+        entity_tracker::TrackedEntity,
         portal::{NetherPortal, PortalProcessor, PortalType, SourcePortalInfo},
     },
 };
@@ -41,7 +42,7 @@ use puffkin_data::{
     sound::{Sound, SoundCategory},
 };
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
-use puffkin_protocol::bedrock::client::{CAddActor, CSetActorMotion};
+use puffkin_protocol::bedrock::client::{CAddActor, CSetActorLink, CSetActorMotion};
 use puffkin_protocol::codec::var_long::VarLong;
 use puffkin_protocol::{
     PositionFlag,
@@ -297,6 +298,12 @@ pub const fn entity_type_to_bedrock_identifier(entity_type: &EntityType) -> &'st
         "minecraft:fishing_hook"
     } else if entity_type.id == EntityType::EVOKER_FANGS.id {
         "minecraft:evocation_fang"
+    } else if entity_type.id == EntityType::TEXT_DISPLAY.id {
+        "minecraft:armor_stand"
+    } else if entity_type.id == EntityType::BLOCK_DISPLAY.id
+        || entity_type.id == EntityType::ITEM_DISPLAY.id
+    {
+        DisplayEntity::BEDROCK_IDENTIFIER
     } else if entity_type.id == EntityType::TRIDENT.id {
         "minecraft:thrown_trident"
     } else if entity_type.id == EntityType::FIREWORK_ROCKET.id {
@@ -640,16 +647,49 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         None
     }
 
+    fn entity_bedrock_properties(&self) -> PropertySyncData {
+        self.get_mob()
+            .map_or_else(PropertySyncData::default, mob::Mob::mob_bedrock_properties)
+    }
+
+    /// What Bedrock needs beside the spawned actor.
+    fn send_bedrock_spawn_extras(
+        &self,
+        _client: &BedrockClient,
+        _send: &mut dyn FnMut(bytes::Bytes),
+    ) {
+    }
+
+    /// Called every tick, before Java players get the changed data.
+    fn send_bedrock_changes(&self, _tracked: &TrackedEntity) {}
+
     /// Bedrock network Y above the feet. Endstone `getBaseOffset`.
     fn bedrock_y_offset(&self) -> f64 {
         0.0
     }
 
     fn bedrock_pos(&self) -> Vector3<f64> {
-        self.get_entity()
-            .pos
-            .load()
+        self.get_display()
+            .map_or_else(
+                || self.get_entity().pos.load(),
+                |display| display.bedrock_place().position,
+            )
             .add_raw(0.0, self.bedrock_y_offset(), 0.0)
+    }
+
+    /// Pitch, yaw, head yaw and body yaw of the Bedrock actor.
+    fn bedrock_rotation(&self) -> [f32; 4] {
+        // Displays turn what they show, not their actor
+        if self.get_display().is_some() {
+            return [0.0; 4];
+        }
+        let entity = self.get_entity();
+        [
+            entity.pitch.load(),
+            entity.yaw.load(),
+            entity.head_yaw.load(),
+            entity.body_yaw.load(),
+        ]
     }
 
     /// Feet position of a Bedrock network position
@@ -664,6 +704,10 @@ pub trait EntityBase: Send + Sync + std::any::Any {
     }
 
     fn get_mob(&self) -> Option<&dyn mob::Mob> {
+        None
+    }
+
+    fn get_display(&self) -> Option<&DisplayEntity> {
         None
     }
 
@@ -1270,26 +1314,26 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         {
             metadata.merge(mob_metadata);
         }
+        let [pitch, yaw, head_yaw, body_yaw] = self.bedrock_rotation();
         let packet = CAddActor {
             target_actor_id: VarLong(runtime_id as i64),
             target_runtime_id: VarULong(runtime_id),
             actor_type: identifier.to_string(),
             position: self.bedrock_pos().to_f32_lossy(),
             velocity: entity.velocity.load().to_f32_lossy(),
-            rotation: Vector2::new(entity.pitch.load(), entity.yaw.load()),
-            y_head_rotation: entity.head_yaw.load(),
-            y_body_rotation: entity.body_yaw.load(),
+            rotation: Vector2::new(pitch, yaw),
+            y_head_rotation: head_yaw,
+            y_body_rotation: body_yaw,
             attributes_list: Vec::new(),
             actor_data: metadata,
-            synced_properties: self
-                .get_mob()
-                .map_or_else(PropertySyncData::default, mob::Mob::mob_bedrock_properties),
+            synced_properties: self.entity_bedrock_properties(),
             actor_links: entity.bedrock_actor_links(),
             passenger_of_block: None,
         };
         if let Ok(data) = client.serialize_packet(&packet) {
             send(data);
         }
+        self.send_bedrock_spawn_extras(client, send);
     }
 
     /// Emits the entity's Java spawn packets through the caller's sender.
@@ -1867,33 +1911,51 @@ pub fn default_passenger_attachment_point(
     ))
 }
 
-/// Moves `passenger` onto its seat on `vehicle`.
-pub fn position_rider(vehicle: &dyn EntityBase, passenger: &dyn EntityBase) {
-    let vehicle_entity = vehicle.get_entity();
+/// Bedrock players see a display at its position, not on the seat that a link gives it.
+fn broadcast_passengers(
+    world: &World,
+    chunk_pos: Vector2<i32>,
+    passengers: &CSetPassengers<'_>,
+    link: &CSetActorLink,
+    is_display: bool,
+) {
+    if is_display {
+        world.broadcast_to_chunk(chunk_pos, passengers);
+    } else {
+        world.broadcast_to_chunk_editioned(chunk_pos, passengers, link);
+    }
+}
+
+/// Where `passenger` sits, relative to the position of `vehicle`.
+pub fn seat_on(vehicle: &dyn EntityBase, passenger: &dyn EntityBase) -> Option<Vector3<f64>> {
     let passenger_entity = passenger.get_entity();
-    let Some(index) = vehicle_entity
+    let index = vehicle
+        .get_entity()
         .passengers
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .iter()
-        .position(|other| other.get_entity().entity_id == passenger_entity.entity_id)
-    else {
-        return;
-    };
-    let Some(seat) = vehicle
+        .position(|other| other.get_entity().entity_id == passenger_entity.entity_id)?;
+    let seat = vehicle
         .passenger_attachment_point(passenger, index)
-        .or_else(|| default_passenger_attachment_point(vehicle, index))
-    else {
-        return;
-    };
+        .or_else(|| default_passenger_attachment_point(vehicle, index))?;
     let offset = passenger
         .vehicle_attachment_point(vehicle)
         .unwrap_or_else(|| {
             let (own, own_scale) = attachments_of(passenger);
             attachment_point(own.vehicle, own_scale, passenger_entity.yaw.load())
         });
-    passenger_entity.set_pos(vehicle_entity.pos.load() + seat - offset);
-    vehicle.on_rider_positioned(passenger);
+    Some(seat - offset)
+}
+
+/// Moves `passenger` onto its seat on `vehicle`.
+pub fn position_rider(vehicle: &dyn EntityBase, passenger: &dyn EntityBase) {
+    if let Some(seat) = seat_on(vehicle, passenger) {
+        passenger
+            .get_entity()
+            .set_pos(vehicle.get_entity().pos.load() + seat);
+        vehicle.on_rider_positioned(passenger);
+    }
 }
 
 /// Places every rider of `vehicle`, and their riders, after the vehicle has moved.
@@ -2627,6 +2689,7 @@ impl Entity {
         passengers
             .iter()
             .enumerate()
+            .filter(|(_, passenger)| passenger.get_display().is_none())
             .map(
                 |(idx, p)| puffkin_protocol::bedrock::client::common::ActorLink {
                     ridden_unique_id: VarLong(i64::from(self.entity_id)),
@@ -7057,10 +7120,12 @@ impl Entity {
 
         let world = vehicle_entity.world.load();
         let chunk_pos = vehicle_entity.chunk_pos.load();
-        world.broadcast_to_chunk_editioned(
+        broadcast_passengers(
+            &world,
             chunk_pos,
             &CSetPassengers::new(VarInt(vehicle_entity.entity_id), &passenger_ids),
             &be_link,
+            passenger.get_display().is_some(),
         );
 
         vehicle.on_passenger_added(passenger.as_ref(), is_first_passenger);
@@ -7155,10 +7220,14 @@ impl Entity {
             },
         };
 
-        self.world.load().broadcast_to_chunk_editioned(
+        broadcast_passengers(
+            &self.world.load(),
             self.chunk_pos.load(),
             &CSetPassengers::new(VarInt(self.entity_id), &passenger_ids),
             &be_unlink,
+            removed_passenger
+                .as_ref()
+                .is_some_and(|passenger| passenger.get_display().is_some()),
         );
 
         if let Some(passenger) = removed_passenger
@@ -7284,7 +7353,13 @@ impl Entity {
                     &be_unlink,
                 );
             } else {
-                world.broadcast_to_chunk_editioned(chunk_pos, &passengers_packet, &be_unlink);
+                broadcast_passengers(
+                    &world,
+                    chunk_pos,
+                    &passengers_packet,
+                    &be_unlink,
+                    passenger.get_display().is_some(),
+                );
             }
 
             if !reposition {

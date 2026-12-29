@@ -25,7 +25,7 @@ parity() {
     check() {
         local build="$1"
         if ! diff -q "$dir/rust.txt" "$dir/$build.txt" > /dev/null; then
-            echo "::error::$name $build output differs from $crate"
+            echo "$name $build output differs from $crate"
             diff "$dir/rust.txt" "$dir/$build.txt" > "$dir/$build.diff" || true
             head -n 20 "$dir/$build.diff"
             exit 1
@@ -46,7 +46,8 @@ parity() {
 
     g++ -std=c++11 -Wall -Wextra -Werror -fsyntax-only -x c++ -I "$include" "$source"
 
-    clang "${strict[@]}" --target=wasm32 -nostdlib -Wl,--no-entry \
+    # Without a sysroot there is no memset, so clang has to use the instruction for it.
+    clang "${strict[@]}" --target=wasm32 -mbulk-memory -nostdlib -Wl,--no-entry \
         "$source" -o "$dir/parity.wasm"
     node "$driver/run.mjs" "$dir/parity.wasm" > "$dir/wasm.txt"
     check wasm

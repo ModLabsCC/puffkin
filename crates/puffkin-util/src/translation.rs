@@ -850,6 +850,29 @@ mod tests {
     }
 
     #[test]
+    fn bedrock_text_keeps_the_style_of_its_parents() {
+        let text = TextComponent::text("")
+            .add_child(TextComponent::text("a").bold())
+            .add_child(
+                TextComponent::text("b")
+                    .italic()
+                    .add_child(TextComponent::text("c"))
+                    .add_child(TextComponent::text("d")),
+            )
+            .color_named(crate::text::color::NamedColor::Red);
+        assert_eq!(
+            text.0.to_bedrock_legacy(Locale::EnUs),
+            "§c§la§r§c§obc§r§c§od§r§r"
+        );
+    }
+
+    #[test]
+    fn bedrock_text_has_the_nearest_color() {
+        let text = TextComponent::text("a").color_rgb(crate::text::color::RGBColor::new(250, 5, 0));
+        assert_eq!(text.0.to_bedrock_legacy(Locale::EnUs), "§4a");
+    }
+
+    #[test]
     #[expect(
         deprecated,
         reason = "Exercise Java-only translation components like advancements"

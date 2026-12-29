@@ -1106,8 +1106,8 @@ mod tests {
     /// A bundle with a custom item in it, which is a custom item too.
     #[test]
     fn clients_get_the_vanilla_items_behind_custom_ones() {
-        let gem = custom_item::add("protocol:gem", &Item::EMERALD, Vec::new()).unwrap();
-        let bag = custom_item::add("protocol:bag", &Item::BUNDLE, Vec::new()).unwrap();
+        let gem = custom_item::add("protocol:gem", &Item::EMERALD, Vec::new(), None).unwrap();
+        let bag = custom_item::add("protocol:bag", &Item::BUNDLE, Vec::new(), None).unwrap();
         let mut stack = ItemStack::new(1, bag);
         stack.set_data_component(BundleContentsImpl::new(vec![ItemStack::new(5, gem)]));
         let serializer = ItemStackSerializer::from(stack.clone());

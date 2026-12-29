@@ -446,6 +446,71 @@ async fn bedrock_login_skips_a_departed_player_from_its_snapshot()
     Ok(())
 }
 
+/// A packet that can't be written is left out, and players then miss a whole feature.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn joining_bedrock_players_learn_our_actor_and_items()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::{
+        entity::{decoration::display::DisplayEntity, player::Player},
+        net::{ClientPlatform, GameProfile, PlayerConfig, bedrock::built_in_pack::built_in_pack},
+        test_support::{self, bedrock_client, bedrock_packets},
+    };
+    use puffkin_data::{custom_item, dimension::Dimension, item::Item};
+    use puffkin_protocol::{
+        bedrock::client::{CActorPropertySchema, CAvailableActorIdentifiers, CItemRegistry},
+        codec::var_uint::VarUInt,
+        packet::Packet,
+        serial::PacketRead,
+    };
+
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+    let picture = Some(Box::from(&b"png"[..]));
+    custom_item::add("join_test:ruby", &Item::EMERALD, Vec::new(), picture)?;
+    let client = bedrock_client(&server).await?;
+    client.built_in_pack.store(built_in_pack());
+    let player = Arc::new(Player::new(
+        Arc::new(ClientPlatform::Bedrock(client.clone())),
+        GameProfile {
+            id: Uuid::new_v4(),
+            name: "Joining".into(),
+            properties: arc_swap::ArcSwap::default(),
+            profile_actions: None,
+        },
+        PlayerConfig::default(),
+        &world,
+        puffkin_util::GameMode::Survival,
+    ));
+    assert!(server.admit_player(&world, &player));
+    let mut packets = Vec::new();
+    // The queue doesn't hold all of them at once
+    tokio::select! {
+        () = world.spawn_bedrock_player(&server.basic_config, player, &server) => {}
+        () = async {
+            loop {
+                packets.extend(bedrock_packets(&client).await);
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        } => {}
+    }
+    packets.extend(bedrock_packets(&client).await);
+    let tells = |id: i32, name: &str| {
+        packets.iter().any(|packet| {
+            let mut payload = packet.as_ref();
+            let is_packet = VarUInt::read(&mut payload).is_ok_and(|read| read.0 as i32 == id);
+            let is_name = |part: &[u8]| part == name.as_bytes();
+            is_packet && payload.windows(name.len()).any(is_name)
+        })
+    };
+    let actor = DisplayEntity::BEDROCK_IDENTIFIER;
+    assert!(tells(CActorPropertySchema::PACKET_ID, actor));
+    assert!(tells(CAvailableActorIdentifiers::PACKET_ID, actor));
+    assert!(tells(CItemRegistry::PACKET_ID, "join_test:ruby"));
+    server.shutdown().await;
+    Ok(())
+}
+
 fn force_test_chunk(world: &super::World) {
     let chunk = Vector2::new(0, 0);
     world.level.loaded_chunks.insert(

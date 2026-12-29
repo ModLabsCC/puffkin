@@ -14,7 +14,6 @@ use puffkin_inventory::Inventory;
 
 pub mod barrel;
 pub mod beacon;
-pub mod bed;
 pub mod bedrock;
 pub mod bell;
 pub mod blasting_furnace;
@@ -65,6 +64,7 @@ pub mod sculk_shrieker;
 pub mod shelf;
 pub mod skull;
 pub mod spawn_data;
+pub mod state_actor;
 pub mod structure_block;
 pub mod test_block;
 pub mod test_instance_block;

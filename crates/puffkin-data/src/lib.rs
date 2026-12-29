@@ -428,6 +428,11 @@ pub mod cat_variant;
 #[path = "generated/frog_variant.rs"]
 pub mod frog_variant;
 
+#[cfg(feature = "item")]
+#[rustfmt::skip]
+#[path = "generated/item_pose.rs"]
+pub mod item_pose;
+
 #[cfg(feature = "sulfur_cube_archetype")]
 #[rustfmt::skip]
 #[path = "generated/sulfur_cube_archetype.rs"]

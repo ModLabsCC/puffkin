@@ -1,0 +1,44 @@
+# Every place that an item can be shown in, then items that look special.
+summon item_display ~0 ~11 ~6 {Tags:["display_scene"],item_display:"none",item:{id:"minecraft:diamond_pickaxe"}}
+summon item_display ~-2 ~11 ~6 {Tags:["display_scene"],item_display:"thirdperson_lefthand",item:{id:"minecraft:diamond_pickaxe"}}
+summon item_display ~-4 ~11 ~6 {Tags:["display_scene"],item_display:"thirdperson_righthand",item:{id:"minecraft:diamond_pickaxe"}}
+summon item_display ~-6 ~11 ~6 {Tags:["display_scene"],item_display:"firstperson_lefthand",item:{id:"minecraft:diamond_pickaxe"}}
+summon item_display ~-8 ~11 ~6 {Tags:["display_scene"],item_display:"firstperson_righthand",item:{id:"minecraft:diamond_pickaxe"}}
+summon item_display ~-10 ~11 ~6 {Tags:["display_scene"],item_display:"head",item:{id:"minecraft:diamond_pickaxe"}}
+summon item_display ~-12 ~11 ~6 {Tags:["display_scene"],item_display:"gui",item:{id:"minecraft:diamond_pickaxe"}}
+summon item_display ~-14 ~11 ~6 {Tags:["display_scene"],item_display:"ground",item:{id:"minecraft:diamond_pickaxe"}}
+summon item_display ~-16 ~11 ~6 {Tags:["display_scene"],item_display:"fixed",item:{id:"minecraft:diamond_pickaxe"}}
+summon item_display ~0 ~13 ~6 {Tags:["display_scene"],item_display:"none",item:{id:"minecraft:oak_stairs"}}
+summon item_display ~-2 ~13 ~6 {Tags:["display_scene"],item_display:"thirdperson_lefthand",item:{id:"minecraft:oak_stairs"}}
+summon item_display ~-4 ~13 ~6 {Tags:["display_scene"],item_display:"thirdperson_righthand",item:{id:"minecraft:oak_stairs"}}
+summon item_display ~-6 ~13 ~6 {Tags:["display_scene"],item_display:"firstperson_lefthand",item:{id:"minecraft:oak_stairs"}}
+summon item_display ~-8 ~13 ~6 {Tags:["display_scene"],item_display:"firstperson_righthand",item:{id:"minecraft:oak_stairs"}}
+summon item_display ~-10 ~13 ~6 {Tags:["display_scene"],item_display:"head",item:{id:"minecraft:oak_stairs"}}
+summon item_display ~-12 ~13 ~6 {Tags:["display_scene"],item_display:"gui",item:{id:"minecraft:oak_stairs"}}
+summon item_display ~-14 ~13 ~6 {Tags:["display_scene"],item_display:"ground",item:{id:"minecraft:oak_stairs"}}
+summon item_display ~-16 ~13 ~6 {Tags:["display_scene"],item_display:"fixed",item:{id:"minecraft:oak_stairs"}}
+summon item_display ~0 ~15 ~6 {Tags:["display_scene"],item_display:"none",item:{id:"minecraft:apple"}}
+summon item_display ~-2 ~15 ~6 {Tags:["display_scene"],item_display:"thirdperson_lefthand",item:{id:"minecraft:apple"}}
+summon item_display ~-4 ~15 ~6 {Tags:["display_scene"],item_display:"thirdperson_righthand",item:{id:"minecraft:apple"}}
+summon item_display ~-6 ~15 ~6 {Tags:["display_scene"],item_display:"firstperson_lefthand",item:{id:"minecraft:apple"}}
+summon item_display ~-8 ~15 ~6 {Tags:["display_scene"],item_display:"firstperson_righthand",item:{id:"minecraft:apple"}}
+summon item_display ~-10 ~15 ~6 {Tags:["display_scene"],item_display:"head",item:{id:"minecraft:apple"}}
+summon item_display ~-12 ~15 ~6 {Tags:["display_scene"],item_display:"gui",item:{id:"minecraft:apple"}}
+summon item_display ~-14 ~15 ~6 {Tags:["display_scene"],item_display:"ground",item:{id:"minecraft:apple"}}
+summon item_display ~-16 ~15 ~6 {Tags:["display_scene"],item_display:"fixed",item:{id:"minecraft:apple"}}
+summon item_display ~0 ~17 ~6 {Tags:["display_scene"],item:{id:"minecraft:iron_sword",components:{"minecraft:enchantment_glint_override":true}}}
+summon item_display ~-2 ~17 ~6 {Tags:["display_scene"],item:{id:"minecraft:leather_chestplate",components:{"minecraft:dyed_color":3368703}}}
+summon item_display ~-4 ~17 ~6 {Tags:["display_scene"],item:{id:"minecraft:potion",components:{"minecraft:potion_contents":{potion:"minecraft:healing"}}}}
+summon item_display ~-6 ~17 ~6 {Tags:["display_scene"],item:{id:"minecraft:iron_chestplate",components:{"minecraft:trim":{material:"minecraft:gold",pattern:"minecraft:coast"}}}}
+summon item_display ~-8 ~17 ~6 {Tags:["display_scene"],item:{id:"minecraft:shield"}}
+summon item_display ~-10 ~17 ~6 {Tags:["display_scene"],item:{id:"minecraft:trident"}}
+summon item_display ~-12 ~17 ~6 {Tags:["display_scene"],item:{id:"minecraft:chest"}}
+summon item_display ~-14 ~17 ~6 {Tags:["display_scene"],item:{id:"minecraft:player_head"}}
+summon item_display ~-16 ~17 ~6 {Tags:["display_scene"],item:{id:"minecraft:red_banner"}}
+
+# Dark, bright, glowing in red, a shadow, only seen from up close
+summon block_display ~0 ~19 ~6 {Tags:["display_scene"],brightness:{block:0,sky:0},block_state:{Name:"minecraft:stone"}}
+summon block_display ~-2 ~19 ~6 {Tags:["display_scene"],brightness:{block:15,sky:15},block_state:{Name:"minecraft:stone"}}
+summon block_display ~-4 ~19 ~6 {Tags:["display_scene"],Glowing:1b,glow_color_override:16711680,block_state:{Name:"minecraft:stone"}}
+summon block_display ~-6 ~19 ~6 {Tags:["display_scene"],shadow_radius:1f,shadow_strength:1f,block_state:{Name:"minecraft:stone"}}
+summon block_display ~-8 ~19 ~6 {Tags:["display_scene"],view_range:0.1f,block_state:{Name:"minecraft:stone"}}

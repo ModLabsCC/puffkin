@@ -24,7 +24,8 @@ A plugin can change as much of the game as a mod, and players join with an unmod
 
 - `puffkin_data::custom_item` keeps them. They are `&'static Item`s with ids after the built-in ones and stay until the server stops. `Item::base()` is the vanilla item, `works_like()` asks for its behaviour and `full_name()` is the name with its namespace. `registry_key` has no namespace for vanilla items.
 - `datapack/item_loader.rs` reads them before everything else in the packs, because recipes, tags, loot tables and enchantments name them.
-- Clients never see their ids or names. They get the base with the components that differ, and the name in the custom data under `puffkin:custom_item`, which creative clients send back. That happens where data leaves the server: item stacks, block entities, tooltips, dialogs, and entries of registries. **Anything new that sends an item or its name has to do the same**, or clients disconnect.
+- Java clients never see their ids or names. They get the base with the components that differ, and the name in the custom data under `puffkin:custom_item`, which creative clients send back. That happens where data leaves the server: item stacks, block entities, tooltips, dialogs, and entries of registries. **Anything new that sends an item or its name has to do the same**, or clients disconnect.
+- A PNG next to the JSON, `<name>.png`, is the picture for Bedrock players. They learn the item when they join, by its own name, with the pack that the server builds for them (`net/bedrock/custom_items.rs`). Whoever joined before the item was added sees the base. [More about Bedrock](../../bedrock-displays.md#custom-items).
 - An item that nothing defines is kept as `puffkin:missing_item` with its data. Once its pack is back, it returns the next time it is loaded, for players when they join.
 - Components that only name items, `repairable` and `lock`, name the bases for clients. The original is in the custom data under `puffkin:components`, so a creative client does not lose it.
 
@@ -34,8 +35,8 @@ They do not take over what the game knows by name about the base: recipes, tags,
 
 In the order of their use for players:
 
-1. Try them with a real Bedrock client: name, lore and glint, the creative inventory, and joining with and without their pack. The Java client of 26.4.1 went through pictures from a resource pack, creative inventory, recipe book, anvil, stonecutter, smithing table and a pack that was gone for a while.
-2. A picture and a name of their own on Bedrock. Bedrock can learn new items when a player joins. Today it shows the base with the name.
+1. Try them with a real Bedrock client: pictures, name, lore and glint, the creative inventory, and joining with and without their pack. The Java client of 26.4.1 went through pictures from a resource pack, creative inventory, recipe book, anvil, stonecutter, smithing table and a pack that was gone for a while.
+2. Pictures on Bedrock for items that work like a block, a bow, armor and others that its client knows by name.
 3. Composting, brewing and animal food as fields or tags, once somebody needs them.
 4. The statistics screen leaves them out, because the client has no place for them. The server counts them.
 
