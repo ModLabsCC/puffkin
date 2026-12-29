@@ -13,6 +13,16 @@ Things worth knowing before you start:
 - Chunk loading, world generation, lighting and saves live in `puffkin-world`.
 - Puffkin deliberately differs from vanilla in a few places. The most important one is that the player's own movement is client authoritative. A change that is correct against the Java code can still break an assumption like that, so check how Puffkin already handles the thing you're touching.
 
+### Goal
+
+Puffkin is to become the ultimate Minecraft server for server hosts and network owners. We are both ourselves and use it for our own servers and networks: by creators, for creators. The [README](README.md#goal) lists what sets it apart: speed, next to no resources, scalability, integrations, custom content and tools for map makers. Let that decide what you build and how:
+
+- **Build in what most hosts and networks need,** so that it works without a plugin, a second program or setup. The rest belongs into a plugin.
+- **What nobody uses costs nothing.** Start threads, load data and download files only once something needs them. Java, for example, only starts when there is a plugin that needs it.
+- **Think of many servers on one machine and of one full server.** A change that helps one of them should not make the other one worse. Measure both if it could.
+- **Vanilla's behaviour is the default.** A faster way that players could notice is an option, like optimized redstone.
+- **Players join with the normal game.** Whatever a server adds has to reach unmodified clients, also older Java versions and Bedrock as far as they can show it.
+
 ## Layout
 
 Crates live in `crates/` and are named after what they do (`puffkin-world` for chunks and generation, `puffkin-protocol` for packets, and so on). `crates/puffkin-core` is the server itself and `crates/puffkin` is the binary. `crates/puffkin-wasm-host` is the Wasm plugin host. The bindings it implements are generated in `crates/puffkin-plugin-bindings`, which builds next to the server instead of after it. The `crates/puffkin-wasm-link-*` crates add the largest interfaces to the linker, so that their code compiles at the same time as the host. `crates/puffkin-axiom` is the server side of the Axiom mod. `crates/puffkin-bedrock-skins` shows the skins of Bedrock players to Java players, in 3D to those with the mod Customizable Player Models. `crates/puffkin-schematics` reads schematic files and is `/schematic`. `assets/` holds the extracted vanilla data and `tools/puffkin-codegen` turns it into `puffkin-data`. The server is GPL-3.0; the plugin crates have their own licenses (see Plugin API below).

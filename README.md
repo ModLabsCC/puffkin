@@ -1,10 +1,25 @@
 # Puffkin
 
-Puffkin is ModLabsCC's private Rust Minecraft server for small SMPs and multi-tenant hosting. It is a hard fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin/commit/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c) for Minecraft Java 26.4.1. The original source history and [GPLv3 license](LICENSE) are retained. The first changes of our own date to 2026-12-22. Nothing is merged from upstream any more. [UPSTREAM.md](UPSTREAM.md) records the last commit merged and every pull request taken over.
+Puffkin is ModLabsCC's private Rust Minecraft server for server hosts and network owners. It is a hard fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin/commit/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c) for Minecraft Java 26.4.1. The original source history and [GPLv3 license](LICENSE) are retained. The first changes of our own date to 2026-12-22. Nothing is merged from upstream any more. [UPSTREAM.md](UPSTREAM.md) records the last commit merged and every pull request taken over.
 
 **Experimental.** Test on disposable copies of worlds. Native and Wasm plugins have to be built with Puffkin's own [plugin API](crates/puffkin-plugin-api). [Bukkit, Spigot and Paper plugins](#bukkit-plugins) run on the Open Bukkit Layer, without a second server. Folia plugins and plugins that need Paper itself require a Java server such as BlazeFolia.
 
 [Release and hosting checklist](RELEASE_CHECKLIST.md) · [Latest hosting measurements](benchmarks/2026-12-22-hosting.md)
+
+## Goal
+
+**Puffkin is to become the ultimate Minecraft server for server hosts and network owners.** We are both ourselves and bring our own servers and networks to life with it, so it is made by creators, for creators. The gameplay of vanilla is the base. This is what should set Puffkin apart from other server software:
+
+| Goal | What it means | Where we are |
+| :-- | :-- | :-- |
+| **Speed** | A server is ready before anybody has to wait for it, and keeps 20 ticks per second when it is full. | [Compared with other servers](benchmarks/servers.md) |
+| **Next to no resources** | A server without players costs almost nothing, so one machine can hold many. What nobody uses takes no memory and no CPU. | [Hosting behavior](#hosting-behavior), [measurements](benchmarks/README.md) |
+| **Scalability** | The same program runs a server for five friends, a full event and the servers of a network. | Supports the proxies Velocity and BungeeCord. How many players one survival world can take is not known yet. |
+| **Integrations** | What most hosts and networks need is built in and works without setup. | Older Java versions, Bedrock, [voice chat](#voice-chat), [Axiom](#axiom), [resource packs](#resource-packs), and a part of the [Bukkit API](#bukkit-plugins) |
+| **Custom content** | Owners add content of their own, and players join with the normal game. | [Items, enchantments, biomes and dimensions](docs/superpowers/specs/2026-12-29-plugin-content.md) from plugins and data packs. New blocks and mobs are missing. |
+| **Map makers** | Building, moving and testing a map needs no other server. | [Axiom](#axiom) and [schematics](#schematics) |
+
+[AGENTS.md](AGENTS.md#goal) says how this decides what we build.
 
 ## Development
 
