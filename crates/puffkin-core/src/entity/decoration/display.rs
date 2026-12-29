@@ -35,7 +35,8 @@ use crate::{
     world::{entity_islands::AuditedReach, entity_tracker::TrackedEntity},
 };
 use actor::{BedrockActor, Shown};
-use placement::{Place, Placement};
+pub use placement::Place;
+use placement::Placement;
 use text_shape::{Animation, Frame};
 
 /// Vanilla `Display.BillboardConstraints`.
