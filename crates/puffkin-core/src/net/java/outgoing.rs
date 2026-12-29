@@ -1340,9 +1340,10 @@ mod tests {
             (Some((256, 4)), None),
             (Some((256, 9)), None),
             (None, None),
-            (Some((256, 4)), Some(JavaMinecraftVersion::V_1_21_4)),
-            (Some((256, 4)), Some(JavaMinecraftVersion::V_1_16_4)),
-            (None, Some(JavaMinecraftVersion::V_1_8)),
+            (Some((256, 4)), Some(JavaMinecraftVersion::V_1_21_5)),
+            (None, Some(JavaMinecraftVersion::V_1_21_4)),
+            (None, Some(JavaMinecraftVersion::V_1_16_4)),
+            (Some((256, 4)), Some(JavaMinecraftVersion::V_1_8)),
         ];
         let frames = Arc::<SharedFrames>::default();
         let connections = formats
@@ -1369,11 +1370,16 @@ mod tests {
                             packet(2),
                         ]
                     };
-                    assert_eq!(
-                        written_for(format, packets(true)).await,
-                        written_for(format, packets(false)).await,
-                        "{format:?}"
-                    );
+                    let mut shared = written_for(format, packets(true)).await;
+                    let mut own = written_for(format, packets(false)).await;
+                    let nbt_heightmaps =
+                        JavaMinecraftVersion::V_1_14..JavaMinecraftVersion::V_1_21_5;
+                    if (format.1).is_some_and(|version| nbt_heightmaps.contains(&version)) {
+                        // The entries of a compound come in any order.
+                        shared.sort_unstable();
+                        own.sort_unstable();
+                    }
+                    assert!(shared == own, "{format:?}");
                 })
             });
         for connection in connections.collect::<Vec<_>>() {

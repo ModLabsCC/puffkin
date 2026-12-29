@@ -38,7 +38,7 @@ pub struct PlayTranslator {
 }
 
 /// Translates chunks, which only depend on the version and world of a client.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ChunkTranslator {
     version: JavaMinecraftVersion,
     dimension: Dimension,
