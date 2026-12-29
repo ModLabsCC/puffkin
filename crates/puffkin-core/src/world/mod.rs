@@ -3741,7 +3741,6 @@ impl World {
     /// Scheduled ticks, raids and chunks in the order of vanilla's `ServerLevel.tick`.
     pub fn tick_chunks(self: &Arc<Self>) {
         const BATCH_SIZE: usize = 32;
-        const CHUNK_BATCH_SIZE: usize = 64;
         let mut phase = scope::time(self.profiler_id, Phase::ScheduledTicks);
         let random_tick_speed = self.level_info.load().game_rules.random_tick_speed;
 
@@ -3808,7 +3807,9 @@ impl World {
         phase.switch(Phase::Environment);
         if self.random.is_in_order() {
             for chunk_pos in tick_order::ticking_order(&active_chunks) {
-                self.tick_chunk_precipitation(chunk_pos, random_tick_speed);
+                self.pick_precipitation(chunk_pos, random_tick_speed, |pos| {
+                    self.tick_precipitation(pos);
+                });
                 self.collect_random_ticks(
                     chunk_pos,
                     random_tick_speed,
@@ -3820,18 +3821,10 @@ impl World {
             }
         } else {
             let chunks: Vec<_> = active_chunks.iter().copied().collect();
-            let tag = Tag::current();
-            let ticks = chunks.par_chunks(CHUNK_BATCH_SIZE).flat_map_iter(|chunks| {
-                let _scope = tag.enter();
-                let mut ticks = Vec::new();
-                for &chunk_pos in chunks {
-                    self.tick_chunk_precipitation(chunk_pos, random_tick_speed);
-                    self.collect_random_ticks(chunk_pos, random_tick_speed, &mut ticks);
-                }
-                ticks
+            self.tick_precipitation_in_any_order(&chunks, random_tick_speed);
+            self.collect_from_chunks(&chunks, &mut tick_data.random_ticks, |chunk_pos, ticks| {
+                self.collect_random_ticks(chunk_pos, random_tick_speed, ticks);
             });
-            self.random
-                .in_parallel(|| tick_data.random_ticks.par_extend(ticks));
         }
         // Not in vanilla's order, which observers on crops can see.
         phase.switch(Phase::RandomTicks);
@@ -3857,6 +3850,26 @@ impl World {
             self.village_siege.tick(self, spawn_enemies);
             self.wandering_trader_spawner.tick(self);
         }
+    }
+
+    /// Lets `visit` add what it finds in each chunk. Several chunks do this at once.
+    fn collect_from_chunks<T: Send>(
+        &self,
+        chunks: &[Vector2<i32>],
+        found: &mut Vec<T>,
+        visit: impl Fn(Vector2<i32>, &mut Vec<T>) + Sync,
+    ) {
+        const BATCH_SIZE: usize = 64;
+        let tag = Tag::current();
+        let batches = chunks.par_chunks(BATCH_SIZE).flat_map_iter(|chunks| {
+            let _scope = tag.enter();
+            let mut found = Vec::new();
+            for &chunk_pos in chunks {
+                visit(chunk_pos, &mut found);
+            }
+            found
+        });
+        self.random.in_parallel(|| found.par_extend(batches));
     }
 
     fn collect_random_ticks(
@@ -4446,24 +4459,53 @@ impl World {
         spawner.spawn_for_chunk(chunk_pos, chunk);
     }
 
-    fn tick_chunk_precipitation(self: &Arc<Self>, chunk_pos: Vector2<i32>, samples: i64) {
+    /// Passes on the columns of a chunk where [`Self::tick_precipitation`] runs in this tick.
+    fn pick_precipitation(
+        &self,
+        chunk_pos: Vector2<i32>,
+        samples: i64,
+        mut pick: impl FnMut(BlockPos),
+    ) {
         if !self.level.is_chunk_loaded(&chunk_pos) {
             return;
         }
         let min = BlockPos::new(chunk_pos.x << 4, 0, chunk_pos.y << 4);
         for _ in 0..samples {
             if self.random().next_bounded_i32(48) == 0 {
-                self.tick_precipitation(self.random.next_block_pos(min, 15));
+                pick(self.random.next_block_pos(min, 15));
             }
         }
     }
 
+    /// Only picks the columns in parallel. Ice and snow also update blocks in other chunks, so
+    /// they form one after another.
+    fn tick_precipitation_in_any_order(self: &Arc<Self>, chunks: &[Vector2<i32>], samples: i64) {
+        let mut columns = Vec::new();
+        self.collect_from_chunks(chunks, &mut columns, |chunk_pos, columns| {
+            self.pick_precipitation(chunk_pos, samples, |pos| {
+                if self.is_raining() || self.freezes_at_top(pos) {
+                    columns.push(pos);
+                }
+            });
+        });
+        for pos in columns {
+            self.tick_precipitation(pos);
+        }
+    }
+
+    /// Where rain and snow land in the column of `pos`.
+    fn precipitation_top(&self, pos: BlockPos) -> BlockPos {
+        let height = self.get_heightmap_height(MotionBlocking, pos.0.x, pos.0.z);
+        BlockPos::new(pos.0.x, height + 1, pos.0.z)
+    }
+
+    fn freezes_at_top(&self, pos: BlockPos) -> bool {
+        let top_pos = self.precipitation_top(pos);
+        self.should_freeze_at(self.get_biome(&top_pos), &top_pos.down())
+    }
+
     pub fn tick_precipitation(self: &Arc<Self>, pos: BlockPos) {
-        let top_pos = BlockPos::new(
-            pos.0.x,
-            self.get_heightmap_height(MotionBlocking, pos.0.x, pos.0.z) + 1,
-            pos.0.z,
-        );
+        let top_pos = self.precipitation_top(pos);
         let below_pos = top_pos.down();
         let biome = self.get_biome(&top_pos);
 
