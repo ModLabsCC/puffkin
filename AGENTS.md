@@ -184,6 +184,7 @@ Maintainers and CodeRabbit read every diff line by line, and they read ports nex
 
 - Commit as the person you work for, as author and as committer. Claude sessions in the cloud start with Claude's own Git identity, and `--author` changes only the author, so set `user.name` and `user.email` before the first commit. Don't name the tool in commits or PR descriptions, also not as a co-author or with a session link. Jenkins rejects commits by Claude, because nobody can correct `main` afterwards.
 - Use conventional commits with a scope, subject line only. Put details in the PR description, not in a commit body.
+- The title of a pull request has the same form. It goes into the [release notes](CONTRIBUTING.md#releases) and decides the next version, because every passing build of `main` is a release.
 - Features that need play testing land as ordered commits, one per stage, so each stage can be tested and reverted on its own.
 - Fold fixes into the commit they belong to (amend or fixup and rebase before handover). Don't stack "fix review comments" commits on top. Only rewrite your own commits, and only before anyone else has them. Never rewrite or force push work you didn't create or a branch someone else uses.
 - Check the working tree before you start. Uncommitted changes you didn't make belong to someone else, so don't discard, stash-and-forget, reformat or commit them.
