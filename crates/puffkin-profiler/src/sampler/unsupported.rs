@@ -1,4 +1,5 @@
 use super::{Stack, ThreadRef};
+use crate::capture::Permit;
 
 pub const IS_SUPPORTED: bool = false;
 
@@ -10,7 +11,7 @@ pub struct Sampler;
     reason = "the same signatures as the real sampler"
 )]
 impl Sampler {
-    pub const fn new() -> Option<Self> {
+    pub const fn new(_: &Permit) -> Option<Self> {
         None
     }
 

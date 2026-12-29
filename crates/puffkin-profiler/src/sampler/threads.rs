@@ -5,6 +5,7 @@ use framehop::{CacheNative, FrameAddress, Module, UnwinderNative};
 use rustc_hash::FxHashMap;
 
 use super::{Stack, ThreadRef};
+use crate::capture::Permit;
 use crate::os::{self, Thread};
 use crate::scope::{self, Tag, ThreadSlot};
 
@@ -74,7 +75,9 @@ pub struct Sampler {
 }
 
 impl Sampler {
-    pub fn new() -> Option<Self> {
+    /// Two samplers would stop each other's threads and never continue, so it takes the process's
+    /// one [`Permit`].
+    pub fn new(_: &Permit) -> Option<Self> {
         let mut unwinder = UnwinderNative::new();
         for module in platform::modules() {
             unwinder.add_module(module);
@@ -241,12 +244,22 @@ unsafe fn is_in_syscall(ip: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::capture::{DEFAULT_INTERVAL, Options, tests::CAPTURES};
+    use std::sync::PoisonError;
     use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
     use std::time::Duration;
+
+    const OPTIONS: Options = Options {
+        interval: Some(DEFAULT_INTERVAL),
+        duration: Duration::ZERO,
+        allocations: false,
+    };
 
     #[test]
     fn a_refresh_does_not_turn_a_sleeping_thread_into_a_busy_one() {
         const ROUNDS: usize = 50;
+        let _guard = CAPTURES.lock().unwrap_or_else(PoisonError::into_inner);
+        let permit = Permit::acquire(&OPTIONS).unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let sleeper = {
             let stop = stop.clone();
@@ -259,7 +272,7 @@ mod tests {
                 })
                 .unwrap()
         };
-        let mut sampler = Sampler::new().unwrap();
+        let mut sampler = Sampler::new(&permit).unwrap();
         let mut running = 0;
         for _ in 0..ROUNDS {
             std::thread::sleep(Duration::from_millis(4));
@@ -288,6 +301,8 @@ mod tests {
             }
         }
 
+        let _guard = CAPTURES.lock().unwrap_or_else(PoisonError::into_inner);
+        let permit = Permit::acquire(&OPTIONS).unwrap();
         let switcher = std::thread::spawn(|| {
             // SAFETY: The memory above the small stack stays inaccessible, both contexts
             // outlive their use, and the function returns to `main` through `uc_link`.
@@ -316,7 +331,7 @@ mod tests {
                 }
             }
         });
-        let mut sampler = Sampler::new().unwrap();
+        let mut sampler = Sampler::new(&permit).unwrap();
         for _ in 0..100 {
             std::thread::sleep(Duration::from_millis(2));
             sampler.sample(|_, _| {});
