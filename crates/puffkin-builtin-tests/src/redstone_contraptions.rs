@@ -257,6 +257,10 @@ pub async fn test_redstone_analog_comparator_memory_loop(
 /// Vanilla dropper-hopper T-flip-flop:
 /// pulsing the top dropper directly and the bottom dropper through a 1-tick repeater
 /// deterministically toggles a single item between them, flipping the lamp ON -> OFF -> ON.
+///
+/// The top input touches its dropper, because dust next to it would trigger both droppers in the
+/// same tick. Which one is first then depends on the position in the world, since vanilla's
+/// `DefaultRedstoneWireEvaluator` updates neighbours in `HashSet` order.
 #[expect(
     clippy::too_many_lines,
     reason = "3-pulse toggle sequence for dropper-hopper T-flip-flop"
@@ -271,8 +275,7 @@ pub async fn test_redstone_t_flip_flop_dropper_hopper(test: GameTestContext) -> 
     let hopper_bot = BlockPos::new(3, 1, 2);
     let comp_pos = BlockPos::new(2, 2, 3);
     let lamp_pos = BlockPos::new(2, 2, 4);
-    let in_top_src = BlockPos::new(2, 2, 0);
-    let in_top_dust = BlockPos::new(2, 2, 1);
+    let in_top_src = BlockPos::new(2, 2, 1);
     let bot_rep = BlockPos::new(1, 1, 2);
     let in_bot_src = BlockPos::new(0, 1, 2);
 
@@ -299,11 +302,7 @@ pub async fn test_redstone_t_flip_flop_dropper_hopper(test: GameTestContext) -> 
     )
     .await?;
 
-    for support in [
-        BlockPos::new(2, 1, 1),
-        BlockPos::new(2, 1, 3),
-        BlockPos::new(2, 1, 4),
-    ] {
+    for support in [BlockPos::new(2, 1, 3), BlockPos::new(2, 1, 4)] {
         test.set_block_default(&support, &Block::STONE).await?;
     }
     test.set_block(
@@ -316,8 +315,6 @@ pub async fn test_redstone_t_flip_flop_dropper_hopper(test: GameTestContext) -> 
     )
     .await?;
     test.set_block(&lamp_pos, lamp_state(false)).await?;
-    test.set_block_default(&in_top_dust, &Block::REDSTONE_WIRE)
-        .await?;
     test.set_block(
         &bot_rep,
         rotated(&test, repeater_state(HorizontalFacing::West, 1, false)).await?,
