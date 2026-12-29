@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 #[toml(ignore_unknown_fields, recoverable)]
 pub struct SentryConfig {
-    /// Whether to report crashes and rejected packets to the developers of Puffkin.
+    /// Whether to report crashes and rejected packets to the developers of Puffkin. Only their own
+    /// builds do that. Others need a `dsn`.
     #[toml(default = Self::default().enabled)]
     pub enabled: bool,
     /// Whether to also report lag. Needs `profiler.auto_capture`, which finds out what causes it.

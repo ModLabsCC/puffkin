@@ -4,7 +4,7 @@
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-Contact a ModLabsCC maintainer privately. Keep sensitive details out of shared logs and redact credentials and player data.
+[Report it here](https://github.com/ModLabsCC/puffkin/security/advisories/new) instead. Only you and the maintainers can read that report, and we answer you there. Redact credentials and player data.
 
 Please include the requested information listed below (as much as you can provide) to help us better understand the nature and scope of the possible issue:
 - Type of issue (e.g. buffer overflow, SQL injection, cross-site scripting, etc.)

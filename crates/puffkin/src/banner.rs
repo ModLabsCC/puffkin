@@ -6,23 +6,23 @@ use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_world::{CURRENT_BEDROCK_MC_PROTOCOL, CURRENT_BEDROCK_MC_VERSION};
 use tracing::info;
 
-/// Kin, the flame of the Emberkin design system, with one letter per pixel: `e`mber, `f`lame
-/// and `s`park.
-const KIN: [&[u8; 12]; 14] = [
-    b"......e.....",
-    b".....ee.....",
-    b".....eee....",
-    b"..e.eeee....",
-    b"..eeefeee.e.",
-    b".eeefffeeee.",
-    b".eeffffffee.",
-    b"eeffffffffee",
-    b"eeff.ff.ffee",
-    b"eeff.ff.ffee",
-    b"eefsffffsfee",
-    b"eeffssssffee",
-    b".effffffffe.",
-    b"..eeeeeeee..",
+/// Puff, the owl, with one letter per pixel: `w`hite, `g`rey, `b`lue and `p`ink. The gaps in the
+/// eyes and the mouth keep the face visible without colours.
+const PUFF: [&[u8; 14]; 14] = [
+    b"..ww......ww..",
+    b".wwww.ww.wwww.",
+    b".wwwwwggwwwww.",
+    b".wwwwwggwwwww.",
+    b"wwwwwwwwwwwwww",
+    b"w...wwwwww...w",
+    b"w.w.wwwwww.w.w",
+    b"wbbbwwwwwwbbbw",
+    b"wppwww..wwwppw",
+    b"wppwwwppwwwppw",
+    b".wwwwwwwwwwww.",
+    b".wgwwgwwgwwgw.",
+    b"..wwwwwwwwww..",
+    b"...ww....ww...",
 ];
 
 const RESET: &str = "\x1b[0m";
@@ -52,9 +52,11 @@ impl Palette {
 
     fn color(self, pixel: u8, background: bool) -> String {
         let (basic, rgb) = match pixel {
-            b'e' => (31, "226;71;43"),
-            b'f' => (33, "255;138;31"),
-            _ => (93, "255;216;121"),
+            b'w' => (97, "244;246;253"),
+            b'g' => (37, "169;176;203"),
+            b'b' => (94, "104;152;245"),
+            b'p' => (95, "255;178;196"),
+            _ => (33, "255;122;51"),
         };
         let layer = if background { 10 } else { 0 };
         match self {
@@ -73,7 +75,7 @@ impl Palette {
 }
 
 /// Draws two pixel rows as one line of half blocks.
-fn kin_line(top: &[u8; 12], bottom: &[u8; 12], palette: Palette) -> String {
+fn puff_line(top: &[u8; 14], bottom: &[u8; 14], palette: Palette) -> String {
     let mut line = String::new();
     for (&top, &bottom) in top.iter().zip(bottom) {
         let (block, front, back) = match (top, bottom) {
@@ -84,8 +86,6 @@ fn kin_line(top: &[u8; 12], bottom: &[u8; 12], palette: Palette) -> String {
             (b'.', _) => ('▄', bottom, None),
             (_, b'.') => ('▀', top, None),
             _ if top == bottom => ('█', top, None),
-            // Sparks go to the background, so the smile stays visible without colours.
-            (b's', _) => ('▄', bottom, Some(top)),
             _ => ('▀', top, Some(bottom)),
         };
         if let Some(back) = back {
@@ -107,7 +107,7 @@ fn lines(palette: Palette) -> Vec<String> {
         String::new(),
         format!(
             "{}Puffkin{} {}",
-            palette.color(b'f', false),
+            palette.color(b'r', false),
             palette.code(RESET),
             env!("CARGO_PKG_VERSION")
         ),
@@ -142,18 +142,18 @@ fn lines(palette: Palette) -> Vec<String> {
         ),
         String::new(),
     ];
-    KIN.as_chunks()
+    PUFF.as_chunks()
         .0
         .iter()
         .zip(details)
         .map(|([top, bottom], detail)| {
-            let line = format!("  {}   {detail}", kin_line(top, bottom, palette));
+            let line = format!("  {}   {detail}", puff_line(top, bottom, palette));
             line.trim_end().to_string()
         })
         .collect()
 }
 
-/// Logs Kin next to the version and build details, one record per line so that log prefixes
+/// Logs Puff next to the version and build details, one record per line so that log prefixes
 /// stay aligned.
 pub fn log(color: bool) {
     for line in lines(Palette::detect(color)) {

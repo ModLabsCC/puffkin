@@ -27,6 +27,7 @@ pub async fn run(options: DedicatedServerOptions) {
     let exec_dir = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
 
     crate::former_names::rename_settings(&exec_dir);
+    let had_settings = exec_dir.join(PuffkinConfig::get_path()).exists();
     let mut config = PuffkinConfig::load(&exec_dir);
     config.advanced.world.redstone.hide_tick_rate = options.hide_redstone_tick_rate;
     crate::error_reporting::enable(&config.advanced.sentry);
@@ -38,6 +39,11 @@ pub async fn run(options: DedicatedServerOptions) {
     let vanilla_data = VanillaData::load();
 
     puffkin_core::init_logger(&config.advanced);
+
+    // `--init-settings` can write the settings before the first start.
+    if !had_settings || !exec_dir.join(config.basic.get_world_path()).exists() {
+        crate::error_reporting::announce();
+    }
 
     crate::former_names::update(exec_dir.clone(), &config).await;
 
