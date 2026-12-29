@@ -2,7 +2,8 @@ use std::io::{Error, ErrorKind, Read, Write};
 use std::num::NonZero;
 
 use puffkin_data::data_component_impl::{
-    CustomNameImpl, EnchantmentsImpl, LoreImpl, PotionContentsImpl, StoredEnchantmentsImpl,
+    CustomNameImpl, DyedColorImpl, EnchantmentGlintOverrideImpl, EnchantmentsImpl, LoreImpl,
+    PotionContentsImpl, StoredEnchantmentsImpl, TrimImpl,
 };
 use puffkin_data::item::{BedrockItem, Item, JavaToBedrockItemMapping};
 use puffkin_data::item_stack::ItemStack;
@@ -300,7 +301,9 @@ pub fn bedrock_enchantment_id(name: &str) -> Option<i16> {
         .map(|id| id as i16)
 }
 
-/// Converts the item's name, lore and enchantments to Bedrock item NBT.
+const OPAQUE: i32 = 0xFF << 24;
+
+/// Converts the item's name, lore, enchantments, dye and trim to Bedrock item NBT.
 fn bedrock_item_nbt(stack: &ItemStack) -> Nbt {
     let legacy_text = |text: &TextComponent| text.0.to_bedrock_legacy(Locale::EnUs);
     let mut root = NbtCompound::new();
@@ -346,8 +349,27 @@ fn bedrock_item_nbt(stack: &ItemStack) -> Nbt {
             Some(NbtTag::Compound(entry))
         })
         .collect();
-    if !enchantments.is_empty() {
+    let glints = stack
+        .get_data_component::<EnchantmentGlintOverrideImpl>()
+        .is_some_and(|component| component.glint);
+    // An empty list glints without an enchantment in the description
+    if glints || !enchantments.is_empty() {
         root.put_list("ench", enchantments);
+    }
+    if let Some(color) = stack.get_data_component::<DyedColorImpl>() {
+        root.put_int("customColor", color.rgb | OPAQUE);
+    }
+    if let Some(trim) = stack.get_data_component::<TrimImpl>()
+        && let (Some(material), Some(pattern)) = (
+            trim.material.extract_string(),
+            trim.pattern.extract_string(),
+        )
+    {
+        let path = |id: &str| id.rsplit(':').next().unwrap_or(id).to_owned();
+        let mut entry = NbtCompound::new();
+        entry.put_string("Material", path(material));
+        entry.put_string("Pattern", path(pattern));
+        root.put_compound("Trim", entry);
     }
 
     Nbt::from(root)
@@ -565,9 +587,8 @@ impl PacketRead for NetworkItemStackDescriptor {
     }
 }
 
-impl From<&ItemStack> for NetworkItemStackDescriptor {
-    fn from(stack: &ItemStack) -> Self {
-        let descriptor = NetworkItemDescriptor::from(stack);
+impl From<NetworkItemDescriptor> for NetworkItemStackDescriptor {
+    fn from(descriptor: NetworkItemDescriptor) -> Self {
         if descriptor.id.0 == 0 {
             return Self::default();
         }
@@ -577,8 +598,16 @@ impl From<&ItemStack> for NetworkItemStackDescriptor {
             aux_value: descriptor.aux_value,
             block_runtime_id: VarUInt(descriptor.block_runtime_id.0 as u32),
             extra_data: descriptor.user_data().unwrap_or_default(),
-            net_id: Some(stack.uid),
+            net_id: None,
         }
+    }
+}
+
+impl From<&ItemStack> for NetworkItemStackDescriptor {
+    fn from(stack: &ItemStack) -> Self {
+        let mut descriptor = Self::from(NetworkItemDescriptor::from(stack));
+        descriptor.net_id = (descriptor.id != 0).then_some(stack.uid);
+        descriptor
     }
 }
 
@@ -934,6 +963,24 @@ mod tests {
             assert!(extra_data.windows(tag.len()).any(|bytes| bytes == tag));
         }
         assert!(read_user_data(extra_data, false).is_ok());
+    }
+
+    #[test]
+    fn armor_keeps_its_glint_dye_and_trim() {
+        let mut stack = ItemStack::new(1, &Item::LEATHER_CHESTPLATE);
+        assert!(NetworkItemDescriptor::from(&stack).nbt_data.is_empty());
+        stack.set_data_component(EnchantmentGlintOverrideImpl { glint: true });
+        stack.set_data_component(DyedColorImpl { rgb: 0x0012_3456 });
+        stack.set_data_component(TrimImpl {
+            material: NbtTag::String("minecraft:gold".into()),
+            pattern: NbtTag::String("minecraft:coast".into()),
+        });
+        let nbt = NetworkItemDescriptor::from(&stack).nbt_data.root_tag;
+        assert_eq!(nbt.get_list("ench"), Some(&[][..]));
+        assert_eq!(nbt.get_int("customColor"), Some(0xFF12_3456u32 as i32));
+        let trim = nbt.get_compound("Trim").unwrap();
+        assert_eq!(trim.get_string("Material"), Some("gold"));
+        assert_eq!(trim.get_string("Pattern"), Some("coast"));
     }
 
     #[test]
