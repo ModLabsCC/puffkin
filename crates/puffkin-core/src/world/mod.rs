@@ -14,7 +14,7 @@ use crate::net::bedrock::{
     custom_items::{self, KnownItems},
 };
 use crate::world::redstone::moving_blocks::MovingBlocks;
-use crossbeam::channel::Receiver;
+use crossbeam::{channel::Receiver, utils::CachePadded};
 use dashmap::{DashMap, Entry};
 use indexmap::IndexMap;
 use puffkin_data::chunk::Biome;
@@ -471,6 +471,8 @@ pub struct World {
     block_ticks_this_tick: std::sync::Mutex<BlockTicksThisTick>,
     /// See [`World::neighbor_updates_observed`].
     neighbor_updates_observed: std::sync::atomic::AtomicBool,
+    /// How many blocks have changed, see [`World::count_block_change`].
+    block_changes: CachePadded<std::sync::atomic::AtomicU64>,
     /// A map of unsent block changes, keyed by block position.
     unsent_block_changes: std::sync::Mutex<BlockChanges>,
     spawning_chunks: std::sync::Mutex<SpawningChunks>,
@@ -750,6 +752,7 @@ impl World {
             handling_tick: std::sync::atomic::AtomicBool::new(false),
             block_ticks_this_tick: std::sync::Mutex::default(),
             neighbor_updates_observed: std::sync::atomic::AtomicBool::new(false),
+            block_changes: CachePadded::default(),
             unsent_block_changes: std::sync::Mutex::default(),
             spawning_chunks: std::sync::Mutex::default(),
             portal_poi: std::sync::Mutex::new(portal_poi),
@@ -7890,6 +7893,7 @@ impl World {
         if is_set.flatten().is_none() {
             return false;
         }
+        self.count_block_change(position);
         self.register_block_change(*position, block_state_id);
         true
     }
@@ -8060,9 +8064,12 @@ impl World {
                         true
                     },
                 )?;
-                // Mark chunk dirty if it isn't already
-                if replaced_block_state_id != block_state_id && !chunk.is_dirty() {
-                    chunk.mark_dirty(true);
+                if replaced_block_state_id != block_state_id {
+                    self.count_block_change(position);
+                    // Mark chunk dirty if it isn't already
+                    if !chunk.is_dirty() {
+                        chunk.mark_dirty(true);
+                    }
                 }
                 if replaced_block_state_id != block_state_id
                     && replaced_block_state_id.to_block().has_block_entity()

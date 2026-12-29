@@ -7,7 +7,7 @@ use puffkin_world::chunk::{ChunkSections, palette::BlockPalette};
 use super::World;
 
 /// How many steps along the axes [`Surroundings`] reach.
-const REACH: i32 = 2;
+pub(super) const REACH: i32 = 2;
 const SIDE: i32 = 2 * REACH + 1;
 
 /// The blocks up to two steps away from a position, itself included, as they were when they were
@@ -27,6 +27,14 @@ impl Surroundings {
     pub fn get(&self, offset: Vector3<i32>) -> &'static BlockState {
         debug_assert!(offset.x.abs() + offset.y.abs() + offset.z.abs() <= REACH);
         BlockState::from_id(self.states[Self::index(offset)])
+    }
+
+    /// Whether one of them can change what it does without a new state.
+    pub(super) fn have_block_entity(&self) -> bool {
+        let states = self.states.iter().filter(|&&state| !is_air(state));
+        states
+            .copied()
+            .any(|state| state.to_block().has_block_entity())
     }
 }
 

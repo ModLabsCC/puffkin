@@ -5,9 +5,13 @@ use puffkin_blocks::redstone::redstone_wire::{get_connection_state, make_cross};
 use puffkin_config::redstone::RedstoneMode;
 use puffkin_config::world::LevelConfig;
 use puffkin_content::CONTENT;
-use puffkin_core::world::World;
+use puffkin_core::plugin::{
+    BoxFuture, EventRwHandler,
+    api::events::{EventPriority, block::block_physics::BlockPhysicsEvent},
+};
+use puffkin_core::{server::Server, world::World};
 use puffkin_data::block_properties::RedstoneWireLikeProperties;
-use puffkin_data::{Block, BlockDirection, dimension::Dimension};
+use puffkin_data::{Block, BlockDirection, BlockStateId, dimension::Dimension};
 use puffkin_util::math::{position::BlockPos, vector2::Vector2};
 use puffkin_util::random::{RandomImpl, legacy_rand::LegacyRand};
 use puffkin_util::world_seed::Seed;
@@ -119,4 +123,105 @@ async fn both_modes_give_dust_the_same_power() {
     }
     // The circuits were large enough for every power.
     assert!(powers.iter().all(|&count| count > 100), "{powers:?}");
+}
+
+struct Listener;
+
+impl EventRwHandler<BlockPhysicsEvent> for Listener {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        _event: &'a mut BlockPhysicsEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(std::future::ready(()))
+    }
+}
+
+/// Neighbour updates that can't do anything are skipped unless a plugin listens to them. Random
+/// circuits have to do the same with and without a listener.
+#[tokio::test]
+async fn skipped_updates_would_have_done_nothing() {
+    const BLOCKS: [&Block; 12] = [
+        &Block::AIR,
+        &Block::STONE,
+        &Block::GLASS,
+        &Block::REDSTONE_BLOCK,
+        &Block::REDSTONE_TORCH,
+        &Block::REDSTONE_WALL_TORCH,
+        &Block::REPEATER,
+        &Block::COMPARATOR,
+        &Block::OBSERVER,
+        &Block::LEVER,
+        &Block::REDSTONE_LAMP,
+        &Block::TRAPPED_CHEST,
+    ];
+    let folders = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
+    let mut servers = Vec::new();
+    for folder in &folders {
+        servers.push(crate::test_support::server(folder).await.unwrap());
+    }
+    servers[1]
+        .plugin_manager
+        .register_blocking(Arc::new(Listener), EventPriority::Normal, None);
+    let worlds = [0, 1].map(|index: usize| servers[index].worlds.load()[0].clone());
+    let chunks = [Vector2::new(0, 0), Vector2::new(1, 0)];
+    for world in &worlds {
+        for chunk in chunks {
+            let data = ChunkData::empty_sync(chunk.x, chunk.y);
+            world.level.insert_loaded_chunk(chunk, data);
+            world.level.load_entity_chunk(chunk).await.unwrap();
+        }
+        *world.active_chunks.write().unwrap() = Arc::new(chunks.into_iter().collect());
+    }
+
+    let mut random = LegacyRand::from_seed(1);
+    let mut changes = 0;
+    let mut states: Vec<BlockStateId> = Vec::new();
+    for step in 0..3000 {
+        let pos = random_position(&mut random);
+        let block = if random.next_bounded_i32(5) < 3 {
+            &Block::REDSTONE_WIRE
+        } else {
+            BLOCKS[random.next_bounded_i32(BLOCKS.len() as i32) as usize]
+        };
+        let state = block.states[random.next_bounded_i32(block.states.len() as i32) as usize].id;
+        for world in &worlds {
+            if block == &Block::REDSTONE_WIRE {
+                world.set_block_state(
+                    &pos.down(),
+                    Block::STONE.default_state.id,
+                    BlockFlags::NOTIFY_ALL,
+                );
+            }
+            world.set_block_state(&pos, state, BlockFlags::NOTIFY_ALL);
+        }
+        for tick in 0..3 {
+            let [all, with_skips] = [1, 0].map(|index: usize| {
+                let world = &worlds[index];
+                let mut states = Vec::new();
+                for x in 0..WIDTH {
+                    for y in -1..LAYERS {
+                        for z in 0..DEPTH {
+                            let at = BlockPos::new(WEST + x, FLOOR + y, NORTH + z);
+                            states.push(world.get_block_state_id(&at));
+                        }
+                    }
+                }
+                world.tick_chunks();
+                states
+            });
+            assert_eq!(
+                with_skips, all,
+                "{tick} ticks after step {step}, {} at {pos:?}",
+                block.name
+            );
+            changes += usize::from(states != all);
+            states = all;
+        }
+    }
+    // The circuits went on by themselves.
+    assert!(changes > 4000, "{changes}");
+    for server in servers {
+        server.shutdown().await;
+    }
 }

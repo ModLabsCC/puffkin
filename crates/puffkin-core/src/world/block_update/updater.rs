@@ -5,7 +5,7 @@
 //! their world by slot instead of holding an `Arc` each.
 
 use std::cell::{Cell, RefCell};
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
 use arc_swap::{ArcSwap, Cache};
 
@@ -14,6 +14,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;
 use tracing::error;
 
+use super::settled::Settled;
 use crate::plugin::{
     HandlerMap,
     api::events::{Payload, block::block_physics::BlockPhysicsEvent},
@@ -89,6 +90,8 @@ struct UpdateStack<W> {
     limit: usize,
     gave_up: bool,
     running: bool,
+    /// In the world that started the cascade.
+    settled: Settled,
 }
 
 impl<W: Clone + SameWorld> UpdateStack<W> {
@@ -101,6 +104,7 @@ impl<W: Clone + SameWorld> UpdateStack<W> {
             limit,
             gave_up: false,
             running: false,
+            settled: Settled::new(),
         }
     }
 
@@ -162,6 +166,31 @@ impl<W: Clone + SameWorld> UpdateStack<W> {
         self.submitted = 0;
         self.gave_up = false;
         self.running = false;
+    }
+}
+
+impl UpdateStack<Arc<World>> {
+    /// The next update that can do something.
+    fn next_effective(&mut self, root: &World) -> Option<QueuedUpdate> {
+        loop {
+            let update = self.next()?;
+            let is_settled = update.world == 0
+                && matches!(update.kind, UpdateKind::Neighbor { .. })
+                && self.settled.contains(
+                    &update.kind.position(),
+                    root.block_changes.load(Ordering::Acquire),
+                )
+                && !physics_listeners(&root.plugin_handlers);
+            if !is_settled {
+                return Some(update);
+            }
+        }
+    }
+
+    /// The settled positions, if this cascade started in `world`.
+    fn settled_in(&mut self, world: &World) -> Option<&mut Settled> {
+        let root = self.worlds.first()?;
+        (self.running && std::ptr::eq(Arc::as_ptr(root), world)).then_some(&mut self.settled)
     }
 }
 
@@ -290,6 +319,8 @@ fn submit(world: &Arc<World>, mut updates: impl Iterator<Item = UpdateKind>) {
         let first = updates.next()?;
         stack.running = true;
         stack.submitted = 1;
+        let changes = world.block_changes.load(Ordering::Acquire);
+        stack.settled.restart(changes);
         stack.stage(world, updates);
         Some(first)
     });
@@ -300,8 +331,28 @@ fn submit(world: &Arc<World>, mut updates: impl Iterator<Item = UpdateKind>) {
     }
 }
 
+/// Another neighbour update at `position` does nothing until a block near it changes.
+pub(super) fn settle(world: &World, position: &BlockPos) {
+    PENDING_UPDATES.with_borrow_mut(|stack| {
+        if let Some(settled) = stack.settled_in(world) {
+            settled.insert(position, world.block_changes.load(Ordering::Acquire));
+        }
+    });
+}
+
+/// The block at `position` changed when `before` blocks of the world had changed already.
+pub(super) fn block_changed(world: &World, position: &BlockPos, before: u64) {
+    PENDING_UPDATES.with_borrow_mut(|stack| {
+        if let Some(settled) = stack.settled_in(world) {
+            settled.block_changed(position, before);
+        }
+    });
+}
+
 fn run_cascade(root: &Arc<World>) {
-    while let Some(update) = PENDING_UPDATES.with(|pending| pending.borrow_mut().next()) {
+    while let Some(update) =
+        PENDING_UPDATES.with(|pending| pending.borrow_mut().next_effective(root))
+    {
         if update.world == 0 {
             execute(root, update.kind);
         } else {
