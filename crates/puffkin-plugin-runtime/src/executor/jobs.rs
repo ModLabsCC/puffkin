@@ -7,6 +7,7 @@ use super::guest_scope::{GuestCallFailure, LegacyGuestScope};
 use crate::{
     activity::GuestCall,
     chain::{ReentryContext, ReentryState, RootAdmissionGuard, scope, submitter_scope},
+    lifecycle::failure_message,
     policy::LegacySyncReentry,
 };
 
@@ -156,7 +157,7 @@ where
                     Ok(())
                 }
                 Err(error) => {
-                    let message = format!("{error:#}");
+                    let message = failure_message(&error);
                     let _ = result.send(Err(error));
                     Err(wasmtime::Error::msg(message))
                 }

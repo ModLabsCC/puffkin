@@ -3,7 +3,7 @@ use std::{
     ops::Deref,
     sync::{
         Arc, Mutex, OnceLock,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
     },
 };
 
@@ -24,9 +24,11 @@ use wasmtime::{
 };
 
 use super::{
-    DriverError, DriverState, LegacyStore, LegacySyncReentry, MAX_SYNC_REENTRY_DEPTH,
+    ComputeLimit, DriverError, DriverState, LegacyStore, LegacySyncReentry, MAX_SYNC_REENTRY_DEPTH,
     RuntimeSpawner, SpawnError, SpawnFuture, StoreHandle,
     chain::{ReentryContext, RootAdmission, before_root_release, scope},
+    compute_limit::EPOCH_LIMIT,
+    lifecycle::failure_reason,
 };
 
 struct TestHostState;
@@ -885,6 +887,123 @@ async fn shutdown_drops_an_unload_that_never_ends() {
     .expect_err("the guest never unloaded");
     assert!(error.to_string().contains("did not complete"));
     assert_eq!(store.state(), DriverState::Stopped);
+}
+
+/// A Store with a guest whose `run` computes for some epochs, and again after each of its pauses.
+/// An epoch only takes a millisecond here.
+async fn computing_guest() -> (TestStore, TypedFunc<(u32, u32), ()>) {
+    const GUEST: &str = r#"
+        (component
+            (import "epoch" (func $epoch (result u32)))
+            (import "pause" (func $pause async))
+            (core func $epoch-core (canon lower (func $epoch)))
+            (core func $pause-core (canon lower (func $pause)))
+            (core module $guest
+                (import "" "epoch" (func $epoch (result i32)))
+                (import "" "pause" (func $pause))
+                (func (export "run") (param $epochs i32) (param $pauses i32)
+                    (local $start i32)
+                    (loop $round
+                        (local.set $start (call $epoch))
+                        (loop $compute
+                            (br_if $compute (i32.lt_u
+                                (i32.sub (call $epoch) (local.get $start))
+                                (local.get $epochs))))
+                        (if (local.get $pauses) (then
+                            (call $pause)
+                            (local.set $pauses (i32.sub (local.get $pauses) (i32.const 1)))
+                            (br $round))))))
+            (core instance $instance (instantiate $guest (with "" (instance
+                (export "epoch" (func $epoch-core))
+                (export "pause" (func $pause-core))))))
+            (func (export "run") async (param "epochs" u32) (param "pauses" u32)
+                (canon lift (core func $instance "run"))))
+    "#;
+    let mut config = Config::new();
+    config.wasm_component_model_async(true);
+    config.concurrency_support(true);
+    config.epoch_interruption(true);
+    let engine = Engine::new(&config).expect("test engine");
+    let epoch = Arc::new(AtomicU32::new(0));
+    let (weak_engine, count) = (engine.weak(), Arc::clone(&epoch));
+    std::thread::spawn(move || {
+        while let Some(engine) = weak_engine.upgrade() {
+            engine.increment_epoch();
+            count.fetch_add(1, Ordering::Relaxed);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    });
+
+    let mut linker = Linker::<TestHostState>::new(&engine);
+    let mut root = linker.root();
+    root.func_wrap("epoch", move |_, ()| Ok((epoch.load(Ordering::Relaxed),)))
+        .expect("link epoch");
+    root.func_wrap_concurrent("pause", |_, ()| {
+        Box::pin(async {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            Ok(())
+        })
+    })
+    .expect("link pause");
+    let mut store = Store::new(&engine, TestHostState);
+    ComputeLimit::default().apply(&mut store);
+    let component = Component::new(&engine, GUEST).expect("test component");
+    let instance = linker
+        .instantiate_async(&mut store, &component)
+        .await
+        .expect("instantiate test component");
+    let run = instance.get_typed_func(&mut store, "run").expect("run");
+    (TestStore::new(store).await, run)
+}
+
+/// A plugin that never stops computing must neither freeze the server nor keep it from stopping.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_guest_that_computes_without_end_is_ended() {
+    for unloads in [false, true] {
+        let (store, run) = computing_guest().await;
+        let calling = store.clone();
+        let call = async move {
+            let endless = (u32::MAX, 0);
+            if unloads {
+                let unload = calling.shutdown(move |mut guest| {
+                    Box::pin(async move { guest.call(run, endless).await })
+                });
+                unload.await
+            } else {
+                let call = calling.call_guest(move |mut guest| {
+                    Box::pin(async move { guest.call(run, endless).await })
+                });
+                call.await
+            }
+        };
+        let error = timeout(Duration::from_secs(20), call)
+            .await
+            .expect("the guest still computes")
+            .expect_err("an endless call returned");
+        let reason = failure_reason(&error);
+        assert!(
+            reason.ends_with("computed for 10 seconds without a pause"),
+            "{reason}"
+        );
+        assert!(driver_failure(store.state()).is_some());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_guest_that_pauses_can_compute_for_long() {
+    let (store, run) = computing_guest().await;
+    let epochs = EPOCH_LIMIT / 2;
+    let call = |pauses| {
+        store.call_guest(move |mut guest| {
+            Box::pin(async move { guest.call(run, (epochs, pauses)).await })
+        })
+    };
+    call(4).await.expect("a guest that pauses");
+    // The Store has no pause between calls that already wait for it.
+    for result in futures::future::join_all((0..5).map(|_| call(0))).await {
+        result.expect("one of many calls");
+    }
+    shut_down([store]).await;
 }
 
 /// Server code that stands still for a call goes on without it, and can still get its result.

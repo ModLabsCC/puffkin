@@ -296,6 +296,27 @@ impl PluginManager {
         self.unload(&id.name, Some(id.token), false).await
     }
 
+    /// Unload the plugin that `context` was made for, not a later load of the same name.
+    pub async fn unload_context(
+        self: &Arc<Self>,
+        context: &Arc<Context>,
+    ) -> Result<(), ManagerError> {
+        let name = &context.get_metadata().name;
+        let token = self
+            .plugins
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .find(|plugin| Arc::ptr_eq(&plugin.context, context))
+            .map(|plugin| plugin.token)
+            .ok_or_else(|| ManagerError::PluginNotFound(name.clone()))?;
+        match self.unload(name, Some(token), false).await {
+            // Unloaded all the same, its library is only kept
+            Err(error) if error.is_library_in_use() => Ok(()),
+            unloaded => unloaded,
+        }
+    }
+
     /// `load`: only that load of `name`.
     /// `keep_resident`: does nothing if the plugin turned resident, see `resident_among`.
     pub(super) async fn unload(

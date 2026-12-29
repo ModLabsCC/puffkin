@@ -15,9 +15,12 @@ use std::{
 
 use futures::task::AtomicWaker;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use wasmtime::component::{TaskGroupHook, TaskGroupId};
+use wasmtime::{
+    Store,
+    component::{TaskGroupHook, TaskGroupId},
+};
 
-use crate::activity::Activity;
+use crate::{activity::Activity, compute_limit::ComputeLimit};
 
 pub const MAX_SYNC_REENTRY_DEPTH: usize = 64;
 
@@ -442,6 +445,7 @@ pub struct ReentryState {
     next_scope_id: AtomicU64,
     active_calls: Mutex<Vec<ActiveCall>>,
     groups: Mutex<TaskGroups>,
+    compute_limit: ComputeLimit,
 }
 
 struct ActiveCall {
@@ -469,7 +473,13 @@ impl ReentryState {
             next_scope_id: AtomicU64::new(0),
             active_calls: Mutex::new(Vec::new()),
             groups: Mutex::new(TaskGroups::default()),
+            compute_limit: ComputeLimit::default(),
         }
+    }
+
+    /// Ends the guests of `store`, whose calls this tracks, if they never stop computing.
+    pub fn limit_computing<T>(&self, store: &mut Store<T>) {
+        self.compute_limit.apply(store);
     }
 
     /// Tracks which task group Wasmtime runs, so imports find the guest call that made them.
@@ -512,6 +522,7 @@ impl ReentryState {
         context: ReentryContext,
         activity: &Arc<Activity>,
     ) -> ActiveContextRegistration {
+        self.compute_limit.restart();
         let id = self.next_scope_id.fetch_add(1, Ordering::Relaxed);
         self.active_calls().push(ActiveCall {
             id,
@@ -541,6 +552,7 @@ impl ReentryState {
 
     /// Notes that the Store has nothing left to run for now, so its guests all wait.
     fn note_idle(&self) {
+        self.compute_limit.restart();
         for active in self.active_calls().iter() {
             active.activity.note_idle_store();
         }

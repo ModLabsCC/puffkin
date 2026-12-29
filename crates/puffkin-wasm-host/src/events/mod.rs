@@ -1793,19 +1793,21 @@ impl DynEventHandler for WasmPluginEventHandler {
                     })
                 })
                 .await;
+            let callback = if self.blocking {
+                Callback::Event(handler_id, self.event_name)
+            } else {
+                Callback::Notification(handler_id, self.event_name)
+            };
+            let plugin = Arc::clone(&self.plugin);
             let report = move |result| {
                 if let Err(error) = result {
-                    tracing::error!(handler_id, %error, "Wasm event dispatch failed");
+                    plugin.log_failure(callback, &error);
                 }
             };
             let result = match call {
                 Ok(call) if !self.blocking || caller_stands_still() => {
-                    let callback = if self.blocking {
-                        Callback::Event(handler_id, self.event_name)
-                    } else {
-                        Callback::Notification(handler_id, self.event_name)
-                    };
-                    self.plugin.finish_in_time(callback, call, report).await
+                    let late = report.clone();
+                    self.plugin.finish_in_time(callback, call, late).await
                 }
                 Ok(call) => Some(call.result().await),
                 Err(error) => Some(Err(error)),
