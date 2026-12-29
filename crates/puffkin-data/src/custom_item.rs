@@ -357,6 +357,13 @@ pub(crate) fn by_name(name: &str) -> Option<&'static Item> {
 }
 
 impl Item {
+    /// Every item, those of data packs after the built-in ones.
+    pub fn all() -> impl Iterator<Item = &'static Self> {
+        (0..=u16::MAX)
+            .map_while(Self::from_id)
+            .filter(|item| item.id != MISSING_ID)
+    }
+
     /// The vanilla item it works like. That is the item itself if it is a vanilla one.
     #[must_use]
     pub const fn base(&self) -> &Self {
