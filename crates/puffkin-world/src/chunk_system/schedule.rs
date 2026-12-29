@@ -45,6 +45,9 @@ type NeighborTasks = VecDeque<(ChunkPos, StagedChunkEnum, NodeKey)>;
 // to finish local neighborhoods, retaining center and forced ticket priority.
 const LARGE_VIEW: usize = 4096;
 const FRINGE_LEVEL: i8 = ChunkLoading::FULL_CHUNK_LEVEL - StagedChunkEnum::FULL_RADIUS as i8;
+/// How many stages may run or wait in the generation pool for each of its threads. Some stages only
+/// take microseconds, so with fewer the threads run out of work before the next stages are ready.
+const STAGES_PER_THREAD: usize = 8;
 
 // The system allocator is process-wide. Coalesce releases across dimensions
 // without making any generation or I/O thread wait for a heap trim.
@@ -187,7 +190,7 @@ impl GenerationSchedule {
             io_lock.clone(),
         ));
 
-        let max_in_flight = (generation_pool().current_num_threads() * 2) as u16;
+        let max_in_flight = (generation_pool().current_num_threads() * STAGES_PER_THREAD) as u16;
 
         let level_sched = level;
         let lighting_config = level_sched.lighting_config;
