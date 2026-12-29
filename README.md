@@ -59,7 +59,7 @@ We develop Puffkin entirely with AI. Changes by people are just as welcome, and 
 [tools/pelican/egg-puffkin.yaml](tools/pelican/egg-puffkin.yaml) is an egg for the [Pelican](https://pelican.dev) panel. Import the file under **Eggs** in the admin area. Its installer needs a Linux build from one of these places:
 
 - **A GitHub release of this repository.** Set `GitHub token` to a fine-grained token that can only read the contents of this repository. `Version` picks the release. The SHA-256 is checked.
-- **A download URL**, for example of a build from Jenkins. It has to fit the processor of the node.
+- **A download URL**, for example of `puffkin-X64-Linux.tar.gz` from Jenkins. It has to fit the processor of the node.
 - **An uploaded file.** Leave both empty, upload the build as `puffkin` and reinstall the server.
 
 The running server gets the token and the URL as environment variables, so plugins can read them. Clear them after the installation if you don't trust everybody who can add plugins.
