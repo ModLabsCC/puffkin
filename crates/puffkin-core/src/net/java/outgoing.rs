@@ -1329,8 +1329,7 @@ mod tests {
             id: 0,
         };
         super::run_outgoing_packet_writer(rx, writer, version.map(PlayTranslator::new), ctx).await;
-        let written = std::mem::take(&mut *writes.lock().unwrap());
-        written
+        std::mem::take(&mut *writes.lock().unwrap())
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
