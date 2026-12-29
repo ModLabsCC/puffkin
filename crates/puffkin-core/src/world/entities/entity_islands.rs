@@ -801,7 +801,7 @@ pub fn resolve(
         .filter(|unaudited| !unaudited.is_harmless())
         .collect();
     let is_threat_to = |id: i32, entity_type: &'static EntityType, body: &BoundingBox| {
-        unaudited
+        threats
             .iter()
             .any(|other| other.id != id && other.threatens(id, entity_type, body))
     };
@@ -858,8 +858,12 @@ pub fn resolve(
         }
         growth.push(extra);
     }
-    let reaches = reports.into_iter().zip(growth);
-    Some(reaches.map(|(report, extra)| report.grown(extra)).collect())
+    let reaches = reports
+        .into_par_iter()
+        .with_min_len(COMPARED_TOGETHER)
+        .zip(growth)
+        .map(|(report, extra)| report.grown(extra));
+    Some(reaches.collect())
 }
 
 /// Vehicles tick whoever rides them in their own turn, also somebody they pick up in it.
@@ -1386,6 +1390,7 @@ impl Grid {
                         if query.visit(member) && overlaps(area, &self.boxes[member]) {
                             visit(member);
                         }
+                        next = before;
                     }
                 }
             }
