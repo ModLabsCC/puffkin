@@ -12,12 +12,11 @@ impl JavaClient {
         use crate::net::java::recipe_helper::{
             GenericIngredient, compute_biggest_craftable, take_n_ingredient,
         };
-        use crate::server::recipe::DynamicRecipe;
-        use puffkin_data::recipes::{
-            CookingRecipeType, CraftingRecipeTypes, RECIPES_COOKING, RECIPES_CRAFTING,
-        };
+        use puffkin_data::recipes::{CookingRecipeType, CraftingRecipeTypes};
         use puffkin_data::screen::WindowType;
         use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
+        use puffkin_protocol::codec::recipe::{OwnedCookingRecipeType, OwnedCraftingRecipe};
+        use puffkin_protocol::java::client::play::{DisplayedRecipe, displayed_recipes};
 
         let target_id = packet.recipe_display_id.0 as usize;
         let use_max = packet.use_max_items;
@@ -32,19 +31,10 @@ impl JavaClient {
             return;
         }
 
-        // Count crafting display IDs.
-        let crafting_display_count = RECIPES_CRAFTING
-            .iter()
-            .filter(|r| {
-                !matches!(
-                    r,
-                    CraftingRecipeTypes::CraftingSpecial(_)
-                        | CraftingRecipeTypes::CraftingDecoratedPot { .. }
-                )
-            })
-            .count();
-        let cooking_display_count = RECIPES_COOKING.len();
         let dynamic_recipes = server.recipe_manager.get_dynamic_recipes();
+        let Some(recipe) = displayed_recipes(&dynamic_recipes).nth(target_id) else {
+            return;
+        };
 
         let (window_type, grid_width, crafting_inv) = {
             let screen_handler_arc = player
@@ -87,38 +77,29 @@ impl JavaClient {
         };
         let mut ingredient_slots: Vec<Option<GenericIngredient<'_>>> = vec![None; grid_size];
 
-        if is_cooking_window {
-            if target_id < crafting_display_count
-                || target_id >= crafting_display_count + cooking_display_count
-            {
-                return;
+        match recipe {
+            DisplayedRecipe::Cooking(recipe) => {
+                let ingredient = match (window_type, recipe) {
+                    (Some(WindowType::Furnace), CookingRecipeType::Smelting(r))
+                    | (Some(WindowType::BlastFurnace), CookingRecipeType::Blasting(r))
+                    | (Some(WindowType::Smoker), CookingRecipeType::Smoking(r)) => &r.ingredient,
+                    _ => return,
+                };
+                ingredient_slots[0] = Some(GenericIngredient::Vanilla(ingredient));
             }
-            let cooking_recipe = &RECIPES_COOKING[target_id - crafting_display_count];
-            let ingredient = match (window_type, cooking_recipe) {
-                (Some(WindowType::Furnace), CookingRecipeType::Smelting(r))
-                | (Some(WindowType::BlastFurnace), CookingRecipeType::Blasting(r))
-                | (Some(WindowType::Smoker), CookingRecipeType::Smoking(r)) => &r.ingredient,
-                _ => return,
-            };
-            ingredient_slots[0] = Some(GenericIngredient::Vanilla(ingredient));
-        } else if target_id < crafting_display_count {
-            // Crafting recipe
-            let mut counter = 0usize;
-            let recipe = RECIPES_CRAFTING.iter().find(|r| {
-                if matches!(
-                    r,
-                    CraftingRecipeTypes::CraftingSpecial(_)
-                        | CraftingRecipeTypes::CraftingDecoratedPot { .. }
-                ) {
-                    return false;
-                }
-                let found = counter == target_id;
-                counter += 1;
-                found
-            });
-            let Some(recipe) = recipe else { return };
-
-            match recipe {
+            DisplayedRecipe::AddedCooking(recipe) => {
+                let ingredient = match (window_type, recipe) {
+                    (Some(WindowType::Furnace), OwnedCookingRecipeType::Smelting(r))
+                    | (Some(WindowType::BlastFurnace), OwnedCookingRecipeType::Blasting(r))
+                    | (Some(WindowType::Smoker), OwnedCookingRecipeType::Smoking(r)) => {
+                        &r.ingredient
+                    }
+                    _ => return,
+                };
+                ingredient_slots[0] = Some(GenericIngredient::Dynamic(ingredient));
+            }
+            _ if is_cooking_window => return,
+            DisplayedRecipe::Crafting(recipe) => match recipe {
                 CraftingRecipeTypes::CraftingShaped { pattern, key, .. } => {
                     for (row, row_str) in pattern.iter().enumerate() {
                         for (col, ch) in row_str.chars().enumerate() {
@@ -153,24 +134,9 @@ impl JavaClient {
                     }
                 }
                 _ => return,
-            }
-        } else {
-            if target_id < crafting_display_count + cooking_display_count {
-                return;
-            }
-            // TODO: `CRecipeBookAdd` numbers only the crafting and cooking recipes, this index counts
-            // all of them. Dynamic cooking recipes cannot be placed at all.
-            let dynamic_id = target_id - crafting_display_count - cooking_display_count;
-            let Some(DynamicRecipe::Crafting(crafting)) = dynamic_recipes.get(dynamic_id) else {
-                return;
-            };
-
-            match crafting {
-                puffkin_protocol::codec::recipe::OwnedCraftingRecipe::Shaped {
-                    pattern,
-                    key,
-                    ..
-                } => {
+            },
+            DisplayedRecipe::AddedCrafting(recipe) => match recipe {
+                OwnedCraftingRecipe::Shaped { pattern, key, .. } => {
                     for (row, row_str) in pattern.iter().enumerate() {
                         for (col, ch) in row_str.chars().enumerate() {
                             if ch != ' '
@@ -184,15 +150,12 @@ impl JavaClient {
                     }
                 }
 
-                puffkin_protocol::codec::recipe::OwnedCraftingRecipe::Shapeless {
-                    ingredients,
-                    ..
-                } => {
+                OwnedCraftingRecipe::Shapeless { ingredients, .. } => {
                     for (i, ing) in ingredients.iter().enumerate().take(grid_size) {
                         ingredient_slots[i] = Some(GenericIngredient::Dynamic(ing));
                     }
                 }
-            }
+            },
         }
 
         // Check if this exact recipe is already placed (determines stacking vs fresh fill).
