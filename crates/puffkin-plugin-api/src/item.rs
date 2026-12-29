@@ -33,7 +33,10 @@
 //! ```
 //!
 //! Players see the vanilla item with the name and the other components of yours. A picture of its
-//! own takes a resource pack and the component `item_model`.
+//! own takes a resource pack and the component `item_model` on Java. For Bedrock, put the PNG next
+//! to the item, `data/my_plugin/item/ruby.png`. Players who are online while the item is added see
+//! it when they join again. Items that work like a block, a bow, armor and a few others always look
+//! like their base on Bedrock.
 //!
 //! A changed item takes a restart of the server. Items of a plugin that is gone stay where they
 //! are, cannot be used and come back with the plugin.
