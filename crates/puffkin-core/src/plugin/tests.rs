@@ -1,6 +1,7 @@
 use super::unload::Registrations;
 use super::*;
 use crate::plugin::api::PluginFuture;
+use crate::test_support::HANG_TIMEOUT;
 
 type Hook = Box<dyn Fn(Arc<Context>) -> PluginFuture<'static, Result<(), String>> + Send + Sync>;
 
@@ -1054,7 +1055,7 @@ async fn unloading_an_old_load_does_not_wait_on_a_new_one() {
     manager.unload_plugin("a").await.unwrap();
     let (_, task) = manager.start_loading_plugin(&server, &path).await.unwrap();
 
-    let unload = tokio::time::timeout(Duration::from_secs(1), manager.unload_loaded(&old)).await;
+    let unload = tokio::time::timeout(HANG_TIMEOUT, manager.unload_loaded(&old)).await;
     assert!(
         matches!(unload, Ok(Err(ManagerError::PluginNotFound(_)))),
         "{unload:?}"

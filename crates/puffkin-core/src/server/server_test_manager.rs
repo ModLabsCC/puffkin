@@ -2108,10 +2108,9 @@ impl GameTestWorld for ServerGameTestWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::world as create_world;
+    use crate::test_support::{HANG_TIMEOUT, world as create_world};
     use puffkin_util::math::vector3::Vector3;
     use puffkin_world::chunk::ChunkData;
-    use std::time::Duration;
 
     #[tokio::test]
     async fn forced_chunk_waits_for_entities_then_becomes_ready()
@@ -2135,7 +2134,7 @@ mod tests {
         adapter.ensure_chunk_loaded(&min).await;
         assert!(!adapter.area_loaded_and_ticking(&min, &max));
 
-        tokio::time::timeout(Duration::from_secs(2), async {
+        tokio::time::timeout(HANG_TIMEOUT, async {
             while !adapter.area_loaded_and_ticking(&min, &max) {
                 tokio::task::yield_now().await;
             }

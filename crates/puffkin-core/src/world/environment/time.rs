@@ -292,7 +292,9 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn send_world_info_sends_the_world_clock_and_keeps_health()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::test_support::{java_sound_recipient, server, wait_for_java_packets};
+        use crate::test_support::{
+            HANG_TIMEOUT, java_sound_recipient, server, wait_for_java_packets,
+        };
         use puffkin_data::{
             game_rules::{GameRule, GameRuleValue},
             packet::clientbound::play::SET_TIME,
@@ -312,7 +314,7 @@ mod tests {
         assert_eq!(player.living_entity.health.load(), 5.0);
 
         let mut decoder = TCPNetworkDecoder::new(&mut peer);
-        let clock = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        let clock = tokio::time::timeout(HANG_TIMEOUT, async {
             loop {
                 let packet = decoder.get_raw_packet().await?;
                 if packet.id == SET_TIME.0 {

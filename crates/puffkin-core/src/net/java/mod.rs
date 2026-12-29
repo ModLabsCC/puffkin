@@ -2012,7 +2012,7 @@ mod tests {
     use super::*;
     use crate::entity::EntityBase;
     use crate::plugin::{BoxFuture, EventRwHandler, api::events::EventPriority};
-    use crate::test_support::{java_sound_recipient, server, wait_for_java_packets};
+    use crate::test_support::{HANG_TIMEOUT, java_sound_recipient, server, wait_for_java_packets};
     use puffkin_data::{dimension::Dimension, packet::clientbound::play::KEEP_ALIVE};
     use puffkin_protocol::java::{client::play::CKeepAlive, packet_decoder::TCPNetworkDecoder};
     use puffkin_world::chunk::ChunkData;
@@ -2109,10 +2109,9 @@ mod tests {
             .register_blocking(handler.clone(), EventPriority::Normal, None);
         player.do_tick(&server);
 
-        let deadline = Duration::from_secs(3);
         for pos in [center, next] {
-            timeout(deadline, handler.entered.notified()).await?;
-            let ready = timeout(deadline, async {
+            timeout(HANG_TIMEOUT, handler.entered.notified()).await?;
+            let ready = timeout(HANG_TIMEOUT, async {
                 while !player.chunk_sender.lock().unwrap().is_chunk_ready(&pos) {
                     tokio::time::sleep(Duration::from_millis(1)).await;
                 }
@@ -2141,7 +2140,7 @@ mod tests {
             false
         };
         let spawn = client.await_spawn(&player, &server, spawn);
-        assert!(!timeout(Duration::from_secs(3), spawn).await?);
+        assert!(!timeout(HANG_TIMEOUT, spawn).await?);
         server.shutdown().await;
         Ok(())
     }
@@ -2171,10 +2170,9 @@ mod tests {
             .plugin_manager
             .register_blocking(handler.clone(), EventPriority::Normal, None);
 
-        let deadline = Duration::from_secs(3);
         assert!(client.try_send_packet(&CKeepAlive::new(BLOCKING_KEEP_ALIVE_ID)));
-        timeout(deadline, handler.entered.notified()).await?;
-        timeout(deadline, world.send_center_chunk(&player)).await?;
+        timeout(HANG_TIMEOUT, handler.entered.notified()).await?;
+        timeout(HANG_TIMEOUT, world.send_center_chunk(&player)).await?;
         assert!(!player.chunk_sender.lock().unwrap().is_chunk_sent(&center));
 
         handler.resume.notify_one();
@@ -2184,18 +2182,18 @@ mod tests {
                 .try_enqueue_raw_packet_direct(KEEP_ALIVE.0, &BLOCKING_KEEP_ALIVE_ID.to_be_bytes())
         );
         let mut decoder = TCPNetworkDecoder::new(&mut peer);
-        let packet = timeout(deadline, decoder.get_raw_packet()).await??;
+        let packet = timeout(HANG_TIMEOUT, decoder.get_raw_packet()).await??;
         assert_eq!(packet.id, KEEP_ALIVE.0);
         assert_eq!(
             packet.payload.as_ref(),
             BLOCKING_KEEP_ALIVE_ID.to_be_bytes()
         );
 
-        timeout(deadline, world.send_center_chunk(&player)).await?;
+        timeout(HANG_TIMEOUT, world.send_center_chunk(&player)).await?;
         assert!(!player.chunk_sender.lock().unwrap().is_chunk_sent(&center));
 
         handler.cancel_chunk.store(false, Ordering::Relaxed);
-        timeout(deadline, world.send_center_chunk(&player)).await?;
+        timeout(HANG_TIMEOUT, world.send_center_chunk(&player)).await?;
         assert!(player.chunk_sender.lock().unwrap().is_chunk_sent(&center));
         server.shutdown().await;
         Ok(())
@@ -2209,14 +2207,13 @@ mod tests {
         let (player, _peer) = java_sound_recipient(&server, &world, "LeftWorldTest")?;
         let client = player.client.java().ok_or("Expected Java client")?;
         let chunks = [ChunkData::empty_sync(0, 0)];
-        let deadline = Duration::from_secs(3);
 
         // As a world change does while the chunk is still loading
         let left = player.chunk_send_epoch.fetch_add(1, Ordering::Relaxed);
-        let outcome = timeout(deadline, client.send_chunks(&chunks, Some(left))).await?;
+        let outcome = timeout(HANG_TIMEOUT, client.send_chunks(&chunks, Some(left))).await?;
         assert!(outcome.sent.is_empty());
 
-        let outcome = timeout(deadline, client.send_chunks(&chunks, Some(left + 1))).await?;
+        let outcome = timeout(HANG_TIMEOUT, client.send_chunks(&chunks, Some(left + 1))).await?;
         assert_eq!(outcome.sent, [Vector2::new(0, 0)]);
         server.shutdown().await;
         Ok(())
@@ -2250,10 +2247,9 @@ mod tests {
             .plugin_manager
             .register_blocking(chunk_sends.clone(), EventPriority::Normal, None);
 
-        let deadline = Duration::from_secs(3);
         assert!(client.try_send_packet(&CKeepAlive::new(BLOCKING_KEEP_ALIVE_ID)));
-        timeout(deadline, blocker.entered.notified()).await?;
-        timeout(deadline, world.send_center_chunk(&player)).await?;
+        timeout(HANG_TIMEOUT, blocker.entered.notified()).await?;
+        timeout(HANG_TIMEOUT, world.send_center_chunk(&player)).await?;
         assert!(!player.chunk_sender.lock().unwrap().is_chunk_sent(&center));
         // The chunk stays pending, so the batch path fires `ChunkSend` for it later.
         assert_eq!(chunk_sends.0.load(Ordering::Relaxed), 0);
