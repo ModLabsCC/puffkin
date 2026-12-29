@@ -33,9 +33,11 @@ use sentry::{
     transports::ReqwestHttpTransportOptions,
     types::Dsn,
 };
-use tracing::warn;
+use tracing::{info, warn};
 
 const DSN: &str = "https://5b4cf8eecaa2dfbb4dda18496159657a@mike.flwc.cc/34";
+/// Jenkins sets this for builds of `main`. Others can have changes that nobody else knows.
+const IS_OFFICIAL_BUILD: bool = option_env!("PUFFKIN_OFFICIAL_BUILD").is_some();
 /// Limits how long an unreachable Sentry can hold up the reports behind it.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 /// The standard library runs everything that handles a panic inside of this function.
@@ -58,8 +60,13 @@ struct Reporter {
     client: OnceLock<Option<Client>>,
 }
 
+/// Whether a build may send reports with these settings.
+const fn may_report(config: &SentryConfig, is_official_build: bool) -> bool {
+    config.enabled && (is_official_build || config.dsn.is_some())
+}
+
 pub fn enable(config: &SentryConfig) {
-    if config.enabled {
+    if may_report(config, IS_OFFICIAL_BUILD) {
         let _ = REPORTER.set(Reporter {
             config: config.clone(),
             started: Instant::now(),
@@ -68,6 +75,15 @@ pub fn enable(config: &SentryConfig) {
         if let Err(err) = crash::watch(report_crash) {
             warn!("Failed to watch for crashes: {err}");
         }
+    }
+}
+
+/// Tells whoever runs the server that its crashes go to the developers of Puffkin.
+pub fn announce() {
+    if REPORTER.get().is_some_and(|it| it.config.dsn.is_none()) {
+        info!(
+            "Crashes are reported to the developers of Puffkin. `enabled` under [sentry] in puffkin.toml turns that off."
+        );
     }
 }
 
@@ -223,6 +239,11 @@ fn create_client(config: &SentryConfig) -> Option<Client> {
             // The compiler's part of a panic, which Sentry would take for the server's code.
             .in_app_exclude(["__rustc::"])
             .default_integrations(false)
+            // The integration for contexts adds the name of the host.
+            .before_send(|mut event| {
+                event.server_name = None;
+                Some(event)
+            })
             .add_integration(ContextIntegration::new())
             .add_integration(ProcessStacktraceIntegration::new()),
     );
@@ -330,7 +351,8 @@ mod tests {
     use sentry::protocol::Map;
 
     use super::{
-        MAX_REJECTION_LENGTH, Reporter, create_client, panic_event, rejected_packet_event, within,
+        MAX_REJECTION_LENGTH, Reporter, create_client, may_report, panic_event,
+        rejected_packet_event, within,
     };
 
     /// Takes one report.
@@ -398,7 +420,9 @@ mod tests {
         ] {
             assert!(report.contains(expected), "{expected} is not in {report}");
         }
-        assert!(!report.contains("panic_event"), "{report}");
+        for unwanted in ["panic_event", "server_name"] {
+            assert!(!report.contains(unwanted), "{unwanted} is in {report}");
+        }
     }
 
     /// The test runs itself again, because the crash ends the process.
@@ -465,6 +489,23 @@ mod tests {
             event.message.unwrap().chars().count(),
             "A Bedrock client rejected packet 76: ".len() + MAX_REJECTION_LENGTH
         );
+    }
+
+    #[test]
+    fn builds_of_others_only_report_to_a_project_of_their_own() {
+        let ours = SentryConfig::default();
+        let own = SentryConfig {
+            dsn: Some("http://key@127.0.0.1/1".into()),
+            ..SentryConfig::default()
+        };
+        let off = SentryConfig {
+            enabled: false,
+            ..own.clone()
+        };
+        assert!(may_report(&ours, true));
+        assert!(!may_report(&ours, false));
+        assert!(may_report(&own, false));
+        assert!(!may_report(&off, true));
     }
 
     #[test]

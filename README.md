@@ -35,7 +35,7 @@ cd "$HOME/puffkin-test"
 ./puffkin --init-settings
 ```
 
-Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. The server reports [crashes](#crash-reports) to its developers. It sends no other telemetry and does not look for updates. When a Bedrock player joins with a new skin, their login data goes to the service that [converts their skin](#bedrock-skins). New configs turn server links off. Java-only servers skip Bedrock key discovery.
+Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. Builds from ModLabsCC report [crashes](#crash-reports) to us, your own don't. The server sends no other telemetry and does not look for updates. When a Bedrock player joins with a new skin, their login data goes to the service that [converts their skin](#bedrock-skins). New configs turn server links off. Java-only servers skip Bedrock key discovery.
 
 ## Contributing
 
@@ -71,9 +71,9 @@ The running server gets the token and the URL as environment variables, so plugi
 
 ## Crash reports
 
-When the server crashes, it sends a report to ModLabsCC's Sentry at `mike.flwc.cc`. For a panic, it also writes the full report to `crash-reports/`. While it runs normally, it only sends one when a Bedrock client rejects a packet.
+When a build from ModLabsCC crashes, it sends a report to our Sentry at `mike.flwc.cc`. The log says so at the first start. A server that you build yourself sends nothing, unless you set `dsn`. For a panic, every build also writes the full report to `crash-reports/`. While the server runs normally, it only sends a report when a Bedrock client rejects a packet.
 
-- A report has the panic message or the kind of crash, the stack trace, where in the code it happened, the version and commit, the operating system, the processor architecture and the host name. It also says what the server was doing: uptime, TPS, the slowest ticks and what took the time, CPU, RAM and free storage, and how many players, entities and chunks each world had. Sentry also sees the IP address of the server. Logs, chat, worlds, settings and player data are not included, but a panic message can quote the value that caused it.
+- A report has the panic message or the kind of crash, the stack trace, where in the code it happened, the version and commit, the operating system and the processor architecture. It also says what the server was doing: uptime, TPS, the slowest ticks and what took the time, CPU, RAM and free storage, and how many players, entities and chunks each world had. Sentry also sees the IP address of the server. The host name, logs, chat, worlds, settings and player data are not included, but a panic message can quote the value that caused it.
 - On Linux, crashes that are no panics are reported too, such as a stack overflow. If the system kills the server, for example because the memory is full, it cannot report anything.
 - A Bedrock client that rejects a packet leaves the game. The report has the packet's ID and what the client says about it, at most once per packet ID until the server restarts, and never the player.
 - To turn reports off, set `enabled = false` under `[sentry]` in `puffkin.toml` and restart the server.
