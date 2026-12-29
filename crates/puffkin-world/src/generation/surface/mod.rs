@@ -55,6 +55,7 @@ pub struct MaterialRuleContext<'a> {
     unique_horizontal_pos_value: i64,
     surface_min_y: i32,
     pub surface_noise: &'a DoublePerlinNoiseSampler,
+    surface_noise_row: SurfaceNoiseRow,
     pub secondary_noise: &'a DoublePerlinNoiseSampler,
     pub stone_depth_below: i32,
     pub stone_depth_above: i32,
@@ -71,6 +72,14 @@ pub struct MaterialRuleContext<'a> {
     /// See [`Self::limit_run`].
     run_bottom: i32,
     pub vein_context: Option<&'a mut VeinContext<'a>>,
+}
+
+/// The surface noise of the columns with the same x in a chunk, which is much faster to sample
+/// together.
+struct SurfaceNoiseRow {
+    x: i32,
+    min_z: i32,
+    values: [f32; 16],
 }
 
 /// How many blocks a [`ThresholdNoise`] samples together, which is much faster. Rules go down a
@@ -273,6 +282,11 @@ impl<'a> MaterialRuleContext<'a> {
             run_depth: 0,
             secondary_depth: 0.0,
             surface_noise,
+            surface_noise_row: SurfaceNoiseRow {
+                x: i32::MIN,
+                min_z: i32::MIN,
+                values: [0.0; 16],
+            },
             secondary_noise,
             stone_depth_below: 0,
             stone_depth_above: 0,
@@ -353,12 +367,17 @@ impl<'a> MaterialRuleContext<'a> {
             .get(self.block_pos_x, self.block_pos_y, self.block_pos_z)
     }
 
-    fn sample_run_depth(&self) -> i32 {
-        let noise = f64::from(self.surface_noise.sample(
-            self.block_pos_x as f64,
-            0.0,
-            self.block_pos_z as f64,
-        ));
+    fn sample_run_depth(&mut self) -> i32 {
+        let min_z = self.block_pos_z & !15;
+        let row = &mut self.surface_noise_row;
+        if (row.x, row.min_z) != (self.block_pos_x, min_z) {
+            (row.x, row.min_z) = (self.block_pos_x, min_z);
+            row.values.fill(0.0);
+            let volume = DensityVolume::with_block_step(1, 1, 16, row.x, 0, min_z);
+            self.surface_noise
+                .add_to_volume(&mut row.values, &volume, 1.0, 0.0, 1.0);
+        }
+        let noise = f64::from(row.values[(self.block_pos_z - min_z) as usize]);
         let rand_val = if self.legacy_random_source {
             use puffkin_util::random::{RandomImpl, hash_block_pos, legacy_rand::LegacyRand};
             let mut root = LegacyRand::from_seed(self.world_seed);

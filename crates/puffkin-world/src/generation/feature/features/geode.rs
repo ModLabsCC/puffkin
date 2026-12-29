@@ -3,13 +3,19 @@ use std::collections::HashMap;
 use puffkin_data::loaded_tags::HolderSet;
 use puffkin_data::{Block, BlockDirection, BlockId, BlockState, BlockStateId, fluid::Fluid};
 use puffkin_util::{
-    math::{int_provider::IntProvider, position::BlockPos},
+    math::{int_provider::IntProvider, position::BlockPos, vector3::Vector3},
     random::{RandomGenerator, RandomImpl, legacy_rand::LegacyRand},
 };
 
 use crate::{
     block::BlockStateCodec,
-    generation::{noise::perlin::DoublePerlinNoiseSampler, proto_chunk::GenerationCache},
+    generation::{
+        noise::{
+            perlin::DoublePerlinNoiseSampler,
+            router::density_volume::{DensityBuffer, DensityVolume},
+        },
+        proto_chunk::GenerationCache,
+    },
     world::WorldPortalExt,
 };
 
@@ -176,12 +182,24 @@ impl GeodeFeature {
             self.max_gen_offset,
         );
 
+        let size = min.0.x.abs_diff(max.0.x) as usize + 1;
+        let volume = DensityVolume::with_block_step(
+            size,
+            size,
+            size,
+            min.0.x.min(max.0.x),
+            min.0.y.min(max.0.y),
+            min.0.z.min(max.0.z),
+        );
+        let mut noises = DensityBuffer::acquire(&volume);
+        noises.fill(0.0);
+        noise.add_to_volume(&mut noises, &volume, 1.0, 1.0, 1.0);
+
         for point_inside in BlockPos::iterate(min, max) {
-            let noise_offset = f64::from(noise.sample(
-                f64::from(point_inside.0.x),
-                f64::from(point_inside.0.y),
-                f64::from(point_inside.0.z),
-            )) * self.noise_multiplier;
+            let Vector3 { x, y, z } = point_inside.0;
+            let noise_offset = volume.index_of_block(x, y, z).map_or(0.0, |index| {
+                f64::from(noises[index]) * self.noise_multiplier
+            });
             let inv_distance = |point: &BlockPos, offset: i32| {
                 let distance = point_inside.0.squared_distance_to_vec(&point.0) + offset;
                 1.0 / f64::from(distance).sqrt() + noise_offset
