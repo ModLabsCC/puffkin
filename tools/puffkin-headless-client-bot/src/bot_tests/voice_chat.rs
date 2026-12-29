@@ -23,7 +23,11 @@ use puffkin_protocol::{
     ser::NetworkReadSliceExt,
 };
 use puffkin_util::GameMode;
-use tokio::{net::UdpSocket, task::JoinSet, time::timeout};
+use tokio::{
+    net::UdpSocket,
+    task::JoinSet,
+    time::{MissedTickBehavior, timeout},
+};
 
 use crate::bot::HeadlessBot;
 
@@ -36,7 +40,7 @@ const KEEP_ALIVE: u8 = 8;
 const CONNECTION_CHECK: u8 = 9;
 const CONNECTION_CHECK_ACK: u8 = 10;
 const AUDIO: [u8; 3] = [1, 2, 3];
-/// Long enough for a local datagram, and for the check that none arrives.
+/// How long to listen for a sound that may not arrive.
 const HEARING_TIME: Duration = Duration::from_millis(250);
 /// Permissions apply within about a second.
 const PERMISSION_TIME: Duration = Duration::from_secs(5);
@@ -44,6 +48,7 @@ const MESSAGE_TIME: Duration = Duration::from_secs(10);
 
 /// Forwards voice like a protection service: clients only know its address, and the server
 /// sees another port of the same host for each of them.
+#[derive(Clone)]
 pub struct VoiceRelay {
     pub address: SocketAddr,
     socket: Arc<UdpSocket>,
@@ -132,7 +137,7 @@ impl VoiceBot {
         voice.authenticate(&voice.socket).await?;
         voice.send(&voice.socket, &[CONNECTION_CHECK]).await?;
         voice
-            .receive(|packet| packet == [CONNECTION_CHECK_ACK])
+            .receive(MESSAGE_TIME, |packet| packet == [CONNECTION_CHECK_ACK])
             .await?
             .ok_or("Voice chat connection was not confirmed")?;
         Ok(voice)
@@ -174,10 +179,14 @@ impl VoiceBot {
             .map_err(|err| format!("Failed to send a voice chat packet: {err}"))
     }
 
-    /// The next decrypted packet that matches, or `None` if there is none in time.
-    async fn receive(&self, matches: impl Fn(&[u8]) -> bool) -> Result<Option<Vec<u8>>, String> {
+    /// The next decrypted packet that matches, or `None` if there is none within `time`.
+    async fn receive(
+        &self,
+        time: Duration,
+        matches: impl Fn(&[u8]) -> bool,
+    ) -> Result<Option<Vec<u8>>, String> {
         let cipher = self.cipher()?;
-        let deadline = Instant::now() + HEARING_TIME;
+        let deadline = Instant::now() + time;
         let mut buffer = [0; 256];
         while let Ok(received) = timeout(
             deadline.saturating_duration_since(Instant::now()),
@@ -200,11 +209,12 @@ impl VoiceBot {
         Ok(None)
     }
 
-    /// Speaks from `socket` and returns the kind of sound that `listener` hears.
+    /// Speaks from `socket` and returns the kind of sound that `listener` hears within `time`.
     async fn speak(
         &mut self,
         socket: Option<&UdpSocket>,
         listener: &Self,
+        time: Duration,
     ) -> Result<Option<u8>, String> {
         for voice in [&*self, listener] {
             voice.send(&voice.socket, &[KEEP_ALIVE]).await?;
@@ -224,7 +234,7 @@ impl VoiceBot {
         sound.extend(AUDIO);
         sound.extend(self.sequence.to_be_bytes());
         let heard = listener
-            .receive(|packet| {
+            .receive(time, |packet| {
                 let Some((kind, fields)) = packet.split_first() else {
                     return false;
                 };
@@ -245,7 +255,22 @@ impl VoiceBot {
         expected: Option<u8>,
         case: &str,
     ) -> Result<(), String> {
-        let heard = self.speak(None, listener).await?;
+        let time = if expected.is_some() {
+            MESSAGE_TIME
+        } else {
+            HEARING_TIME
+        };
+        self.expect_within(time, listener, expected, case).await
+    }
+
+    async fn expect_within(
+        &mut self,
+        time: Duration,
+        listener: &Self,
+        expected: Option<u8>,
+        case: &str,
+    ) -> Result<(), String> {
+        let heard = self.speak(None, listener, time).await?;
         if heard == expected {
             Ok(())
         } else {
@@ -264,7 +289,9 @@ impl VoiceBot {
     ) -> Result<(), String> {
         let deadline = Instant::now() + PERMISSION_TIME;
         loop {
-            let result = self.expect(listener, expected, case).await;
+            let result = self
+                .expect_within(HEARING_TIME, listener, expected, case)
+                .await;
             if result.is_ok() || Instant::now() >= deadline {
                 return result;
             }
@@ -394,21 +421,28 @@ pub async fn run_voice_chat_test(
     relay: &VoiceRelay,
     summary_lines: &mut Vec<String>,
 ) -> Result<(), String> {
+    // Tasks of their own, because slow ticks would hold up everything else in the same task.
+    let mut background = JoinSet::new();
+    let relay = relay.clone();
+    background.spawn(async move { relay.run(addr).await });
     // Plugin messages are handled in the tick.
-    let ticker = async {
+    let ticking_server = server.clone();
+    background.spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_millis(50));
+        interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             interval.tick().await;
-            server.tick();
+            ticking_server.tick();
+        }
+    });
+    let result = tokio::select! {
+        result = check_voice_chat(server, addr) => result,
+        Some(stopped) = background.join_next() => {
+            Err(format!("voice_chat: the relay or the ticks stopped: {stopped:?}"))
         }
     };
-    tokio::select! {
-        result = check_voice_chat(server, addr) => result?,
-        result = relay.run(addr) => {
-            return Err(format!("voice_chat: the relay stopped: {result:?}"));
-        }
-        () = ticker => {}
-    }
+    background.shutdown().await;
+    result?;
     summary_lines.push("[PASS] bot:voice_chat".to_string());
     Ok(())
 }
@@ -428,7 +462,11 @@ async fn check_voice_chat(server: &Arc<Server>, addr: SocketAddr) -> Result<(), 
         .await
         .map_err(|err| format!("Failed to bind a voice chat socket: {err}"))?;
     anna.authenticate(&elsewhere).await?;
-    if anna.speak(Some(&elsewhere), &ben).await?.is_some() {
+    if anna
+        .speak(Some(&elsewhere), &ben, HEARING_TIME)
+        .await?
+        .is_some()
+    {
         return Err("voice_chat: heard a player from an unknown address".to_string());
     }
     anna.expect(&ben, Some(PLAYER_SOUND), "after a takeover attempt")
