@@ -4,7 +4,7 @@
 
 **Puffkin runs Minecraft Java 26.4.1 as one fast, native program, written in Rust.** Bedrock players and older Java versions join the same world. Voice chat, Axiom, resource packs and plugins are built in.
 
-[Website](https://puffcube.net/puffkin) · [Docs](https://puffcube.net/puffkin/docs) · [Build and run](#build-and-run) · [Contribute](#contributing) · [What works](STATUS.md) · [Parity](PARITY.md) · [Benchmarks](benchmarks/servers.md)
+[Website](https://puffcube.net/puffkin) · [Docs](https://puffcube.net/puffkin/docs) · [Download](#download-and-build) · [Contribute](#contributing) · [What works](STATUS.md) · [Parity](PARITY.md) · [Benchmarks](benchmarks/servers.md)
 
 > [!WARNING]
 > Puffkin is experimental. Try it on a copy of your world.
@@ -24,9 +24,16 @@
 
 [AGENTS.md](AGENTS.md#goal) says how this decides what we build.
 
-## Build and run
+## Download and build
 
-Use stable Rust with Cargo and a C toolchain. The build downloads Minecraft data on first use.
+[Download the newest build](https://puffcube.net/puffkin/download) for Linux on x86-64. There are no releases yet, so every change that passes our tests is a new build. Unpack it in a folder of its own:
+
+```sh
+tar -xzf puffkin-X64-Linux.tar.gz
+./puffkin --init-settings
+```
+
+To build it yourself, use stable Rust with Cargo and a C toolchain. The build downloads Minecraft data on first use.
 
 ```sh
 cargo build --locked --release -p puffkin
@@ -56,15 +63,10 @@ We develop Puffkin entirely with AI. Changes by people are just as welcome, and 
 
 ## Pelican
 
-[tools/pelican/egg-puffkin.yaml](tools/pelican/egg-puffkin.yaml) is an egg for the [Pelican](https://pelican.dev) panel. Import the file under **Eggs** in the admin area. Its installer needs a Linux build from one of these places:
-
-- **A GitHub release of this repository.** Set `GitHub token` to a fine-grained token that can only read the contents of this repository. `Version` picks the release. The SHA-256 is checked.
-- **A download URL**, for example of `puffkin-X64-Linux.tar.gz` from Jenkins. It has to fit the processor of the node.
-- **An uploaded file.** Leave both empty, upload the build as `puffkin` and reinstall the server.
-
-The running server gets the token and the URL as environment variables, so plugins can read them. Clear them after the installation if you don't trust everybody who can add plugins.
+[tools/pelican/egg-puffkin.yaml](tools/pelican/egg-puffkin.yaml) is an egg for the [Pelican](https://pelican.dev) panel. Import the file under **Eggs** in the admin area. It installs the [newest build](https://puffcube.net/puffkin/download) and checks its SHA-256.
 
 - To update, reinstall the server. Worlds, plugins and settings stay.
+- To install another build, set `Download URL` to the address of its `.tar.gz`. The running server gets that address as an environment variable, so plugins can read it.
 - The panel writes the port, the player slots, the server list text and the Bedrock settings into `puffkin.toml` at every start. Change those in the panel and everything else in the file.
 - Bedrock is off at first. It needs an additional allocation, with its port in `Bedrock port`.
 - Bukkit plugins that need Java only run with the Java 25 image, which is the default.
