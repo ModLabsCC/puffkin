@@ -47,6 +47,8 @@ if [ "${1:-}" = program ]; then
 fi
 cargo clippy --locked --workspace --all-targets --all-features --keep-going
 cargo nextest run --locked --workspace --profile ci --no-run
+# With the features of the whole workspace, or most of the server would be compiled again.
+cargo build --locked --workspace --tests --bin puffkin-headless-client-bot
 cargo test --locked --workspace --doc
 ci/worldgen_header_parity.sh
 if [ -n "$release" ]; then
@@ -61,7 +63,7 @@ fi
 tests=passed
 cargo nextest run --locked --workspace --profile ci || tests=failed
 cp target/nextest/ci/junit.xml /out/
-cargo run --locked -p puffkin-headless-client-bot || tests=failed
+"$CARGO_TARGET_DIR/debug/puffkin-headless-client-bot" || tests=failed
 if [ -n "$release" ]; then
     ci/package.sh || tests=failed
 fi
