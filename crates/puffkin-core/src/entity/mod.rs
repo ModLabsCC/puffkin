@@ -4377,6 +4377,26 @@ impl Entity {
             )
     }
 
+    /// Vanilla `canTeleport`: players who have not seen the credits can't leave the End as a
+    /// passenger or with an ender pearl.
+    fn can_teleport(caller: &dyn EntityBase, from: &World, to: &World) -> bool {
+        if from.dimension != Dimension::THE_END || to.dimension != Dimension::OVERWORLD {
+            return true;
+        }
+        let entity = caller.get_entity();
+        let thrower = (entity.entity_type == &EntityType::ENDER_PEARL)
+            .then(|| caller.get_owner_entity())
+            .flatten();
+        !entity
+            .passengers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .chain(&thrower)
+            .filter_map(|entity| entity.get_player())
+            .any(|player| !player.seen_credits.load(Ordering::Relaxed))
+    }
+
     /// Runs a resolved portal transition synchronously on `source_world`'s tick, like
     /// vanilla `handlePortal` -> `teleport`. A non-player changing world takes its
     /// passengers along (`teleportCrossDimension`); a player leaves them behind.
@@ -4392,29 +4412,11 @@ impl Entity {
             return;
         }
         let dest_world = transition.new_world;
-        if source_world.dimension == Dimension::THE_END
-            && dest_world.dimension == Dimension::OVERWORLD
+        // Vanilla asks only now, so the lookup has already built the exit portal.
+        if !source_world.is_allowed_to_enter_portal(&dest_world)
+            || !Self::can_teleport(entity_arc.as_ref(), source_world, &dest_world)
         {
-            let needs_credits = |passenger: &Arc<dyn EntityBase>| {
-                passenger
-                    .get_player()
-                    .is_some_and(|player| !player.seen_credits.load(Ordering::Relaxed))
-            };
-            let entity = entity_arc.get_entity();
-            if entity
-                .passengers
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .iter()
-                .any(needs_credits)
-                || (entity.entity_type == &EntityType::ENDER_PEARL
-                    && entity_arc
-                        .get_owner_entity()
-                        .as_ref()
-                        .is_some_and(needs_credits))
-            {
-                return;
-            }
+            return;
         }
         let entity = entity_arc.get_entity();
         if cause == TeleportCause::EndPortal
@@ -8356,6 +8358,7 @@ mod cross_dimension_teleport_tests {
 
     use puffkin_data::dimension::Dimension;
     use puffkin_data::entity::EntityType;
+    use puffkin_data::game_rules::{GameRule, GameRuleValue};
     use puffkin_util::math::vector3::Vector3;
     use uuid::Uuid;
 
@@ -8458,6 +8461,43 @@ mod cross_dimension_teleport_tests {
         assert!(passenger.get_entity().has_vehicle());
 
         world.level.shutdown().await;
+        Ok(())
+    }
+
+    /// Vanilla `ServerLevel.isAllowedToEnterPortal`: the rule closes the way into the Nether, not
+    /// the one out of it.
+    #[tokio::test]
+    async fn a_game_rule_closes_portals_into_the_nether() -> TestResult {
+        let overworld_dir = tempfile::tempdir()?;
+        let nether_dir = tempfile::tempdir()?;
+        let overworld = world_in_dimension(&overworld_dir, Dimension::OVERWORLD.clone());
+        let nether = world_in_dimension(&nether_dir, Dimension::THE_NETHER.clone());
+        let position = Vector3::new(0.5, 64.0, 0.5);
+
+        for (from, to, allowed, arrives) in [
+            (&overworld, &nether, false, false),
+            (&nether, &overworld, false, true),
+            (&overworld, &nether, true, true),
+        ] {
+            from.set_game_rule(
+                &GameRule::AllowEnteringNetherUsingPortals,
+                GameRuleValue::Bool(allowed),
+            );
+            let uuid = Uuid::new_v4();
+            let mob = from_type(&EntityType::SPIDER, position, from, uuid);
+            assert!(from.add_entity_silent(mob.clone()));
+            Entity::complete_portal_teleport(
+                from,
+                &mob,
+                TeleportCause::NetherPortal,
+                TeleportTransition::absolute(to.clone(), position, None, None),
+            );
+            assert_eq!(to.get_entity_by_uuid(uuid).is_some(), arrives);
+            assert_eq!(from.get_entity_by_uuid(uuid).is_none(), arrives);
+        }
+
+        overworld.level.shutdown().await;
+        nether.level.shutdown().await;
         Ok(())
     }
 
