@@ -40,7 +40,7 @@ pub struct ChunkCarving {
 
 impl CarverOutput for ChunkCarving {
     fn can_reach(&self, x: f64, z: f64, step: i32, total_steps: i32, thickness: f32) -> bool {
-        can_reach(&self.chunk_pos, x, z, step, total_steps, thickness)
+        can_reach(self.chunk_pos, x, z, step, total_steps, thickness)
     }
 
     fn carve_ellipsoid(
@@ -53,7 +53,7 @@ impl CarverOutput for ChunkCarving {
         skip_checker: impl Fn(f64, f64, f64, i32) -> bool,
     ) {
         carve_ellipsoid(
-            &self.chunk_pos,
+            self.chunk_pos,
             x,
             y,
             z,
@@ -67,7 +67,7 @@ impl CarverOutput for ChunkCarving {
 
 #[must_use]
 fn can_reach(
-    chunk_pos: &Vector2<i32>,
+    chunk_pos: Vector2<i32>,
     x: f64,
     z: f64,
     current_step: i32,
@@ -85,7 +85,7 @@ fn can_reach(
 
 #[allow(clippy::too_many_arguments)]
 fn carve_ellipsoid(
-    chunk_pos: &Vector2<i32>,
+    chunk_pos: Vector2<i32>,
     x: f64,
     y: f64,
     z: f64,

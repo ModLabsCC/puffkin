@@ -2527,7 +2527,7 @@ with_avx2! {
         let (rest, chunks) = densities.as_rchunks::<8>();
         let mut solid = 0;
         for chunk in chunks.iter().rev() {
-            if !chunk.iter().fold(true, |all, &density| all & (density > 0.0)) {
+            if chunk.iter().filter(|&&density| density > 0.0).count() < chunk.len() {
                 return solid + chunk.iter().rev().take_while(|&&density| density > 0.0).count();
             }
             solid += chunk.len();
