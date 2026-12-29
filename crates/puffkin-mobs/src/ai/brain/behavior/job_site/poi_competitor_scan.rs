@@ -9,7 +9,6 @@ use puffkin_core::entity::EntityBase;
 use puffkin_core::entity::ai::brain::BrainTick;
 use puffkin_core::entity::ai::brain::behavior::one_shot::OneShot;
 use puffkin_core::entity::ai::brain::memory::{GlobalPos, MemoryStatus, types};
-use puffkin_core::entity::living::LivingEntity;
 
 #[must_use]
 pub fn create() -> OneShot {
@@ -49,27 +48,24 @@ pub fn create() -> OneShot {
                 let Some(entities) = tick.state.get(types::NEAREST_LIVING_ENTITIES) else {
                     return true;
                 };
+                let me = tick.mob.get_entity().entity_id;
                 entities
                     .iter()
                     .filter(|entity| {
-                        if entity.get_entity().entity_id == tick.mob.get_entity().entity_id {
-                            return false;
-                        }
-                        if !entity
-                            .get_living_entity()
-                            .is_some_and(LivingEntity::is_alive)
-                        {
-                            return false;
-                        }
-                        let Some(nearby) = entity.cast_any().downcast_ref::<VillagerEntity>()
-                        else {
-                            return false;
-                        };
-                        competes_for_same_jobsite(pos, poi_type, nearby)
+                        entity
+                            .cast_any()
+                            .downcast_ref::<VillagerEntity>()
+                            .is_some_and(|nearby| {
+                                nearby.get_entity().entity_id != me
+                                    && competes_for_same_jobsite(pos, poi_type, nearby)
+                            })
                     })
                     .cloned()
                     .collect::<Vec<_>>()
             };
+            if competitors.is_empty() {
+                return true;
+            }
             let Some(mut winner) = tick.world.get_entity_by_id(tick.mob.get_entity().entity_id)
             else {
                 return true;
@@ -113,13 +109,10 @@ fn erase_job_site(entity: &Arc<dyn EntityBase>, tick: &mut BrainTick<'_>) {
 }
 
 fn competes_for_same_jobsite(pos: GlobalPos, poi_type: PoiType, nearby: &VillagerEntity) -> bool {
-    let profession = nearby
-        .villager_data
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .profession_enum();
+    let profession = nearby.villager_data.load().profession_enum();
     // Most neighbours have another profession, so this comes before looking into their brains.
     has_matching_profession(poi_type, profession)
+        && nearby.mob_entity.living_entity.is_alive()
         && nearby
             .mob_entity
             .with_brain(nearby, |brain| brain.is_value(types::JOB_SITE, &pos))

@@ -152,7 +152,7 @@ fn watch_chunk(
 }
 
 fn profession(villager: &VillagerEntity) -> VillagerProfession {
-    lock(&villager.villager_data).profession_enum()
+    villager.villager_data.load().profession_enum()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

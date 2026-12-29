@@ -20,6 +20,8 @@ type Cell = [i32; 3];
 const CELL_SIZE: f64 = 4.0;
 // This limits index allocation, not entity size or query coverage.
 const MAX_ENTITY_CELLS: u64 = 64;
+/// Players that can be compared one by one in the time of looking up one cell.
+const PLAYERS_PER_CELL_LOOKUP: u64 = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct CellRange {
@@ -421,9 +423,12 @@ impl PlayerIndex {
     /// Players of `registry` at `area`, in registry order.
     fn intersecting(&self, registry: &PlayerRegistry, area: &BoundingBox) -> Vec<Arc<Player>> {
         let accept = |slot: &usize| self.intersects(*slot, area);
+        let count = self.bounds.len() as u64;
         with_found(
             |slots| {
-                if let Some(range) = CellRange::of(area) {
+                if let Some(range) = CellRange::of(area)
+                    && range.count().saturating_mul(PLAYERS_PER_CELL_LOOKUP) < count
+                {
                     slots.extend(self.oversized.iter().copied().filter(&accept));
                     search_cells(&self.cells, range, accept, slots);
                 } else {

@@ -1,7 +1,9 @@
 use puffkin_core::entity::ai::brain::BrainTick;
 use puffkin_core::entity::ai::brain::behavior::timed::{DEFAULT_DURATION, pick_duration};
 use puffkin_core::entity::ai::brain::behavior::{BehaviorControl, Status};
-use puffkin_core::entity::ai::brain::memory::{MemoryModuleId, MemoryModuleType, MemoryStatus};
+use puffkin_core::entity::ai::brain::memory::{
+    MemoryConditions, MemoryModuleId, MemoryModuleType, MemoryStatus,
+};
 
 pub struct CountDownCooldownTicks {
     memory: MemoryModuleType<i32>,
@@ -31,8 +33,8 @@ impl BehaviorControl for CountDownCooldownTicks {
         &self.required
     }
 
-    fn entry_conditions(&self) -> &[(MemoryModuleId, MemoryStatus)] {
-        &self.conditions
+    fn entry_conditions(&self) -> MemoryConditions {
+        MemoryConditions::new(&self.conditions)
     }
 
     fn try_start(&mut self, tick: &mut BrainTick<'_>) -> bool {

@@ -29,6 +29,7 @@ use puffkin_util::identifier::Identifier;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::{RandomImpl, RandomSource, xoroshiro128::Xoroshiro};
 use puffkin_util::text::TextComponent;
+use puffkin_util::wide_cell::WideCell;
 
 use puffkin_core::entity::ageable::{AgeableData, AgeableMob};
 use puffkin_core::entity::ai::brain::Brain;
@@ -322,7 +323,7 @@ pub struct VillagerEntity {
     pub mob_entity: MobEntity,
     pub ageable_data: AgeableData,
     villager_data_finalized: AtomicBool,
-    pub villager_data: std::sync::Mutex<VillagerData>,
+    pub villager_data: WideCell<VillagerData>,
     pub food_level: AtomicI32,
     pub xp: AtomicI32,
     pub last_restock_time: AtomicI64,
@@ -396,7 +397,7 @@ impl VillagerEntity {
             mob_entity,
             ageable_data: AgeableData::default(),
             villager_data_finalized: AtomicBool::new(false),
-            villager_data: std::sync::Mutex::new(villager_data),
+            villager_data: WideCell::new(villager_data),
             food_level: AtomicI32::new(0),
             xp: AtomicI32::new(0),
             last_restock_time: AtomicI64::new(0),
@@ -515,10 +516,7 @@ impl VillagerEntity {
             return;
         }
         let biome_type = breeding::villager_type_for_biome(level.get_biome(pos).registry_id);
-        let data = *self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = self.villager_data.load();
         self.set_villager_data(VillagerData::new(
             biome_type,
             data.profession_enum(),
@@ -528,15 +526,7 @@ impl VillagerEntity {
     }
 
     pub fn set_villager_data(&self, data: VillagerData) {
-        let old_profession = {
-            let mut villager_data = self
-                .villager_data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let old_profession = villager_data.profession;
-            *villager_data = data;
-            old_profession
-        };
+        let old_profession = self.villager_data.swap(data).profession;
         let bedrock_metadata = Self::bedrock_metadata(data, self.xp.load(Ordering::Relaxed));
         self.get_entity()
             .set_synced_data(tracked_data::villager::VILLAGER_DATA, data);
@@ -597,11 +587,7 @@ impl VillagerEntity {
         use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
         use std::borrow::Cow;
 
-        let villager_type = self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .type_enum();
+        let villager_type = self.villager_data.load().type_enum();
         let mut new_offers = Vec::new();
 
         let world = self.get_entity().world.load_full();
@@ -817,10 +803,7 @@ impl VillagerEntity {
             })
             .unwrap_or_else(|xp| xp)
             .saturating_add(xp_gain);
-        let villager_data = *self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let villager_data = self.villager_data.load();
         let bedrock_metadata = Self::bedrock_metadata(villager_data, current_xp);
         self.get_entity()
             .set_synced_data(tracked_data::villager::VILLAGER_DATA, villager_data);
@@ -868,10 +851,7 @@ impl VillagerEntity {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        let villager_data = *self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let villager_data = self.villager_data.load();
         self.send_trade_offers(player, sync_id, &offers, villager_data);
     }
 
@@ -892,10 +872,7 @@ impl VillagerEntity {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        let villager_data = *self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let villager_data = self.villager_data.load();
 
         let ok = {
             let screen = player
@@ -974,11 +951,7 @@ impl VillagerEntity {
     }
 
     pub fn play_work_sound(&self) {
-        let profession = self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .profession_enum();
+        let profession = self.villager_data.load().profession_enum();
         if let Some(sound) = profession.work_sound() {
             self.make_sound(sound);
         }
@@ -1056,10 +1029,7 @@ impl VillagerEntity {
     }
 
     fn increase_merchant_career(&self) {
-        let data = *self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = self.villager_data.load();
         self.set_villager_data(VillagerData::new(
             data.type_enum(),
             data.profession_enum(),
@@ -1069,10 +1039,7 @@ impl VillagerEntity {
     }
 
     fn update_trades(&self) {
-        let data = *self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = self.villager_data.load();
         self.add_trades(data.profession_enum(), data.level.0);
         self.refresh_trading_player_prices(None);
     }
@@ -1092,10 +1059,7 @@ impl VillagerEntity {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .clone();
-            let villager_data = *self
-                .villager_data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let villager_data = self.villager_data.load();
             self.send_trade_offers(player, sync_id, &offers, villager_data);
         }
     }
@@ -1452,10 +1416,7 @@ impl AgeableMob for VillagerEntity {
 
 impl Mob for VillagerEntity {
     fn species_data(&self) -> Option<SpeciesData> {
-        let data = *self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = self.villager_data.load();
         Some(SpeciesData::Villager {
             profession: data.profession.0,
             level: data.level.0,
@@ -1472,14 +1433,11 @@ impl Mob for VillagerEntity {
         else {
             return false;
         };
-        {
-            let mut villager_data = self
-                .villager_data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            villager_data.profession = VarInt(profession);
-            villager_data.level = VarInt(level);
-        };
+        self.villager_data.store(VillagerData {
+            profession: VarInt(profession),
+            level: VarInt(level),
+            ..self.villager_data.load()
+        });
         self.xp.store(xp, Ordering::Relaxed);
         true
     }
@@ -1493,10 +1451,7 @@ impl Mob for VillagerEntity {
     }
 
     fn mob_type_name(&self) -> TextComponent {
-        let profession = self
-            .villager_data
-            .try_lock()
-            .map_or(VillagerProfession::None, |data| data.profession_enum());
+        let profession = self.villager_data.load().profession_enum();
         TextComponent::translate(profession.translation_key(), [])
     }
 
@@ -1515,10 +1470,7 @@ impl Mob for VillagerEntity {
         group_data: Option<puffkin_core::entity::mob::spawn::SpawnGroupData>,
     ) -> Option<puffkin_core::entity::mob::spawn::SpawnGroupData> {
         if reason == puffkin_core::entity::mob::spawn::EntitySpawnReason::Breeding {
-            let data = *self
-                .villager_data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let data = self.villager_data.load();
             self.set_villager_data(VillagerData::new(
                 data.type_enum(),
                 VillagerProfession::None,
@@ -1538,11 +1490,7 @@ impl Mob for VillagerEntity {
         stack: &ItemStack,
         _brain: Option<&puffkin_core::entity::ai::brain::BrainState>,
     ) -> bool {
-        let profession = self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .profession_enum();
+        let profession = self.villager_data.load().profession_enum();
         (stack
             .item
             .has_tag(&puffkin_data::tag::Item::MINECRAFT_VILLAGER_PICKS_UP)
@@ -1591,10 +1539,7 @@ impl Mob for VillagerEntity {
 
     fn mob_write_nbt(&self, nbt: &mut NbtCompound) {
         {
-            let data = self
-                .villager_data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let data = self.villager_data.load();
             nbt.put_compound("VillagerData", data.write_nbt());
         };
 
@@ -1700,11 +1645,9 @@ impl Mob for VillagerEntity {
             self.set_villager_data_finalized(true);
         }
         if let Some(villager_data_nbt) = nbt.get_compound("VillagerData") {
-            let mut data = self
-                .villager_data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            *data = VillagerData::read_nbt(villager_data_nbt, *data);
+            let current = self.villager_data.load();
+            self.villager_data
+                .store(VillagerData::read_nbt(villager_data_nbt, current));
         }
 
         if let Some(food) = nbt.get_int("FoodLevel") {
@@ -1845,10 +1788,7 @@ impl Mob for VillagerEntity {
     }
 
     fn mob_metadata(&self) -> Option<puffkin_core::entity::mob::MobMetadata> {
-        let data = *self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = self.villager_data.load();
         let xp = self.xp.load(Ordering::Relaxed);
         let mut meta = puffkin_core::entity::mob::MobMetadata::new().villager_data(data, xp);
         if self.get_entity().age.load(Ordering::Relaxed) < 0 {
@@ -1878,10 +1818,7 @@ impl Mob for VillagerEntity {
 
     fn mob_init_data_tracker(&self) {
         let entity = self.get_entity();
-        let data = *self
-            .villager_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = self.villager_data.load();
         let bedrock_metadata = Self::bedrock_metadata(data, self.xp.load(Ordering::Relaxed));
         entity.set_synced_data(tracked_data::villager::VILLAGER_DATA, data);
         entity.send_bedrock_actor_data(&bedrock_metadata);
@@ -2011,10 +1948,7 @@ impl Mob for VillagerEntity {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             if offers.is_empty() {
-                let data = self
-                    .villager_data
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let data = self.villager_data.load();
                 (data.profession_enum() != VillagerProfession::None
                     && data.profession_enum() != VillagerProfession::Nitwit)
                     .then(|| (data.profession_enum(), data.level.0))

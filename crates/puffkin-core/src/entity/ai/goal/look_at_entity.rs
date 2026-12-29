@@ -1,4 +1,4 @@
-use super::{Controls, Goal, GoalReach, IdleReach};
+use super::{Controls, Goal, GoalReach, IdleReach, StartRoll};
 
 use crate::entity::EntityBase;
 use crate::entity::ai::target_match::{SearchArea, TargetMatch};
@@ -184,11 +184,19 @@ impl Goal for LookAtEntityGoal {
         Some(IdleReach::always(self.search_reach()))
     }
 
+    fn start_roll(&self) -> Option<StartRoll> {
+        // Taking the target out of the slot comes first.
+        self.target_slot
+            .is_none()
+            .then_some(StartRoll::Chance(self.chance))
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         self.take_slot_target();
-        if mob.get_random().next_f32() >= self.chance {
-            return false;
-        }
+        StartRoll::Chance(self.chance).is_won(mob) && self.can_start_after_roll(mob)
+    }
+
+    fn can_start_after_roll(&mut self, mob: &dyn Mob) -> bool {
         if self.target_slot.is_some() && self.target.is_some() {
             return true;
         }

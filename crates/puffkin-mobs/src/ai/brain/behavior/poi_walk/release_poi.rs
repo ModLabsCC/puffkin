@@ -16,16 +16,12 @@ pub fn release_poi(
     let Some(memory) = state.get(memory_type).copied() else {
         return;
     };
-    let profession = mob.cast_any().downcast_ref::<VillagerEntity>().map_or(
-        VillagerProfession::None,
-        |villager| {
-            villager
-                .villager_data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .profession_enum()
-        },
-    );
+    let profession = mob
+        .cast_any()
+        .downcast_ref::<VillagerEntity>()
+        .map_or(VillagerProfession::None, |villager| {
+            villager.villager_data.load().profession_enum()
+        });
     let current_world = mob.get_entity().world.load_full();
     let Some(world) = world_for_dimension(&current_world, memory.dimension) else {
         return;

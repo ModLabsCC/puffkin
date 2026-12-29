@@ -25,7 +25,9 @@ use puffkin_core::entity::ai::brain::BrainTick;
 use puffkin_core::entity::ai::brain::behavior::timed::{DEFAULT_DURATION, pick_duration};
 use puffkin_core::entity::ai::brain::behavior::{BehaviorControl, Status};
 use puffkin_core::entity::ai::brain::memory::position_tracker::BlockPosTracker;
-use puffkin_core::entity::ai::brain::memory::{GlobalPos, MemoryModuleId, MemoryStatus, types};
+use puffkin_core::entity::ai::brain::memory::{
+    GlobalPos, MemoryConditions, MemoryModuleId, MemoryStatus, types,
+};
 
 pub const TARGET_INTERACTION_TIME: i32 = 60;
 const VISITED_POSITIONS_MEMORY_TIME: i64 = 6000;
@@ -884,8 +886,8 @@ impl BehaviorControl for TransportItemsBetweenContainers {
         &REQUIRED_MEMORIES
     }
 
-    fn entry_conditions(&self) -> &[(MemoryModuleId, MemoryStatus)] {
-        &ENTRY_CONDITIONS
+    fn entry_conditions(&self) -> MemoryConditions {
+        MemoryConditions::new(&ENTRY_CONDITIONS)
     }
 
     fn try_start(&mut self, tick: &mut BrainTick<'_>) -> bool {

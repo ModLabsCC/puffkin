@@ -3,7 +3,7 @@ use puffkin_util::random::RandomSource;
 use super::shuffling_list::ShufflingList;
 use crate::entity::ai::brain::BrainTick;
 use crate::entity::ai::brain::behavior::{BehaviorControl, BehaviorEntry, Status};
-use crate::entity::ai::brain::memory::{MemoryModuleId, MemoryStatus};
+use crate::entity::ai::brain::memory::{MemoryConditions, MemoryModuleId, MemoryStatus};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum OrderPolicy {
@@ -19,13 +19,15 @@ pub enum RunningPolicy {
 
 pub struct GateBehavior {
     name: &'static str,
-    entry_condition: Box<[(MemoryModuleId, MemoryStatus)]>,
+    entry_condition: MemoryConditions,
     exit_erased_memories: Box<[MemoryModuleId]>,
     order_policy: OrderPolicy,
     running_policy: RunningPolicy,
     behaviors: ShufflingList<BehaviorEntry>,
     required: Box<[MemoryModuleId]>,
     status: Status,
+    /// How many of the behaviors run.
+    running: usize,
 }
 
 impl GateBehavior {
@@ -39,7 +41,8 @@ impl GateBehavior {
         weighted_behaviors: Vec<(Box<dyn BehaviorControl>, i32)>,
     ) -> Self {
         let mut behaviors = ShufflingList::new();
-        let mut required: Vec<MemoryModuleId> = entry_condition.iter().map(|(id, _)| *id).collect();
+        let conditions = MemoryConditions::new(&entry_condition);
+        let mut required: Vec<_> = entry_condition.into_iter().map(|(id, _)| id).collect();
         for (behavior, weight) in weighted_behaviors {
             for id in behavior.required_memories() {
                 if !required.contains(id) {
@@ -50,13 +53,14 @@ impl GateBehavior {
         }
         Self {
             name,
-            entry_condition: entry_condition.into_boxed_slice(),
+            entry_condition: conditions,
             exit_erased_memories: exit_erased_memories.into_boxed_slice(),
             order_policy,
             running_policy,
             behaviors,
             required: required.into_boxed_slice(),
             status: Status::Stopped,
+            running: 0,
         }
     }
 
@@ -76,21 +80,23 @@ impl BehaviorControl for GateBehavior {
         &self.required
     }
 
-    fn entry_conditions(&self) -> &[(MemoryModuleId, MemoryStatus)] {
-        &self.entry_condition
+    fn entry_conditions(&self) -> MemoryConditions {
+        self.entry_condition
     }
 
     fn try_start(&mut self, tick: &mut BrainTick<'_>) -> bool {
-        if !tick.state.check_all(&self.entry_condition) {
+        if !self.entry_condition.hold(&tick.state.memories) {
             return false;
         }
         self.status = Status::Running;
         self.pick_order(|| tick.world.random.separate());
         for behavior in self.behaviors.iter_mut() {
-            if behavior.may_start(tick.state.memories.present())
-                && behavior.try_start(tick)
-                && self.running_policy == RunningPolicy::RunOne
-            {
+            if !behavior.may_start(&tick.state.memories) {
+                continue;
+            }
+            let started = behavior.try_start(tick);
+            self.running += usize::from(behavior.status() == Status::Running);
+            if started && self.running_policy == RunningPolicy::RunOne {
                 break;
             }
         }
@@ -98,25 +104,30 @@ impl BehaviorControl for GateBehavior {
     }
 
     fn tick_or_stop(&mut self, tick: &mut BrainTick<'_>) {
+        let mut left = self.running;
         for behavior in self.behaviors.iter_mut() {
+            if left == 0 {
+                break;
+            }
             if behavior.status() == Status::Running {
+                left -= 1;
                 behavior.tick_or_stop(tick);
+                self.running -= usize::from(behavior.status() == Status::Stopped);
             }
         }
-        if !self
-            .behaviors
-            .iter()
-            .any(|behavior| behavior.status() == Status::Running)
-        {
+        if self.running == 0 {
             self.do_stop(tick);
         }
     }
 
     fn do_stop(&mut self, tick: &mut BrainTick<'_>) {
         self.status = Status::Stopped;
-        for behavior in self.behaviors.iter_mut() {
-            if behavior.status() == Status::Running {
-                behavior.do_stop(tick);
+        if self.running > 0 {
+            self.running = 0;
+            for behavior in self.behaviors.iter_mut() {
+                if behavior.status() == Status::Running {
+                    behavior.do_stop(tick);
+                }
             }
         }
         for id in &self.exit_erased_memories {

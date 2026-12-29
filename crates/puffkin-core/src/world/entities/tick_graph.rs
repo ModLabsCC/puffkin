@@ -7,17 +7,18 @@ use std::sync::atomic::{
     AtomicU32, AtomicUsize,
     Ordering::{AcqRel, Relaxed},
 };
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use puffkin_data::entity::EntityType;
 use puffkin_profiler::scope::Tag;
 use puffkin_util::math::boundingbox::BoundingBox;
-use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 #[cfg(debug_assertions)]
 use rustc_hash::FxHashSet;
 
-use super::entity_islands::{Grid, PassiveBlockWrites, PlanningBudget, Query, TickReach, overlaps};
+use super::entity_islands::{
+    Grid, PassiveBlockWrites, PlanningBudget, Query, TickReach, overlaps, union,
+};
 use crate::entity::EntityBase;
 use crate::entity::ai::target_match::TargetMatch;
 
@@ -27,6 +28,8 @@ const MAX_WORK: usize = 1 << 20;
 const PLANNED_TOGETHER: usize = 64;
 /// Entities without open dependencies that a thread takes at once.
 const TAKEN_TOGETHER: usize = 8;
+/// Width from which areas in the same [place](place_of) share a resource.
+const SHARED_AREA_WIDTH: f64 = 32.0;
 const NONE: u32 = u32::MAX;
 #[cfg(debug_assertions)]
 const MAX_REPORTED_ESCAPES: u32 = 20;
@@ -71,6 +74,22 @@ impl Accesses {
             .zip(&self.ends)
             .map(|(start, end)| &self.all[start..*end])
     }
+}
+
+/// Tells which large areas mostly cover each other. A mob with an unknown tick can change blocks
+/// far around it, and everybody nearby who looks for a path would read each of those areas.
+fn place_of(area: &BoundingBox) -> Option<[i32; 4]> {
+    let size = area.max - area.min;
+    let width = size.x.max(size.z);
+    if width < SHARED_AREA_WIDTH {
+        return None;
+    }
+    let magnitude = width.log2().floor() as i32;
+    // At most half as wide as the areas.
+    let step = f64::from(magnitude - 1).exp2();
+    let center = (area.min + area.max) * (0.5 / step);
+    let [x, y, z] = [center.x, center.y, center.z].map(|n| n.floor() as i32);
+    Some([magnitude, x, y, z])
 }
 
 /// Memory for the next graph.
@@ -202,13 +221,26 @@ impl<'a> Surroundings<'a> {
         passive_writes: &[(i32, PassiveBlockWrites)],
         budget: &mut PlanningBudget,
     ) -> Option<()> {
+        let mut areas: Vec<(BoundingBox, u32)> = Vec::new();
+        let mut places = FxHashMap::default();
         for (slot, reach) in self.nodes.iter().enumerate() {
-            if let Some(area) = reach.block_writes {
+            let Some(area) = reach.block_writes else {
+                continue;
+            };
+            let known = place_of(&area).map(|place| *places.entry(place).or_insert(areas.len()));
+            let resource = if let Some((shared, resource)) = known.and_then(|i| areas.get_mut(i)) {
+                *shared = union(shared, &area);
+                *resource
+            } else {
                 let resource = self.resources as u32;
                 self.resources += 1;
-                self.own_area.insert(slot, resource);
-                self.add_area(area, resource, budget)?;
-            }
+                areas.push((area, resource));
+                resource
+            };
+            self.own_area.insert(slot, resource);
+        }
+        for (area, resource) in areas {
+            self.add_area(area, resource, budget)?;
         }
 
         let mut query = Query::new(self.entities.len());
@@ -369,30 +401,90 @@ impl<'a> Surroundings<'a> {
         Some(())
     }
 
-    /// What each node can read or change, in list order.
-    fn accesses(&self) -> Option<Vec<Accesses>> {
+    /// The accesses of [`PLANNED_TOGETHER`] nodes, together with the work they took.
+    fn accesses_from(&self, start: usize, query: &mut Query) -> Option<(Accesses, usize)> {
+        let mut budget = PlanningBudget::default();
+        let mut found = Accesses::default();
+        for node in start..self.nodes.len().min(start + PLANNED_TOGETHER) {
+            let first = found.all.len();
+            self.accesses_of(node, query, &mut found.all, &mut budget)?;
+            found.all[first..].sort_unstable_by_key(|access| access.kind);
+            found.ends.push(found.all.len());
+        }
+        let work = budget.spent() + found.all.len();
+        Some((found, work))
+    }
+}
+
+/// The accesses of all nodes. Other threads find them while one already orders the first ones.
+struct Planned<'a> {
+    surroundings: &'a Surroundings<'a>,
+    /// In list order. `None` for those that exceed the budget.
+    parts: Vec<OnceLock<Option<Accesses>>>,
+    taken: AtomicUsize,
+    spent: AtomicUsize,
+}
+
+impl<'a> Planned<'a> {
+    fn new(surroundings: &'a Surroundings<'a>) -> Self {
+        let parts = surroundings.nodes.len().div_ceil(PLANNED_TOGETHER);
+        Self {
+            surroundings,
+            parts: (0..parts).map(|_| OnceLock::new()).collect(),
+            taken: AtomicUsize::new(0),
+            spent: AtomicUsize::new(0),
+        }
+    }
+
+    /// Plans the first part that nobody took yet, if any.
+    fn plan_next(&self, query: &mut Query) -> bool {
+        let index = self.taken.fetch_add(1, Relaxed);
+        let Some(part) = self.parts.get(index) else {
+            return false;
+        };
+        let found = self
+            .surroundings
+            .accesses_from(index * PLANNED_TOGETHER, query)
+            .filter(|(_, work)| self.spent.fetch_add(*work, Relaxed) + work <= MAX_WORK);
+        part.get_or_init(|| found.map(|(found, _)| found));
+        true
+    }
+
+    /// Plans other parts until somebody finished this one.
+    fn part(&self, index: usize, query: &mut Query) -> Option<&Accesses> {
+        loop {
+            if let Some(part) = self.parts[index].get() {
+                return part.as_ref();
+            }
+            if !self.plan_next(query) {
+                std::thread::yield_now();
+            }
+        }
+    }
+
+    /// Runs `order` with all parts in list order, while other threads plan them.
+    fn in_order<T>(
+        &self,
+        order: impl FnOnce(&mut dyn Iterator<Item = Option<&Accesses>>) -> T,
+    ) -> T {
+        let new_query = || Query::new(self.surroundings.query_len());
         let tag = Tag::current();
-        let spent = AtomicUsize::new(0);
-        let parts: Vec<_> = (0..self.nodes.len()).step_by(PLANNED_TOGETHER).collect();
-        parts
-            .into_par_iter()
-            .map_init(
-                || Query::new(self.query_len()),
-                |query, start| {
+        let threads = rayon::current_num_threads().min(self.parts.len());
+        rayon::in_place_scope(|scope| {
+            for _ in 1..threads {
+                scope.spawn(|_| {
                     let _scope = tag.enter();
-                    let mut budget = PlanningBudget::default();
-                    let mut found = Accesses::default();
-                    for node in start..self.nodes.len().min(start + PLANNED_TOGETHER) {
-                        let first = found.all.len();
-                        self.accesses_of(node, query, &mut found.all, &mut budget)?;
-                        found.all[first..].sort_unstable_by_key(|access| access.kind);
-                        found.ends.push(found.all.len());
-                    }
-                    let work = budget.spent() + found.all.len();
-                    (spent.fetch_add(work, Relaxed) + work <= MAX_WORK).then_some(found)
-                },
-            )
-            .collect()
+                    let mut query = new_query();
+                    while self.plan_next(&mut query) {}
+                });
+            }
+            let mut query = new_query();
+            let result =
+                order(&mut (0..self.parts.len()).map(|index| self.part(index, &mut query)));
+            // Nobody needs the parts that are left if it gave up.
+            self.taken.store(self.parts.len(), Relaxed);
+            result
+        })
     }
 }
 
@@ -436,11 +528,12 @@ impl TickGraph {
             return None;
         }
         let surroundings = Surroundings::new(ids, reaches, idle_entities, players, passive_writes)?;
-        let accesses = surroundings.accesses()?;
-        let graph = Self::order(&accesses, reaches.len(), surroundings.resources, buffers);
+        let planned = Planned::new(&surroundings);
+        let graph = planned
+            .in_order(|parts| Self::order(parts, reaches.len(), surroundings.resources, buffers))?;
         #[cfg(debug_assertions)]
         let graph = Self {
-            reachable: Arc::new(Reachable::new(&surroundings.slots, &accesses)),
+            reachable: Arc::new(Reachable::new(&surroundings.slots, &planned.parts)),
             ..graph
         };
         Some(graph)
@@ -448,12 +541,13 @@ impl TickGraph {
 
     /// Whoever changes something waits for everybody who accessed it before. Whoever only reads
     /// it waits for the last change, and so does who only pushes it, but also for the last push.
-    fn order(
-        accesses: &[Accesses],
+    /// `None` if a part of the accesses is missing.
+    fn order<'a>(
+        accesses: impl Iterator<Item = Option<&'a Accesses>>,
         nodes: usize,
         resources: usize,
         Buffers { edges, readers }: &mut Buffers,
-    ) -> Self {
+    ) -> Option<Self> {
         edges.clear();
         readers.clear();
         let mut accessed = vec![
@@ -466,41 +560,52 @@ impl TickGraph {
         ];
         let mut waits_for = vec![0; nodes];
         let mut last_waiting = vec![NONE; nodes];
-        for (node, found) in accesses.iter().flat_map(Accesses::by_node).enumerate() {
-            let index = node as u32;
-            let mut wait_for = |other: u32| {
-                if other != NONE && other != index && last_waiting[other as usize] != index {
-                    last_waiting[other as usize] = index;
-                    edges.push((other, index));
-                    waits_for[node] += 1;
-                }
-            };
-            for access in found {
-                let state = &mut accessed[access.resource as usize];
-                if access.kind != AccessKind::Change && state.changed_by == index {
-                    continue;
-                }
-                wait_for(state.changed_by);
-                match access.kind {
-                    AccessKind::Change => {
-                        wait_for(state.pushed_by);
-                        state.pushed_by = NONE;
-                        while state.reader != NONE {
-                            let (reader, before) = readers[state.reader as usize];
-                            wait_for(reader);
-                            state.reader = before;
+        let mut index = 0;
+        for part in accesses {
+            for found in part?.by_node() {
+                let mut wait_for = |other: u32| {
+                    if other != NONE && other != index && last_waiting[other as usize] != index {
+                        last_waiting[other as usize] = index;
+                        edges.push((other, index));
+                        waits_for[index as usize] += 1;
+                    }
+                };
+                for access in found {
+                    let state = &mut accessed[access.resource as usize];
+                    if access.kind != AccessKind::Change && state.changed_by == index {
+                        continue;
+                    }
+                    // Whoever came after the last change already waits for it.
+                    let is_first = match access.kind {
+                        AccessKind::Change => state.pushed_by == NONE && state.reader == NONE,
+                        AccessKind::Push => state.pushed_by == NONE,
+                        AccessKind::Read => true,
+                    };
+                    if is_first {
+                        wait_for(state.changed_by);
+                    }
+                    match access.kind {
+                        AccessKind::Change => {
+                            wait_for(state.pushed_by);
+                            state.pushed_by = NONE;
+                            while state.reader != NONE {
+                                let (reader, before) = readers[state.reader as usize];
+                                wait_for(reader);
+                                state.reader = before;
+                            }
+                            state.changed_by = index;
                         }
-                        state.changed_by = index;
-                    }
-                    AccessKind::Push => {
-                        wait_for(state.pushed_by);
-                        state.pushed_by = index;
-                    }
-                    AccessKind::Read => {
-                        readers.push((index, state.reader));
-                        state.reader = readers.len() as u32 - 1;
+                        AccessKind::Push => {
+                            wait_for(state.pushed_by);
+                            state.pushed_by = index;
+                        }
+                        AccessKind::Read => {
+                            readers.push((index, state.reader));
+                            state.reader = readers.len() as u32 - 1;
+                        }
                     }
                 }
+                index += 1;
             }
         }
 
@@ -524,14 +629,14 @@ impl TickGraph {
             let chain = next.iter().map(|&next| chains[next as usize]).max();
             chains[node] = chain.unwrap_or(0) + 1;
         }
-        Self {
+        Some(Self {
             waits_for,
             starts,
             waiting,
             chains,
             #[cfg(debug_assertions)]
             reachable: Arc::default(),
-        }
+        })
     }
 
     fn job(&self, node: u32) -> Job {
@@ -725,11 +830,12 @@ struct Reachable {
 
 #[cfg(debug_assertions)]
 impl Reachable {
-    fn new(slots: &FxHashMap<i32, u32>, accesses: &[Accesses]) -> Self {
+    fn new(slots: &FxHashMap<i32, u32>, parts: &[OnceLock<Option<Accesses>>]) -> Self {
         Self {
             slots: slots.clone(),
-            accesses: accesses
+            accesses: parts
                 .iter()
+                .filter_map(|part| part.get()?.as_ref())
                 .flat_map(Accesses::by_node)
                 .map(|found| found.iter().map(|access| access.resource).collect())
                 .collect(),
@@ -1008,6 +1114,44 @@ pub(super) mod tests {
             );
         }
         [changes, pushes, reads]
+    }
+
+    /// Large areas share resources, so somebody may wait without a reason, but never the reverse.
+    #[test]
+    fn whoever_reads_blocks_that_can_change_waits() -> Result<(), &'static str> {
+        let mut random = StdRng::seed_from_u64(7);
+        let mut area = |widths: std::ops::Range<f64>| {
+            let [x, y, z] = [0; 3].map(|_| random.random_range(-60.0..60.0));
+            let width = random.random_range(widths);
+            let min = Vector3::new(x, y, z);
+            BoundingBox::new(min, min + Vector3::new(width, width * 0.5, width))
+        };
+        for _ in 0..16 {
+            let nodes: Vec<_> = (0..96)
+                .map(|id| {
+                    let (id, mut reach) = node(id, f64::from(id) * 1000.0, 0.0);
+                    reach.block_reads = area(1.0..70.0);
+                    reach.block_writes = (id % 3 == 0).then(|| area(8.0..150.0));
+                    (id, reach)
+                })
+                .collect();
+            let graph = plan(&nodes, &[], &[], &[]).ok_or("too much work")?;
+            let changes_read_blocks = |a: usize, b: usize| {
+                let changed = nodes[a].1.block_writes;
+                changed.is_some_and(|area| overlaps(&area, &nodes[b].1.block_reads))
+            };
+            for first in 0..nodes.len() {
+                for then in first + 1..nodes.len() {
+                    assert!(
+                        graph.is_ordered(first, then)
+                            || !changes_read_blocks(first, then)
+                                && !changes_read_blocks(then, first),
+                        "{first} and {then}"
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     #[test]

@@ -1,14 +1,14 @@
 use super::gate::{OrderPolicy, RunningPolicy};
 use super::shuffling_list::ShufflingList;
 use crate::entity::ai::brain::BrainTick;
-use crate::entity::ai::brain::behavior::{BehaviorControl, Status, required_memories_of};
-use crate::entity::ai::brain::memory::{MemoryModuleId, MemoryStatus};
+use crate::entity::ai::brain::behavior::{BehaviorControl, Status};
+use crate::entity::ai::brain::memory::{MemoryConditions, MemoryModuleId, MemoryStatus};
 
 pub type Trigger = Box<dyn FnMut(&mut BrainTick<'_>) -> bool + Send + Sync>;
 
 pub struct OneShot {
     name: &'static str,
-    conditions: Box<[(MemoryModuleId, MemoryStatus)]>,
+    conditions: MemoryConditions,
     required: Box<[MemoryModuleId]>,
     trigger: Trigger,
     status: Status,
@@ -29,7 +29,8 @@ impl OneShot {
         extra_required: Vec<MemoryModuleId>,
         trigger: impl FnMut(&mut BrainTick<'_>) -> bool + Send + Sync + 'static,
     ) -> Self {
-        let mut required = required_memories_of(&conditions).into_vec();
+        let memory_conditions = MemoryConditions::new(&conditions);
+        let mut required: Vec<_> = conditions.into_iter().map(|(id, _)| id).collect();
         for id in extra_required {
             if !required.contains(&id) {
                 required.push(id);
@@ -37,7 +38,7 @@ impl OneShot {
         }
         Self {
             name,
-            conditions: conditions.into_boxed_slice(),
+            conditions: memory_conditions,
             required: required.into_boxed_slice(),
             trigger: Box::new(trigger),
             status: Status::Stopped,
@@ -47,7 +48,7 @@ impl OneShot {
 
 impl OneShot {
     fn fire(&mut self, tick: &mut BrainTick<'_>) -> bool {
-        tick.state.check_all(&self.conditions) && (self.trigger)(tick)
+        self.conditions.hold(&tick.state.memories) && (self.trigger)(tick)
     }
 }
 
@@ -60,8 +61,8 @@ impl BehaviorControl for OneShot {
         &self.required
     }
 
-    fn entry_conditions(&self) -> &[(MemoryModuleId, MemoryStatus)] {
-        &self.conditions
+    fn entry_conditions(&self) -> MemoryConditions {
+        self.conditions
     }
 
     fn try_start(&mut self, tick: &mut BrainTick<'_>) -> bool {
@@ -186,16 +187,24 @@ mod tests {
     fn check_all_requires_every_condition() {
         let conditions = admire_conditions();
         let mut brain = Brain::default();
-        assert!(!brain.check_all(&conditions));
+        let check = |brain: &Brain| {
+            let all = brain.check_all(&conditions);
+            assert_eq!(
+                MemoryConditions::new(&conditions).hold(&brain.memories),
+                all
+            );
+            all
+        };
+        assert!(!check(&brain));
 
         brain.register_memory(types::ADMIRING_ITEM.id());
         brain.register_memory(types::ADMIRING_DISABLED.id());
-        assert!(!brain.check_all(&conditions));
+        assert!(!check(&brain));
 
         brain.set(types::ADMIRING_ITEM, true);
-        assert!(brain.check_all(&conditions));
+        assert!(check(&brain));
 
         brain.set(types::ADMIRING_DISABLED, true);
-        assert!(!brain.check_all(&conditions));
+        assert!(!check(&brain));
     }
 }

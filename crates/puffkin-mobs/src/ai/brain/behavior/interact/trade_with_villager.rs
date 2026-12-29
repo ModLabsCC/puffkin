@@ -132,11 +132,7 @@ impl Behavior for TradeWithVillager {
 }
 
 fn profession(villager: &VillagerEntity) -> VillagerProfession {
-    villager
-        .villager_data
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .profession_enum()
+    villager.villager_data.load().profession_enum()
 }
 
 fn figure_out_what_i_am_willing_to_trade(

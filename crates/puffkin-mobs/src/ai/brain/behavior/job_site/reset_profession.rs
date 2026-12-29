@@ -16,10 +16,7 @@ pub fn create() -> OneShot {
             let Some(villager) = tick.mob.cast_any().downcast_ref::<VillagerEntity>() else {
                 return false;
             };
-            let data = *villager
-                .villager_data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let data = villager.villager_data.load();
             let profession = data.profession_enum();
             let can_be_fired =
                 profession != VillagerProfession::None && profession != VillagerProfession::Nitwit;

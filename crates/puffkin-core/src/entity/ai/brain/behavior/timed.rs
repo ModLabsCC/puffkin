@@ -1,6 +1,6 @@
 use crate::entity::ai::brain::BrainTick;
 use crate::entity::ai::brain::behavior::{BehaviorControl, Status, required_memories_of};
-use crate::entity::ai::brain::memory::{MemoryModuleId, MemoryStatus};
+use crate::entity::ai::brain::memory::{MemoryConditions, MemoryModuleId, MemoryStatus};
 
 pub const DEFAULT_DURATION: i32 = 60;
 
@@ -42,6 +42,7 @@ pub trait Behavior: Send + Sync {
 
 pub struct Timed<B: Behavior> {
     inner: B,
+    conditions: MemoryConditions,
     required: Box<[MemoryModuleId]>,
     status: Status,
     end_timestamp: i64,
@@ -49,9 +50,11 @@ pub struct Timed<B: Behavior> {
 
 impl<B: Behavior> Timed<B> {
     pub fn new(inner: B) -> Self {
+        let conditions = MemoryConditions::new(inner.entry_conditions());
         let required = required_memories_of(inner.entry_conditions());
         Self {
             inner,
+            conditions,
             required,
             status: Status::Stopped,
             end_timestamp: 0,
@@ -89,12 +92,12 @@ impl<B: Behavior> BehaviorControl for Timed<B> {
         &self.required
     }
 
-    fn entry_conditions(&self) -> &[(MemoryModuleId, MemoryStatus)] {
-        self.inner.entry_conditions()
+    fn entry_conditions(&self) -> MemoryConditions {
+        self.conditions
     }
 
     fn try_start(&mut self, tick: &mut BrainTick<'_>) -> bool {
-        if !tick.state.check_all(self.inner.entry_conditions())
+        if !self.conditions.hold(&tick.state.memories)
             || !self.inner.check_extra_start_conditions(tick)
         {
             return false;

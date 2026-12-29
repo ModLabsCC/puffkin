@@ -3347,18 +3347,17 @@ impl World {
                     }
                 }
                 let tag = Tag::current();
-                let reports: Vec<_> = tickable
+                let (mut reports, mut block_write_checks) = (Vec::new(), Vec::new());
+                tickable
                     .par_iter()
                     .map(|entity| {
                         let _scope = tag.enter();
-                        entity_islands::EntityReach::of(entity.as_ref(), islands_config)
+                        let report =
+                            entity_islands::EntityReach::of(entity.as_ref(), islands_config);
+                        let check = report.block_write_check(entity.as_ref());
+                        (report, check)
                     })
-                    .collect();
-                let block_write_checks: Vec<_> = reports
-                    .iter()
-                    .zip(tickable)
-                    .map(|(report, entity)| report.block_write_check(entity.as_ref()))
-                    .collect();
+                    .unzip_into_vecs(&mut reports, &mut block_write_checks);
                 let mut reaches = entity_islands::resolve(reports, islands_config)?;
                 entity_islands::prune_block_writes(
                     self,

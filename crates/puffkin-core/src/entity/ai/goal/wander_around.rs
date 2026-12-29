@@ -1,4 +1,4 @@
-use super::{Controls, Goal, GoalReach, IdleReach, to_goal_ticks};
+use super::{Controls, Goal, GoalReach, IdleReach, MobState, StartRoll, to_goal_ticks};
 use crate::entity::ai::target_match::TargetMatch;
 use crate::entity::ai::util::{default_random_pos, land_random_pos};
 use crate::entity::{ai::pathfinder::NavigatorGoal, mob::Mob};
@@ -102,6 +102,11 @@ impl WanderAroundGoal {
         self.interval = interval;
     }
 
+    /// Whether it only starts by chance, while [`may_stroll`] allows it.
+    const fn waits_for_interval(&self) -> bool {
+        self.check_no_action_time && !self.force_trigger && self.external_trigger.is_none()
+    }
+
     fn get_position(&self, mob: &dyn Mob) -> Option<Vector3<f64>> {
         if let Some(position) = self.position {
             return position(mob);
@@ -117,6 +122,15 @@ impl WanderAroundGoal {
             default_random_pos::get_pos(mob, 10, 7)
         }
     }
+}
+
+fn is_inactive(mob: &dyn Mob) -> bool {
+    let no_action_time = &mob.get_mob_entity().living_entity.no_action_time;
+    no_action_time.load(Ordering::Relaxed) >= NO_ACTION_TIME_LIMIT
+}
+
+fn may_stroll(mob: &dyn Mob) -> bool {
+    !is_inactive(mob) && mob.mob_controlling_passenger().is_none()
 }
 
 impl Goal for WanderAroundGoal {
@@ -142,6 +156,17 @@ impl Goal for WanderAroundGoal {
         }))
     }
 
+    fn start_condition(&self) -> Option<MobState> {
+        self.start_condition
+            .or_else(|| self.waits_for_interval().then_some(may_stroll))
+    }
+
+    fn start_roll(&self) -> Option<StartRoll> {
+        // The other conditions come before the roll, and `start_condition` only has one of them.
+        (self.start_condition.is_none() && self.waits_for_interval())
+            .then_some(StartRoll::OneIn(to_goal_ticks(self.interval)))
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         if let Some(start_condition) = self.start_condition
             && !start_condition(mob)
@@ -162,26 +187,19 @@ impl Goal for WanderAroundGoal {
         }
 
         if !self.force_trigger {
-            if self.check_no_action_time
-                && mob
-                    .get_mob_entity()
-                    .living_entity
-                    .no_action_time
-                    .load(std::sync::atomic::Ordering::Relaxed)
-                    >= NO_ACTION_TIME_LIMIT
-            {
+            if self.check_no_action_time && is_inactive(mob) {
                 return false;
             }
 
-            if mob
-                .get_random()
-                .next_bounded_i32(to_goal_ticks(self.interval))
-                != 0
-            {
+            if !StartRoll::OneIn(to_goal_ticks(self.interval)).is_won(mob) {
                 return false;
             }
         }
 
+        self.can_start_after_roll(mob)
+    }
+
+    fn can_start_after_roll(&mut self, mob: &dyn Mob) -> bool {
         self.target = self.get_position(mob);
         if self.target.is_none() {
             return false;
