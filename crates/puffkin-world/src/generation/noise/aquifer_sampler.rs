@@ -165,18 +165,27 @@ const UNUSED_POINT: i32 = 1 << 30;
 /// Bits below a squared distance that hold the rank of its point.
 const RANK_BITS: u32 = 4;
 
+/// How many blocks of a column share a grid cell.
+const CELL_HEIGHT: usize = 12;
+
 /// The grid points around the blocks of one column that share a grid cell.
 #[derive(Clone)]
 struct ColumnPoints {
     x: i32,
     z: i32,
-    grid_y: i32,
+    /// Of the lowest block.
+    min_y: i32,
+    /// `None` if the grid ends here.
+    first_point: Option<usize>,
     /// Squared horizontal distances above the ranks. Of two equally distant points vanilla takes
     /// the later one, so that one has the lower rank.
     distances: [i32; POINT_LANES],
     heights: [i32; POINT_LANES],
     /// By rank.
     indices: [usize; NEARBY_POINTS],
+    /// The closest and the second closest point of each block, if `is_measured`.
+    closest: [[i32; POINT_LANES]; 2],
+    is_measured: bool,
 }
 
 impl ColumnPoints {
@@ -184,39 +193,53 @@ impl ColumnPoints {
     const NOWHERE: Self = Self {
         x: 0,
         z: 0,
-        grid_y: i32::MIN,
+        min_y: i32::MIN,
+        first_point: None,
         distances: [UNUSED_POINT; POINT_LANES],
         heights: [0; POINT_LANES],
         indices: [0; NEARBY_POINTS],
+        closest: [[UNUSED_POINT; POINT_LANES]; 2],
+        is_measured: false,
     };
 
     #[inline]
     const fn index(&self, ranked_distance: i32) -> usize {
         self.indices[(ranked_distance & ((1 << RANK_BITS) - 1)) as usize]
     }
-}
 
-/// Takes the lowest value out. No two are the same, because no two ranks are.
-#[inline(always)]
-fn take_lowest(values: &mut [i32; POINT_LANES]) -> i32 {
-    let mut lowest = i32::MAX;
-    for &value in &*values {
-        lowest = lowest.min(value);
+    #[inline(always)]
+    const fn ranked_distance(&self, point: usize, y: i32) -> i32 {
+        let dy = self.heights[point] - y;
+        self.distances[point] + ((dy * dy) << RANK_BITS)
     }
-    for value in values {
-        *value = if *value == lowest { i32::MAX } else { *value };
-    }
-    lowest
 }
 
 with_avx2! {
-    /// The two points of `column` that are closest to the block at `y`. `others` gets the rest.
-    fn closest_points(column: &ColumnPoints, y: i32, others: &mut [i32; POINT_LANES]) -> [i32; 2] {
-        for i in 0..POINT_LANES {
-            let dy = column.heights[i] - y;
-            others[i] = column.distances[i] + ((dy * dy) << RANK_BITS);
+    /// The closest and the second closest point to each block of `column`. No two distances are the
+    /// same, because no two ranks are.
+    fn closest_points(column: &ColumnPoints) -> [[i32; POINT_LANES]; 2] {
+        let mut closest = [i32::MAX; POINT_LANES];
+        let mut second = [i32::MAX; POINT_LANES];
+        for point in 0..NEARBY_POINTS {
+            for i in 0..POINT_LANES {
+                let distance = column.ranked_distance(point, column.min_y + i as i32);
+                second[i] = second[i].min(closest[i].max(distance));
+                closest[i] = closest[i].min(distance);
+            }
         }
-        [take_lowest(others), take_lowest(others)]
+        [closest, second]
+    }
+}
+
+with_avx2! {
+    /// The point that is the next closest one to the block at `y` after `closer`.
+    fn next_closest_point(column: &ColumnPoints, y: i32, closer: i32) -> i32 {
+        let mut next = i32::MAX;
+        for point in 0..POINT_LANES {
+            let distance = column.ranked_distance(point, y);
+            next = next.min(if distance > closer { distance } else { i32::MAX });
+        }
+        next
     }
 }
 
@@ -386,12 +409,9 @@ impl WorldAquiferSampler {
     }
 
     /// The first of the points around a block, or `None` if the grid ends there.
-    fn first_point(&self, x: i32, y: i32, z: i32) -> Option<usize> {
-        let first = self.checked_packed_position_index(
-            local_xz!(x - 5),
-            local_y!(y + 1) - 1,
-            local_xz!(z - 5),
-        )?;
+    fn first_point(&self, x: i32, grid_y: i32, z: i32) -> Option<usize> {
+        let first =
+            self.checked_packed_position_index(local_xz!(x - 5), grid_y - 1, local_xz!(z - 5))?;
         let last = first + self.size_y * (self.size_z + 1) + 2;
         (last < self.packed_positions.len()).then_some(first)
     }
@@ -447,16 +467,30 @@ impl WorldAquiferSampler {
         is_common.then_some(level)
     }
 
-    /// Measures the distances to the points around a block for `column`.
-    fn move_to(&mut self, first_point: usize, x: i32, y: i32, z: i32) {
-        let grid_y = local_y!(y + 1);
-        if self.column.grid_y == grid_y && self.column.x == x && self.column.z == z {
-            return;
+    /// Moves `column` to a block.
+    #[inline]
+    fn move_to(&mut self, x: i32, y: i32, z: i32) {
+        let is_in_cell = (0..CELL_HEIGHT as i32).contains(&y.wrapping_sub(self.column.min_y));
+        if !is_in_cell || self.column.x != x || self.column.z != z {
+            self.enter_cell(x, y, z);
         }
-        let mut indices = self.nearby_points(first_point);
-        indices.reverse();
+    }
+
+    fn enter_cell(&mut self, x: i32, y: i32, z: i32) {
+        let grid_y = local_y!(y + 1);
+        let first_point = self.first_point(x, grid_y, z);
+        let indices = first_point.map(|first| {
+            let mut indices = self.nearby_points(first);
+            indices.reverse();
+            indices
+        });
         let column = &mut *self.column;
-        (column.x, column.z, column.grid_y) = (x, z, grid_y);
+        (column.x, column.z, column.min_y) = (x, z, from_grid_y!(grid_y, -1));
+        column.first_point = first_point;
+        column.is_measured = false;
+        let Some(indices) = indices else {
+            return;
+        };
         for (rank, &index) in indices.iter().enumerate() {
             let point = self.packed_positions[index];
             let dx = block_pos::unpack_x(point) - x;
@@ -715,7 +749,8 @@ impl WorldAquiferSampler {
             return (Some(LAVA_BLOCK.default_state), false);
         }
 
-        let Some(first_point) = self.first_point(sample_x, sample_y, sample_z) else {
+        self.move_to(sample_x, sample_y, sample_z);
+        let Some(first_point) = self.column.first_point else {
             return (Some(default_block.default_state), false);
         };
         let is_above_lava = self
@@ -731,9 +766,12 @@ impl WorldAquiferSampler {
             return (Some(level.get_block(sample_y).default_state), false);
         }
 
-        self.move_to(first_point, sample_x, sample_y, sample_z);
-        let mut others = [0; POINT_LANES];
-        let [closest, second] = closest_points(&self.column, sample_y, &mut others);
+        let block = (sample_y - self.column.min_y) as usize;
+        if !self.column.is_measured {
+            self.column.closest = closest_points(&self.column);
+            self.column.is_measured = true;
+        }
+        let [closest, second] = [0, 1].map(|rank: usize| self.column.closest[rank][block]);
         let similarity =
             |first: i32, second: i32| Self::max_distance(first >> RANK_BITS, second >> RANK_BITS);
 
@@ -774,7 +812,7 @@ impl WorldAquiferSampler {
             return (None, false);
         }
 
-        let third = take_lowest(&mut others);
+        let third = next_closest_point(&self.column, sample_y, second);
         let fluid_level4 = self.get_water_level(self.column.index(third), router, height_estimator);
         let sim13 = similarity(closest, third);
         if sim13 > 0.0 {
@@ -817,7 +855,7 @@ impl WorldAquiferSampler {
         let should_schedule = if may_flow12 || may_flow23 || may_flow13 {
             true
         } else {
-            let fourth = take_lowest(&mut others);
+            let fourth = next_closest_point(&self.column, sample_y, third);
             let fluid_level5 =
                 self.get_water_level(self.column.index(fourth), router, height_estimator);
             sim13 >= Self::FLOWING_UPDATE_SIMILARITY
