@@ -1,12 +1,13 @@
 #!/usr/bin/env sh
 # Runs the build in a container, because the Jenkins nodes have Docker but no C compiler.
-#   jenkins-build.sh                     ci/build.sh, for pull requests with the program
+#   jenkins-build.sh                     ci/build.sh, for pull requests with the program or the GameTests
 #   jenkins-build.sh release <version>   ci/release.sh
 set -eu
 
 cd "$(dirname "$0")/.."
-if [ "$(uname -sm)" != 'Linux x86_64' ]; then
-    printf 'Unsupported Jenkins build platform: %s\n' "$(uname -sm)" >&2
+system=$(uname -sm)
+if [ "$system" != 'Linux x86_64' ] && [ "$system" != 'Darwin arm64' ]; then
+    printf 'Unsupported Jenkins build platform: %s\n' "$system" >&2
     exit 1
 fi
 
@@ -22,13 +23,19 @@ if [ "${1:-}" = release ]; then
         "$image" /src/ci/release.sh
 else
     cache=puffkin-ci
-    program=program
-    [ "${BRANCH_NAME:-}" != main ] || program=
-    set -- --memory 24g --memory-swap 24g "$image" /src/ci/build.sh "$program"
+    if [ "$(docker info --format '{{.MemTotal}}')" -lt 32000000000 ]; then
+        # The Mac has memory for two compilers. It could not build the program for our servers
+        # anyway, because its containers are Linux for ARM.
+        set -- --memory 16g --memory-swap 16g --env CARGO_BUILD_JOBS=2 "$image" /src/ci/build.sh gametests
+    else
+        program=program
+        [ "${BRANCH_NAME:-}" != main ] || program=
+        set -- --memory 24g --memory-swap 24g "$image" /src/ci/build.sh "$program"
+    fi
 fi
 # On the built-in node Jenkins runs in a container itself. Docker cannot mount a folder from there,
-# so the cache is a volume, and the commit and the results get copied.
-[ -f /.dockerenv ] || cache="$HOME/.cache/$cache"
+# so the cache is a volume, and the commit and the results get copied. On the Mac, a volume is faster.
+[ -f /.dockerenv ] || [ "$system" = 'Darwin arm64' ] || cache="$HOME/.cache/$cache"
 
 # The nodes also host running servers. They get the CPU first, and if a node runs out of memory
 # the build is killed instead of a server.

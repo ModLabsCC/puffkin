@@ -1,10 +1,12 @@
 #!/usr/bin/env sh
-# Lints and tests everything. Started by ci/jenkins-build.sh. With the argument "program" it also
-# builds the Linux server, tests it with all GameTests and packs it.
+# Lints and tests everything. Started by ci/jenkins-build.sh.
+#   build.sh             for main, where ci/release.sh does the rest
+#   build.sh program     also builds the Linux server, runs all GameTests with it and packs it
+#   build.sh gametests   also runs all GameTests, with an unoptimized server
 set -eu
 
 # One compiler process can need 8 GB. More jobs run into the container's memory limit.
-export CARGO_BUILD_JOBS=3
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
 # Fat LTO is too slow and memory hungry to run on every push. ci/release.sh uses it.
 export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 
@@ -66,5 +68,8 @@ cp target/nextest/ci/junit.xml /out/
 "$CARGO_TARGET_DIR/debug/puffkin-headless-client-bot" || tests=failed
 if [ -n "$release" ]; then
     ci/package.sh || tests=failed
+elif [ "${1:-}" = gametests ]; then
+    cargo build --locked --workspace --tests --bin puffkin
+    ci/gametests.sh "$CARGO_TARGET_DIR/debug/puffkin" || tests=failed
 fi
 [ "$tests" = passed ]

@@ -12,6 +12,10 @@ driver="$root/crates/puffkin-worldgen-api/tests/header_parity"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
+# FMA is what makes the clang check below worth it. Every 64-bit ARM processor has it, and clang does
+# not know the flag there.
+native=()
+[ "$(uname -m)" != x86_64 ] || native=(-march=native)
 strict=(-std=c99 -pedantic -Wall -Wextra -Wconversion -Werror -O2 -I "$include")
 
 # parity <name> <crate> <example> <driver.c>
@@ -39,7 +43,7 @@ parity() {
     check gcc
 
     # No -ffp-contract flag: the header's pragma has to keep clang from fusing into FMA.
-    clang -std=gnu99 -Wall -Wextra -Werror -O2 -march=native -I "$include" \
+    clang -std=gnu99 -Wall -Wextra -Werror -O2 "${native[@]}" -I "$include" \
         "$source" -o "$dir/clang" -lm
     "$dir/clang" > "$dir/clang.txt"
     check clang
