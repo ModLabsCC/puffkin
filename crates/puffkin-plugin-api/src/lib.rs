@@ -17,24 +17,33 @@
 //! through [`events::EventRef`].
 //!
 
+// The derives name this crate the way a plugin does
+#[cfg(test)]
+extern crate self as puffkin_plugin_api;
+
 use std::sync::{Arc, OnceLock};
 
-pub use puffkin_plugin_macros::data_pack;
+pub use puffkin_plugin_macros::{Settings, data_pack, languages};
 pub use registry::LocalBoxFuture;
 
 pub mod block;
 pub mod datapack;
 pub mod enchantment;
 mod ext;
+pub mod files;
 pub mod forms;
 pub mod inventory;
 pub mod item;
 mod keys;
 pub mod logging;
+pub mod menu;
+pub mod messages;
 pub mod mobs;
 pub mod permissions;
 pub mod persistent_data;
+pub mod question;
 pub mod recipe;
+pub mod settings;
 pub mod team;
 
 pub mod ai;
@@ -44,6 +53,7 @@ pub mod events;
 pub mod gametest;
 mod registry;
 pub mod scheduler;
+pub mod skin;
 pub mod worldgen;
 
 /// The generated `puffkin:plugin@0.2.1` guest bindings
@@ -117,7 +127,9 @@ pub use game_events_wit::GameEvent;
 pub use host::game_rules::{GameRule, GameRuleValue};
 pub use host::world::{ChunkBuffer, GenerationPhase};
 pub use inventory::{Inventory, PlayerInventory};
-pub use item::{IntoItemKey, ItemStackExt};
+pub use item::{IntoItemKey, Item, ItemClick, ItemStackExt, ItemUse};
+pub use menu::{Menu, MenuClick, MenuItem, MenuView};
+pub use messages::{MessageKind, Messages, Tell};
 pub use mobs::{
     Ageable, AgeableData, Cat, CatData, Creeper, CreeperData, DyeColor, Enderman, EndermanData,
     EntityCastExt, Fox, FoxData, IronGolem, IronGolemData, MobCast, MobData, Sheep, SheepData,
@@ -126,11 +138,14 @@ pub use mobs::{
 };
 pub use persistent_data::PersistentDataHolder;
 pub use potions_wit::PotionType;
+pub use question::Question;
 pub use recipe::{
     CookingRecipeBuilder, Ingredient, RecipeCategory, RecipeError, RecipeManager,
     RegistrableRecipe, ShapedRecipeBuilder, ShapelessRecipeBuilder,
 };
 pub use screens_wit::Screen;
+pub use settings::Settings;
+pub use skin::Skin;
 pub use statistics_wit::{CustomStatistic, StatisticCategory};
 pub use team::{PlayerTeamExt, ScoreboardTeamExt, Team, TeamSettingsBuilder};
 pub use wit::puffkin::plugin::attributes::{Attribute, AttributeModifier, ModifierOperation};
@@ -304,14 +319,14 @@ pub mod runtime {
         Arc, Context, IpcMessage, PLUGIN, Plugin, PluginId, PluginMetadata, Result, plugin,
     };
     use crate::{
-        Event, Server, ai, commands, events,
+        Event, Server, ai, commands, events, files,
         host::{
             command::{
                 CommandError, CommandSender, CommandSuggestions, ConsumedArgs, SuggestionRequest,
             },
             world::{ChunkBuffer, Entity, GenerationPhase},
         },
-        scheduler, worldgen,
+        menu, question, scheduler, worldgen,
     };
 
     pub use crate::gametest::{
@@ -330,10 +345,13 @@ pub mod runtime {
     }
 
     pub async fn on_load(context: Context) -> Result<()> {
+        files::set_folder(context.get_data_folder());
         plugin().on_load(context).await
     }
 
     pub async fn on_unload(context: Context) -> Result<()> {
+        question::close_all().await;
+        menu::close_all().await;
         plugin().on_unload(context).await
     }
 

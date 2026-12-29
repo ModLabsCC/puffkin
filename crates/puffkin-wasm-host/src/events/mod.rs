@@ -11,13 +11,18 @@ use wasmtime::component::Resource;
 
 use crate::puffkin::{
     self,
-    plugin::event::{Event as WasmEvent, TeleportDetails},
+    plugin::event::{
+        Event as WasmEvent, EventPriority as WasmEventPriority, EventType, TeleportDetails,
+    },
 };
 use crate::{
     plugin::{Callback, WasmPlugin},
     state::PluginHostState,
 };
-use puffkin_core::plugin::events::player::PlayerTeleportEvent;
+use puffkin_core::plugin::events::{
+    inventory::InventoryDragEvent,
+    player::{InventoryClickEvent, InventoryCloseEvent, PlayerTeleportEvent},
+};
 use puffkin_core::{
     entity::player::Player,
     plugin::{
@@ -42,7 +47,32 @@ pub mod world;
 
 pub use cleanup::*;
 
-impl puffkin::plugin::event::Host for PluginHostState {}
+impl puffkin::plugin::event::Host for PluginHostState {
+    fn register_handler(
+        &mut self,
+        handler_id: u32,
+        event_type: EventType,
+        event_priority: WasmEventPriority,
+        blocking: bool,
+    ) -> wasmtime::Result<()> {
+        let Some(context) = self
+            .name
+            .as_deref()
+            .zip(self.server.as_ref())
+            .and_then(|(name, server)| server.plugin_manager.active_plugin_context(name))
+        else {
+            return Ok(());
+        };
+        self.register_event_handler(&context, handler_id, event_type, event_priority, blocking)
+    }
+
+    fn unregister_handler(&mut self, handler_id: u32) -> wasmtime::Result<()> {
+        if let (Some(name), Some(server)) = (&self.name, &self.server) {
+            server.plugin_manager.unregister_handler(name, handler_id);
+        }
+        Ok(())
+    }
+}
 
 /// The event a handler works on, until the server takes it back.
 pub type SharedEvent = Arc<Mutex<Option<QueuedEvent>>>;
@@ -108,6 +138,24 @@ macro_rules! impl_event_getter_setter {
 impl puffkin::plugin::event::HostEvent for PluginHostState {
     fn drop(&mut self, rep: Resource<WasmEvent>) -> wasmtime::Result<()> {
         self.drop(rep)
+    }
+
+    fn menu(&mut self, event: Resource<WasmEvent>) -> wasmtime::Result<Option<u64>> {
+        let event = lock_event(self.get(&event)?);
+        Ok(event.as_ref().and_then(|event| {
+            let click = event.read::<InventoryClickEvent>().map(|event| event.menu);
+            let drag = || event.read::<InventoryDragEvent>().map(|event| event.menu);
+            let close = || event.read::<InventoryCloseEvent>().map(|event| event.menu);
+            click.or_else(drag).or_else(close).flatten()
+        }))
+    }
+
+    fn is_drag_step(&mut self, event: Resource<WasmEvent>) -> wasmtime::Result<bool> {
+        let event = lock_event(self.get(&event)?);
+        Ok(event
+            .as_ref()
+            .and_then(QueuedEvent::read::<InventoryClickEvent>)
+            .is_some_and(|event| event.is_drag_step))
     }
 
     impl_event_getter_setter!(
@@ -1828,6 +1876,10 @@ impl DynEventHandler for WasmPluginEventHandler {
 
     fn source(&self) -> Option<&str> {
         Some(&self.source)
+    }
+
+    fn handler_id(&self) -> Option<u32> {
+        Some(self.handler_id)
     }
 }
 

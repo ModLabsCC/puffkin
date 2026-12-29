@@ -211,7 +211,15 @@ impl ToFromWasmEvent for InventoryCloseEvent {
         Self {
             player: consume_player(state, &data.player),
             window_type: data.window_type.map(from_wit_screen),
+            menu: None,
         }
+    }
+
+    fn apply_wasm_event(&mut self, data: Self::Wit, state: &mut PluginHostState) {
+        *self = Self {
+            menu: self.menu,
+            ..Self::from_wasm_event(data, state)
+        };
     }
 }
 
@@ -255,6 +263,7 @@ impl ToFromWasmEvent for InventoryClickEvent {
             cursor: None,       // We don't change cursor from WASM
             hotbar_button: data.hotbar_button,
             is_drag_step: false,
+            menu: None,
             cancelled: data.cancelled,
         }
     }
@@ -264,6 +273,7 @@ impl ToFromWasmEvent for InventoryClickEvent {
             clicked_item: self.clicked_item.take(),
             cursor: self.cursor.take(),
             is_drag_step: self.is_drag_step,
+            menu: self.menu,
             ..Self::from_wasm_event(data, state)
         };
     }

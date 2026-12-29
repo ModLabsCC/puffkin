@@ -395,6 +395,7 @@ use crate::log_at_level;
 use crate::net::{ClientPlatform, GameProfile};
 use crate::net::{DeliveryFailure, DisconnectReason, PlayerConfig};
 use crate::plugin::api::events::entity::horse_jump::HorseJumpEvent;
+use crate::plugin::api::gui::menu_id;
 use crate::plugin::player::exp_change::PlayerExpChangeEvent;
 use crate::plugin::player::inventory_interact::InventoryClickEvent;
 use crate::plugin::player::item_held::PlayerItemHeldEvent;
@@ -8554,18 +8555,19 @@ impl Player {
             ),
         );
 
-        let (window_type, payment) = {
+        let (window_type, menu, payment) = {
             let mut handler = current_screen_handler
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let wt = handler.window_type();
+            let menu = menu_id(&*handler);
             handler.on_closed(self);
             let payment = handler
                 .as_any()
                 .downcast_ref::<BeaconScreenHandler>()
                 .map(BeaconScreenHandler::take_payment)
                 .filter(|stack| !stack.is_empty());
-            (wt, payment)
+            (wt, menu, payment)
         };
 
         let world = self.living_entity.entity.world.load();
@@ -8577,6 +8579,7 @@ impl Player {
                 crate::plugin::api::events::player::inventory_close::InventoryCloseEvent::new(
                     &player_arc,
                     window_type,
+                    menu,
                 );
             server.plugin_manager.fire_blocking(&server, event);
         }
@@ -8955,6 +8958,7 @@ impl Player {
             clicked_item,
             cursor_item,
             window_type,
+            menu,
             smithing_recipe,
         ) = {
             let screen_handler_arc = self
@@ -8983,6 +8987,7 @@ impl Player {
             );
 
             let window_type = screen_handler.window_type();
+            let menu = menu_id(&*screen_handler);
             let smithing_recipe = screen_handler
                 .as_any()
                 .downcast_ref::<SmithingTableScreenHandler>()
@@ -8996,6 +9001,7 @@ impl Player {
                 clicked_item,
                 cursor_item,
                 window_type,
+                menu,
                 smithing_recipe,
             )
         };
@@ -9058,6 +9064,7 @@ impl Player {
                     cursor_item,
                     i32::from(hotbar_button),
                     is_drag_step,
+                    None,
                 );
                 'after: {}
                 'cancelled: {}
@@ -9078,6 +9085,7 @@ impl Player {
                     cursor_item,
                     i32::from(hotbar_button),
                     is_drag_step,
+                    menu,
                 );
                 event.cancelled = true;
                 server.plugin_manager.fire_blocking(server, event);
@@ -9134,6 +9142,7 @@ impl Player {
                 cursor_item,
                 i32::from(hotbar_button),
                 is_drag_step,
+                menu,
             );
             'after: {}
             'cancelled: {
@@ -9254,6 +9263,7 @@ impl Player {
                 crate::plugin::api::events::inventory::inventory_drag::InventoryDragEvent::new(
                     self.clone(),
                     packet.button,
+                    menu,
                 );
             if let Some(server) = self.world().server.upgrade() {
                 drag_event = server.plugin_manager.fire_blocking(&server, drag_event);

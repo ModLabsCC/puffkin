@@ -14,6 +14,9 @@ pub struct InventoryCloseEvent {
 
     /// The window type of the inventory that was closed.
     pub window_type: Option<WindowType>,
+
+    /// The ID of the plugin menu that was closed, if it was one.
+    pub menu: Option<u64>,
 }
 
 impl InventoryCloseEvent {
@@ -23,14 +26,16 @@ impl InventoryCloseEvent {
     ///
     /// - `player`: A reference-counted pointer to the player who triggered the event.
     /// - `window_type`: The window type of the inventory.
+    /// - `menu`: The ID of the plugin menu, if it is one.
     ///
     /// # Returns
     ///
     /// A new `InventoryCloseEvent` instance with the specified data.
-    pub fn new(player: &Arc<Player>, window_type: Option<WindowType>) -> Self {
+    pub fn new(player: &Arc<Player>, window_type: Option<WindowType>, menu: Option<u64>) -> Self {
         Self {
             player: Arc::clone(player),
             window_type,
+            menu,
         }
     }
 }

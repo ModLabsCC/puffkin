@@ -2,6 +2,15 @@ use std::fmt;
 
 use crate::wit::puffkin::plugin::uuid::Uuid;
 
+/// A UUID that can be the key of a map
+pub type UuidKey = (u64, u64);
+
+impl Uuid {
+    pub(crate) const fn key(&self) -> UuidKey {
+        (self.high, self.low)
+    }
+}
+
 impl fmt::Display for Uuid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(

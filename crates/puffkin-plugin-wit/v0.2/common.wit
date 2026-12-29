@@ -12,6 +12,10 @@ interface common {
     @deprecated(version = 0.1.0)
     type raw-text-component = list<u8>;
 
+    /// Reads NBT as packets have it, without a name for the root. The payload of a
+    /// dialog-click-action event is one.
+    read-nbt: func(data: list<u8>) -> result<nbt-tree, string>;
+
     /// Represents one entry in an NBT compound tag.
     record nbt-entry {
         key: string,
