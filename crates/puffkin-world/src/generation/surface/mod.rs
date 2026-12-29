@@ -1,3 +1,8 @@
+#![expect(
+    clippy::inline_always,
+    reason = "`with_avx2!` only compiles code that is inlined for AVX2"
+)]
+
 use puffkin_data::{
     chunk::Biome,
     material_rule::{
@@ -9,6 +14,7 @@ use puffkin_data::{
 use puffkin_util::{
     math::{lerp2, vertical_surface_type::VerticalSurfaceType},
     random::{RandomImpl, xoroshiro128::XoroshiroSplitter},
+    with_avx2,
 };
 
 use terrain::SurfaceTerrainBuilder;
@@ -139,6 +145,34 @@ struct NextVein {
     y: i32,
 }
 
+with_avx2! {
+    /// The highest y that can be part of a vein. `toggles` are those of a column from `min_y` up.
+    fn highest_vein(is_iron: bool, min_y: i32, toggles: &[f32]) -> Option<i32> {
+        const LANES: usize = 8;
+        let is_vein = |i: usize, toggle: f32| {
+            VeinContext::vein_input(is_iron, min_y + i as i32, toggle) >= 0.0
+        };
+        let (rest, chunks) = toggles.as_rchunks::<LANES>();
+        for (chunk, toggles) in chunks.iter().enumerate().rev() {
+            let first = rest.len() + chunk * LANES;
+            let mut any = false;
+            for i in 0..LANES {
+                any |= is_vein(first + i, toggles[i]);
+            }
+            if any {
+                return (0..LANES)
+                    .rev()
+                    .find(|&i| is_vein(first + i, toggles[i]))
+                    .map(|i| min_y + (first + i) as i32);
+            }
+        }
+        (0..rest.len())
+            .rev()
+            .find(|&i| is_vein(i, rest[i]))
+            .map(|i| min_y + i as i32)
+    }
+}
+
 pub struct VeinContext<'a> {
     pub volume: DensityVolume,
     pub vein_toggle: DensityBuffer,
@@ -168,6 +202,7 @@ impl<'a> VeinContext<'a> {
     }
 
     /// Not negative where a vein can be.
+    #[inline(always)]
     fn vein_input(is_iron: bool, y: i32, toggle: f32) -> f32 {
         if is_iron {
             if !(-60..-8).contains(&y) {
@@ -196,12 +231,20 @@ impl<'a> VeinContext<'a> {
         {
             return next.y;
         }
-        let next_y = (min_y..=y)
-            .rev()
-            .find(|&y| {
-                self.volume.index_of_block(x, y, z).is_some_and(|index| {
-                    Self::vein_input(is_iron, y, self.vein_toggle[index]) >= 0.0
-                })
+        let bottom = min_y.max(self.volume.min_block_y);
+        let top = y.min(self.volume.max_block_y());
+        let next_y = self
+            .volume
+            .index_of_block(x, bottom, z)
+            .filter(|_| bottom <= top)
+            .and_then(|first| {
+                let toggles = &self.vein_toggle[first..=first + (top - bottom) as usize];
+                // Below a block of a vein, there usually is another one.
+                toggles
+                    .last()
+                    .is_some_and(|&toggle| Self::vein_input(is_iron, top, toggle) >= 0.0)
+                    .then_some(top)
+                    .or_else(|| highest_vein(is_iron, bottom, toggles))
             })
             .unwrap_or(min_y - 1);
         *known = Some(NextVein {
@@ -786,4 +829,29 @@ fn test_vertical_gradient(
         f64::from(random.next_f32()) < mapped
     };
     (is_true, block_y)
+}
+
+#[cfg(test)]
+mod tests {
+    use puffkin_util::random::{RandomImpl, legacy_rand::LegacyRand};
+
+    use super::{VeinContext, highest_vein};
+
+    #[test]
+    fn highest_vein_is_the_first_one_from_the_top() {
+        let mut random = LegacyRand::from_seed(1);
+        for len in 0..60 {
+            for is_iron in [false, true] {
+                let min_y = random.next_bounded_i32(120) - 70;
+                let toggles: Vec<f32> = (0..len).map(|_| (random.next_f32() - 0.5) * 1.3).collect();
+                let expected = (0..len)
+                    .rev()
+                    .find(|&i| {
+                        VeinContext::vein_input(is_iron, min_y + i, toggles[i as usize]) >= 0.0
+                    })
+                    .map(|i| min_y + i);
+                assert_eq!(highest_vein(is_iron, min_y, &toggles), expected);
+            }
+        }
+    }
 }
