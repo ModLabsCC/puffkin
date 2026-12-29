@@ -3654,13 +3654,14 @@ impl Entity {
         let max = bounding_box.max_block_pos();
 
         let world = self.world.load();
+        let blocks = world.read_box(min, max);
 
         for x in min.0.x..=max.0.x {
             for y in min.0.y..=max.0.y {
                 for z in min.0.z..=max.0.z {
                     let pos = BlockPos::new(x, y, z);
 
-                    let (fluid, state) = world.get_fluid_and_fluid_state(&pos);
+                    let (fluid, state) = Fluid::fluid_state_of(blocks.get(&pos));
 
                     if fluid.id != Fluid::EMPTY.id {
                         let surface_y =

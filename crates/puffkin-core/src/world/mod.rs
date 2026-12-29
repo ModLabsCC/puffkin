@@ -4101,18 +4101,13 @@ impl World {
 
         let min = BlockPos::floored_v(bounding_box.min.add_raw(0.0, -0.50001, 0.0));
         let max = bounding_box.max_block_pos();
-        let pos_iter = BlockPos::iterate(min, max);
         let ignored = entity.ignored_block_collisions();
 
-        for pos in pos_iter {
+        for (pos, state_id) in self.read_box(min, max).without_air() {
             if ignored.is_some_and(|(below, slope)| pos == below || slope == Some(pos)) {
                 continue;
             }
-            let state = self.get_block_state(&pos);
-
-            if state.is_air() {
-                continue;
-            }
+            let state = state_id.to_state();
 
             let block = Block::from_state_id(state.id);
             let mut collided = false;
@@ -4235,15 +4230,10 @@ impl World {
         let min = bounding_box.min_block_pos();
         let max = bounding_box.max_block_pos();
 
-        for pos in BlockPos::iterate(min, max) {
-            let state = self.get_block_state(&pos);
-            let collided = Self::check_collision(&bounding_box, pos, state, false, |_| ());
-
-            if collided {
-                return false;
-            }
-        }
-        !self.collides_with_moving_block(&bounding_box)
+        let is_free = self.read_box(min, max).without_air().all(|(pos, state)| {
+            !Self::check_collision(&bounding_box, pos, state.to_state(), false, |_| ())
+        });
+        is_free && !self.collides_with_moving_block(&bounding_box)
     }
 
     /// Whether a block a piston is moving reaches into `bounding_box`. Its shape comes from the
