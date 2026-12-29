@@ -16,7 +16,7 @@ out="$PWD/target/testbench"
 mkdir -p "$cache/new" "$out"
 
 # The same file that Puffcube gets. While main is being built there is none, so use the last one.
-build="$PWD/../ModLabs_puffkin_main/target/jenkins"
+build="${PWD%_testbench}_main/target/jenkins"
 if cp "$build/puffkin-X64-Linux" "$build/puffkin-X64-Linux.sha256" "$cache/new/" &&
     (cd "$cache/new" && sha256sum --check puffkin-X64-Linux.sha256); then
     mv "$cache/new/puffkin-X64-Linux" "$cache/puffkin"
