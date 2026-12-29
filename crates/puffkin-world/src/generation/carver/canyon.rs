@@ -11,9 +11,8 @@ impl Carver for CanyonCarver {
     fn carve(
         &self,
         config: &CarverConfig,
-        output: &mut dyn CarverOutput,
+        output: &mut impl CarverOutput,
         random: &mut RandomGenerator,
-        chunk_pos: &Vector2<i32>,
         carver_chunk_pos: &Vector2<i32>,
         min_gen_y: i16,
         gen_depth: u16,
@@ -39,7 +38,6 @@ impl Carver for CanyonCarver {
 
         Self::do_carve(
             config,
-            *chunk_pos,
             output,
             min_gen_y,
             gen_depth,
@@ -62,8 +60,7 @@ impl CanyonCarver {
     #[allow(clippy::too_many_arguments)]
     fn do_carve(
         config: &CarverConfig,
-        chunk_pos: Vector2<i32>,
-        output: &mut dyn CarverOutput,
+        output: &mut impl CarverOutput,
         min_gen_y: i16,
         gen_depth: u16,
         tunnel_seed: i64,
@@ -119,18 +116,16 @@ impl CanyonCarver {
                 + ((random.next_f32() - random.next_f32()) * random.next_f32() * 4.0);
 
             if random.next_bounded_i32(4) != 0 {
-                if !super::can_reach(&chunk_pos, x, z, current_step, distance, thickness) {
+                if !output.can_reach(x, z, current_step, distance, thickness) {
                     return;
                 }
 
-                super::carve_ellipsoid(
-                    &chunk_pos,
+                output.carve_ellipsoid(
                     x,
                     y,
                     z,
                     horizontal_radius,
                     vertical_radius,
-                    output,
                     |xd, yd, zd, world_y| {
                         Self::should_skip(
                             &width_factor_per_height,
@@ -201,30 +196,31 @@ impl CanyonCarver {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generation::carver::mask::CarvingMask;
+    use crate::generation::carver::{ChunkCarving, mask::CarvingMask};
     use puffkin_data::carver::CANYON;
     use puffkin_util::random::RandomGenerator;
 
     #[test]
     fn canyon_carve() {
-        let chunk_pos = Vector2::new(0, 0);
         let carver_chunk_pos = Vector2::new(0, 0);
-        let mut mask = CarvingMask::new(-64, 320);
+        let mut carving = ChunkCarving {
+            chunk_pos: Vector2::new(0, 0),
+            mask: CarvingMask::new(-64, 320),
+        };
         let mut random = RandomGenerator::Legacy(
             puffkin_util::random::legacy_rand::LegacyRand::from_seed(12345),
         );
 
         CanyonCarver.carve(
             &CANYON,
-            &mut mask,
+            &mut carving,
             &mut random,
-            &chunk_pos,
             &carver_chunk_pos,
             -64,
             384,
             false,
         );
 
-        assert!(!mask.is_empty());
+        assert!(!carving.mask.is_empty());
     }
 }

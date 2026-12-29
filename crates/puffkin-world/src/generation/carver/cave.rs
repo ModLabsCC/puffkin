@@ -11,9 +11,8 @@ impl Carver for CaveCarver {
     fn carve(
         &self,
         config: &CarverConfig,
-        output: &mut dyn CarverOutput,
+        output: &mut impl CarverOutput,
         random: &mut RandomGenerator,
-        chunk_pos: &Vector2<i32>,
         carver_chunk_pos: &Vector2<i32>,
         min_gen_y: i16,
         gen_depth: u16,
@@ -44,7 +43,6 @@ impl Carver for CaveCarver {
                     cave_config.room_vertical_radius_multiplier.get(random) as f64;
                 let thickness = 1.0 + random.next_f32() * 6.0;
                 Self::create_room(
-                    *chunk_pos,
                     output,
                     x as f64,
                     y,
@@ -69,7 +67,6 @@ impl Carver for CaveCarver {
                 let tunnel_seed = random.next_i64();
 
                 Self::create_tunnel(
-                    *chunk_pos,
                     output,
                     tunnel_seed,
                     x as f64,
@@ -94,8 +91,7 @@ impl Carver for CaveCarver {
 impl CaveCarver {
     #[allow(clippy::too_many_arguments)]
     fn create_room(
-        chunk_pos: Vector2<i32>,
-        output: &mut dyn CarverOutput,
+        output: &mut impl CarverOutput,
         x: f64,
         y: f64,
         z: f64,
@@ -106,22 +102,19 @@ impl CaveCarver {
         let horizontal_radius =
             1.5 + f64::from(puffkin_util::math::sin(std::f32::consts::FRAC_PI_2) * thickness);
         let vertical_radius = horizontal_radius * y_scale;
-        super::carve_ellipsoid(
-            &chunk_pos,
+        output.carve_ellipsoid(
             x + 1.0,
             y,
             z,
             horizontal_radius,
             vertical_radius,
-            output,
             |xd, yd, zd, _world_y| Self::should_skip(xd, yd, zd, floor_level),
         );
     }
 
     #[allow(clippy::too_many_arguments)]
     fn create_tunnel(
-        chunk_pos: Vector2<i32>,
-        output: &mut dyn CarverOutput,
+        output: &mut impl CarverOutput,
         tunnel_seed: i64,
         mut x: f64,
         mut y: f64,
@@ -163,7 +156,6 @@ impl CaveCarver {
 
             if current_step == split_point && thickness > 1.0 {
                 Self::create_tunnel(
-                    chunk_pos,
                     output,
                     random.next_i64(),
                     x,
@@ -181,7 +173,6 @@ impl CaveCarver {
                     legacy_random_source,
                 );
                 Self::create_tunnel(
-                    chunk_pos,
                     output,
                     random.next_i64(),
                     x,
@@ -202,18 +193,16 @@ impl CaveCarver {
             }
 
             if random.next_bounded_i32(4) != 0 {
-                if !super::can_reach(&chunk_pos, x, z, current_step, dist, thickness) {
+                if !output.can_reach(x, z, current_step, dist, thickness) {
                     return;
                 }
 
-                super::carve_ellipsoid(
-                    &chunk_pos,
+                output.carve_ellipsoid(
                     x,
                     y,
                     z,
                     horizontal_radius * horizontal_radius_multiplier,
                     vertical_radius * vertical_radius_multiplier,
-                    output,
                     |xd, yd, zd, _world_y| Self::should_skip(xd, yd, zd, floor_level),
                 );
             }
@@ -275,28 +264,30 @@ pub fn get_height(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::generation::carver::{ChunkCarving, mask::CarvingMask};
     use puffkin_data::carver::CAVE;
 
     #[test]
     fn cave_carve() {
-        let chunk_pos = Vector2::new(0, 0);
         let carver_chunk_pos = Vector2::new(0, 0);
-        let mut mask = crate::generation::carver::mask::CarvingMask::new(-64, 320);
+        let mut carving = ChunkCarving {
+            chunk_pos: Vector2::new(0, 0),
+            mask: CarvingMask::new(-64, 320),
+        };
         let mut random = RandomGenerator::Legacy(
             puffkin_util::random::legacy_rand::LegacyRand::from_seed(12345),
         );
 
         CaveCarver.carve(
             &CAVE,
-            &mut mask,
+            &mut carving,
             &mut random,
-            &chunk_pos,
             &carver_chunk_pos,
             -64,
             384,
             false,
         );
 
-        assert!(!mask.is_empty());
+        assert!(!carving.mask.is_empty());
     }
 }

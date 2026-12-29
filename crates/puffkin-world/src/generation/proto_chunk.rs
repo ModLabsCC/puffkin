@@ -19,6 +19,7 @@ use puffkin_util::{
         vector3::Vector3,
     },
     random::{RandomGenerator, RandomSource, worldgen_random::WorldgenRandom},
+    with_avx2,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -1355,6 +1356,28 @@ impl ProtoChunk {
         self.get_block_state_raw(local_pos.x & 15, local_y, local_pos.z & 15)
     }
 
+    /// The blocks of a column below a solid one, from the top down with their y.
+    pub(crate) fn blocks_below_solid(
+        &self,
+        solid: &Vector3<i32>,
+    ) -> impl Iterator<Item = (i32, BlockStateId)> {
+        let (x, z) = (solid.x & 15, solid.z & 15);
+        let min_y = i32::from(self.bottom_y());
+        let top = solid.y - min_y - 1;
+        (0..=top >> 4).rev().flat_map(move |section| {
+            let bottom = section << 4;
+            let first = Self::local_pos_to_block_index(x, bottom, z);
+            let last = Self::local_pos_to_block_index(x, top.min(bottom + 15), z);
+            // There are no sections missing below a solid block.
+            self.flat_block_map[first..=last]
+                .iter()
+                .step_by(CHUNK_DIM as usize)
+                .enumerate()
+                .rev()
+                .map(move |(i, &id)| (min_y + bottom + i as i32, id))
+        })
+    }
+
     /// Grows `flat_block_map` with air up to the end of the section holding `local_y`. This
     /// happens once per section, so keep it out of the per-block paths.
     #[cold]
@@ -1779,6 +1802,7 @@ impl ProtoChunk {
                     biome_step,
                 ));
 
+                let mut lookup = multi.chunk_lookup();
                 let biomes_per_section = biome_coords::from_block(CHUNK_DIM as i32);
                 for i in bottom_section..=top_section {
                     let start_block_y = section_coords::section_to_block(i);
@@ -1786,12 +1810,13 @@ impl ProtoChunk {
                     for x in 0..biomes_per_section {
                         for y in 0..biomes_per_section {
                             for z in 0..biomes_per_section {
-                                let biome = multi.biome(
+                                let climate = multi_noise_sampler.sample(
                                     start_biome_x + x,
                                     start_biome_y + y,
                                     start_biome_z + z,
-                                    multi_noise_sampler,
                                 );
+                                let column = (x * biomes_per_section + z) as usize;
+                                let biome = lookup.biome(column, &climate);
                                 let index = self.local_biome_pos_to_biome_index(
                                     x,
                                     start_biome_y + y - min_biome_y,
@@ -1824,12 +1849,17 @@ impl ProtoChunk {
                 // Most of a column is stone, so blocks are written a run at a time.
                 let mut run: Option<(&BlockState, i32)> = None;
                 let mut run_bottom = i32::MAX;
-                for y in (0..volume.size_y).rev() {
-                    let block_y = volume.block_y(y);
-                    let index = volume.index_unchecked(x, y, z);
+                let column_start = volume.index_unchecked(x, 0, z);
+                let mut below = volume.size_y;
+                while below > 0 {
+                    let top = below - 1;
+                    let block_y = volume.block_y(top);
+                    let index = column_start + top;
                     let density = densities.density[index];
                     let mut schedule_fluid_update = false;
+                    below = top;
                     let block_state = if density > 0.0 && !densities.has_veins() {
+                        below -= solid_blocks_at_end(&densities.density[column_start..index]);
                         generator.default_block
                     } else if density <= 0.0 && block_y > air_above_y {
                         // Open sky is most of a chunk. Noise is the first stage to place blocks,
@@ -1859,7 +1889,7 @@ impl ProtoChunk {
                     if run.is_none() {
                         run = Some((block_state, block_y));
                     }
-                    run_bottom = block_y;
+                    run_bottom = volume.block_y(below);
                     if schedule_fluid_update && block_state.is_liquid() {
                         self.mark_for_post_processing(BlockPos::new(block_x, block_y, block_z));
                     }
@@ -2488,6 +2518,21 @@ impl ProtoChunk {
 
     const fn start_block_z(&self) -> i32 {
         start_block_z(self.z)
+    }
+}
+
+with_avx2! {
+    /// How many of the last densities in a row are solid.
+    fn solid_blocks_at_end(densities: &[f32]) -> usize {
+        let (rest, chunks) = densities.as_rchunks::<8>();
+        let mut solid = 0;
+        for chunk in chunks.iter().rev() {
+            if !chunk.iter().fold(true, |all, &density| all & (density > 0.0)) {
+                return solid + chunk.iter().rev().take_while(|&&density| density > 0.0).count();
+            }
+            solid += chunk.len();
+        }
+        solid + rest.iter().rev().take_while(|&&density| density > 0.0).count()
     }
 }
 

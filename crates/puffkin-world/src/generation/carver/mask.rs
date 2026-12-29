@@ -1,5 +1,3 @@
-use super::CarverOutput;
-
 pub struct CarvingMask {
     min_y: i32,
     max_y: i32,
@@ -80,20 +78,6 @@ impl CarvingMask {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.mask.iter().all(|&w| w == 0)
-    }
-}
-
-impl CarverOutput for CarvingMask {
-    fn carve(&mut self, x: usize, y: i32, z: usize) {
-        self.set(x, y, z);
-    }
-
-    fn min_y(&self) -> i32 {
-        self.min_y
-    }
-
-    fn max_y(&self) -> i32 {
-        self.max_y
     }
 }
 

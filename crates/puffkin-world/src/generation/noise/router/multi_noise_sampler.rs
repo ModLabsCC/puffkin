@@ -263,7 +263,7 @@ mod test {
         generation::noise::router::proto_noise_router::ProtoNoiseRouters,
     };
 
-    use super::MultiNoiseSampler;
+    use super::{DensityVolume, MultiNoiseSampler, biome_coords};
 
     #[test]
     fn sample() {
@@ -281,6 +281,30 @@ mod test {
             weirdness: 4421,
         };
         assert_eq!(sampler.sample(123, 123, 123), expected);
+    }
+
+    #[test]
+    fn volumes_hold_the_same_climates_as_single_samples() {
+        let random_config = GlobalRandomConfig::new(42, false);
+        let noise_router =
+            ProtoNoiseRouters::generate(&OVERWORLD_BASE_NOISE_ROUTER, &random_config);
+        let mut single = MultiNoiseSampler::generate(&noise_router.multi_noise);
+        for volume in [
+            DensityVolume::new(57, 1, 57, -900, 0, 4200, 4, 4, 4),
+            DensityVolume::new(4, 96, 4, 160, -64, -320, 4, 4, 4),
+        ] {
+            let mut filled = MultiNoiseSampler::generate(&noise_router.multi_noise);
+            filled.fill_volume(volume);
+            for x in 0..volume.size_x {
+                for y in 0..volume.size_y {
+                    for z in 0..volume.size_z {
+                        let position = [volume.block_x(x), volume.block_y(y), volume.block_z(z)];
+                        let [x, y, z] = position.map(biome_coords::from_block);
+                        assert_eq!(filled.sample(x, y, z), single.sample(x, y, z));
+                    }
+                }
+            }
+        }
     }
 
     #[test]

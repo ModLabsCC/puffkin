@@ -8,6 +8,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomSource;
 
 use super::noise::router::proto_noise_router::ProtoNoiseRouters;
+use crate::generation::carver::reach::CarverReachCache;
 use crate::generation::feature_order::Decoration;
 use crate::generation::proto_chunk::TerrainCache;
 use crate::generation::structure::generate_structure_position;
@@ -920,6 +921,9 @@ impl WorldGenerator {
     }
 
     pub(crate) fn trim_idle_workers(&self) {
+        if let Some(vanilla) = self.vanilla() {
+            vanilla.carver_reach.clear();
+        }
         match self {
             Self::Custom(worker) => worker.trim_idle_workers(),
             Self::Hybrid(hybrid) => {
@@ -988,6 +992,7 @@ pub struct VanillaGenerator {
     pub structures: StructureState,
     pub decoration: Decoration,
     pub uniform_carvers: Option<&'static [&'static puffkin_data::carver::CarverConfig]>,
+    pub(crate) carver_reach: CarverReachCache,
 }
 
 impl VanillaGenerator {
@@ -1154,6 +1159,7 @@ impl VanillaGenerator {
             ),
             decoration,
             uniform_carvers,
+            carver_reach: CarverReachCache::default(),
         }
     }
 }
