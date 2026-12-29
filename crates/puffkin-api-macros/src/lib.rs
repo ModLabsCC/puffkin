@@ -15,7 +15,8 @@ static PLUGIN_METHODS: LazyLock<Mutex<HashMap<String, String>>> =
 
 /// Marks a function as a plugin method, wrapping it to return a `PluginFuture`.
 ///
-/// The function body will be executed asynchronously using the global runtime.
+/// The function body runs asynchronously and can use Tokio's timers and sockets. Whoever called the
+/// method waits for it, so start long work with `Context::spawn_task`.
 #[proc_macro_error]
 #[proc_macro_attribute]
 pub fn plugin_method(_attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -33,11 +34,9 @@ pub fn plugin_method(_attr: TokenStream, item: TokenStream) -> TokenStream {
     let method = quote! {
         #[expect(unused_mut)]
         fn #fn_name(#fn_inputs) -> PluginFuture<'_, #output_type> {
-            crate::GLOBAL_RUNTIME.block_on(async move {
-                Box::pin(async move {
-                    #fn_body
-                })
-            })
+            Box::pin(puffkin::plugin::with_plugin_runtime(async move {
+                #fn_body
+            }))
         }
     }
     .to_string();
@@ -80,8 +79,7 @@ pub fn plugin_impl(_attr: TokenStream, item: TokenStream) -> TokenStream {
     let expanded = quote! {
         use puffkin::plugin::PluginFuture;
 
-        pub static GLOBAL_RUNTIME: std::sync::LazyLock<std::sync::Arc<tokio::runtime::Runtime>> =
-            std::sync::LazyLock::new(|| std::sync::Arc::new(tokio::runtime::Runtime::new().unwrap()));
+        pub use puffkin::plugin::PLUGIN_RUNTIME as GLOBAL_RUNTIME;
 
         #[unsafe(no_mangle)]
         pub static METADATA: std::sync::LazyLock<puffkin::plugin::PluginMetadata> = std::sync::LazyLock::new(|| {
@@ -114,6 +112,10 @@ pub fn plugin_impl(_attr: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// Wraps all functions in an `impl` block to execute with a runtime.
+///
+/// The calling thread stands still until the function is done. In an event handler that is a
+/// thread of the server, so don't wait there for anything outside. The module
+/// `puffkin::plugin::tasks` lists what to use instead.
 #[proc_macro_error]
 #[proc_macro_attribute]
 pub fn with_runtime(attr: TokenStream, item: TokenStream) -> TokenStream {

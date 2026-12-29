@@ -153,6 +153,7 @@ fn function_line(data_packs: &DatapackManager, name: &str) -> Option<String> {
         .map(|lines| lines[0].clone())
 }
 
+#[derive(Clone)]
 struct TestService;
 
 impl Payload for TestService {
@@ -1554,4 +1555,97 @@ async fn shutdown_unloads_the_plugin_a_player_task_waits_for() {
     .await
     .expect("shutdown waited for a player task that waits for a plugin");
     assert!(tasks.is_empty());
+}
+
+/// Waits for an answer from outside, then tells what it was asked about.
+struct AskingHandler {
+    answer: Arc<Notify>,
+    done: Arc<Notify>,
+}
+
+impl EventRoHandler<TestService> for AskingHandler {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        _event: &'a TestService,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async {
+            self.answer.notified().await;
+            self.done.notify_one();
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_waits_for_a_background_handler() {
+    let world = tempfile::tempdir().unwrap();
+    let loader = Arc::new(TestLoader::default());
+    let (answer, done) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let handler = Arc::new(AskingHandler {
+        answer: Arc::clone(&answer),
+        done: Arc::clone(&done),
+    });
+    let path = loader.add(
+        "a",
+        hook(move |context| {
+            context.register_event_background::<TestService, _>(Arc::clone(&handler));
+            async { Ok(()) }
+        }),
+        ok(),
+    );
+    let server = test_server(&world, loader).await;
+    let manager = &server.plugin_manager;
+    assert!(manager.try_load_plugin(&server, &path).await.is_ok());
+
+    let event = tokio::time::timeout(HANG_TIMEOUT, manager.fire(&server, TestService));
+    assert!(event.await.is_ok(), "the event waited for the handler");
+    answer.notify_one();
+    let answered = tokio::time::timeout(HANG_TIMEOUT, done.notified());
+    assert!(answered.await.is_ok(), "the handler did not go on");
+}
+
+/// A task that never gets its answer must not keep the library, nor run on without the plugin.
+#[tokio::test(flavor = "multi_thread")]
+async fn unloading_stops_the_tasks_of_the_plugin() {
+    let world = tempfile::tempdir().unwrap();
+    let loader = Arc::new(TestLoader::default());
+    let started = Arc::new(SyncMutex::new(None));
+    let saved = Arc::new(SyncMutex::new(None));
+    let (on_started, on_saved) = (Arc::clone(&started), Arc::clone(&saved));
+    let path = loader.add(
+        "a",
+        hook(move |context| {
+            let task = context.spawn_task(std::future::pending::<()>());
+            *on_started.lock().unwrap() = Some((task, context));
+            async { Ok(()) }
+        }),
+        // Plugins save their data here, so tasks still run
+        hook(move |context| {
+            let on_saved = Arc::clone(&on_saved);
+            async move {
+                let task = context.spawn_task(tokio::task::yield_now()).await;
+                *on_saved.lock().unwrap() = task.ok();
+                Ok(())
+            }
+        }),
+    );
+    let server = test_server(&world, Arc::clone(&loader)).await;
+    let manager = &server.plugin_manager;
+    assert!(manager.try_load_plugin(&server, &path).await.is_ok());
+    let (task, context) = started.lock().unwrap().take().unwrap();
+
+    let unloaded = tokio::time::timeout(HANG_TIMEOUT, manager.unload_plugin("a")).await;
+    assert!(matches!(unloaded, Ok(Ok(()))), "{unloaded:?}");
+    assert_eq!(loader.unloaded(), 1);
+    assert_eq!(saved.lock().unwrap().take(), Some(Some(())));
+    assert_eq!(task.await.unwrap(), None);
+    assert_eq!(context.spawn_task(async {}).await.unwrap(), None);
+}
+
+/// The server polls the futures of native plugins on threads their Tokio knows nothing about.
+#[test]
+fn a_future_can_use_timers_without_a_runtime_around_it() {
+    futures::executor::block_on(with_plugin_runtime(async {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }));
 }

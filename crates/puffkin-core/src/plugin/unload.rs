@@ -40,10 +40,10 @@ impl Registrations {
     }
 }
 
-/// Hands a plugin's library back to its loader once nothing runs its handlers, holds its
-/// services, or holds its instance.
+/// Hands a plugin's library back to its loader once nothing runs its handlers or tasks, holds
+/// its services, or holds its instance.
 ///
-/// `commands`: its commands stay in the command tree, the library is kept right away.
+/// `context`: with commands, which stay in the command tree, the library is kept right away.
 /// `children_unloading`: plugins from its loaders still run, the library is kept right away.
 /// A loader without `can_unload` keeps it right away too, without an error.
 ///
@@ -56,7 +56,7 @@ pub(super) async fn release_library(
     instance: Option<Arc<dyn Plugin>>,
     loader: &Arc<dyn PluginLoader>,
     loader_data: Box<dyn Any + Send + Sync>,
-    commands: bool,
+    context: &Context,
     children_unloading: bool,
 ) -> Result<(), LoaderError> {
     // Loader keeps the library: untracked plugin work can still run its code. That may run
@@ -69,7 +69,7 @@ pub(super) async fn release_library(
     }
     // Tree never drops nodes: executors and argument types run its code
     // TODO: remove a plugin's nodes from the command tree after reload
-    if commands {
+    if context.has_commands() {
         drop(registrations);
         drop(instance);
         warn!("Plugin {name} registered commands, keeping its library loaded");
@@ -87,6 +87,7 @@ pub(super) async fn release_library(
     // The same goes for the instance, which `send_message` holds across `on_ipc_message`
     let drained = tokio::time::timeout(HANDLER_DRAIN_TIMEOUT, async {
         while registrations.in_use()
+            || context.has_tasks()
             || instance
                 .as_ref()
                 .is_some_and(|instance| Arc::strong_count(instance) > 1)
@@ -103,7 +104,7 @@ pub(super) async fn release_library(
         loader.unload(loader_data).await
     } else {
         warn!(
-            "Plugin {name} still has event handlers, services or IPC calls in use, keeping its library loaded"
+            "Plugin {name} still has event handlers, tasks, services or IPC calls in use, keeping its library loaded"
         );
         keep_library(loader, loader_data);
         Err(LoaderError::LibraryInUse)
@@ -468,14 +469,13 @@ impl PluginManager {
             .and_then(|p| p.loader_data.take());
         let unloaded = match loader_data {
             Some(data) => {
-                let commands = context.has_commands();
                 release_library(
                     name,
                     registrations,
                     instance,
                     &loader,
                     data,
-                    commands,
+                    &context,
                     children_unloading,
                 )
                 .await
