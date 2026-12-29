@@ -1,5 +1,5 @@
 [files]
-extend-exclude = ["assets/", "benchmarks/servers.json", "crates/puffkin-data/src/generated", "crates/puffkin-java-multiversion/src/generated"]
+extend-exclude = ["assets/", "benchmarks/servers.json", "ci/accounts.json", "crates/puffkin-data/src/generated", "crates/puffkin-java-multiversion/src/generated"]
 
 [default]
 extend-ignore-re = [
