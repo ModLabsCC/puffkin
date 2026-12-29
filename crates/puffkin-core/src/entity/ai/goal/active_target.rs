@@ -1,4 +1,4 @@
-use super::{Controls, Goal, GoalReach, IdleReach, to_goal_ticks, watched};
+use super::{Controls, Goal, GoalReach, IdleReach, MobState, StartRoll, to_goal_ticks, watched};
 
 use crate::entity::ageable::AgeableMob;
 use crate::entity::ai::behavior::hunting::TargetPredicateFn;
@@ -274,20 +274,28 @@ impl Goal for ActiveTargetGoal {
         Some(IdleReach::always(self.search_reach()))
     }
 
+    fn start_condition(&self) -> Option<MobState> {
+        self.gate
+    }
+
+    fn start_roll(&self) -> Option<StartRoll> {
+        (self.reciprocal_chance > 0 && !self.condition.gates_roll())
+            .then_some(StartRoll::OneIn(self.reciprocal_chance))
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         if self.gate.is_some_and(|gate| !gate(mob)) {
             return false;
         }
-        let gates_roll = self.condition.gates_roll();
-        if gates_roll && !self.condition.allows_search(mob) {
+        if self.condition.gates_roll() && !self.condition.allows_search(mob) {
             return false;
         }
-        if self.reciprocal_chance > 0
-            && mob.get_random().next_bounded_i32(self.reciprocal_chance) != 0
-        {
-            return false;
-        }
-        if !gates_roll && !self.condition.allows_search(mob) {
+        (self.reciprocal_chance <= 0 || StartRoll::OneIn(self.reciprocal_chance).is_won(mob))
+            && self.can_start_after_roll(mob)
+    }
+
+    fn can_start_after_roll(&mut self, mob: &dyn Mob) -> bool {
+        if !self.condition.gates_roll() && !self.condition.allows_search(mob) {
             return false;
         }
         self.find_closest_target(mob);

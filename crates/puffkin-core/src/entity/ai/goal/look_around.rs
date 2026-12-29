@@ -1,7 +1,9 @@
 use std::f64::consts::TAU;
 
-use crate::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach};
+use crate::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach, StartRoll};
 use crate::entity::mob::Mob;
+
+const START_ROLL: StartRoll = StartRoll::Chance(0.02);
 
 pub struct RandomLookAroundGoal {
     goal_control: Controls,
@@ -30,8 +32,16 @@ impl Goal for RandomLookAroundGoal {
         Some(IdleReach::always(GoalReach::default()))
     }
 
+    fn start_roll(&self) -> Option<StartRoll> {
+        Some(START_ROLL)
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
-        mob.get_random().next_f32() < 0.02
+        START_ROLL.is_won(mob)
+    }
+
+    fn can_start_after_roll(&mut self, _mob: &dyn Mob) -> bool {
+        true
     }
 
     fn should_continue(&mut self, _mob: &dyn Mob) -> bool {
