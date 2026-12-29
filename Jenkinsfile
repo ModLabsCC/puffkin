@@ -7,8 +7,8 @@ def mayBuild() {
 }
 
 pipeline {
-    // Only hetzner-node-2 has the key for releases. Pull requests also build on the built-in node.
-    agent { label "${env.BRANCH_NAME == 'main' ? 'hetzner-node-2' : 'hetzner-node-2 || built-in'}" }
+    // Only hetzner-node-2 has the key for releases. Pull requests build on any node that is free.
+    agent { label "${env.BRANCH_NAME == 'main' ? 'hetzner-node-2' : 'hetzner-node-2 || built-in || mac-node-1'}" }
 
     options {
         timestamps()

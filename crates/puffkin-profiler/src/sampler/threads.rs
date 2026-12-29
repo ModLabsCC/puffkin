@@ -255,7 +255,7 @@ unsafe fn is_in_syscall(ip: u64) -> bool {
     #[cfg(target_arch = "x86_64")]
     const SYSCALL: [u8; 2] = [0x0F, 0x05];
     #[cfg(target_arch = "aarch64")]
-    const SYSCALL: [u8; 4] = 0xD400_0001_u32.to_le_bytes();
+    const SYSCALL: [u8; 4] = 0xD400_0001u32.to_le_bytes();
 
     let length = SYSCALL.len() as u64;
     let is_syscall = |address: u64| {

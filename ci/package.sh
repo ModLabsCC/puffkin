@@ -3,16 +3,7 @@
 set -eu
 
 program=$CARGO_TARGET_DIR/release/puffkin
-packs=$PWD/assets/tests/worldgen-datapacks
-
-# The server writes its files to this folder.
-mkdir /tmp/gametests
-cd /tmp/gametests
-passed=yes
-"$program" --tests --report --packs "$packs" > /tmp/gametests.log 2>&1 || passed=no
-[ "$passed" = yes ] || cat /tmp/gametests.log
-cp report.xml /out/gametests.xml
-[ "$passed" = yes ]
+ci/gametests.sh "$program"
 
 # Fails if they are missing.
 "$program" --licenses | grep '^wasmtime '
