@@ -49,6 +49,13 @@ impl PluginBossBarHandle {
     }
 }
 
+/// Nobody else can take it away from the screens when the plugin unloads.
+impl Drop for PluginBossBarHandle {
+    fn drop(&mut self) {
+        remove_all_players(self);
+    }
+}
+
 const fn to_wit_color(color: BossbarColor) -> WitColor {
     match color {
         BossbarColor::Pink => WitColor::Pink,

@@ -343,6 +343,20 @@ impl Context {
             .unregister_namespace(&self.metadata.name);
     }
 
+    /// Lets the saved areas of this plugin take effect again.
+    pub(crate) fn start_areas(&self) {
+        for world in self.server.worlds.load().iter() {
+            world.areas.start(&self.metadata.name);
+        }
+    }
+
+    /// Takes the areas of this plugin away until it runs again.
+    pub(crate) fn stop_areas(&self) {
+        for world in self.server.worlds.load().iter() {
+            world.areas.stop(&self.metadata.name);
+        }
+    }
+
     /// Removes the worldgen overlays this plugin added to any world.
     pub(crate) fn unregister_worldgen_overlays(&self) {
         use puffkin_world::generation::generator::WorldGenerator;

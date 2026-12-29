@@ -1,5 +1,6 @@
 use crate::entity::ai::control::{Control, MoveControlTrait};
 use crate::entity::ai::pathfinder::node::PathType;
+use crate::entity::living::LivingEntity;
 use crate::entity::mob::Mob;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::tag::{self, Taggable};
@@ -104,22 +105,7 @@ impl MoveControlTrait for MoveControl {
             let speed = self.speed_modifier * movement_speed;
             mob_entity.set_speed(speed as f32);
 
-            let step_height =
-                f64::from(living_entity.get_attribute_value(&Attributes::STEP_HEIGHT) as f32);
-            let block_pos = entity.block_pos.load();
-            let world = entity.world.load();
-            let (block, state) = world.get_block_and_state(&block_pos);
-            let inside_collision = state
-                .get_block_collision_shapes_at(&block_pos)
-                .map(|shape| shape.max.y)
-                .reduce(f64::max)
-                .is_some_and(|height| pos.y < f64::from(block_pos.0.y) + height)
-                && !block.has_tag(&tag::Block::MINECRAFT_DOORS)
-                && !block.has_tag(&tag::Block::MINECRAFT_FENCES);
-            if yd > step_height
-                && xd * xd + zd * zd < 1.0f64.max(entity.entity_dimension.load().width as f64)
-                || inside_collision
-            {
+            if Self::needs_jump(living_entity, Vector3::new(xd, yd, zd)) {
                 mob_entity
                     .jump_control
                     .lock()
@@ -194,6 +180,27 @@ impl MoveControl {
         } else {
             result
         }
+    }
+
+    /// Whether the way to a place at this offset is higher than a step.
+    pub(crate) fn needs_jump(living_entity: &LivingEntity, offset: Vector3<f64>) -> bool {
+        let entity = &living_entity.entity;
+        let step_height =
+            f64::from(living_entity.get_attribute_value(&Attributes::STEP_HEIGHT) as f32);
+        let block_pos = entity.block_pos.load();
+        let world = entity.world.load();
+        let (block, state) = world.get_block_and_state(&block_pos);
+        let inside_collision = state
+            .get_block_collision_shapes_at(&block_pos)
+            .map(|shape| shape.max.y)
+            .reduce(f64::max)
+            .is_some_and(|height| entity.pos.load().y < f64::from(block_pos.0.y) + height)
+            && !block.has_tag(&tag::Block::MINECRAFT_DOORS)
+            && !block.has_tag(&tag::Block::MINECRAFT_FENCES);
+        offset.y > step_height
+            && offset.horizontal_length_squared()
+                < 1.0f64.max(entity.entity_dimension.load().width as f64)
+            || inside_collision
     }
 
     #[must_use]

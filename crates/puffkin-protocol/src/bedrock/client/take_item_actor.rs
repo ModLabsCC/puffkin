@@ -1,10 +1,13 @@
 // Last verified for v2169
 
-use crate::{codec::var_ulong::VarULong, serial::PacketWrite};
+use crate::{
+    codec::var_ulong::VarULong,
+    serial::{PacketRead, PacketWrite},
+};
 use puffkin_macros::packet;
 
 /// Sent by the server when an entity or player picks up a dropped item, playing the pickup animation.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(17)]
 pub struct CTakeItemActor {
     /// Runtime entity ID of the item entity being collected.

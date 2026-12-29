@@ -3,10 +3,13 @@
 use puffkin_macros::packet;
 use puffkin_util::math::position::BlockPos;
 
-use crate::{codec::var_int::VarInt, serial::PacketWrite};
+use crate::{
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Updates a client-side block animation, such as a chest lid opening or closing.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(26)]
 pub struct CBlockEvent {
     /// World coordinates of the block undergoing the event.

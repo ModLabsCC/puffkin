@@ -623,6 +623,18 @@ fn event_type_to_name(event_type: EventType) -> &'static str {
     }
 }
 
+pub(crate) const fn from_wit_priority(
+    priority: EventPriority,
+) -> puffkin_core::plugin::EventPriority {
+    match priority {
+        EventPriority::Highest => puffkin_core::plugin::EventPriority::Highest,
+        EventPriority::High => puffkin_core::plugin::EventPriority::High,
+        EventPriority::Normal => puffkin_core::plugin::EventPriority::Normal,
+        EventPriority::Low => puffkin_core::plugin::EventPriority::Low,
+        EventPriority::Lowest => puffkin_core::plugin::EventPriority::Lowest,
+    }
+}
+
 impl PluginHostState {
     pub(crate) fn register_event_handler(
         &self,
@@ -632,14 +644,25 @@ impl PluginHostState {
         event_priority: EventPriority,
         blocking: bool,
     ) -> wasmtime::Result<()> {
-        let priority = match event_priority {
-            EventPriority::Highest => puffkin_core::plugin::EventPriority::Highest,
-            EventPriority::High => puffkin_core::plugin::EventPriority::High,
-            EventPriority::Normal => puffkin_core::plugin::EventPriority::Normal,
-            EventPriority::Low => puffkin_core::plugin::EventPriority::Low,
-            EventPriority::Lowest => puffkin_core::plugin::EventPriority::Lowest,
-        };
+        let priority = from_wit_priority(event_priority);
+        let event_name = event_type_to_name(event_type);
+        let handler: Arc<dyn DynEventHandler> =
+            Arc::new(self.event_handler(context, handler_id, event_name, priority, blocking)?);
 
+        context.register_event_dyn(event_name, &handler);
+
+        Ok(())
+    }
+
+    /// The handler of this plugin that has an ID in the plugin.
+    pub(crate) fn event_handler(
+        &self,
+        context: &Context,
+        handler_id: u32,
+        event_name: &'static str,
+        priority: puffkin_core::plugin::EventPriority,
+        blocking: bool,
+    ) -> wasmtime::Result<WasmPluginEventHandler> {
         // Use ? to trap if the plugin was dropped or the context handle is dead
         let plugin = self
             .plugin
@@ -647,20 +670,20 @@ impl PluginHostState {
             .ok_or_else(|| wasmtime::Error::msg("Plugin state uninitialized"))?
             .upgrade()
             .ok_or_else(|| wasmtime::Error::msg("Plugin has been dropped"))?;
-
-        let event_name = event_type_to_name(event_type);
-        let handler: Arc<dyn DynEventHandler> = Arc::new(WasmPluginEventHandler {
+        Ok(WasmPluginEventHandler {
             handler_id,
             event_name,
             priority,
             blocking,
             plugin,
             source: context.get_metadata().name.clone(),
-        });
+        })
+    }
 
-        context.register_event_dyn(event_name, &handler);
-
-        Ok(())
+    /// The context of this plugin while it runs.
+    pub(crate) fn active_context(&self) -> Option<Arc<Context>> {
+        let (name, server) = self.name.as_deref().zip(self.server.as_ref())?;
+        server.plugin_manager.active_plugin_context(name)
     }
 }
 

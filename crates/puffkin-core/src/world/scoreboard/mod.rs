@@ -81,6 +81,9 @@ pub trait ScoreboardTarget: Send + Sync {
 
     fn send_je<J: ClientPacket + Sync>(&self, je_packet: &J);
     fn send_bedrock<B: BClientPacket + Sync>(&self, be_packet: &B);
+
+    /// Called after the sidebar was sent, which plugins can show something else over.
+    fn keep_sidebars(&self) {}
 }
 
 /// A world's scoreboard is the server's, so its changes go to the players of every world.
@@ -96,6 +99,12 @@ impl ScoreboardTarget for World {
             server.send_bedrock(be_packet);
         }
     }
+
+    fn keep_sidebars(&self) {
+        if let Some(server) = self.server.upgrade() {
+            server.keep_sidebars();
+        }
+    }
 }
 
 impl<T: ScoreboardTarget + ?Sized> ScoreboardTarget for &T {
@@ -106,6 +115,10 @@ impl<T: ScoreboardTarget + ?Sized> ScoreboardTarget for &T {
     fn send_bedrock<B: BClientPacket + Sync>(&self, be_packet: &B) {
         (*self).send_bedrock(be_packet);
     }
+
+    fn keep_sidebars(&self) {
+        (*self).keep_sidebars();
+    }
 }
 
 impl ScoreboardTarget for std::sync::Arc<World> {
@@ -115,6 +128,10 @@ impl ScoreboardTarget for std::sync::Arc<World> {
 
     fn send_bedrock<B: BClientPacket + Sync>(&self, be_packet: &B) {
         (**self).send_bedrock(be_packet);
+    }
+
+    fn keep_sidebars(&self) {
+        (**self).keep_sidebars();
     }
 }
 
@@ -132,6 +149,10 @@ impl ScoreboardTarget for Player {
             client.try_enqueue_scoreboard_packet(be_packet);
         }
     }
+
+    fn keep_sidebars(&self) {
+        self.keep_sidebar();
+    }
 }
 
 impl ScoreboardTarget for std::sync::Arc<Player> {
@@ -141,6 +162,10 @@ impl ScoreboardTarget for std::sync::Arc<Player> {
 
     fn send_bedrock<B: BClientPacket + Sync>(&self, be_packet: &B) {
         ScoreboardTarget::send_bedrock(self.as_ref(), be_packet);
+    }
+
+    fn keep_sidebars(&self) {
+        self.keep_sidebar();
     }
 }
 
@@ -172,6 +197,14 @@ impl ScoreboardTarget for crate::server::Server {
             .filter_map(|player| player.client.bedrock())
         {
             client.try_enqueue_scoreboard_packet(be_packet);
+        }
+    }
+
+    fn keep_sidebars(&self) {
+        for player in self.players.load().iter().filter(|player| {
+            player.uses_shared_java_scoreboard() || player.uses_shared_bedrock_scoreboard()
+        }) {
+            player.keep_sidebar();
         }
     }
 }
@@ -301,6 +334,9 @@ impl Scoreboard {
             }
         }
         self.refresh_bedrock_objective(target, &name);
+        if self.get_display_objective(ScoreboardDisplaySlot::Sidebar) == Some(&name) {
+            target.keep_sidebars();
+        }
     }
 
     pub fn update_objective(
@@ -328,6 +364,9 @@ impl Scoreboard {
         target.send_je(&je_update);
         self.objectives.insert(name.clone(), objective);
         self.refresh_bedrock_objective(target, &name);
+        if self.get_display_objective(ScoreboardDisplaySlot::Sidebar) == Some(&name) {
+            target.keep_sidebars();
+        }
     }
 
     fn refresh_bedrock_objective(&self, target: &impl ScoreboardTarget, name: &str) {
@@ -380,6 +419,26 @@ impl Scoreboard {
             target.send_bedrock(&display);
             for scores in self.bedrock_score_updates(name) {
                 target.send_bedrock(&scores);
+            }
+        }
+        if slot == ScoreboardDisplaySlot::Sidebar {
+            target.keep_sidebars();
+        }
+    }
+
+    /// Shows the sidebar to a player who has seen another one in its place.
+    pub(crate) fn show_sidebar_to(&self, player: &Player) {
+        let slot = ScoreboardDisplaySlot::Sidebar;
+        let Some(name) = self.get_display_objective(slot) else {
+            return;
+        };
+        if self.objectives.contains_key(name) {
+            player.send_je(&CDisplayObjective::new(slot, name.to_owned()));
+        }
+        if let Some(display) = self.bedrock_display(slot, name) {
+            player.send_bedrock(&display);
+            for scores in self.bedrock_score_updates(name) {
+                player.send_bedrock(&scores);
             }
         }
     }
@@ -815,6 +874,7 @@ impl Scoreboard {
             for packet in self.bedrock_snapshot() {
                 packet.send(client);
             }
+            player.start_sidebar();
             return;
         }
 
@@ -854,6 +914,7 @@ impl Scoreboard {
             };
             player.try_send_client_packet(&je_packet);
         }
+        player.start_sidebar();
     }
 
     fn bedrock_snapshot(&self) -> impl Iterator<Item = BedrockObjectivePacket> {
@@ -1099,7 +1160,7 @@ pub struct BedrockScoreboard {
     sidebar: BedrockSidebar,
 }
 
-fn bedrock_score_batches(
+pub(crate) fn bedrock_score_batches(
     entries: impl Iterator<Item = BScoreEntry>,
 ) -> impl Iterator<Item = BSetScore> {
     // Leave room for the batch header and worst-case Deflate expansion.
@@ -1159,14 +1220,14 @@ fn bedrock_score_update(score: &ScoreboardScore) -> BSetScore {
     }
 }
 
-enum BedrockObjectivePacket {
+pub(crate) enum BedrockObjectivePacket {
     Remove(BRemoveObjective),
     Display(BSetDisplayObjective),
     Scores(BSetScore),
 }
 
 impl BedrockObjectivePacket {
-    fn send(&self, client: &BedrockClient) {
+    pub(crate) fn send(&self, client: &BedrockClient) {
         match self {
             Self::Remove(packet) => client.try_enqueue_scoreboard_packet(packet),
             Self::Display(packet) => client.try_enqueue_scoreboard_packet(packet),
@@ -1298,6 +1359,7 @@ impl BedrockScoreboard {
             for packet in self.objective_packets(&name) {
                 packet.send(client);
             }
+            player.keep_sidebar();
         }
     }
 
@@ -1358,6 +1420,23 @@ impl BedrockScoreboard {
                 criteria_name: "dummy".to_owned(),
                 sort_order: VarInt(0),
             });
+        }
+        if slot == BedrockDisplaySlot::Sidebar {
+            player.keep_sidebar();
+        }
+    }
+
+    /// Shows the sidebar to a player who has seen another one in its place.
+    pub(crate) fn show_sidebar_to(&self, player: &Player) {
+        let shown =
+            (self.display_slots.get(&BedrockDisplaySlot::Sidebar)).or(match &self.sidebar {
+                BedrockSidebar::Implicit(name) => Some(name),
+                _ => None,
+            });
+        if let (Some(name), Some(client)) = (shown, player.client.bedrock()) {
+            for packet in self.objective_packets(name) {
+                packet.send(client);
+            }
         }
     }
 
@@ -1460,6 +1539,7 @@ impl BedrockScoreboard {
                     packet.send(client);
                 }
             }
+            player.start_sidebar();
             return;
         }
 
@@ -1491,6 +1571,7 @@ impl BedrockScoreboard {
                 None,
             ));
         }
+        player.start_sidebar();
     }
 }
 

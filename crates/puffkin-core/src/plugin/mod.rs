@@ -27,6 +27,7 @@ pub mod api;
 pub mod cache;
 pub(crate) mod data_pack;
 pub mod loader;
+pub mod packet_filter;
 /// Constants for plugin permissions.
 ///
 /// Plugins can request these permissions in their metadata to access specific
@@ -37,6 +38,7 @@ mod unload;
 
 use api::tasks::PluginTasks;
 use data_pack::PluginPack;
+use packet_filter::PacketFilter;
 use unload::{UnloadGuard, release_library};
 
 use crate::{
@@ -162,6 +164,11 @@ pub trait DynEventHandler: Send + Sync {
 
     /// Returns the ID the plugin gave this handler, when it has one.
     fn handler_id(&self) -> Option<u32> {
+        None
+    }
+
+    /// The packets that a handler of a packet event wants. `None` stands for all of them.
+    fn packet_filter(&self) -> Option<&Arc<PacketFilter>> {
         None
     }
 }
@@ -1206,6 +1213,7 @@ impl PluginManager {
         let loader_clone = loader.clone();
         let task_server = Arc::clone(&server);
 
+        context.start_areas();
         let task = server.spawn_task(async move {
             // A panic must still reach the failure path, or the plugin stays Loading forever
             let result = INITIALIZING_PLUGIN
@@ -1312,6 +1320,7 @@ impl PluginManager {
                     context.unregister_commands();
                     context.unregister_permissions();
                     context.unregister_worldgen_overlays();
+                    context.stop_areas();
                     // Unloading too: an owner unload its on_unload waits on gives up right away
                     let mut unloading =
                         UNLOADING_PLUGINS.try_with(Clone::clone).unwrap_or_default();
@@ -1330,6 +1339,7 @@ impl PluginManager {
                     context.unregister_commands();
                     context.unregister_permissions();
                     context.unregister_worldgen_overlays();
+                    context.stop_areas();
                     self_ref_clone.pin_owner(&context, owner.as_deref());
                     // The instance's code lives in the library, so drop it before unloading
                     drop(instance);

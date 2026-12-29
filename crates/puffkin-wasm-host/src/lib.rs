@@ -34,6 +34,7 @@ use wasmtime::component::{Accessor, HasSelf, InstancePre, Linker, Resource};
 use wasmtime::{Engine, Store};
 
 pub mod advancement;
+mod areas;
 pub mod args;
 pub mod block_entity;
 pub mod boss_bar;
@@ -45,6 +46,7 @@ pub mod datapack;
 pub mod display;
 pub mod enchantment;
 pub mod entity;
+pub mod entity_data;
 pub mod events;
 pub mod forms;
 pub mod gametest;
@@ -58,6 +60,8 @@ pub mod java_dialogs;
 pub mod living_entity;
 pub mod logging;
 pub mod mob;
+mod packet_listeners;
+mod packet_values;
 pub mod permission;
 pub mod player;
 pub mod plugin;
@@ -70,6 +74,8 @@ pub mod state;
 pub mod status_effect;
 pub mod text;
 pub mod uuid;
+pub mod views;
+mod walking;
 pub mod world;
 pub mod worldgen_worker;
 
@@ -858,6 +864,9 @@ mod resource_with {
     impl FromResource for plugin::scoreboard::BedrockScoreboard {
         type Internal = Arc<Player>;
     }
+    impl FromResource for plugin::scoreboard::Sidebar {
+        type Internal = Arc<puffkin_core::entity::player::sidebar::Sidebar>;
+    }
     impl FromResource for plugin::gui::Gui {
         type Internal = Arc<Mutex<PluginGui>>;
     }
@@ -1148,6 +1157,7 @@ macro_rules! link_interfaces {
 
 link_interfaces!(
     advancement,
+    areas,
     attributes,
     bedrock_packets,
     biomes,
@@ -1174,6 +1184,7 @@ link_interfaces!(
     java_dialogs,
     java_packets,
     logging,
+    packet_listeners,
     particles,
     permission,
     potions,
@@ -1186,6 +1197,7 @@ link_interfaces!(
     status_effect,
     text,
     uuid,
+    walking,
 );
 
 pub fn prepare_plugin(

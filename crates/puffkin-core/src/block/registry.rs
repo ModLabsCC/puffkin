@@ -7,7 +7,7 @@ use crate::entity::EntityBase;
 use crate::entity::block_effects::InsideBlockEffects;
 use crate::entity::player::Player;
 use crate::server::Server;
-use crate::world::World;
+use crate::world::{World, areas::rule};
 use puffkin_data::BlockStateId;
 use puffkin_data::block_rotation::{Mirror, Rotation};
 use puffkin_data::data_component_impl::EquipmentSlot;
@@ -299,6 +299,9 @@ impl BlockRegistry {
         server: &Server,
         world: &Arc<World>,
     ) -> BlockActionResult {
+        if !world.areas_allow(rule::USE, position.to_centered_f64(), Some(player)) {
+            return BlockActionResult::Pass;
+        }
         let puffkin_block = self.get_puffkin_block(block.id);
         if let Some(puffkin_block) = puffkin_block {
             return puffkin_block.normal_use(NormalUseArgs {
@@ -372,6 +375,11 @@ impl BlockRegistry {
         server: &Server,
         world: &Arc<World>,
     ) -> BlockActionResult {
+        if !world.areas_allow(rule::USE, position.to_centered_f64(), Some(player)) {
+            // The client may already show an open door
+            player.sync_block_state(world, *position);
+            return BlockActionResult::Pass;
+        }
         let puffkin_block = self.get_puffkin_block(block.id);
         if let Some(puffkin_block) = puffkin_block {
             return puffkin_block.use_with_item(UseWithItemArgs {
@@ -593,6 +601,9 @@ impl BlockRegistry {
         position: &BlockPos,
         player: &Arc<Player>,
     ) {
+        if !world.areas_allow(rule::BREAK, position.to_centered_f64(), Some(player)) {
+            return;
+        }
         let puffkin_block = self.get_puffkin_block(block.id);
         if let Some(puffkin_block) = puffkin_block {
             puffkin_block.attack(AttackArgs {

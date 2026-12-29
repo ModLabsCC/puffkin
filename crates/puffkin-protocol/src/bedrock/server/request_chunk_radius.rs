@@ -2,10 +2,13 @@
 
 use puffkin_macros::packet;
 
-use crate::{codec::var_int::VarInt, serial::PacketRead};
+use crate::{
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Sent by the client to request a specific chunk render distance from the server.
-#[derive(PacketRead, Debug)]
+#[derive(PacketRead, PacketWrite, Debug)]
 #[packet(69)]
 pub struct SRequestChunkRadius {
     /// Requested chunk render radius in chunks.

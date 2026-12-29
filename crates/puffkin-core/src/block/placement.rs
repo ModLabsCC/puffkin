@@ -28,8 +28,8 @@ use crate::entity::player::advancement::trigger::AdvancementTrigger;
 use crate::plugin::block::block_can_build::BlockCanBuildEvent;
 use crate::plugin::block::block_place::BlockPlaceEvent;
 use crate::server::Server;
-use crate::world::World;
 use crate::world::game_event::GameEventContext;
+use crate::world::{World, areas::rule};
 
 #[derive(Debug)]
 pub enum BlockPlacingError {
@@ -263,6 +263,9 @@ impl BlockRegistry {
                 translation::java::BUILD_SPAWN_PROTECTION,
                 [TextComponent::text(player.gameprofile.name.clone())],
             ));
+            return Ok(None);
+        }
+        if !player.areas_allow(rule::BUILD, final_block_pos.to_centered_f64()) {
             return Ok(None);
         }
 

@@ -1,8 +1,12 @@
-use std::io::{Error, Read};
+use std::io::{Error, Read, Write};
 
 use puffkin_macros::packet;
 
-use crate::{codec::var_int::VarInt, serial::PacketRead};
+use crate::{
+    bedrock::client::disconnect::CDisconnect,
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Sent by a Bedrock client (including split-screen sub-clients) when cleanly leaving the server.
 #[packet(5)]
@@ -36,14 +40,22 @@ impl PacketRead for SDisconnect {
     }
 }
 
+impl PacketWrite for SDisconnect {
+    fn write<W: Write>(&self, writer: &mut W) -> Result<(), Error> {
+        // Both sides send the same packet
+        let packet = CDisconnect {
+            reason: self.reason,
+            skip_message: self.skip_message,
+            message: self.message.clone(),
+            filtered_message: self.filtered_message.clone(),
+        };
+        packet.write(writer)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;
-
-    use crate::{
-        bedrock::client::disconnect::CDisconnect,
-        serial::{PacketRead, PacketWrite},
-    };
 
     use super::*;
 

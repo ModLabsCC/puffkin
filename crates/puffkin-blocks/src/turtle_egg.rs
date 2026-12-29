@@ -19,7 +19,7 @@ use puffkin_core::block::{
 };
 use puffkin_core::entity::EntityBase;
 use puffkin_core::entity::r#type::from_type;
-use puffkin_core::world::World;
+use puffkin_core::world::{World, areas::rule};
 use puffkin_mobs::passive::turtle::TurtleEntity;
 
 type TurtleEggProperties = TurtleEggLikeProperties;
@@ -43,7 +43,7 @@ impl TurtleEggBlock {
             return false;
         }
         if let Some(player) = entity.get_player() {
-            return !world.is_in_spawn_protection(player, pos);
+            return world.may_change_block(rule::BREAK, player, pos);
         }
         world.level_info.load().game_rules.mob_griefing
     }

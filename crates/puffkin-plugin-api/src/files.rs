@@ -114,11 +114,18 @@ fn replace(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     fs::rename(new, path)
 }
 
+/// All tests of one process share it, so each only touches its own files
+#[cfg(test)]
+pub(crate) fn use_test_folder() -> &'static Path {
+    let folder = std::env::temp_dir().join(format!("puffkin-files-{}", std::process::id()));
+    FOLDER.get_or_init(|| folder)
+}
+
 #[cfg(test)]
 mod tests {
     use std::{collections::BTreeMap, fs};
 
-    use super::{FOLDER, load_json, save_json, set_folder};
+    use super::{load_json, save_json, use_test_folder};
     use crate::{Result, Settings};
 
     #[derive(Settings)]
@@ -129,10 +136,7 @@ mod tests {
 
     #[test]
     fn a_broken_file_stays_as_it_is() -> Result<()> {
-        let folder = std::env::temp_dir().join(format!("puffkin-files-{}", std::process::id()));
-        set_folder(folder.to_string_lossy().into_owned());
-        assert_eq!(FOLDER.get(), Some(&folder));
-
+        let folder = use_test_folder();
         let mut homes: BTreeMap<String, [i32; 3]> = load_json("homes/all.json")?;
         homes.insert("Steve".into(), [0, 64, 0]);
         save_json("homes/all.json", &homes)?;
@@ -152,6 +156,7 @@ mod tests {
         let settings = fs::read_to_string(folder.join("settings.toml"));
         assert_eq!(settings.ok().as_deref(), Some("\n= 5"));
 
-        fs::remove_dir_all(folder).map_err(|error| error.to_string())
+        fs::remove_dir_all(folder.join("homes")).map_err(|error| error.to_string())?;
+        fs::remove_file(folder.join("settings.toml")).map_err(|error| error.to_string())
     }
 }

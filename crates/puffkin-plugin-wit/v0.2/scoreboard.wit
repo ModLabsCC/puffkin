@@ -120,4 +120,19 @@ interface scoreboard {
         get-objectives: func() -> list<string>;
         has-objective: func(name: string) -> bool;
     }
+
+    /// Lines on the right of the screen, for Java and Bedrock players and independent of the
+    /// scoreboard. `player.show-sidebar` shows it. It stays there when the plugin drops the handle, and
+    /// goes away with the plugin.
+    @since(version = 0.2.1)
+    resource sidebar {
+        constructor(title: text-component);
+        set-title: func(title: text-component);
+        /// Changes all lines, the first one is on top. Clients show 15.
+        set-lines: func(lines: list<text-component>);
+        /// Changes one line. If there are not that many, those before it are empty.
+        set-line: func(index: u32, line: text-component);
+        /// Takes it away from all players.
+        hide-from-all: func();
+    }
 }

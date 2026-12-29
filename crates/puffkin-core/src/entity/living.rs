@@ -1108,7 +1108,7 @@ impl LivingEntity {
         self.send_equipment_changes(&changed);
     }
 
-    fn snapshot_equipped_stacks(&self) -> Vec<(EquipmentSlot, ItemStack)> {
+    pub(crate) fn snapshot_equipped_stacks(&self) -> Vec<(EquipmentSlot, ItemStack)> {
         let guard = self
             .entity_equipment
             .lock()
@@ -2628,9 +2628,9 @@ impl LivingEntity {
         }
     }
 
-    /// Vanilla `getSpeed`. Only mobs change it apart from the attribute.
+    /// Vanilla `getSpeed`. Only mobs change it apart from the attribute, and NPCs that walk.
     fn movement_speed(&self, caller: &dyn EntityBase) -> f32 {
-        if caller.get_mob().is_some() {
+        if caller.sets_own_speed() {
             self.get_speed()
         } else {
             self.get_attribute_value(&Attributes::MOVEMENT_SPEED) as f32

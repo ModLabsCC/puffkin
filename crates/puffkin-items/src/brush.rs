@@ -10,7 +10,7 @@ use puffkin_core::entity::{EntityBase, hand_equipment_slot};
 use puffkin_core::item::{ItemBehaviour, ItemMetadata};
 use puffkin_core::plugin::api::events::block::block_brush::BlockBrushEvent;
 use puffkin_core::server::Server;
-use puffkin_core::world::World;
+use puffkin_core::world::{World, areas::rule};
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::{Sound, SoundCategory};
@@ -63,7 +63,7 @@ impl BrushItem {
         let world = player.world();
         let block = world.get_block(&pos);
         Self::skip_dust_particles(&world, block);
-        if world.is_in_spawn_protection(player, &pos) {
+        if !world.may_change_block(rule::BREAK, player, &pos) {
             return;
         }
         let sound = match block.id {

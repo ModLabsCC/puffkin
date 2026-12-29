@@ -20,15 +20,17 @@ use crate::{
     puffkin::{
         self,
         plugin::{
+            common::Position,
             datapack::DatapackManager as WitDatapackManager,
             permission::Permission,
-            player::{BanIpOptions, BanPlayerOptions, Player},
+            player::{BanIpOptions, BanPlayerOptions, Player, PlayerSkin},
             server::{
                 BanManager as WitBanManager, BannedIpEntry, BannedPlayerEntry, Difficulty,
                 Dimension, OpEntry, OpManager as WitOpManager, Server, SysInfo,
                 WhitelistEntry as WitWhitelistEntry, WhitelistManager as WitWhitelistManager,
             },
             uuid::Uuid as WitUuid,
+            world::World,
         },
     },
     uuid::UuidExt,
@@ -182,10 +184,33 @@ impl puffkin::plugin::server::HostServer for PluginHostState {
             .map(|world| self.add(world).expect("failed to add world resource")))
     }
 
+    fn get_world_by_uuid(
+        &mut self,
+        _rep: Resource<Server>,
+        id: puffkin::plugin::uuid::Uuid,
+    ) -> wasmtime::Result<Option<Resource<puffkin::plugin::world::World>>> {
+        let id = <puffkin::plugin::uuid::Uuid as crate::uuid::UuidExt>::from_wit(&id);
+        let worlds = self.require_server()?.worlds.load_full();
+        let world = worlds.iter().find(|world| world.uuid == id);
+        world.map(|world| self.add(world.clone())).transpose()
+    }
+
     fn has_world(&mut self, _rep: Resource<Server>, name: String) -> wasmtime::Result<bool> {
         let server = self.require_server()?;
 
         Ok(server.get_world_by_name(&name).is_some())
+    }
+
+    fn get_nearby_players(
+        &mut self,
+        _server: Resource<Server>,
+        world: Resource<World>,
+        pos: Position,
+        radius: f64,
+    ) -> wasmtime::Result<Vec<Resource<Player>>> {
+        let pos = super::events::from_wasm_position(pos);
+        let players = self.get(&world)?.get_nearby_players(pos, radius);
+        players.into_iter().map(|player| self.add(player)).collect()
     }
 
     fn get_players_in_world(
@@ -803,6 +828,19 @@ impl puffkin::plugin::server::HostServerWithStore<PluginHostState> for HasSelf<P
         }
         server.stop();
         Ok(Ok(()))
+    }
+
+    async fn find_skin(
+        accessor: &Accessor<PluginHostState, Self>,
+        _rep: Resource<Server>,
+        player_name: String,
+    ) -> wasmtime::Result<Option<PlayerSkin>> {
+        let server = accessor.with(|mut host| host.get().require_server().cloned())?;
+        let textures = in_active_context(accessor, server.fetch_textures_of(&player_name)).await?;
+        Ok(textures.map(|textures| PlayerSkin {
+            value: textures.value.into(),
+            signature: textures.signature.map(Into::into),
+        }))
     }
 
     async fn execute_command(

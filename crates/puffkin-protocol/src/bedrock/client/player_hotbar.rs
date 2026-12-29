@@ -2,10 +2,13 @@
 
 use puffkin_macros::packet;
 
-use crate::{codec::var_uint::VarUInt, serial::PacketWrite};
+use crate::{
+    codec::var_uint::VarUInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Sent by the server to update the active selected hotbar slot of the player.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(48)]
 pub struct CPlayerHotbar {
     /// Zero-based slot index selected in the hotbar.

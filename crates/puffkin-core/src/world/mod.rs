@@ -9,6 +9,7 @@ use crate::block::entities::state_actor::{build_state_actor, chunk_state_actors}
 use crate::block::entities::{BlockEntity, BlockEntityChanges, block_entity_from_nbt};
 use crate::content::MobConstructor;
 use crate::entity::decoration::display::DisplayEntity;
+use crate::entity::decoration::mannequin::walking::Walkers;
 use crate::net::bedrock::{
     built_in_pack::actor_identifiers,
     custom_items::{self, KnownItems},
@@ -81,12 +82,14 @@ use crate::{
         Entity, EntityBase, RemovalReason,
         attributes::send_all_attributes_for_living,
         player::Player,
+        shown_seat_on,
         r#type::{load_entity_from_nbt, load_static_entity_from_nbt, self_and_passengers},
     },
     error::PuffkinError,
     net::{ClientPlatform, bedrock::BedrockClient, java::JavaClient, voice_chat},
     plugin::{
         block::block_break::BlockBreakEvent,
+        packet_filter::PacketEdition,
         player::{
             player_change_world::PlayerChangeWorldEvent, player_join::PlayerJoinEvent,
             player_leave::PlayerLeaveEvent, player_respawn::PlayerRespawnEvent,
@@ -136,8 +139,8 @@ use puffkin_protocol::bedrock::client::start_game::{
     BlockProperty, CStartGame, ServerTelemetryData,
 };
 use puffkin_protocol::java::client::play::{
-    CBlockUpdate, CDisguisedChatMessage, CExplosion, CRespawn, CSetBlockDestroyStage, CWorldEvent,
-    PlayerSpawnData,
+    CBlockUpdate, CDisguisedChatMessage, CExplosion, CRespawn, CSetBlockDestroyStage,
+    CSetPassengers, CWorldEvent, PlayerSpawnData,
 };
 use puffkin_protocol::java::client::play::{
     CPlayerSpawnPosition, CRecipeBookAdd, CRecipeBookSettings, CSystemChatMessage, CUpdateRecipes,
@@ -204,6 +207,7 @@ use rand::{RngExt, rng};
 use scoreboard::Scoreboard;
 use time::LevelTime;
 
+pub mod areas;
 mod block_changes;
 pub mod border;
 pub mod bossbar;
@@ -213,6 +217,7 @@ pub use bossbar::custom_bossbar;
 pub mod end;
 pub use end::{dragon_fight, end_podium};
 pub mod environment;
+pub mod particles;
 mod players;
 pub(crate) use players::player_touch::pickup_area;
 pub mod scoreboard;
@@ -446,6 +451,8 @@ pub struct World {
     pub scoreboard: Arc<std::sync::Mutex<Scoreboard>>,
     /// The world's worldborder, defining the playable area and controlling its expansion or contraction.
     pub worldborder: std::sync::Mutex<Worldborder>,
+    /// The areas that plugins set up in this world.
+    pub areas: Arc<areas::Areas>,
     /// The world's time, including counting ticks for weather, time cycles, and statistics.
     pub level_time: PublishedMutex<LevelTime>,
     /// The type of dimension the world is in.
@@ -538,6 +545,7 @@ pub struct World {
     pub(crate) encoded_chunk_cache: DashMap<Vector2<i32>, crate::net::chunk_sender::EncodedChunk>,
     /// Entity tracker responsible for tracking entity visibility and sending delta/status packets to watchers.
     pub entity_tracker: entity_tracker::EntityTracker,
+    pub walkers: Walkers,
     /// The waypoints on the players' locator bars.
     pub waypoints: waypoints::WaypointManager,
 }
@@ -710,6 +718,7 @@ impl World {
             &dimension,
             &level_info.load().legacy_world_border,
         ));
+        let areas = areas::Areas::load(dimension_folder);
         let mut chunk_loading = level
             .chunk_loading
             .lock()
@@ -737,6 +746,7 @@ impl World {
             scoreboard,
             plugin_handlers,
             worldborder: std::sync::Mutex::new(worldborder),
+            areas: Arc::new(areas),
             level_time: PublishedMutex::new(level_time),
             weather: PublishedMutex::new(weather),
             sleep_status: std::sync::Mutex::new(sleep_status::SleepStatus::default()),
@@ -791,6 +801,7 @@ impl World {
             custom_block_entity_data: DashMap::default(),
             encoded_chunk_cache: DashMap::new(),
             entity_tracker: entity_tracker::EntityTracker::new(),
+            walkers: Walkers::default(),
             waypoints: waypoints::WaypointManager::default(),
         }
     }
@@ -2114,10 +2125,10 @@ impl World {
         players: impl Iterator<Item = &'a Arc<Player>>,
     ) {
         // All viewers belong to the same server. Check the live registry once per broadcast.
-        let observe = self
-            .server
-            .upgrade()
-            .is_none_or(|server| server.plugin_manager.has_handlers::<PacketSentEvent>());
+        let observe = self.server.upgrade().is_none_or(|server| {
+            let id = P::to_id(CURRENT_MC_VERSION);
+            (server.plugin_manager).wants_packet::<PacketSentEvent>(PacketEdition::Java, id)
+        });
         Self::broadcast_java(
             packet,
             players.filter_map(|player| player.client.java()),
@@ -3212,6 +3223,10 @@ impl World {
         for player in players.iter() {
             player.send_velocity_changes();
         }
+        if server.tick_rate_manager.runs_normally() {
+            self.walkers.tick(self);
+        }
+        self.entity_tracker.move_shown_riders(self);
         self.entity_tracker.update_all(self);
         self.waypoints.tick(self);
 
@@ -3326,7 +3341,7 @@ impl World {
             .island_schedule
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let plans = !entity_islands::plugins_observe_entity_ticks(plugins)
+        let plans = !entity_islands::plugins_observe_entity_ticks(plugins, players)
             && !tickable.iter().any(|entity| {
                 entity
                     .get_mob()
@@ -3446,6 +3461,7 @@ impl World {
                     .on_navigation_block_changed(*position, self.uuid, sequence);
             }
         }
+        self.walkers.on_block_changed(*position);
     }
 
     pub fn register_block_change(&self, position: BlockPos, block_state_id: BlockStateId) {
@@ -6340,6 +6356,12 @@ impl World {
             target_world
                 .entity_tracker
                 .respawn_entity(&(player.clone() as Arc<dyn EntityBase>), &target_world);
+            // Nothing rides the new player entity of the client yet
+            let riders = player.get_entity().current_passenger_ids();
+            if !riders.is_empty() {
+                let vehicle = VarInt(player.entity_id());
+                player.try_send_client_packet(&CSetPassengers::new(vehicle, &riders));
+            }
         } else {
             target_world.add_arriving_player(player);
             target_world
@@ -7228,6 +7250,8 @@ impl World {
                 let mut event = PlayerLeaveEvent::new(player.clone(), msg_comp);
 
                 if let Some(server) = self.server.upgrade() {
+                    player.leave_areas(&server).await;
+                    server.plugin_manager.forget_packets_of(player);
                     event = server.plugin_manager.fire(&server, event).await;
 
                     let continues = player.client.java().is_some_and(JavaClient::is_detached);
@@ -7663,6 +7687,60 @@ impl World {
         self.discard_entity(entity);
     }
 
+    /// Shows the players an entity that the world itself does not know. It does not tick, nothing
+    /// finds, touches or hurts it, and it is never saved. A click on it only fires the event.
+    pub fn show_entity(&self, entity: &Arc<dyn EntityBase>) {
+        let base = entity.get_entity();
+        if base.is_removed() {
+            return;
+        }
+        base.only_shown.store(true, Ordering::Relaxed);
+        entity.init_data_tracker();
+        self.entity_tracker.add_entity(entity, self);
+    }
+
+    /// Gets an entity of [`Self::show_entity`] by its ID.
+    pub fn get_shown_entity(&self, id: i32) -> Option<Arc<dyn EntityBase>> {
+        let tracked = self.entity_tracker.get_tracked_entity(id)?;
+        (tracked.entity.get_entity().is_only_shown()).then(|| tracked.entity.clone())
+    }
+
+    /// Lets an entity of [`Self::show_entity`] ride another one of this world on the screens. The
+    /// game knows nothing of it: that one has no more passengers than before. It moves along until
+    /// one of them is removed.
+    pub fn show_riding(&self, rider: &Arc<dyn EntityBase>, vehicle: &Arc<dyn EntityBase>) -> bool {
+        let base = vehicle.get_entity();
+        if !rider.get_entity().is_only_shown()
+            || base.is_removed()
+            || rider.get_entity().entity_id == base.entity_id
+            || !self.entity_tracker.add_shown_rider(rider, vehicle)
+        {
+            return false;
+        }
+        let seat = shown_seat_on(vehicle.as_ref(), rider.as_ref());
+        rider.get_entity().set_pos(base.pos.load() + seat);
+        self.broadcast_to_chunk(
+            base.chunk_pos.load(),
+            &CSetPassengers::new(VarInt(base.entity_id), &base.current_passenger_ids()),
+        );
+        true
+    }
+
+    /// Moves an entity of [`Self::show_entity`] to another world.
+    pub(crate) fn move_shown_entity(
+        &self,
+        entity: &Entity,
+        destination: &Arc<Self>,
+        set_position: impl FnOnce(),
+    ) -> Option<Arc<dyn EntityBase>> {
+        let entity = self.get_shown_entity(entity.entity_id)?;
+        self.entity_tracker.remove_entity(entity.as_ref(), self);
+        entity.get_entity().world.store(destination.clone());
+        set_position();
+        destination.entity_tracker.add_entity(&entity, destination);
+        Some(entity)
+    }
+
     /// Returns whether this call claimed the entity's removal.
     pub(crate) fn discard_entity(&self, entity: &dyn EntityBase) -> bool {
         self.remove_entity_with_reason(entity, RemovalReason::Discarded)
@@ -7674,7 +7752,10 @@ impl World {
         reason: RemovalReason,
     ) -> bool {
         // Entity::remove passes its base projection; retain the registered living owner.
-        let registered = self.get_entity_by_id(entity.get_entity().entity_id);
+        let id = entity.get_entity().entity_id;
+        let registered = self
+            .get_entity_by_id(id)
+            .or_else(|| self.get_shown_entity(id));
         let entity = registered.as_deref().unwrap_or(entity);
         let base_entity = entity.get_entity();
         if base_entity
@@ -7701,8 +7782,19 @@ impl World {
             base_entity.remove_passenger(passenger.get_entity().entity_id);
         }
 
-        self.spawn_state.load().remove_entity(self, entity);
+        let is_only_shown = base_entity.is_only_shown();
+        if !is_only_shown {
+            self.spawn_state.load().remove_entity(self, entity);
+        }
         self.entity_tracker.remove_entity(entity, self);
+        if reason.should_destroy() && entity.get_player().is_none() {
+            for player in self.players.load().iter() {
+                player.forget_entity(&base_entity.entity_uuid);
+            }
+        }
+        if is_only_shown {
+            return true;
+        }
         self.entities
             .remove(base_entity.entity_id, &self.entity_index);
         if let Some(mob) = entity.get_mob() {
@@ -8306,7 +8398,9 @@ impl World {
             return true;
         }
 
-        false
+        cause.is_some_and(|player| {
+            !self.areas_allow(areas::rule::BREAK, position.to_centered_f64(), Some(player))
+        })
     }
 
     fn player_will_destroy(
@@ -10975,7 +11069,9 @@ impl World {
         let snapshot = self.snapshot_dragon_fight().await;
         self.level.save_loaded_entity_chunks().await;
         let folder = self.level.level_folder.dim_folder.clone();
+        let areas = self.areas.clone();
         tokio::task::spawn_blocking(move || {
+            let areas = areas.save(&folder);
             let raids = puffkin_world::world_info::data_files::write_raids(&folder, &raids_data)
                 .map_err(|err| format!("Failed to save raids: {err}"));
             let border =
@@ -10989,7 +11085,7 @@ impl World {
                 )
                 .map_err(|err| format!("Failed to save dragon fight: {err}"))?;
             }
-            raids.and(border)
+            raids.and(border).and(areas)
         })
         .await
         .map_err(|err| format!("Dimension save task failed: {err}"))?

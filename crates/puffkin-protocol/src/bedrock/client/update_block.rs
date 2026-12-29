@@ -3,10 +3,13 @@
 use puffkin_macros::packet;
 use puffkin_util::math::position::BlockPos;
 
-use crate::{codec::var_uint::VarUInt, serial::PacketWrite};
+use crate::{
+    codec::var_uint::VarUInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Updates a single block state client-side without retransmitting the entire chunk.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(21)]
 pub struct CUpdateBlock {
     /// World coordinates where the block state is being updated.

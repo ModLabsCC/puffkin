@@ -25,7 +25,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::ConfigCConfigDisconnect(data) => {
@@ -34,7 +34,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::ConfigCFeatureFlags(data) => {
@@ -44,16 +44,16 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::ConfigCConfigPing(data) => {
             let p = puffkin_protocol::java::client::config::CConfigPing {
-                id: data.id.try_into().unwrap(),
+                id: data.id.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::ConfigCPluginMessage(data) => {
@@ -63,7 +63,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::ConfigCConfigPostEffects(data) => {
@@ -72,7 +72,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::ConfigCTransfer(data) => {
@@ -83,16 +83,16 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::LoginCApplyOptions(data) => {
             let p = puffkin_protocol::java::client::login::CApplyOptions {
-                options: data.options.try_into().unwrap(),
+                options: data.options.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::LoginCLoginDisconnect(data) => {
@@ -101,7 +101,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::LoginCLoginPluginRequest(data) => {
@@ -112,7 +112,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::LoginCSetCompression(data) => {
@@ -121,7 +121,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CAcknowledgeBlockChange(data) => {
@@ -130,18 +130,17 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CActionBar(data) => {
-            let component_action_bar =
-                puffkin_util::text::TextComponent::text(data.action_bar.clone());
+            let component_action_bar = crate::packet_values::from_wit_text(&data.action_bar);
             let p = puffkin_protocol::java::client::play::CActionBar {
                 action_bar: &component_action_bar,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CAddEntityMotion(data) => {
@@ -158,7 +157,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetBlockDestroyStage(data) => {
@@ -173,7 +172,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CBlockEntityData(data) => {
@@ -188,7 +187,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CBlockEvent(data) => {
@@ -198,13 +197,13 @@ pub fn serialize_java_packet(
                     data.location.1,
                     data.location.2,
                 ),
-                action_id: data.action_id.try_into().unwrap(),
-                action_parameter: data.action_parameter.try_into().unwrap(),
+                action_id: data.action_id.try_into().ok()?,
+                action_parameter: data.action_parameter.try_into().ok()?,
                 block_type: VarInt(data.block_type),
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CBlockUpdate(data) => {
@@ -218,7 +217,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CCenterChunk(data) => {
@@ -228,17 +227,17 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CChangeDifficulty(data) => {
             let p = puffkin_protocol::java::client::play::CChangeDifficulty {
-                difficulty: data.difficulty.try_into().unwrap(),
-                locked: data.locked.try_into().unwrap(),
+                difficulty: data.difficulty.try_into().ok()?,
+                locked: data.locked.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CChunkBatchEnd(data) => {
@@ -247,16 +246,16 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CClearTitle(data) => {
             let p = puffkin_protocol::java::client::play::CClearTitle {
-                reset: data.reset.try_into().unwrap(),
+                reset: data.reset.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CCloseContainer(data) => {
@@ -265,18 +264,18 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CCombatDeath(data) => {
-            let component_message = puffkin_util::text::TextComponent::text(data.message.clone());
+            let component_message = crate::packet_values::from_wit_text(&data.message);
             let p = puffkin_protocol::java::client::play::CCombatDeath {
                 player_id: VarInt(data.player_id),
                 message: &component_message,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CCombatEnd(data) => {
@@ -285,7 +284,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CCustomChatCompletions(data) => {
@@ -296,7 +295,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CCustomPayload(data) => {
@@ -306,7 +305,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CDebugBlockValue(data) => {
@@ -319,7 +318,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CDebugEntityValue(data) => {
@@ -330,7 +329,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CDebugEvent(data) => {
@@ -340,7 +339,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CDebugSample(data) => {
@@ -351,17 +350,17 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CPlayDisconnect(data) => {
-            let component_reason = puffkin_util::text::TextComponent::text(data.reason.clone());
+            let component_reason = crate::packet_values::from_wit_text(&data.reason);
             let p = puffkin_protocol::java::client::play::CPlayDisconnect {
                 reason: &component_reason,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CDisplayObjective(data) => {
@@ -371,17 +370,17 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CEntityAnimation(data) => {
             let p = puffkin_protocol::java::client::play::CEntityAnimation {
                 entity_id: VarInt(data.entity_id),
-                animation: data.animation.try_into().unwrap(),
+                animation: data.animation.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetEntityMetadata(data) => {
@@ -391,17 +390,17 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CEntityStatus(data) => {
             let p = puffkin_protocol::java::client::play::CEntityStatus {
-                entity_id: data.entity_id.try_into().unwrap(),
+                entity_id: data.entity_id.try_into().ok()?,
                 entity_status: data.entity_status,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CEntityVelocity(data) => {
@@ -418,17 +417,17 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CGameEvent(data) => {
             let p = puffkin_protocol::java::client::play::CGameEvent {
-                event: data.event.try_into().unwrap(),
-                value: data.value.try_into().unwrap(),
+                event: data.event.try_into().ok()?,
+                value: data.value.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CGameTestHighlightPos(data) => {
@@ -436,13 +435,13 @@ pub fn serialize_java_packet(
                 pos: puffkin_util::math::position::BlockPos::new(
                     data.pos.0, data.pos.1, data.pos.2,
                 ),
-                color: data.color.try_into().unwrap(),
+                color: data.color.try_into().ok()?,
                 label: &data.label,
-                duration_ms: data.duration_ms.try_into().unwrap(),
+                duration_ms: data.duration_ms.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CGameTestRelativePos(data) => {
@@ -460,43 +459,43 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CHeadRot(data) => {
             let p = puffkin_protocol::java::client::play::CHeadRot {
                 entity_id: VarInt(data.entity_id),
-                head_yaw: data.head_yaw.try_into().unwrap(),
+                head_yaw: data.head_yaw.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CHurtAnimation(data) => {
             let p = puffkin_protocol::java::client::play::CHurtAnimation {
                 entity_id: VarInt(data.entity_id),
-                yaw: data.yaw.try_into().unwrap(),
+                yaw: data.yaw.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CInitializeWorldBorder(data) => {
             let p = puffkin_protocol::java::client::play::CInitializeWorldBorder {
-                x: data.x.try_into().unwrap(),
-                z: data.z.try_into().unwrap(),
-                old_diameter: data.old_diameter.try_into().unwrap(),
-                new_diameter: data.new_diameter.try_into().unwrap(),
-                speed: puffkin_protocol::codec::var_long::VarLong(data.speed.try_into().unwrap()),
+                x: data.x.try_into().ok()?,
+                z: data.z.try_into().ok()?,
+                old_diameter: data.old_diameter.try_into().ok()?,
+                new_diameter: data.new_diameter.try_into().ok()?,
+                speed: puffkin_protocol::codec::var_long::VarLong(data.speed.try_into().ok()?),
                 portal_teleport_boundary: VarInt(data.portal_teleport_boundary),
                 warning_blocks: VarInt(data.warning_blocks),
                 warning_time: VarInt(data.warning_time),
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CItemCooldown(data) => {
@@ -506,45 +505,45 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CKeepAlive(data) => {
             let p = puffkin_protocol::java::client::play::CKeepAlive {
-                keep_alive_id: data.keep_alive_id.try_into().unwrap(),
+                keep_alive_id: data.keep_alive_id.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CLevelEvent(data) => {
             let p = puffkin_protocol::java::client::play::CLevelEvent {
-                event: data.event.try_into().unwrap(),
+                event: data.event.try_into().ok()?,
                 location: puffkin_util::math::position::BlockPos::new(
                     data.location.0,
                     data.location.1,
                     data.location.2,
                 ),
-                data: data.data.try_into().unwrap(),
-                disable_relative_volume: data.disable_relative_volume.try_into().unwrap(),
+                data: data.data.try_into().ok()?,
+                disable_relative_volume: data.disable_relative_volume.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CMoveVehicle(data) => {
             let p = puffkin_protocol::java::client::play::CMoveVehicle {
-                x: data.x.try_into().unwrap(),
-                y: data.y.try_into().unwrap(),
-                z: data.z.try_into().unwrap(),
-                yaw: data.yaw.try_into().unwrap(),
-                pitch: data.pitch.try_into().unwrap(),
+                x: data.x.try_into().ok()?,
+                y: data.y.try_into().ok()?,
+                z: data.z.try_into().ok()?,
+                yaw: data.yaw.try_into().ok()?,
+                pitch: data.pitch.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::COpenBook(data) => {
@@ -553,23 +552,22 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::COpenMountScreen(data) => {
             let p = puffkin_protocol::java::client::play::COpenMountScreen {
-                window_id: data.window_id.try_into().unwrap(),
+                window_id: data.window_id.try_into().ok()?,
                 slot_count: VarInt(data.slot_count),
-                entity_id: data.entity_id.try_into().unwrap(),
+                entity_id: data.entity_id.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::COpenScreen(data) => {
-            let component_window_title =
-                puffkin_util::text::TextComponent::text(data.window_title.clone());
+            let component_window_title = crate::packet_values::from_wit_text(&data.window_title);
             let p = puffkin_protocol::java::client::play::COpenScreen {
                 sync_id: VarInt(data.sync_id),
                 window_type: VarInt(data.window_type),
@@ -577,7 +575,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::COpenSignEditor(data) => {
@@ -587,17 +585,17 @@ pub fn serialize_java_packet(
                     data.location.1,
                     data.location.2,
                 ),
-                is_front_text: data.is_front_text.try_into().unwrap(),
+                is_front_text: data.is_front_text.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CParticle(data) => {
             let p = puffkin_protocol::java::client::play::CParticle {
-                force_spawn: data.force_spawn.try_into().unwrap(),
-                important: data.important.try_into().unwrap(),
+                force_spawn: data.force_spawn.try_into().ok()?,
+                important: data.important.try_into().ok()?,
                 position: puffkin_util::math::vector3::Vector3::new(
                     data.position.0 as _,
                     data.position.1 as _,
@@ -614,7 +612,7 @@ pub fn serialize_java_packet(
                     data.max_speed,
                 ),
                 randomization: Default::default(),
-                particle_count: data.particle_count.try_into().unwrap(),
+                particle_count: data.particle_count.try_into().ok()?,
                 particle_id: VarInt(data.particle_id),
                 data: &data.data,
             };
@@ -625,41 +623,41 @@ pub fn serialize_java_packet(
         }
         ClientboundPacket::CPlayPing(data) => {
             let p = puffkin_protocol::java::client::play::CPlayPing {
-                id: data.id.try_into().unwrap(),
+                id: data.id.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CPingResponse(data) => {
             let p = puffkin_protocol::java::client::play::CPingResponse {
-                payload: data.payload.try_into().unwrap(),
+                payload: data.payload.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CPlaceGhostRecipe(data) => {
             let p = puffkin_protocol::java::client::play::CPlaceGhostRecipe {
-                window_id: data.window_id.try_into().unwrap(),
+                window_id: data.window_id.try_into().ok()?,
                 recipe_id: &data.recipe_id,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CPlayerAbilities(data) => {
             let p = puffkin_protocol::java::client::play::CPlayerAbilities {
                 flags: data.flags,
-                flying_speed: data.flying_speed.try_into().unwrap(),
-                field_of_view: data.field_of_view.try_into().unwrap(),
+                flying_speed: data.flying_speed.try_into().ok()?,
+                field_of_view: data.field_of_view.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CRemovePlayerInfo(data) => {
@@ -673,17 +671,17 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CPlayerRotation(data) => {
             let p = puffkin_protocol::java::client::play::CPlayerRotation {
-                yaw: data.yaw.try_into().unwrap(),
-                pitch: data.pitch.try_into().unwrap(),
+                yaw: data.yaw.try_into().ok()?,
+                pitch: data.pitch.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CPlayerSpawnPosition(data) => {
@@ -694,12 +692,12 @@ pub fn serialize_java_packet(
                     data.location.1,
                     data.location.2,
                 ),
-                yaw: data.yaw.try_into().unwrap(),
-                pitch: data.pitch.try_into().unwrap(),
+                yaw: data.yaw.try_into().ok()?,
+                pitch: data.pitch.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CPostEffects(data) => {
@@ -708,29 +706,29 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CProjectilePower(data) => {
             let p = puffkin_protocol::java::client::play::CProjectilePower {
                 entity_id: VarInt(data.entity_id),
-                x_power: data.x_power.try_into().unwrap(),
-                y_power: data.y_power.try_into().unwrap(),
-                z_power: data.z_power.try_into().unwrap(),
+                x_power: data.x_power.try_into().ok()?,
+                y_power: data.y_power.try_into().ok()?,
+                z_power: data.z_power.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CRecipeBookAdd(data) => {
             let p = puffkin_protocol::java::client::play::CRecipeBookAdd {
-                replace: data.replace.try_into().unwrap(),
+                replace: data.replace.try_into().ok()?,
                 dynamic_recipes: &[],
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CRecipeBookRemove(data) => {
@@ -740,23 +738,23 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CRecipeBookSettings(data) => {
             let p = puffkin_protocol::java::client::play::CRecipeBookSettings {
-                crafting_open: data.crafting_open.try_into().unwrap(),
-                crafting_filtering: data.crafting_filtering.try_into().unwrap(),
-                furnace_open: data.furnace_open.try_into().unwrap(),
-                furnace_filtering: data.furnace_filtering.try_into().unwrap(),
-                blast_furnace_open: data.blast_furnace_open.try_into().unwrap(),
-                blast_furnace_filtering: data.blast_furnace_filtering.try_into().unwrap(),
-                smoker_open: data.smoker_open.try_into().unwrap(),
-                smoker_filtering: data.smoker_filtering.try_into().unwrap(),
+                crafting_open: data.crafting_open.try_into().ok()?,
+                crafting_filtering: data.crafting_filtering.try_into().ok()?,
+                furnace_open: data.furnace_open.try_into().ok()?,
+                furnace_filtering: data.furnace_filtering.try_into().ok()?,
+                blast_furnace_open: data.blast_furnace_open.try_into().ok()?,
+                blast_furnace_filtering: data.blast_furnace_filtering.try_into().ok()?,
+                smoker_open: data.smoker_open.try_into().ok()?,
+                smoker_filtering: data.smoker_filtering.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CRemoveEntities(data) => {
@@ -766,7 +764,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CRemoveMobEffect(data) => {
@@ -776,37 +774,37 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetBorderCenter(data) => {
             let p = puffkin_protocol::java::client::play::CSetBorderCenter {
-                x: data.x.try_into().unwrap(),
-                z: data.z.try_into().unwrap(),
+                x: data.x.try_into().ok()?,
+                z: data.z.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetBorderLerpSize(data) => {
             let p = puffkin_protocol::java::client::play::CSetBorderLerpSize {
-                old_diameter: data.old_diameter.try_into().unwrap(),
-                new_diameter: data.new_diameter.try_into().unwrap(),
-                speed: puffkin_protocol::codec::var_long::VarLong(data.speed.try_into().unwrap()),
+                old_diameter: data.old_diameter.try_into().ok()?,
+                new_diameter: data.new_diameter.try_into().ok()?,
+                speed: puffkin_protocol::codec::var_long::VarLong(data.speed.try_into().ok()?),
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetBorderSize(data) => {
             let p = puffkin_protocol::java::client::play::CSetBorderSize {
-                diameter: data.diameter.try_into().unwrap(),
+                diameter: data.diameter.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetBorderWarningDelay(data) => {
@@ -815,7 +813,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetBorderWarningDistance(data) => {
@@ -824,7 +822,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetCamera(data) => {
@@ -833,7 +831,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetChunkCacheRadius(data) => {
@@ -842,51 +840,51 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetContainerProperty(data) => {
             let p = puffkin_protocol::java::client::play::CSetContainerProperty {
                 window_id: VarInt(data.window_id),
-                property: data.property.try_into().unwrap(),
-                value: data.value.try_into().unwrap(),
+                property: data.property.try_into().ok()?,
+                value: data.value.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetEntityLink(data) => {
             let p = puffkin_protocol::java::client::play::CSetEntityLink {
-                attached_entity_id: data.attached_entity_id.try_into().unwrap(),
-                holding_entity_id: data.holding_entity_id.try_into().unwrap(),
-                leash: data.leash.try_into().unwrap(),
+                attached_entity_id: data.attached_entity_id.try_into().ok()?,
+                holding_entity_id: data.holding_entity_id.try_into().ok()?,
+                leash: data.leash.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetExperience(data) => {
             let p = puffkin_protocol::java::client::play::CSetExperience {
-                progress: data.progress.try_into().unwrap(),
+                progress: data.progress.try_into().ok()?,
                 level: VarInt(data.level),
                 total_experience: VarInt(data.total_experience),
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetHealth(data) => {
             let p = puffkin_protocol::java::client::play::CSetHealth {
-                health: data.health.try_into().unwrap(),
+                health: data.health.try_into().ok()?,
                 food: VarInt(data.food),
-                food_saturation: data.food_saturation.try_into().unwrap(),
+                food_saturation: data.food_saturation.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetPassengers(data) => {
@@ -897,7 +895,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSetSimulationDistance(data) => {
@@ -906,28 +904,28 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CTitleText(data) => {
-            let component_title = puffkin_util::text::TextComponent::text(data.title.clone());
+            let component_title = crate::packet_values::from_wit_text(&data.title);
             let p = puffkin_protocol::java::client::play::CTitleText {
                 title: &component_title,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CTitleAnimation(data) => {
             let p = puffkin_protocol::java::client::play::CTitleAnimation {
-                fade_in_ticks: data.fade_in_ticks.try_into().unwrap(),
-                stay_ticks: data.stay_ticks.try_into().unwrap(),
-                fade_out_ticks: data.fade_out_ticks.try_into().unwrap(),
+                fade_in_ticks: data.fade_in_ticks.try_into().ok()?,
+                stay_ticks: data.stay_ticks.try_into().ok()?,
+                fade_out_ticks: data.fade_out_ticks.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSpawnEntity(data) => {
@@ -950,36 +948,36 @@ pub fn serialize_java_packet(
                         parsed_velocity[2],
                     ),
                 ),
-                pitch: data.pitch.try_into().unwrap(),
-                yaw: data.yaw.try_into().unwrap(),
-                head_yaw: data.head_yaw.try_into().unwrap(),
+                pitch: data.pitch.try_into().ok()?,
+                yaw: data.yaw.try_into().ok()?,
+                head_yaw: data.head_yaw.try_into().ok()?,
                 data: VarInt(data.data),
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CSubtitle(data) => {
-            let component_subtitle = puffkin_util::text::TextComponent::text(data.subtitle.clone());
+            let component_subtitle = crate::packet_values::from_wit_text(&data.subtitle);
             let p = puffkin_protocol::java::client::play::CSubtitle {
                 subtitle: &component_subtitle,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CTabList(data) => {
-            let component_header = puffkin_util::text::TextComponent::text(data.header.clone());
-            let component_footer = puffkin_util::text::TextComponent::text(data.footer.clone());
+            let component_header = crate::packet_values::from_wit_text(&data.header);
+            let component_footer = crate::packet_values::from_wit_text(&data.footer);
             let p = puffkin_protocol::java::client::play::CTabList {
                 header: &component_header,
                 footer: &component_footer,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CTagQueryResponse(data) => {
@@ -989,7 +987,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CTakeItemEntity(data) => {
@@ -1000,17 +998,17 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CTickingState(data) => {
             let p = puffkin_protocol::java::client::play::CTickingState {
-                tick_rate: data.tick_rate.try_into().unwrap(),
-                is_frozen: data.is_frozen.try_into().unwrap(),
+                tick_rate: data.tick_rate.try_into().ok()?,
+                is_frozen: data.is_frozen.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CTickingStep(data) => {
@@ -1019,7 +1017,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CTransfer(data) => {
@@ -1029,17 +1027,17 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CUnloadChunk(data) => {
             let p = puffkin_protocol::java::client::play::CUnloadChunk {
-                x: data.x.try_into().unwrap(),
-                z: data.z.try_into().unwrap(),
+                x: data.x.try_into().ok()?,
+                z: data.z.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CUpdateEntityPos(data) => {
@@ -1050,11 +1048,11 @@ pub fn serialize_java_packet(
                     data.delta.1 as _,
                     data.delta.2 as _,
                 ),
-                on_ground: data.on_ground.try_into().unwrap(),
+                on_ground: data.on_ground.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CUpdateEntityPosRot(data) => {
@@ -1065,25 +1063,25 @@ pub fn serialize_java_packet(
                     data.delta.1 as _,
                     data.delta.2 as _,
                 ),
-                yaw: data.yaw.try_into().unwrap(),
-                pitch: data.pitch.try_into().unwrap(),
-                on_ground: data.on_ground.try_into().unwrap(),
+                yaw: data.yaw.try_into().ok()?,
+                pitch: data.pitch.try_into().ok()?,
+                on_ground: data.on_ground.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CUpdateEntityRot(data) => {
             let p = puffkin_protocol::java::client::play::CUpdateEntityRot {
                 entity_id: VarInt(data.entity_id),
-                yaw: data.yaw.try_into().unwrap(),
-                pitch: data.pitch.try_into().unwrap(),
-                on_ground: data.on_ground.try_into().unwrap(),
+                yaw: data.yaw.try_into().ok()?,
+                pitch: data.pitch.try_into().ok()?,
+                on_ground: data.on_ground.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CUpdateMobEffect(data) => {
@@ -1096,7 +1094,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CUpdateRecipes(data) => {
@@ -1105,32 +1103,32 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::CWorldEvent(data) => {
             let p = puffkin_protocol::java::client::play::CWorldEvent {
-                event: data.event.try_into().unwrap(),
+                event: data.event.try_into().ok()?,
                 location: puffkin_util::math::position::BlockPos::new(
                     data.location.0,
                     data.location.1,
                     data.location.2,
                 ),
-                data: data.data.try_into().unwrap(),
-                disable_relative_volume: data.disable_relative_volume.try_into().unwrap(),
+                data: data.data.try_into().ok()?,
+                disable_relative_volume: data.disable_relative_volume.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::StatusCPingResponse(data) => {
             let p = puffkin_protocol::java::client::status::CPingResponse {
-                payload: data.payload.try_into().unwrap(),
+                payload: data.payload.try_into().ok()?,
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         ClientboundPacket::StatusCStatusResponse(data) => {
@@ -1139,7 +1137,7 @@ pub fn serialize_java_packet(
             };
             let mut buf = Vec::new();
             puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
+                .ok()?;
             Some(buf.into())
         }
         _ => None,
@@ -1211,8 +1209,8 @@ pub fn deserialize_java_serverbound_packet(
                 Some(ServerboundPacket::ConfigSConfigResourcePack(
                     crate::puffkin::plugin::java_packets::ConfigSConfigResourcePack {
                         uuid: crate::puffkin::plugin::uuid::Uuid {
-                            high: p.uuid.as_u64_pair().1,
-                            low: p.uuid.as_u64_pair().0,
+                            high: p.uuid.as_u64_pair().0,
+                            low: p.uuid.as_u64_pair().1,
                         },
                         result: p.result.0.try_into().ok()?,
                     },
@@ -1574,8 +1572,8 @@ pub fn deserialize_java_serverbound_packet(
                 Some(ServerboundPacket::SPlayerSession(
                     crate::puffkin::plugin::java_packets::SPlayerSession {
                         session_id: crate::puffkin::plugin::uuid::Uuid {
-                            high: p.session_id.as_u64_pair().1,
-                            low: p.session_id.as_u64_pair().0,
+                            high: p.session_id.as_u64_pair().0,
+                            low: p.session_id.as_u64_pair().1,
                         },
                         expires_at: p.expires_at.try_into().ok()?,
                         public_key: p.public_key.to_vec(),
@@ -1633,8 +1631,8 @@ pub fn deserialize_java_serverbound_packet(
                 Some(ServerboundPacket::SPlayResourcePack(
                     crate::puffkin::plugin::java_packets::SPlayResourcePack {
                         uuid: crate::puffkin::plugin::uuid::Uuid {
-                            high: p.uuid.as_u64_pair().1,
-                            low: p.uuid.as_u64_pair().0,
+                            high: p.uuid.as_u64_pair().0,
+                            low: p.uuid.as_u64_pair().1,
                         },
                         result: p.result.0.try_into().ok()?,
                     },
@@ -1758,8 +1756,8 @@ pub fn deserialize_java_serverbound_packet(
                 Some(ServerboundPacket::STeleportToEntity(
                     crate::puffkin::plugin::java_packets::STeleportToEntity {
                         target: crate::puffkin::plugin::uuid::Uuid {
-                            high: p.target.as_u64_pair().1,
-                            low: p.target.as_u64_pair().0,
+                            high: p.target.as_u64_pair().0,
+                            low: p.target.as_u64_pair().1,
                         },
                     },
                 ))
@@ -1827,6 +1825,2062 @@ pub fn deserialize_java_serverbound_packet(
         },
         ConnectionState::Transfer => None,
     }
+}
+
+#[must_use]
+pub fn serialize_java_serverbound_packet(
+    packet: &ServerboundPacket,
+    version: JavaMinecraftVersion,
+) -> Option<Bytes> {
+    match packet {
+        ServerboundPacket::SAttack(data) => {
+            let p = puffkin_protocol::java::server::play::SAttack {
+                entity_id: VarInt(data.entity_id),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SBlockEntityTagQuery(data) => {
+            let p = puffkin_protocol::java::server::play::SBlockEntityTagQuery {
+                transaction_id: VarInt(data.transaction_id),
+                location: puffkin_util::math::position::BlockPos::new(
+                    data.location.0,
+                    data.location.1,
+                    data.location.2,
+                ),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SBundleItemSelected(data) => {
+            let p = puffkin_protocol::java::server::play::SBundleItemSelected {
+                slot_id: VarInt(data.slot_id),
+                selected_item_index: VarInt(data.selected_item_index),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SChatAck(data) => {
+            let p = puffkin_protocol::java::server::play::SChatAck {
+                offset: VarInt(data.offset),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SChatCommand(data) => {
+            let p = puffkin_protocol::java::server::play::SChatCommand {
+                command: &data.command,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SChunkBatch(data) => {
+            let p = puffkin_protocol::java::server::play::SChunkBatch {
+                chunks_per_tick: data.chunks_per_tick.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SClientCommand(data) => {
+            let p = puffkin_protocol::java::server::play::SClientCommand {
+                action_id: VarInt(data.action_id),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SClientInformationPlay(data) => {
+            let p = puffkin_protocol::java::server::play::SClientInformationPlay {
+                locale: &data.locale,
+                view_distance: data.view_distance,
+                chat_mode: VarInt(data.chat_mode),
+                chat_colors: data.chat_colors.try_into().ok()?,
+                skin_parts: data.skin_parts.try_into().ok()?,
+                main_hand: VarInt(data.main_hand),
+                text_filtering: data.text_filtering.try_into().ok()?,
+                server_listing: data.server_listing.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SCloseContainer(data) => {
+            let p = puffkin_protocol::java::server::play::SCloseContainer {
+                window_id: VarInt(data.window_id),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SCommandSuggestion(data) => {
+            let p = puffkin_protocol::java::server::play::SCommandSuggestion {
+                id: VarInt(data.id),
+                command: &data.command,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SContainerButtonClick(data) => {
+            let p = puffkin_protocol::java::server::play::SContainerButtonClick {
+                window_id: VarInt(data.window_id),
+                button_id: VarInt(data.button_id),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SContainerSlotStateChanged(data) => {
+            let p = puffkin_protocol::java::server::play::SContainerSlotStateChanged {
+                slot_id: VarInt(data.slot_id),
+                container_id: VarInt(data.container_id),
+                new_state: data.new_state.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SCustomPayload(data) => {
+            let p = puffkin_protocol::java::server::play::SCustomPayload {
+                channel: &data.channel,
+                data: &data.data,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SDebugSampleSubscription(data) => {
+            let p = puffkin_protocol::java::server::play::SDebugSampleSubscription {
+                sample_type: VarInt(data.sample_type),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SDebugSubscriptionRequest(data) => {
+            let p = puffkin_protocol::java::server::play::SDebugSubscriptionRequest {
+                sample_type: VarInt(data.sample_type),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SEntityTagQuery(data) => {
+            let p = puffkin_protocol::java::server::play::SEntityTagQuery {
+                transaction_id: VarInt(data.transaction_id),
+                entity_id: VarInt(data.entity_id),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SJigsawGenerate(data) => {
+            let p = puffkin_protocol::java::server::play::SJigsawGenerate {
+                pos: puffkin_util::math::position::BlockPos::new(
+                    data.pos.0, data.pos.1, data.pos.2,
+                ),
+                levels: VarInt(data.levels),
+                keep_jigsaws: data.keep_jigsaws.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SKeepAlive(data) => {
+            let p = puffkin_protocol::java::server::play::SKeepAlive {
+                keep_alive_id: data.keep_alive_id.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SLockDifficulty(data) => {
+            let p = puffkin_protocol::java::server::play::SLockDifficulty {
+                locked: data.locked.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SMoveVehicle(data) => {
+            let p = puffkin_protocol::java::server::play::SMoveVehicle {
+                x: data.x.try_into().ok()?,
+                y: data.y.try_into().ok()?,
+                z: data.z.try_into().ok()?,
+                yaw: data.yaw.try_into().ok()?,
+                pitch: data.pitch.try_into().ok()?,
+                on_ground: data.on_ground.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPaddleBoat(data) => {
+            let p = puffkin_protocol::java::server::play::SPaddleBoat {
+                left_paddle: data.left_paddle.try_into().ok()?,
+                right_paddle: data.right_paddle.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPickItemFromBlock(data) => {
+            let p = puffkin_protocol::java::server::play::SPickItemFromBlock {
+                pos: puffkin_util::math::position::BlockPos::new(
+                    data.pos.0, data.pos.1, data.pos.2,
+                ),
+                include_data: data.include_data.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPickItemFromEntity(data) => {
+            let p = puffkin_protocol::java::server::play::SPickItemFromEntity {
+                id: VarInt(data.id),
+                include_data: data.include_data.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPlayPingRequest(data) => {
+            let p = puffkin_protocol::java::server::play::SPlayPingRequest {
+                payload: data.payload.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPlaceRecipe(data) => {
+            let p = puffkin_protocol::java::server::play::SPlaceRecipe {
+                container_id: data.container_id,
+                recipe_display_id: VarInt(data.recipe_display_id),
+                use_max_items: data.use_max_items.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPlayerAction(data) => {
+            let p = puffkin_protocol::java::server::play::SPlayerAction {
+                status: VarInt(data.status),
+                position: puffkin_util::math::position::BlockPos::new(
+                    data.position.0,
+                    data.position.1,
+                    data.position.2,
+                ),
+                face: data.face.try_into().ok()?,
+                sequence: VarInt(data.sequence),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SSetPlayerGround(data) => {
+            let p = puffkin_protocol::java::server::play::SSetPlayerGround {
+                on_ground: data.on_ground.try_into().ok()?,
+                horizontal_collision: data.horizontal_collision.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPlayerInput(data) => {
+            let p = puffkin_protocol::java::server::play::SPlayerInput { input: data.input };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPlayerPosition(data) => {
+            let p = puffkin_protocol::java::server::play::SPlayerPosition {
+                position: puffkin_util::math::vector3::Vector3::new(
+                    data.position.0 as _,
+                    data.position.1 as _,
+                    data.position.2 as _,
+                ),
+                collision: data.collision.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPlayerPositionRotation(data) => {
+            let p = puffkin_protocol::java::server::play::SPlayerPositionRotation {
+                position: puffkin_util::math::vector3::Vector3::new(
+                    data.position.0 as _,
+                    data.position.1 as _,
+                    data.position.2 as _,
+                ),
+                yaw: data.yaw.try_into().ok()?,
+                pitch: data.pitch.try_into().ok()?,
+                collision: data.collision.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPlayerRotation(data) => {
+            let p = puffkin_protocol::java::server::play::SPlayerRotation {
+                yaw: data.yaw.try_into().ok()?,
+                pitch: data.pitch.try_into().ok()?,
+                ground: data.ground.try_into().ok()?,
+                horizontal_collision: data.horizontal_collision.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPlayerSession(data) => {
+            let uuid_session_id =
+                uuid::Uuid::from_u64_pair(data.session_id.high, data.session_id.low);
+            let p = puffkin_protocol::java::server::play::SPlayerSession {
+                session_id: uuid_session_id,
+                expires_at: data.expires_at.try_into().ok()?,
+                public_key: data.public_key.clone().into_boxed_slice(),
+                key_signature: data.key_signature.clone().into_boxed_slice(),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPlayPong(data) => {
+            let p = puffkin_protocol::java::server::play::SPlayPong {
+                id: data.id.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SRecipeBookChangeSettings(data) => {
+            let p = puffkin_protocol::java::server::play::SRecipeBookChangeSettings {
+                book_type: VarInt(data.book_type),
+                is_open: data.is_open.try_into().ok()?,
+                is_filtering: data.is_filtering.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SRecipeBookSeenRecipe(data) => {
+            let p = puffkin_protocol::java::server::play::SRecipeBookSeenRecipe {
+                recipe_display_id: VarInt(data.recipe_display_id),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SRenameItem(data) => {
+            let p = puffkin_protocol::java::server::play::SRenameItem {
+                item_name: &data.item_name,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SPlayResourcePack(data) => {
+            let uuid_uuid = uuid::Uuid::from_u64_pair(data.uuid.high, data.uuid.low);
+            let p = puffkin_protocol::java::server::play::SPlayResourcePack {
+                uuid: uuid_uuid,
+                result: VarInt(data.result),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SSeenAdvancement(data) => {
+            let p = match data {
+                crate::puffkin::plugin::java_packets::SSeenAdvancement::OpenTab(identifier) => {
+                    puffkin_protocol::java::server::play::SSeenAdvancement::OpenTab(
+                        puffkin_util::identifier::Identifier::try_from(identifier).ok()?,
+                    )
+                }
+                crate::puffkin::plugin::java_packets::SSeenAdvancement::CloseTab => {
+                    puffkin_protocol::java::server::play::SSeenAdvancement::CloseTab
+                }
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SSelectTrade(data) => {
+            let p = puffkin_protocol::java::server::play::SSelectTrade {
+                selected_slot: VarInt(data.selected_slot),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SSetCommandBlock(data) => {
+            let p = puffkin_protocol::java::server::play::SSetCommandBlock {
+                pos: puffkin_util::math::position::BlockPos::new(
+                    data.pos.0, data.pos.1, data.pos.2,
+                ),
+                command: &data.command,
+                mode: VarInt(data.mode),
+                flags: data.flags,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SSetCommandMinecart(data) => {
+            let p = puffkin_protocol::java::server::play::SSetCommandMinecart {
+                entity_id: VarInt(data.entity_id),
+                command: &data.command,
+                track_output: data.track_output.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SSetHeldItem(data) => {
+            let p = puffkin_protocol::java::server::play::SSetHeldItem {
+                slot: data.slot.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SSetJigsawBlock(data) => {
+            let p = puffkin_protocol::java::server::play::SSetJigsawBlock {
+                pos: puffkin_util::math::position::BlockPos::new(
+                    data.pos.0, data.pos.1, data.pos.2,
+                ),
+                name: &data.name,
+                target: &data.target,
+                pool: &data.pool,
+                final_state: &data.final_state,
+                joint: &data.joint,
+                selection_priority: VarInt(data.selection_priority),
+                placement_priority: VarInt(data.placement_priority),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SSetStructureBlock(data) => {
+            let p = puffkin_protocol::java::server::play::SSetStructureBlock {
+                location: puffkin_util::math::position::BlockPos::new(
+                    data.location.0,
+                    data.location.1,
+                    data.location.2,
+                ),
+                action: VarInt(data.action),
+                mode: VarInt(data.mode),
+                name: &data.name,
+                offset_x: data.offset_x,
+                offset_y: data.offset_y,
+                offset_z: data.offset_z,
+                size_x: data.size_x.try_into().ok()?,
+                size_y: data.size_y.try_into().ok()?,
+                size_z: data.size_z.try_into().ok()?,
+                mirror: VarInt(data.mirror),
+                rotation: VarInt(data.rotation),
+                metadata: &data.metadata,
+                integrity: data.integrity.try_into().ok()?,
+                seed: puffkin_protocol::codec::var_long::VarLong(data.seed.try_into().ok()?),
+                flags: data.flags.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SSpectateEntity(data) => {
+            let p = puffkin_protocol::java::server::play::SSpectateEntity {
+                target: VarInt(data.target),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::STeleportToEntity(data) => {
+            let uuid_target = uuid::Uuid::from_u64_pair(data.target.high, data.target.low);
+            let p = puffkin_protocol::java::server::play::STeleportToEntity {
+                target: uuid_target,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SUpdateSign(data) => {
+            let p = puffkin_protocol::java::server::play::SUpdateSign {
+                location: puffkin_util::math::position::BlockPos::new(
+                    data.location.0,
+                    data.location.1,
+                    data.location.2,
+                ),
+                is_front_text: data.is_front_text.try_into().ok()?,
+                line_1: &data.line_1,
+                line_2: &data.line_2,
+                line_3: &data.line_3,
+                line_4: &data.line_4,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SUseItem(data) => {
+            let p = puffkin_protocol::java::server::play::SUseItem {
+                hand: VarInt(data.hand),
+                sequence: VarInt(data.sequence),
+                yaw: data.yaw.try_into().ok()?,
+                pitch: data.pitch.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        ServerboundPacket::SUseItemOn(data) => {
+            let p = puffkin_protocol::java::server::play::SUseItemOn {
+                hand: VarInt(data.hand),
+                position: puffkin_util::math::position::BlockPos::new(
+                    data.position.0,
+                    data.position.1,
+                    data.position.2,
+                ),
+                face: VarInt(data.face),
+                cursor_pos: puffkin_util::math::vector3::Vector3::new(
+                    data.cursor_pos.0 as _,
+                    data.cursor_pos.1 as _,
+                    data.cursor_pos.2 as _,
+                ),
+                inside_block: data.inside_block.try_into().ok()?,
+                is_against_world_border: data.is_against_world_border.try_into().ok()?,
+                sequence: VarInt(data.sequence),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .ok()?;
+            Some(buf.into())
+        }
+        _ => None,
+    }
+}
+
+#[must_use]
+pub fn deserialize_java_clientbound_packet(
+    id: i32,
+    mut payload: &[u8],
+    version: JavaMinecraftVersion,
+) -> Option<ClientboundPacket> {
+    match id {
+        id if id
+            == puffkin_protocol::java::client::play::CAcknowledgeBlockChange::to_id(version) =>
+        {
+            let sequence_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CAcknowledgeBlockChange {
+                sequence_id: sequence_id_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CActionBar::to_id(version) => {
+            let action_bar_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CActionBar {
+                action_bar: &action_bar_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CAddEntityMotion::to_id(version) => {
+            let entity_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let impulse_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CAddEntityMotion {
+                entity_id: entity_id_value,
+                impulse: impulse_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSetBlockDestroyStage::to_id(version) => {
+            let entity_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let location_value: _ = crate::packet_values::read(&mut payload)?;
+            let destroy_stage_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CSetBlockDestroyStage {
+                entity_id: entity_id_value,
+                location: location_value,
+                destroy_stage: destroy_stage_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CBlockEntityData::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CBlockEntityData as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CBlockEvent::to_id(version) => {
+            let location_value: _ = crate::packet_values::read(&mut payload)?;
+            let action_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let action_parameter_value: _ = crate::packet_values::read(&mut payload)?;
+            let block_type_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CBlockEvent {
+                location: location_value,
+                action_id: action_id_value,
+                action_parameter: action_parameter_value,
+                block_type: block_type_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CBlockUpdate::to_id(version) => {
+            let location_value: _ = crate::packet_values::read(&mut payload)?;
+            let state_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CBlockUpdate {
+                location: location_value,
+                state_id: state_id_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CCenterChunk::to_id(version) => {
+            let chunk_x_value: _ = crate::packet_values::read(&mut payload)?;
+            let chunk_z_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CCenterChunk {
+                chunk_x: chunk_x_value,
+                chunk_z: chunk_z_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CChangeDifficulty::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CChangeDifficulty as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CChunkBatchEnd::to_id(version) => {
+            let batch_size_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CChunkBatchEnd {
+                batch_size: batch_size_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CClearTitle::to_id(version) => {
+            let reset_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CClearTitle { reset: reset_value };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CCloseContainer::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CCloseContainer as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CCombatDeath::to_id(version) => {
+            let player_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let message_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CCombatDeath {
+                player_id: player_id_value,
+                message: &message_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CCombatEnd::to_id(version) => {
+            let duration_ticks_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CCombatEnd {
+                duration_ticks: duration_ticks_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id
+            == puffkin_protocol::java::client::play::CCustomChatCompletions::to_id(version) =>
+        {
+            let action_value: _ = crate::packet_values::read(&mut payload)?;
+            let entries_value: Vec<&str> = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CCustomChatCompletions {
+                action: action_value,
+                entries: &entries_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CCustomPayload::to_id(version) => {
+            let channel_value: &str = crate::packet_values::read(&mut payload)?;
+            let data_value: &[u8] = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CCustomPayload {
+                channel: channel_value,
+                data: data_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CDebugBlockValue::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CDebugBlockValue as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CDebugEntityValue::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CDebugEntityValue as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CDebugEvent::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CDebugEvent as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CDebugSample::to_id(version) => {
+            let sample_value: Vec<_> = crate::packet_values::read(&mut payload)?;
+            let sample_type_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CDebugSample {
+                sample: &sample_value,
+                sample_type: sample_type_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CPlayDisconnect::to_id(version) => {
+            let reason_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CPlayDisconnect {
+                reason: &reason_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CDisplayObjective::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CDisplayObjective as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CEntityAnimation::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CEntityAnimation as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSetEntityMetadata::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CSetEntityMetadata as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CEntityStatus::to_id(version) => {
+            let entity_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let entity_status_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CEntityStatus {
+                entity_id: entity_id_value,
+                entity_status: entity_status_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CEntityVelocity::to_id(version) => {
+            let entity_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let velocity_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CEntityVelocity {
+                entity_id: entity_id_value,
+                velocity: velocity_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CGameEvent::to_id(version) => {
+            let event_value: _ = crate::packet_values::read(&mut payload)?;
+            let value_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CGameEvent {
+                event: event_value,
+                value: value_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CGameTestHighlightPos::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CGameTestHighlightPos as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CGameTestRelativePos::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CGameTestRelativePos as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CHeadRot::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CHeadRot as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CHurtAnimation::to_id(version) => {
+            let entity_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let yaw_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CHurtAnimation {
+                entity_id: entity_id_value,
+                yaw: yaw_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id
+            == puffkin_protocol::java::client::play::CInitializeWorldBorder::to_id(version) =>
+        {
+            let x_value: _ = crate::packet_values::read(&mut payload)?;
+            let z_value: _ = crate::packet_values::read(&mut payload)?;
+            let old_diameter_value: _ = crate::packet_values::read(&mut payload)?;
+            let new_diameter_value: _ = crate::packet_values::read(&mut payload)?;
+            let speed_value: _ = crate::packet_values::read(&mut payload)?;
+            let portal_teleport_boundary_value: _ = crate::packet_values::read(&mut payload)?;
+            let warning_blocks_value: _ = crate::packet_values::read(&mut payload)?;
+            let warning_time_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CInitializeWorldBorder {
+                x: x_value,
+                z: z_value,
+                old_diameter: old_diameter_value,
+                new_diameter: new_diameter_value,
+                speed: speed_value,
+                portal_teleport_boundary: portal_teleport_boundary_value,
+                warning_blocks: warning_blocks_value,
+                warning_time: warning_time_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CItemCooldown::to_id(version) => {
+            let group_value: _ = crate::packet_values::read(&mut payload)?;
+            let cooldown_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CItemCooldown {
+                group: group_value,
+                cooldown: cooldown_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CKeepAlive::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CKeepAlive as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CLevelEvent::to_id(version) => {
+            let event_value: _ = crate::packet_values::read(&mut payload)?;
+            let location_value: _ = crate::packet_values::read(&mut payload)?;
+            let data_value: _ = crate::packet_values::read(&mut payload)?;
+            let disable_relative_volume_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CLevelEvent {
+                event: event_value,
+                location: location_value,
+                data: data_value,
+                disable_relative_volume: disable_relative_volume_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CMoveVehicle::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CMoveVehicle as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::COpenBook::to_id(version) => {
+            let hand_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::COpenBook { hand: hand_value };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::COpenMountScreen::to_id(version) => {
+            let window_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let slot_count_value: _ = crate::packet_values::read(&mut payload)?;
+            let entity_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::COpenMountScreen {
+                window_id: window_id_value,
+                slot_count: slot_count_value,
+                entity_id: entity_id_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::COpenScreen::to_id(version) => {
+            let sync_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let window_type_value: _ = crate::packet_values::read(&mut payload)?;
+            let window_title_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::COpenScreen {
+                sync_id: sync_id_value,
+                window_type: window_type_value,
+                window_title: &window_title_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::COpenSignEditor::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::COpenSignEditor as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CParticle::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CParticle as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CPlayPing::to_id(version) => {
+            let id_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CPlayPing { id: id_value };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CPingResponse::to_id(version) => {
+            let payload_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CPingResponse {
+                payload: payload_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CPlaceGhostRecipe::to_id(version) => {
+            let window_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let recipe_id_value: &str = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CPlaceGhostRecipe {
+                window_id: window_id_value,
+                recipe_id: recipe_id_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CPlayerAbilities::to_id(version) => {
+            let flags_value: _ = crate::packet_values::read(&mut payload)?;
+            let flying_speed_value: _ = crate::packet_values::read(&mut payload)?;
+            let field_of_view_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CPlayerAbilities {
+                flags: flags_value,
+                flying_speed: flying_speed_value,
+                field_of_view: field_of_view_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CRemovePlayerInfo::to_id(version) => {
+            let players_value: Vec<_> = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CRemovePlayerInfo {
+                players: &players_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CPlayerRotation::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CPlayerRotation as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CPlayerSpawnPosition::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CPlayerSpawnPosition as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CPostEffects::to_id(version) => {
+            let effects_value: Vec<_> = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CPostEffects {
+                effects: &effects_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CProjectilePower::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CProjectilePower as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CRecipeBookRemove::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CRecipeBookRemove as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CRecipeBookSettings::to_id(version) => {
+            let crafting_open_value: _ = crate::packet_values::read(&mut payload)?;
+            let crafting_filtering_value: _ = crate::packet_values::read(&mut payload)?;
+            let furnace_open_value: _ = crate::packet_values::read(&mut payload)?;
+            let furnace_filtering_value: _ = crate::packet_values::read(&mut payload)?;
+            let blast_furnace_open_value: _ = crate::packet_values::read(&mut payload)?;
+            let blast_furnace_filtering_value: _ = crate::packet_values::read(&mut payload)?;
+            let smoker_open_value: _ = crate::packet_values::read(&mut payload)?;
+            let smoker_filtering_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CRecipeBookSettings {
+                crafting_open: crafting_open_value,
+                crafting_filtering: crafting_filtering_value,
+                furnace_open: furnace_open_value,
+                furnace_filtering: furnace_filtering_value,
+                blast_furnace_open: blast_furnace_open_value,
+                blast_furnace_filtering: blast_furnace_filtering_value,
+                smoker_open: smoker_open_value,
+                smoker_filtering: smoker_filtering_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CRemoveEntities::to_id(version) => {
+            let entity_ids_value: Vec<_> = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CRemoveEntities {
+                entity_ids: &entity_ids_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CRemoveMobEffect::to_id(version) => {
+            let entity_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let effect_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CRemoveMobEffect {
+                entity_id: entity_id_value,
+                effect_id: effect_id_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSetBorderCenter::to_id(version) => {
+            let x_value: _ = crate::packet_values::read(&mut payload)?;
+            let z_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CSetBorderCenter {
+                x: x_value,
+                z: z_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSetBorderLerpSize::to_id(version) => {
+            let old_diameter_value: _ = crate::packet_values::read(&mut payload)?;
+            let new_diameter_value: _ = crate::packet_values::read(&mut payload)?;
+            let speed_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CSetBorderLerpSize {
+                old_diameter: old_diameter_value,
+                new_diameter: new_diameter_value,
+                speed: speed_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSetBorderSize::to_id(version) => {
+            let diameter_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CSetBorderSize {
+                diameter: diameter_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id
+            == puffkin_protocol::java::client::play::CSetBorderWarningDelay::to_id(version) =>
+        {
+            let warning_time_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CSetBorderWarningDelay {
+                warning_time: warning_time_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id
+            == puffkin_protocol::java::client::play::CSetBorderWarningDistance::to_id(version) =>
+        {
+            let warning_blocks_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CSetBorderWarningDistance {
+                warning_blocks: warning_blocks_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSetCamera::to_id(version) => {
+            let camera_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CSetCamera {
+                camera_id: camera_id_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSetChunkCacheRadius::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CSetChunkCacheRadius as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSetContainerProperty::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CSetContainerProperty as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSetEntityLink::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CSetEntityLink as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSetExperience::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CSetExperience as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSetHealth::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CSetHealth as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSetPassengers::to_id(version) => {
+            let entity_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let passengers_value: Vec<_> = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CSetPassengers {
+                entity_id: entity_id_value,
+                passengers: &passengers_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id
+            == puffkin_protocol::java::client::play::CSetSimulationDistance::to_id(version) =>
+        {
+            let p = <puffkin_protocol::java::client::play::CSetSimulationDistance as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CTitleText::to_id(version) => {
+            let title_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CTitleText {
+                title: &title_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CTitleAnimation::to_id(version) => {
+            let fade_in_ticks_value: _ = crate::packet_values::read(&mut payload)?;
+            let stay_ticks_value: _ = crate::packet_values::read(&mut payload)?;
+            let fade_out_ticks_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CTitleAnimation {
+                fade_in_ticks: fade_in_ticks_value,
+                stay_ticks: stay_ticks_value,
+                fade_out_ticks: fade_out_ticks_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSpawnEntity::to_id(version) => {
+            let entity_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let entity_uuid_value: _ = crate::packet_values::read(&mut payload)?;
+            let type_value: _ = crate::packet_values::read(&mut payload)?;
+            let position_value: _ = crate::packet_values::read(&mut payload)?;
+            let velocity_value: _ = crate::packet_values::read(&mut payload)?;
+            let pitch_value: _ = crate::packet_values::read(&mut payload)?;
+            let yaw_value: _ = crate::packet_values::read(&mut payload)?;
+            let head_yaw_value: _ = crate::packet_values::read(&mut payload)?;
+            let data_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CSpawnEntity {
+                entity_id: entity_id_value,
+                entity_uuid: entity_uuid_value,
+                r#type: type_value,
+                position: position_value,
+                velocity: velocity_value,
+                pitch: pitch_value,
+                yaw: yaw_value,
+                head_yaw: head_yaw_value,
+                data: data_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CSubtitle::to_id(version) => {
+            let subtitle_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CSubtitle {
+                subtitle: &subtitle_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CTabList::to_id(version) => {
+            let header_value: _ = crate::packet_values::read(&mut payload)?;
+            let footer_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CTabList {
+                header: &header_value,
+                footer: &footer_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CTagQueryResponse::to_id(version) => {
+            let transaction_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let nbt_bytes_value: &[u8] = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CTagQueryResponse {
+                transaction_id: transaction_id_value,
+                nbt_bytes: nbt_bytes_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CTakeItemEntity::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CTakeItemEntity as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CTickingState::to_id(version) => {
+            let tick_rate_value: _ = crate::packet_values::read(&mut payload)?;
+            let is_frozen_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CTickingState {
+                tick_rate: tick_rate_value,
+                is_frozen: is_frozen_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CTickingStep::to_id(version) => {
+            let tick_steps_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CTickingStep {
+                tick_steps: tick_steps_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CTransfer::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CTransfer as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CUnloadChunk::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CUnloadChunk as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CUpdateEntityPos::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CUpdateEntityPos as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CUpdateEntityPosRot::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CUpdateEntityPosRot as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CUpdateEntityRot::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CUpdateEntityRot as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CUpdateMobEffect::to_id(version) => {
+            let entity_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let effect_id_value: _ = crate::packet_values::read(&mut payload)?;
+            let amplifier_value: _ = crate::packet_values::read(&mut payload)?;
+            let duration_value: _ = crate::packet_values::read(&mut payload)?;
+            let flags_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CUpdateMobEffect {
+                entity_id: entity_id_value,
+                effect_id: effect_id_value,
+                amplifier: amplifier_value,
+                duration: duration_value,
+                flags: flags_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CUpdateRecipes::to_id(version) => {
+            let p = <puffkin_protocol::java::client::play::CUpdateRecipes as puffkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == puffkin_protocol::java::client::play::CWorldEvent::to_id(version) => {
+            let event_value: _ = crate::packet_values::read(&mut payload)?;
+            let location_value: _ = crate::packet_values::read(&mut payload)?;
+            let data_value: _ = crate::packet_values::read(&mut payload)?;
+            let disable_relative_volume_value: _ = crate::packet_values::read(&mut payload)?;
+            let p = puffkin_protocol::java::client::play::CWorldEvent {
+                event: event_value,
+                location: location_value,
+                data: data_value,
+                disable_relative_volume: disable_relative_volume_value,
+            };
+            payload.is_empty().then(|| p.to_wit())
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+pub fn java_clientbound_samples() -> Vec<ClientboundPacket> {
+    vec![
+        // CAcknowledgeBlockChange => "block_changed_ack";
+        ClientboundPacket::CAcknowledgeBlockChange(
+            crate::puffkin::plugin::java_packets::CAcknowledgeBlockChange {
+                sequence_id: 1 as _,
+            },
+        ),
+        // CActionBar => "set_action_bar_text";
+        ClientboundPacket::CActionBar(crate::puffkin::plugin::java_packets::CActionBar {
+            action_bar: r#"{"text":"value 1"}"#.to_string(),
+        }),
+        // CAddEntityMotion => "add_entity_motion";
+        ClientboundPacket::CAddEntityMotion(
+            crate::puffkin::plugin::java_packets::CAddEntityMotion {
+                entity_id: 1 as _,
+                impulse: "[2.0,0.0,-2.0]".to_string(),
+            },
+        ),
+        // CSetBlockDestroyStage => "block_destruction";
+        ClientboundPacket::CSetBlockDestroyStage(
+            crate::puffkin::plugin::java_packets::CSetBlockDestroyStage {
+                entity_id: 1 as _,
+                location: (2 as _, 2 as _, -1 as _),
+                destroy_stage: 3 as _,
+            },
+        ),
+        // CBlockEntityData => "block_entity_data";
+        ClientboundPacket::CBlockEntityData(
+            crate::puffkin::plugin::java_packets::CBlockEntityData {
+                location: (1 as _, 1 as _, -1 as _),
+                r_type: 2 as _,
+                nbt_data: vec![3],
+            },
+        ),
+        // CBlockEvent => "block_event";
+        ClientboundPacket::CBlockEvent(crate::puffkin::plugin::java_packets::CBlockEvent {
+            location: (1 as _, 1 as _, -1 as _),
+            action_id: 2 as _,
+            action_parameter: 3 as _,
+            block_type: 4 as _,
+        }),
+        // CBlockUpdate => "block_update";
+        ClientboundPacket::CBlockUpdate(crate::puffkin::plugin::java_packets::CBlockUpdate {
+            location: (1 as _, 1 as _, -1 as _),
+            state_id: 2 as _,
+        }),
+        // CCenterChunk => "set_chunk_cache_center";
+        ClientboundPacket::CCenterChunk(crate::puffkin::plugin::java_packets::CCenterChunk {
+            chunk_x: 1 as _,
+            chunk_z: 2 as _,
+        }),
+        // CChangeDifficulty => "change_difficulty";
+        ClientboundPacket::CChangeDifficulty(
+            crate::puffkin::plugin::java_packets::CChangeDifficulty {
+                difficulty: 1 as _,
+                locked: true,
+            },
+        ),
+        // CChunkBatchEnd => "chunk_batch_finished";
+        ClientboundPacket::CChunkBatchEnd(crate::puffkin::plugin::java_packets::CChunkBatchEnd {
+            batch_size: 1 as _,
+        }),
+        // CClearTitle => "clear_titles";
+        ClientboundPacket::CClearTitle(crate::puffkin::plugin::java_packets::CClearTitle {
+            reset: false,
+        }),
+        // CCloseContainer => "container_close";
+        ClientboundPacket::CCloseContainer(crate::puffkin::plugin::java_packets::CCloseContainer {
+            sync_id: 1 as _,
+        }),
+        // CCombatDeath => "player_combat_kill";
+        ClientboundPacket::CCombatDeath(crate::puffkin::plugin::java_packets::CCombatDeath {
+            player_id: 1 as _,
+            message: r#"{"text":"value 2"}"#.to_string(),
+        }),
+        // CCombatEnd => "player_combat_end";
+        ClientboundPacket::CCombatEnd(crate::puffkin::plugin::java_packets::CCombatEnd {
+            duration_ticks: 1 as _,
+        }),
+        // CCustomChatCompletions => "custom_chat_completions";
+        ClientboundPacket::CCustomChatCompletions(
+            crate::puffkin::plugin::java_packets::CCustomChatCompletions {
+                action: 1 as _,
+                entries: vec!["minecraft:value_2".to_string()],
+            },
+        ),
+        // CCustomPayload => "custom_payload";
+        ClientboundPacket::CCustomPayload(crate::puffkin::plugin::java_packets::CCustomPayload {
+            channel: "minecraft:value_1".to_string(),
+            data: vec![2 as _],
+        }),
+        // CDebugBlockValue => "debug/block_value";
+        ClientboundPacket::CDebugBlockValue(
+            crate::puffkin::plugin::java_packets::CDebugBlockValue {
+                pos: (1 as _, 1 as _, -1 as _),
+                name: "minecraft:value_2".to_string(),
+                value: "minecraft:value_3".to_string(),
+            },
+        ),
+        // CDebugEntityValue => "debug/entity_value";
+        ClientboundPacket::CDebugEntityValue(
+            crate::puffkin::plugin::java_packets::CDebugEntityValue {
+                entity_id: 1 as _,
+                name: "minecraft:value_2".to_string(),
+                value: "minecraft:value_3".to_string(),
+            },
+        ),
+        // CDebugEvent => "debug/event";
+        ClientboundPacket::CDebugEvent(crate::puffkin::plugin::java_packets::CDebugEvent {
+            name: "minecraft:value_1".to_string(),
+            data: vec![2 as _],
+        }),
+        // CDebugSample => "debug_sample";
+        ClientboundPacket::CDebugSample(crate::puffkin::plugin::java_packets::CDebugSample {
+            sample: vec![1 as _],
+            sample_type: 2 as _,
+        }),
+        // CPlayDisconnect => "disconnect";
+        ClientboundPacket::CPlayDisconnect(crate::puffkin::plugin::java_packets::CPlayDisconnect {
+            reason: r#"{"text":"value 1"}"#.to_string(),
+        }),
+        // CDisplayObjective => "set_display_objective";
+        ClientboundPacket::CDisplayObjective(
+            crate::puffkin::plugin::java_packets::CDisplayObjective {
+                position: 1 as _,
+                score_name: "minecraft:value_2".to_string(),
+            },
+        ),
+        // CEntityAnimation => "animate";
+        ClientboundPacket::CEntityAnimation(
+            crate::puffkin::plugin::java_packets::CEntityAnimation {
+                entity_id: 1 as _,
+                animation: 2 as _,
+            },
+        ),
+        // CSetEntityMetadata => "set_entity_data";
+        ClientboundPacket::CSetEntityMetadata(
+            crate::puffkin::plugin::java_packets::CSetEntityMetadata {
+                entity_id: 1 as _,
+                metadata: vec![2],
+            },
+        ),
+        // CEntityStatus => "entity_event";
+        ClientboundPacket::CEntityStatus(crate::puffkin::plugin::java_packets::CEntityStatus {
+            entity_id: 1 as _,
+            entity_status: 2 as _,
+        }),
+        // CEntityVelocity => "set_entity_motion";
+        ClientboundPacket::CEntityVelocity(crate::puffkin::plugin::java_packets::CEntityVelocity {
+            entity_id: 1 as _,
+            velocity: "[2.0,0.0,-2.0]".to_string(),
+        }),
+        // CGameEvent => "game_event";
+        ClientboundPacket::CGameEvent(crate::puffkin::plugin::java_packets::CGameEvent {
+            event: 1 as _,
+            value: 1.0 / 2.0,
+        }),
+        // CGameTestHighlightPos => "game_test_highlight_pos";
+        ClientboundPacket::CGameTestHighlightPos(
+            crate::puffkin::plugin::java_packets::CGameTestHighlightPos {
+                pos: (1 as _, 1 as _, -1 as _),
+                color: 2 as _,
+                label: "minecraft:value_3".to_string(),
+                duration_ms: 4 as _,
+            },
+        ),
+        // CHeadRot => "rotate_head";
+        ClientboundPacket::CHeadRot(crate::puffkin::plugin::java_packets::CHeadRot {
+            entity_id: 1 as _,
+            head_yaw: 2 as _,
+        }),
+        // CHurtAnimation => "hurt_animation";
+        ClientboundPacket::CHurtAnimation(crate::puffkin::plugin::java_packets::CHurtAnimation {
+            entity_id: 1 as _,
+            yaw: 1.0 / 2.0,
+        }),
+        // CInitializeWorldBorder => "initialize_border";
+        ClientboundPacket::CInitializeWorldBorder(
+            crate::puffkin::plugin::java_packets::CInitializeWorldBorder {
+                x: 1.0 / 1.0,
+                z: 1.0 / 2.0,
+                old_diameter: 1.0 / 3.0,
+                new_diameter: 1.0 / 4.0,
+                speed: 5 as _,
+                portal_teleport_boundary: 6 as _,
+                warning_blocks: 7 as _,
+                warning_time: 8 as _,
+            },
+        ),
+        // CItemCooldown => "cooldown";
+        ClientboundPacket::CItemCooldown(crate::puffkin::plugin::java_packets::CItemCooldown {
+            group: "minecraft:value_1".to_string(),
+            cooldown: 2 as _,
+        }),
+        // CKeepAlive => "keep_alive";
+        ClientboundPacket::CKeepAlive(crate::puffkin::plugin::java_packets::CKeepAlive {
+            keep_alive_id: 1 as _,
+        }),
+        // CLevelEvent => "level_event";
+        ClientboundPacket::CLevelEvent(crate::puffkin::plugin::java_packets::CLevelEvent {
+            event: 1 as _,
+            location: (2 as _, 2 as _, -1 as _),
+            data: 3 as _,
+            disable_relative_volume: true,
+        }),
+        // CMoveVehicle => "move_vehicle";
+        ClientboundPacket::CMoveVehicle(crate::puffkin::plugin::java_packets::CMoveVehicle {
+            x: 1.0 / 1.0,
+            y: 1.0 / 2.0,
+            z: 1.0 / 3.0,
+            yaw: 1.0 / 4.0,
+            pitch: 1.0 / 5.0,
+        }),
+        // COpenBook => "open_book";
+        ClientboundPacket::COpenBook(crate::puffkin::plugin::java_packets::COpenBook {
+            hand: 1 as _,
+        }),
+        // COpenMountScreen => "mount_screen_open";
+        ClientboundPacket::COpenMountScreen(
+            crate::puffkin::plugin::java_packets::COpenMountScreen {
+                window_id: 1 as _,
+                slot_count: 2 as _,
+                entity_id: 3 as _,
+            },
+        ),
+        // COpenScreen => "open_screen";
+        ClientboundPacket::COpenScreen(crate::puffkin::plugin::java_packets::COpenScreen {
+            sync_id: 1 as _,
+            window_type: 2 as _,
+            window_title: r#"{"text":"value 3"}"#.to_string(),
+        }),
+        // COpenSignEditor => "open_sign_editor";
+        ClientboundPacket::COpenSignEditor(crate::puffkin::plugin::java_packets::COpenSignEditor {
+            location: (1 as _, 1 as _, -1 as _),
+            is_front_text: true,
+        }),
+        // CParticle => "level_particles";
+        ClientboundPacket::CParticle(crate::puffkin::plugin::java_packets::CParticle {
+            force_spawn: false,
+            important: true,
+            position: (3 as _, 3 as _, -1 as _),
+            offset: (4 as _, 4 as _, -1 as _),
+            max_speed: 1.0,
+            particle_count: 6 as _,
+            particle_id: 0,
+            data: Vec::new(),
+        }),
+        // CPlayPing => "ping";
+        ClientboundPacket::CPlayPing(crate::puffkin::plugin::java_packets::CPlayPing {
+            id: 1 as _,
+        }),
+        // CPingResponse => "pong_response";
+        ClientboundPacket::CPingResponse(crate::puffkin::plugin::java_packets::CPingResponse {
+            payload: 1 as _,
+        }),
+        // CPlaceGhostRecipe => "place_ghost_recipe";
+        ClientboundPacket::CPlaceGhostRecipe(
+            crate::puffkin::plugin::java_packets::CPlaceGhostRecipe {
+                window_id: 1 as _,
+                recipe_id: "minecraft:value_2".to_string(),
+            },
+        ),
+        // CPlayerAbilities => "player_abilities";
+        ClientboundPacket::CPlayerAbilities(
+            crate::puffkin::plugin::java_packets::CPlayerAbilities {
+                flags: 1 as _,
+                flying_speed: 1.0 / 2.0,
+                field_of_view: 1.0 / 3.0,
+            },
+        ),
+        // CRemovePlayerInfo => "player_info_remove";
+        ClientboundPacket::CRemovePlayerInfo(
+            crate::puffkin::plugin::java_packets::CRemovePlayerInfo {
+                players: vec![crate::puffkin::plugin::uuid::Uuid { high: 1, low: 0 }],
+            },
+        ),
+        // CPlayerRotation => "player_rotation";
+        ClientboundPacket::CPlayerRotation(crate::puffkin::plugin::java_packets::CPlayerRotation {
+            yaw: 1.0 / 1.0,
+            pitch: 1.0 / 2.0,
+        }),
+        // CPlayerSpawnPosition => "set_default_spawn_position";
+        ClientboundPacket::CPlayerSpawnPosition(
+            crate::puffkin::plugin::java_packets::CPlayerSpawnPosition {
+                dimension_name: "minecraft:value_1".to_string(),
+                location: (2 as _, 2 as _, -1 as _),
+                yaw: 1.0 / 3.0,
+                pitch: 1.0 / 4.0,
+            },
+        ),
+        // CPostEffects => "post_effects";
+        ClientboundPacket::CPostEffects(crate::puffkin::plugin::java_packets::CPostEffects {
+            effects: vec!["minecraft:value_1".to_string()],
+        }),
+        // CProjectilePower => "projectile_power";
+        ClientboundPacket::CProjectilePower(
+            crate::puffkin::plugin::java_packets::CProjectilePower {
+                entity_id: 1 as _,
+                x_power: 1.0 / 2.0,
+                y_power: 1.0 / 3.0,
+                z_power: 1.0 / 4.0,
+            },
+        ),
+        // CRecipeBookRemove => "recipe_book_remove";
+        ClientboundPacket::CRecipeBookRemove(
+            crate::puffkin::plugin::java_packets::CRecipeBookRemove {
+                recipes: vec![1 as _],
+            },
+        ),
+        // CRecipeBookSettings => "recipe_book_settings";
+        ClientboundPacket::CRecipeBookSettings(
+            crate::puffkin::plugin::java_packets::CRecipeBookSettings {
+                crafting_open: false,
+                crafting_filtering: true,
+                furnace_open: false,
+                furnace_filtering: true,
+                blast_furnace_open: false,
+                blast_furnace_filtering: true,
+                smoker_open: false,
+                smoker_filtering: true,
+            },
+        ),
+        // CRemoveEntities => "remove_entities";
+        ClientboundPacket::CRemoveEntities(crate::puffkin::plugin::java_packets::CRemoveEntities {
+            entity_ids: vec![1 as _],
+        }),
+        // CRemoveMobEffect => "remove_mob_effect";
+        ClientboundPacket::CRemoveMobEffect(
+            crate::puffkin::plugin::java_packets::CRemoveMobEffect {
+                entity_id: 1 as _,
+                effect_id: 2 as _,
+            },
+        ),
+        // CSetBorderCenter => "set_border_center";
+        ClientboundPacket::CSetBorderCenter(
+            crate::puffkin::plugin::java_packets::CSetBorderCenter {
+                x: 1.0 / 1.0,
+                z: 1.0 / 2.0,
+            },
+        ),
+        // CSetBorderLerpSize => "set_border_lerp_size";
+        ClientboundPacket::CSetBorderLerpSize(
+            crate::puffkin::plugin::java_packets::CSetBorderLerpSize {
+                old_diameter: 1.0 / 1.0,
+                new_diameter: 1.0 / 2.0,
+                speed: 3 as _,
+            },
+        ),
+        // CSetBorderSize => "set_border_size";
+        ClientboundPacket::CSetBorderSize(crate::puffkin::plugin::java_packets::CSetBorderSize {
+            diameter: 1.0 / 1.0,
+        }),
+        // CSetBorderWarningDelay => "set_border_warning_delay";
+        ClientboundPacket::CSetBorderWarningDelay(
+            crate::puffkin::plugin::java_packets::CSetBorderWarningDelay {
+                warning_time: 1 as _,
+            },
+        ),
+        // CSetBorderWarningDistance => "set_border_warning_distance";
+        ClientboundPacket::CSetBorderWarningDistance(
+            crate::puffkin::plugin::java_packets::CSetBorderWarningDistance {
+                warning_blocks: 1 as _,
+            },
+        ),
+        // CSetCamera => "set_camera";
+        ClientboundPacket::CSetCamera(crate::puffkin::plugin::java_packets::CSetCamera {
+            camera_id: 1 as _,
+        }),
+        // CSetChunkCacheRadius => "set_chunk_cache_radius";
+        ClientboundPacket::CSetChunkCacheRadius(
+            crate::puffkin::plugin::java_packets::CSetChunkCacheRadius { radius: 1 as _ },
+        ),
+        // CSetContainerProperty => "container_set_data";
+        ClientboundPacket::CSetContainerProperty(
+            crate::puffkin::plugin::java_packets::CSetContainerProperty {
+                window_id: 1 as _,
+                property: 2 as _,
+                value: 3 as _,
+            },
+        ),
+        // CSetEntityLink => "set_entity_link";
+        ClientboundPacket::CSetEntityLink(crate::puffkin::plugin::java_packets::CSetEntityLink {
+            attached_entity_id: 1 as _,
+            holding_entity_id: 2 as _,
+            leash: false,
+        }),
+        // CSetExperience => "set_experience";
+        ClientboundPacket::CSetExperience(crate::puffkin::plugin::java_packets::CSetExperience {
+            progress: 1.0 / 1.0,
+            level: 2 as _,
+            total_experience: 3 as _,
+        }),
+        // CSetHealth => "set_health";
+        ClientboundPacket::CSetHealth(crate::puffkin::plugin::java_packets::CSetHealth {
+            health: 1.0 / 1.0,
+            food: 2 as _,
+            food_saturation: 1.0 / 3.0,
+        }),
+        // CSetPassengers => "set_passengers";
+        ClientboundPacket::CSetPassengers(crate::puffkin::plugin::java_packets::CSetPassengers {
+            entity_id: 1 as _,
+            passengers: vec![2 as _],
+        }),
+        // CSetSimulationDistance => "set_simulation_distance";
+        ClientboundPacket::CSetSimulationDistance(
+            crate::puffkin::plugin::java_packets::CSetSimulationDistance {
+                simulation_distance: 1 as _,
+            },
+        ),
+        // CTitleText => "set_title_text";
+        ClientboundPacket::CTitleText(crate::puffkin::plugin::java_packets::CTitleText {
+            title: r#"{"text":"value 1"}"#.to_string(),
+        }),
+        // CTitleAnimation => "set_titles_animation";
+        ClientboundPacket::CTitleAnimation(crate::puffkin::plugin::java_packets::CTitleAnimation {
+            fade_in_ticks: 1 as _,
+            stay_ticks: 2 as _,
+            fade_out_ticks: 3 as _,
+        }),
+        // CSpawnEntity => "add_entity";
+        ClientboundPacket::CSpawnEntity(crate::puffkin::plugin::java_packets::CSpawnEntity {
+            entity_id: 1 as _,
+            entity_uuid: crate::puffkin::plugin::uuid::Uuid { high: 2, low: 0 },
+            r_type: 3 as _,
+            position: (4 as _, 4 as _, -1 as _),
+            velocity: "[5.0,0.0,-5.0]".to_string(),
+            pitch: 6 as _,
+            yaw: 7 as _,
+            head_yaw: 8 as _,
+            data: 9 as _,
+        }),
+        // CSubtitle => "set_subtitle_text";
+        ClientboundPacket::CSubtitle(crate::puffkin::plugin::java_packets::CSubtitle {
+            subtitle: r#"{"text":"value 1"}"#.to_string(),
+        }),
+        // CTabList => "tab_list";
+        ClientboundPacket::CTabList(crate::puffkin::plugin::java_packets::CTabList {
+            header: r#"{"text":"value 1"}"#.to_string(),
+            footer: r#"{"text":"value 2"}"#.to_string(),
+        }),
+        // CTagQueryResponse => "tag_query";
+        ClientboundPacket::CTagQueryResponse(
+            crate::puffkin::plugin::java_packets::CTagQueryResponse {
+                transaction_id: 1 as _,
+                nbt_bytes: vec![2 as _],
+            },
+        ),
+        // CTakeItemEntity => "take_item_entity";
+        ClientboundPacket::CTakeItemEntity(crate::puffkin::plugin::java_packets::CTakeItemEntity {
+            entity_id: 1 as _,
+            collector_entity_id: 2 as _,
+            stack_amount: 3 as _,
+        }),
+        // CTickingState => "ticking_state";
+        ClientboundPacket::CTickingState(crate::puffkin::plugin::java_packets::CTickingState {
+            tick_rate: 1.0 / 1.0,
+            is_frozen: true,
+        }),
+        // CTickingStep => "ticking_step";
+        ClientboundPacket::CTickingStep(crate::puffkin::plugin::java_packets::CTickingStep {
+            tick_steps: 1 as _,
+        }),
+        // CTransfer => "transfer";
+        ClientboundPacket::CTransfer(crate::puffkin::plugin::java_packets::CTransfer {
+            host: "minecraft:value_1".to_string(),
+            port: 2 as _,
+        }),
+        // CUnloadChunk => "forget_level_chunk";
+        ClientboundPacket::CUnloadChunk(crate::puffkin::plugin::java_packets::CUnloadChunk {
+            x: 1 as _,
+            z: 2 as _,
+        }),
+        // CUpdateEntityPos => "move_entity_pos";
+        ClientboundPacket::CUpdateEntityPos(
+            crate::puffkin::plugin::java_packets::CUpdateEntityPos {
+                entity_id: 1 as _,
+                delta: (2 as _, 2 as _, -1 as _),
+                on_ground: false,
+            },
+        ),
+        // CUpdateEntityPosRot => "move_entity_pos_rot";
+        ClientboundPacket::CUpdateEntityPosRot(
+            crate::puffkin::plugin::java_packets::CUpdateEntityPosRot {
+                entity_id: 1 as _,
+                delta: (2 as _, 2 as _, -1 as _),
+                yaw: 3 as _,
+                pitch: 4 as _,
+                on_ground: false,
+            },
+        ),
+        // CUpdateEntityRot => "move_entity_rot";
+        ClientboundPacket::CUpdateEntityRot(
+            crate::puffkin::plugin::java_packets::CUpdateEntityRot {
+                entity_id: 1 as _,
+                yaw: 2 as _,
+                pitch: 3 as _,
+                on_ground: true,
+            },
+        ),
+        // CUpdateMobEffect => "update_mob_effect";
+        ClientboundPacket::CUpdateMobEffect(
+            crate::puffkin::plugin::java_packets::CUpdateMobEffect {
+                entity_id: 1 as _,
+                effect_id: 2 as _,
+                amplifier: 3 as _,
+                duration: 4 as _,
+                flags: 5 as _,
+            },
+        ),
+        // CUpdateRecipes => "update_recipes";
+        ClientboundPacket::CUpdateRecipes(crate::puffkin::plugin::java_packets::CUpdateRecipes {
+            raw_data: vec![1 as _],
+        }),
+    ]
+}
+
+#[cfg(test)]
+pub fn java_serverbound_samples() -> Vec<ServerboundPacket> {
+    vec![
+        // SAttack => "attack";
+        ServerboundPacket::SAttack(crate::puffkin::plugin::java_packets::SAttack {
+            entity_id: 1 as _,
+        }),
+        // SBlockEntityTagQuery => "block_entity_tag_query";
+        ServerboundPacket::SBlockEntityTagQuery(
+            crate::puffkin::plugin::java_packets::SBlockEntityTagQuery {
+                transaction_id: 1 as _,
+                location: (2 as _, 2 as _, -1 as _),
+            },
+        ),
+        // SBundleItemSelected => "bundle_item_selected";
+        ServerboundPacket::SBundleItemSelected(
+            crate::puffkin::plugin::java_packets::SBundleItemSelected {
+                slot_id: 1 as _,
+                selected_item_index: 2 as _,
+            },
+        ),
+        // SChatAck => "chat_ack";
+        ServerboundPacket::SChatAck(crate::puffkin::plugin::java_packets::SChatAck {
+            offset: 1 as _,
+        }),
+        // SChatCommand => "chat_command";
+        ServerboundPacket::SChatCommand(crate::puffkin::plugin::java_packets::SChatCommand {
+            command: "minecraft:value_1".to_string(),
+        }),
+        // SChunkBatch => "chunk_batch_received";
+        ServerboundPacket::SChunkBatch(crate::puffkin::plugin::java_packets::SChunkBatch {
+            chunks_per_tick: 1.0 / 1.0,
+        }),
+        // SClientCommand => "client_command";
+        ServerboundPacket::SClientCommand(crate::puffkin::plugin::java_packets::SClientCommand {
+            action_id: 1 as _,
+        }),
+        // SClientInformationPlay => "client_information";
+        ServerboundPacket::SClientInformationPlay(
+            crate::puffkin::plugin::java_packets::SClientInformationPlay {
+                locale: "minecraft:value_1".to_string(),
+                view_distance: 2 as _,
+                chat_mode: 3 as _,
+                chat_colors: true,
+                skin_parts: 5 as _,
+                main_hand: 6 as _,
+                text_filtering: false,
+                server_listing: true,
+            },
+        ),
+        // SCloseContainer => "container_close";
+        ServerboundPacket::SCloseContainer(crate::puffkin::plugin::java_packets::SCloseContainer {
+            window_id: 1 as _,
+        }),
+        // SCommandSuggestion => "command_suggestion";
+        ServerboundPacket::SCommandSuggestion(
+            crate::puffkin::plugin::java_packets::SCommandSuggestion {
+                id: 1 as _,
+                command: "minecraft:value_2".to_string(),
+            },
+        ),
+        // SContainerButtonClick => "container_button_click";
+        ServerboundPacket::SContainerButtonClick(
+            crate::puffkin::plugin::java_packets::SContainerButtonClick {
+                window_id: 1 as _,
+                button_id: 2 as _,
+            },
+        ),
+        // SContainerSlotStateChanged => "container_slot_state_changed";
+        ServerboundPacket::SContainerSlotStateChanged(
+            crate::puffkin::plugin::java_packets::SContainerSlotStateChanged {
+                slot_id: 1 as _,
+                container_id: 2 as _,
+                new_state: false,
+            },
+        ),
+        // SCustomPayload => "custom_payload";
+        ServerboundPacket::SCustomPayload(crate::puffkin::plugin::java_packets::SCustomPayload {
+            channel: "minecraft:value_1".to_string(),
+            data: vec![2 as _],
+        }),
+        // SDebugSampleSubscription => "debug_subscription_request";
+        ServerboundPacket::SDebugSampleSubscription(
+            crate::puffkin::plugin::java_packets::SDebugSampleSubscription {
+                sample_type: 1 as _,
+            },
+        ),
+        // SEntityTagQuery => "entity_tag_query";
+        ServerboundPacket::SEntityTagQuery(crate::puffkin::plugin::java_packets::SEntityTagQuery {
+            transaction_id: 1 as _,
+            entity_id: 2 as _,
+        }),
+        // SJigsawGenerate => "jigsaw_generate";
+        ServerboundPacket::SJigsawGenerate(crate::puffkin::plugin::java_packets::SJigsawGenerate {
+            pos: (1 as _, 1 as _, -1 as _),
+            levels: 2 as _,
+            keep_jigsaws: false,
+        }),
+        // SKeepAlive => "keep_alive";
+        ServerboundPacket::SKeepAlive(crate::puffkin::plugin::java_packets::SKeepAlive {
+            keep_alive_id: 1 as _,
+        }),
+        // SLockDifficulty => "lock_difficulty";
+        ServerboundPacket::SLockDifficulty(crate::puffkin::plugin::java_packets::SLockDifficulty {
+            locked: false,
+        }),
+        // SMoveVehicle => "move_vehicle";
+        ServerboundPacket::SMoveVehicle(crate::puffkin::plugin::java_packets::SMoveVehicle {
+            x: 1.0 / 1.0,
+            y: 1.0 / 2.0,
+            z: 1.0 / 3.0,
+            yaw: 1.0 / 4.0,
+            pitch: 1.0 / 5.0,
+            on_ground: true,
+        }),
+        // SPaddleBoat => "paddle_boat";
+        ServerboundPacket::SPaddleBoat(crate::puffkin::plugin::java_packets::SPaddleBoat {
+            left_paddle: false,
+            right_paddle: true,
+        }),
+        // SPickItemFromBlock => "pick_item_from_block";
+        ServerboundPacket::SPickItemFromBlock(
+            crate::puffkin::plugin::java_packets::SPickItemFromBlock {
+                pos: (1 as _, 1 as _, -1 as _),
+                include_data: true,
+            },
+        ),
+        // SPickItemFromEntity => "pick_item_from_entity";
+        ServerboundPacket::SPickItemFromEntity(
+            crate::puffkin::plugin::java_packets::SPickItemFromEntity {
+                id: 1 as _,
+                include_data: true,
+            },
+        ),
+        // SPlayPingRequest => "ping_request";
+        ServerboundPacket::SPlayPingRequest(
+            crate::puffkin::plugin::java_packets::SPlayPingRequest { payload: 1 as _ },
+        ),
+        // SPlaceRecipe => "place_recipe";
+        ServerboundPacket::SPlaceRecipe(crate::puffkin::plugin::java_packets::SPlaceRecipe {
+            container_id: 1 as _,
+            recipe_display_id: 2 as _,
+            use_max_items: false,
+        }),
+        // SPlayerAction => "player_action";
+        ServerboundPacket::SPlayerAction(crate::puffkin::plugin::java_packets::SPlayerAction {
+            status: 1 as _,
+            position: (2 as _, 2 as _, -1 as _),
+            face: 3 as _,
+            sequence: 4 as _,
+        }),
+        // SSetPlayerGround => "move_player_status_only";
+        ServerboundPacket::SSetPlayerGround(
+            crate::puffkin::plugin::java_packets::SSetPlayerGround {
+                on_ground: false,
+                horizontal_collision: true,
+            },
+        ),
+        // SPlayerInput => "player_input";
+        ServerboundPacket::SPlayerInput(crate::puffkin::plugin::java_packets::SPlayerInput {
+            input: 1 as _,
+        }),
+        // SPlayerPosition => "move_player_pos";
+        ServerboundPacket::SPlayerPosition(crate::puffkin::plugin::java_packets::SPlayerPosition {
+            position: (1 as _, 1 as _, -1 as _),
+            collision: 2 as _,
+        }),
+        // SPlayerPositionRotation => "move_player_pos_rot";
+        ServerboundPacket::SPlayerPositionRotation(
+            crate::puffkin::plugin::java_packets::SPlayerPositionRotation {
+                position: (1 as _, 1 as _, -1 as _),
+                yaw: 1.0 / 2.0,
+                pitch: 1.0 / 3.0,
+                collision: 4 as _,
+            },
+        ),
+        // SPlayerRotation => "move_player_rot";
+        ServerboundPacket::SPlayerRotation(crate::puffkin::plugin::java_packets::SPlayerRotation {
+            yaw: 1.0 / 1.0,
+            pitch: 1.0 / 2.0,
+            ground: false,
+            horizontal_collision: true,
+        }),
+        // SPlayerSession => "chat_session_update";
+        ServerboundPacket::SPlayerSession(crate::puffkin::plugin::java_packets::SPlayerSession {
+            session_id: crate::puffkin::plugin::uuid::Uuid { high: 1, low: 0 },
+            expires_at: 2 as _,
+            public_key: vec![3],
+            key_signature: vec![4],
+        }),
+        // SPlayPong => "pong";
+        ServerboundPacket::SPlayPong(crate::puffkin::plugin::java_packets::SPlayPong {
+            id: 1 as _,
+        }),
+        // SRecipeBookChangeSettings => "recipe_book_change_settings";
+        ServerboundPacket::SRecipeBookChangeSettings(
+            crate::puffkin::plugin::java_packets::SRecipeBookChangeSettings {
+                book_type: 1 as _,
+                is_open: true,
+                is_filtering: false,
+            },
+        ),
+        // SRecipeBookSeenRecipe => "recipe_book_seen_recipe";
+        ServerboundPacket::SRecipeBookSeenRecipe(
+            crate::puffkin::plugin::java_packets::SRecipeBookSeenRecipe {
+                recipe_display_id: 1 as _,
+            },
+        ),
+        // SRenameItem => "rename_item";
+        ServerboundPacket::SRenameItem(crate::puffkin::plugin::java_packets::SRenameItem {
+            item_name: "minecraft:value_1".to_string(),
+        }),
+        // SPlayResourcePack => "resource_pack";
+        ServerboundPacket::SPlayResourcePack(
+            crate::puffkin::plugin::java_packets::SPlayResourcePack {
+                uuid: crate::puffkin::plugin::uuid::Uuid { high: 1, low: 0 },
+                result: 2 as _,
+            },
+        ),
+        // SSelectTrade => "select_trade";
+        ServerboundPacket::SSelectTrade(crate::puffkin::plugin::java_packets::SSelectTrade {
+            selected_slot: 1 as _,
+        }),
+        // SSetCommandBlock => "set_command_block";
+        ServerboundPacket::SSetCommandBlock(
+            crate::puffkin::plugin::java_packets::SSetCommandBlock {
+                pos: (1 as _, 1 as _, -1 as _),
+                command: "minecraft:value_2".to_string(),
+                mode: 3 as _,
+                flags: 4 as _,
+            },
+        ),
+        // SSetCommandMinecart => "set_command_minecart";
+        ServerboundPacket::SSetCommandMinecart(
+            crate::puffkin::plugin::java_packets::SSetCommandMinecart {
+                entity_id: 1 as _,
+                command: "minecraft:value_2".to_string(),
+                track_output: false,
+            },
+        ),
+        // SSetHeldItem => "set_carried_item";
+        ServerboundPacket::SSetHeldItem(crate::puffkin::plugin::java_packets::SSetHeldItem {
+            slot: 1 as _,
+        }),
+        // SSetJigsawBlock => "set_jigsaw_block";
+        ServerboundPacket::SSetJigsawBlock(crate::puffkin::plugin::java_packets::SSetJigsawBlock {
+            pos: (1 as _, 1 as _, -1 as _),
+            name: "minecraft:value_2".to_string(),
+            target: "minecraft:value_3".to_string(),
+            pool: "minecraft:value_4".to_string(),
+            final_state: "minecraft:value_5".to_string(),
+            joint: "minecraft:value_6".to_string(),
+            selection_priority: 7 as _,
+            placement_priority: 8 as _,
+        }),
+        // SSetStructureBlock => "set_structure_block";
+        ServerboundPacket::SSetStructureBlock(
+            crate::puffkin::plugin::java_packets::SSetStructureBlock {
+                location: (1 as _, 1 as _, -1 as _),
+                action: 2 as _,
+                mode: 3 as _,
+                name: "minecraft:value_4".to_string(),
+                offset_x: 5 as _,
+                offset_y: 6 as _,
+                offset_z: 7 as _,
+                size_x: 8 as _,
+                size_y: 9 as _,
+                size_z: 10 as _,
+                mirror: 11 as _,
+                rotation: 12 as _,
+                metadata: "minecraft:value_13".to_string(),
+                integrity: 1.0 / 14.0,
+                seed: 15 as _,
+                flags: 16 as _,
+            },
+        ),
+        // SSpectateEntity => "spectator_action";
+        ServerboundPacket::SSpectateEntity(crate::puffkin::plugin::java_packets::SSpectateEntity {
+            target: 1 as _,
+        }),
+        // STeleportToEntity => "teleport_to_entity";
+        ServerboundPacket::STeleportToEntity(
+            crate::puffkin::plugin::java_packets::STeleportToEntity {
+                target: crate::puffkin::plugin::uuid::Uuid { high: 1, low: 0 },
+            },
+        ),
+        // SUpdateSign => "sign_update";
+        ServerboundPacket::SUpdateSign(crate::puffkin::plugin::java_packets::SUpdateSign {
+            location: (1 as _, 1 as _, -1 as _),
+            is_front_text: true,
+            line_1: "minecraft:value_3".to_string(),
+            line_2: "minecraft:value_4".to_string(),
+            line_3: "minecraft:value_5".to_string(),
+            line_4: "minecraft:value_6".to_string(),
+        }),
+        // SUseItem => "use_item";
+        ServerboundPacket::SUseItem(crate::puffkin::plugin::java_packets::SUseItem {
+            hand: 1 as _,
+            sequence: 2 as _,
+            yaw: 1.0 / 3.0,
+            pitch: 1.0 / 4.0,
+        }),
+        // SUseItemOn => "use_item_on";
+        ServerboundPacket::SUseItemOn(crate::puffkin::plugin::java_packets::SUseItemOn {
+            hand: 1 as _,
+            position: (2 as _, 2 as _, -1 as _),
+            face: 3 as _,
+            cursor_pos: (4 as _, 4 as _, -1 as _),
+            inside_block: false,
+            is_against_world_border: true,
+            sequence: 7 as _,
+        }),
+    ]
 }
 
 pub trait ToWitClientboundJava {
@@ -2431,8 +4485,8 @@ impl ToWitClientboundJava for puffkin_protocol::java::client::play::CRemovePlaye
                     .players
                     .iter()
                     .map(|u| crate::puffkin::plugin::uuid::Uuid {
-                        high: u.as_u64_pair().1,
-                        low: u.as_u64_pair().0,
+                        high: u.as_u64_pair().0,
+                        low: u.as_u64_pair().1,
                     })
                     .collect(),
             },
@@ -2682,8 +4736,8 @@ impl ToWitClientboundJava for puffkin_protocol::java::client::play::CSpawnEntity
         ClientboundPacket::CSpawnEntity(crate::puffkin::plugin::java_packets::CSpawnEntity {
             entity_id: self.entity_id.0.try_into().unwrap(),
             entity_uuid: crate::puffkin::plugin::uuid::Uuid {
-                high: self.entity_uuid.as_u64_pair().1,
-                low: self.entity_uuid.as_u64_pair().0,
+                high: self.entity_uuid.as_u64_pair().0,
+                low: self.entity_uuid.as_u64_pair().1,
             },
             r_type: self.r#type.0.try_into().unwrap(),
             position: (
@@ -3217,23 +5271,23 @@ pub fn serialize_bedrock_packet(packet: &BClientboundPacket) -> Option<Bytes> {
                 event_value: VarInt(data.event_value),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CBossEvent(data) => {
             let p = puffkin_protocol::bedrock::client::CBossEvent {
                 boss_entity_id: puffkin_protocol::codec::var_long::VarLong(
-                    data.boss_entity_id.try_into().unwrap(),
+                    data.boss_entity_id.try_into().ok()?,
                 ),
-                event_type: data.event_type.try_into().unwrap(),
+                event_type: data.event_type.try_into().ok()?,
                 title: data.title.clone(),
                 filtered_title: data.filtered_title.clone(),
-                health_percentage: data.health_percentage.try_into().unwrap(),
-                color: data.color.try_into().unwrap(),
-                overlay: data.overlay.try_into().unwrap(),
+                health_percentage: data.health_percentage.try_into().ok()?,
+                color: data.color.try_into().ok()?,
+                overlay: data.overlay.try_into().ok()?,
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CChunkRadiusUpdated(data) => {
@@ -3241,45 +5295,45 @@ pub fn serialize_bedrock_packet(packet: &BClientboundPacket) -> Option<Bytes> {
                 chunk_radius: VarInt(data.chunk_radius),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CContainerOpen(data) => {
             let p = puffkin_protocol::bedrock::client::CContainerOpen {
-                container_id: data.container_id.try_into().unwrap(),
-                container_type: data.container_type.try_into().unwrap(),
+                container_id: data.container_id.try_into().ok()?,
+                container_type: data.container_type.try_into().ok()?,
                 position: puffkin_util::math::position::BlockPos::new(
                     data.position.0,
                     data.position.1,
                     data.position.2,
                 ),
                 target_entity_id: puffkin_protocol::codec::var_long::VarLong(
-                    data.target_entity_id.try_into().unwrap(),
+                    data.target_entity_id.try_into().ok()?,
                 ),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CContainerSetData(data) => {
             let p = puffkin_protocol::bedrock::client::CContainerSetData {
-                container_id: data.container_id.try_into().unwrap(),
+                container_id: data.container_id.try_into().ok()?,
                 id: VarInt(data.id),
                 value: VarInt(data.value),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CDisconnect(data) => {
             let p = puffkin_protocol::bedrock::client::CDisconnect {
                 reason: VarInt(data.reason),
-                skip_message: data.skip_message.try_into().unwrap(),
+                skip_message: data.skip_message.try_into().ok()?,
                 message: data.message.clone(),
                 filtered_message: data.filtered_message.clone(),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CLevelEvent(data) => {
@@ -3293,111 +5347,109 @@ pub fn serialize_bedrock_packet(packet: &BClientboundPacket) -> Option<Bytes> {
                 data: VarInt(data.data),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CMobEffect(data) => {
             let p = puffkin_protocol::bedrock::client::CMobEffect {
                 target_runtime_id: puffkin_protocol::codec::var_ulong::VarULong(
-                    data.target_runtime_id.try_into().unwrap(),
+                    data.target_runtime_id.try_into().ok()?,
                 ),
-                event_id: data.event_id.try_into().unwrap(),
+                event_id: data.event_id.try_into().ok()?,
                 effect_id: VarInt(data.effect_id),
                 effect_amplifier: VarInt(data.effect_amplifier),
-                show_particles: data.show_particles.try_into().unwrap(),
+                show_particles: data.show_particles.try_into().ok()?,
                 effect_duration_ticks: VarInt(data.effect_duration_ticks),
-                tick: puffkin_protocol::codec::var_ulong::VarULong(data.tick.try_into().unwrap()),
-                ambient: data.ambient.try_into().unwrap(),
+                tick: puffkin_protocol::codec::var_ulong::VarULong(data.tick.try_into().ok()?),
+                ambient: data.ambient.try_into().ok()?,
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CModalFormRequest(data) => {
             let p = puffkin_protocol::bedrock::client::CModalFormRequest {
-                form_id: puffkin_protocol::codec::var_uint::VarUInt(
-                    data.form_id.try_into().unwrap(),
-                ),
+                form_id: puffkin_protocol::codec::var_uint::VarUInt(data.form_id.try_into().ok()?),
                 form_ui_json: data.form_ui_json.clone(),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CMoveActorAbsolute(data) => {
             let p = puffkin_protocol::bedrock::client::CMoveActorAbsolute {
                 actor_runtime_id: puffkin_protocol::codec::var_ulong::VarULong(
-                    data.actor_runtime_id.try_into().unwrap(),
+                    data.actor_runtime_id.try_into().ok()?,
                 ),
-                header: data.header.try_into().unwrap(),
+                header: data.header.try_into().ok()?,
                 position: puffkin_util::math::vector3::Vector3::new(
                     data.position.0 as _,
                     data.position.1 as _,
                     data.position.2 as _,
                 ),
-                rotation_x: data.rotation_x.try_into().unwrap(),
-                rotation_y: data.rotation_y.try_into().unwrap(),
-                rotation_y_head: data.rotation_y_head.try_into().unwrap(),
+                rotation_x: data.rotation_x.try_into().ok()?,
+                rotation_y: data.rotation_y.try_into().ok()?,
+                rotation_y_head: data.rotation_y_head.try_into().ok()?,
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CMoveActorDelta(data) => {
             let p = puffkin_protocol::bedrock::client::CMoveActorDelta {
                 entity_runtime_id: puffkin_protocol::codec::var_ulong::VarULong(
-                    data.entity_runtime_id.try_into().unwrap(),
+                    data.entity_runtime_id.try_into().ok()?,
                 ),
-                flags: data.flags.try_into().unwrap(),
-                x: data.x.try_into().unwrap(),
-                y: data.y.try_into().unwrap(),
-                z: data.z.try_into().unwrap(),
-                pitch: data.pitch.try_into().unwrap(),
-                yaw: data.yaw.try_into().unwrap(),
-                head_yaw: data.head_yaw.try_into().unwrap(),
-                tick: puffkin_protocol::codec::var_ulong::VarULong(data.tick.try_into().unwrap()),
+                flags: data.flags.try_into().ok()?,
+                x: data.x.try_into().ok()?,
+                y: data.y.try_into().ok()?,
+                z: data.z.try_into().ok()?,
+                pitch: data.pitch.try_into().ok()?,
+                yaw: data.yaw.try_into().ok()?,
+                head_yaw: data.head_yaw.try_into().ok()?,
+                tick: puffkin_protocol::codec::var_ulong::VarULong(data.tick.try_into().ok()?),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CMovePlayer(data) => {
             let p = puffkin_protocol::bedrock::client::CMovePlayer {
                 player_runtime_id: puffkin_protocol::codec::var_ulong::VarULong(
-                    data.player_runtime_id.try_into().unwrap(),
+                    data.player_runtime_id.try_into().ok()?,
                 ),
                 position: puffkin_util::math::vector3::Vector3::new(
                     data.position.0 as _,
                     data.position.1 as _,
                     data.position.2 as _,
                 ),
-                pitch: data.pitch.try_into().unwrap(),
-                yaw: data.yaw.try_into().unwrap(),
-                head_yaw: data.head_yaw.try_into().unwrap(),
-                mode: data.mode.try_into().unwrap(),
-                on_ground: data.on_ground.try_into().unwrap(),
+                pitch: data.pitch.try_into().ok()?,
+                yaw: data.yaw.try_into().ok()?,
+                head_yaw: data.head_yaw.try_into().ok()?,
+                mode: data.mode.try_into().ok()?,
+                on_ground: data.on_ground.try_into().ok()?,
                 riding_runtime_id: puffkin_protocol::codec::var_ulong::VarULong(
-                    data.riding_runtime_id.try_into().unwrap(),
+                    data.riding_runtime_id.try_into().ok()?,
                 ),
-                teleport_cause: data.teleport_cause.try_into().unwrap(),
-                teleport_source_entity_type: data.teleport_source_entity_type.try_into().unwrap(),
-                tick: puffkin_protocol::codec::var_ulong::VarULong(data.tick.try_into().unwrap()),
+                teleport_cause: data.teleport_cause.try_into().ok()?,
+                teleport_source_entity_type: data.teleport_source_entity_type.try_into().ok()?,
+                tick: puffkin_protocol::codec::var_ulong::VarULong(data.tick.try_into().ok()?),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CNetworkSettings(data) => {
             let p = puffkin_protocol::bedrock::client::CNetworkSettings {
-                compression_threshold: data.compression_threshold.try_into().unwrap(),
-                compression_algorithm: data.compression_algorithm.try_into().unwrap(),
-                client_throttle_enabled: data.client_throttle_enabled.try_into().unwrap(),
-                client_throttle_threshold: data.client_throttle_threshold.try_into().unwrap(),
-                client_throttle_scalar: data.client_throttle_scalar.try_into().unwrap(),
-                sctp_recovery_profile: data.sctp_recovery_profile.try_into().unwrap(),
+                compression_threshold: data.compression_threshold.try_into().ok()?,
+                compression_algorithm: data.compression_algorithm.try_into().ok()?,
+                client_throttle_enabled: data.client_throttle_enabled.try_into().ok()?,
+                client_throttle_threshold: data.client_throttle_threshold.try_into().ok()?,
+                client_throttle_scalar: data.client_throttle_scalar.try_into().ok()?,
+                sctp_recovery_profile: data.sctp_recovery_profile.try_into().ok()?,
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::COpenSign(data) => {
@@ -3407,10 +5459,10 @@ pub fn serialize_bedrock_packet(packet: &BClientboundPacket) -> Option<Bytes> {
                     data.position.1,
                     data.position.2,
                 ),
-                front_side: data.front_side.try_into().unwrap(),
+                front_side: data.front_side.try_into().ok()?,
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CPlayStatus(data) => {
@@ -3427,29 +5479,29 @@ pub fn serialize_bedrock_packet(packet: &BClientboundPacket) -> Option<Bytes> {
                 crate::puffkin::plugin::bedrock_packets::CPlayStatus::EditorMismatchVanillaToEditor => puffkin_protocol::bedrock::client::CPlayStatus::EditorMismatchVanillaToEditor,
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CPlayerHotbar(data) => {
             let p = puffkin_protocol::bedrock::client::CPlayerHotbar {
                 selected_slot: puffkin_protocol::codec::var_uint::VarUInt(
-                    data.selected_slot.try_into().unwrap(),
+                    data.selected_slot.try_into().ok()?,
                 ),
-                container_id: data.container_id.try_into().unwrap(),
-                should_select_slot: data.should_select_slot.try_into().unwrap(),
+                container_id: data.container_id.try_into().ok()?,
+                should_select_slot: data.should_select_slot.try_into().ok()?,
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CRemoveActor(data) => {
             let p = puffkin_protocol::bedrock::client::CRemoveActor {
                 target_actor_id: puffkin_protocol::codec::var_long::VarLong(
-                    data.target_actor_id.try_into().unwrap(),
+                    data.target_actor_id.try_into().ok()?,
                 ),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CRemoveObjective(data) => {
@@ -3457,33 +5509,33 @@ pub fn serialize_bedrock_packet(packet: &BClientboundPacket) -> Option<Bytes> {
                 objective_name: data.objective_name.clone(),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CSetActorMotion(data) => {
             let p = puffkin_protocol::bedrock::client::CSetActorMotion {
                 target_runtime_id: puffkin_protocol::codec::var_ulong::VarULong(
-                    data.target_runtime_id.try_into().unwrap(),
+                    data.target_runtime_id.try_into().ok()?,
                 ),
                 motion: puffkin_util::math::vector3::Vector3::new(
                     data.motion.0 as _,
                     data.motion.1 as _,
                     data.motion.2 as _,
                 ),
-                tick: puffkin_protocol::codec::var_ulong::VarULong(data.tick.try_into().unwrap()),
+                tick: puffkin_protocol::codec::var_ulong::VarULong(data.tick.try_into().ok()?),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CSetDifficulty(data) => {
             let p = puffkin_protocol::bedrock::client::CSetDifficulty {
                 difficulty: puffkin_protocol::codec::var_uint::VarUInt(
-                    data.difficulty.try_into().unwrap(),
+                    data.difficulty.try_into().ok()?,
                 ),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CSetDisplayObjective(data) => {
@@ -3495,7 +5547,7 @@ pub fn serialize_bedrock_packet(packet: &BClientboundPacket) -> Option<Bytes> {
                 sort_order: VarInt(data.sort_order),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CSetHealth(data) => {
@@ -3503,7 +5555,7 @@ pub fn serialize_bedrock_packet(packet: &BClientboundPacket) -> Option<Bytes> {
                 health: VarInt(data.health),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CSetTime(data) => {
@@ -3511,53 +5563,53 @@ pub fn serialize_bedrock_packet(packet: &BClientboundPacket) -> Option<Bytes> {
                 time: VarInt(data.time),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CShowCredits(data) => {
             let p = puffkin_protocol::bedrock::client::CShowCredits {
                 player_runtime_id: puffkin_protocol::codec::var_ulong::VarULong(
-                    data.player_runtime_id.try_into().unwrap(),
+                    data.player_runtime_id.try_into().ok()?,
                 ),
                 credits_state: VarInt(data.credits_state),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CStonecutterSetRecipe(data) => {
             let p = puffkin_protocol::bedrock::client::CStonecutterSetRecipe {
                 player_unique_id: puffkin_protocol::codec::var_long::VarLong(
-                    data.player_unique_id.try_into().unwrap(),
+                    data.player_unique_id.try_into().ok()?,
                 ),
-                container_id: data.container_id.try_into().unwrap(),
+                container_id: data.container_id.try_into().ok()?,
                 recipe_index: VarInt(data.recipe_index),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CTakeItemActor(data) => {
             let p = puffkin_protocol::bedrock::client::CTakeItemActor {
                 item_runtime_id: puffkin_protocol::codec::var_ulong::VarULong(
-                    data.item_runtime_id.try_into().unwrap(),
+                    data.item_runtime_id.try_into().ok()?,
                 ),
                 actor_runtime_id: puffkin_protocol::codec::var_ulong::VarULong(
-                    data.actor_runtime_id.try_into().unwrap(),
+                    data.actor_runtime_id.try_into().ok()?,
                 ),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CTransfer(data) => {
             let p = puffkin_protocol::bedrock::client::CTransfer {
                 server_address: data.server_address.clone(),
-                server_port: data.server_port.try_into().unwrap(),
-                reload_world: data.reload_world.try_into().unwrap(),
+                server_port: data.server_port.try_into().ok()?,
+                reload_world: data.reload_world.try_into().ok()?,
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         BClientboundPacket::CUpdateBlock(data) => {
@@ -3568,13 +5620,13 @@ pub fn serialize_bedrock_packet(packet: &BClientboundPacket) -> Option<Bytes> {
                     data.block_position.2,
                 ),
                 block_runtime_id: puffkin_protocol::codec::var_uint::VarUInt(
-                    data.block_runtime_id.try_into().unwrap(),
+                    data.block_runtime_id.try_into().ok()?,
                 ),
-                flags: puffkin_protocol::codec::var_uint::VarUInt(data.flags.try_into().unwrap()),
-                layer: puffkin_protocol::codec::var_uint::VarUInt(data.layer.try_into().unwrap()),
+                flags: puffkin_protocol::codec::var_uint::VarUInt(data.flags.try_into().ok()?),
+                layer: puffkin_protocol::codec::var_uint::VarUInt(data.layer.try_into().ok()?),
             };
             let mut buf = Vec::new();
-            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
             Some(buf.into())
         }
         _ => None,
@@ -3699,6 +5751,569 @@ pub fn deserialize_bedrock_serverbound_packet(
         }
         _ => None,
     }
+}
+
+#[must_use]
+pub fn serialize_bedrock_serverbound_packet(packet: &BServerboundPacket) -> Option<Bytes> {
+    match packet {
+        BServerboundPacket::SBlockPickRequest(data) => {
+            let p = puffkin_protocol::bedrock::server::SBlockPickRequest {
+                position: puffkin_util::math::position::BlockPos::new(
+                    data.position.0,
+                    data.position.1,
+                    data.position.2,
+                ),
+                with_data: data.with_data.try_into().ok()?,
+                max_slots: data.max_slots.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        BServerboundPacket::SClientCacheStatus(data) => {
+            let p = puffkin_protocol::bedrock::server::SClientCacheStatus {
+                is_cache_supported: data.is_cache_supported.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        BServerboundPacket::SContainerClose(data) => {
+            let p = puffkin_protocol::bedrock::server::SContainerClose {
+                container_id: data.container_id.try_into().ok()?,
+                container_type: data.container_type.try_into().ok()?,
+                server_initiated_close: data.server_initiated_close.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        BServerboundPacket::SCursorItemDrag(data) => {
+            let p = puffkin_protocol::bedrock::server::SCursorItemDrag {
+                state: data.state.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        BServerboundPacket::SDisconnect(data) => {
+            let p = puffkin_protocol::bedrock::server::SDisconnect {
+                reason: VarInt(data.reason),
+                skip_message: data.skip_message.try_into().ok()?,
+                message: data.message.clone(),
+                filtered_message: data.filtered_message.clone(),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        BServerboundPacket::SPacketViolationWarning(data) => {
+            let p = puffkin_protocol::bedrock::server::SPacketViolationWarning {
+                violation_type: VarInt(data.violation_type),
+                violation_severity: VarInt(data.violation_severity),
+                violation_packet_id: VarInt(data.violation_packet_id),
+                violation_context: data.violation_context.clone(),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        BServerboundPacket::SPlayerHotbar(data) => {
+            let p = puffkin_protocol::bedrock::server::SPlayerHotbar {
+                selected_slot: puffkin_protocol::codec::var_uint::VarUInt(
+                    data.selected_slot.try_into().ok()?,
+                ),
+                container_id: data.container_id.try_into().ok()?,
+                should_select_slot: data.should_select_slot.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        BServerboundPacket::SRequestChunkRadius(data) => {
+            let p = puffkin_protocol::bedrock::server::SRequestChunkRadius {
+                chunk_radius: VarInt(data.chunk_radius),
+                max_chunk_radius: data.max_chunk_radius.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        BServerboundPacket::SRequestNetworkSettings(data) => {
+            let p = puffkin_protocol::bedrock::server::SRequestNetworkSettings {
+                client_network_version: data.client_network_version.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        BServerboundPacket::SResourcePackChunkRequest(data) => {
+            let p = puffkin_protocol::bedrock::server::SResourcePackChunkRequest {
+                pack_id: data.pack_id.clone(),
+                chunk_index: data.chunk_index.try_into().ok()?,
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        BServerboundPacket::SSetLocalPlayerAsInitialized(data) => {
+            let p = puffkin_protocol::bedrock::server::SSetLocalPlayerAsInitialized {
+                player_id: puffkin_protocol::codec::var_ulong::VarULong(
+                    data.player_id.try_into().ok()?,
+                ),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        BServerboundPacket::SSetPlayerInventoryOptions(data) => {
+            let p = puffkin_protocol::bedrock::server::SSetPlayerInventoryOptions {
+                left_inventory_tab: VarInt(data.left_inventory_tab),
+                right_inventory_tab: VarInt(data.right_inventory_tab),
+                filtering: data.filtering.try_into().ok()?,
+                layout_inv: VarInt(data.layout_inv),
+                layout_craft: VarInt(data.layout_craft),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        BServerboundPacket::SStonecutterSetRecipe(data) => {
+            let p = puffkin_protocol::bedrock::server::SStonecutterSetRecipe {
+                container_id: data.container_id.try_into().ok()?,
+                recipe_index: VarInt(data.recipe_index),
+            };
+            let mut buf = Vec::new();
+            puffkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).ok()?;
+            Some(buf.into())
+        }
+        _ => None,
+    }
+}
+
+#[must_use]
+pub fn deserialize_bedrock_clientbound_packet(
+    id: i32,
+    mut payload: &[u8],
+) -> Option<BClientboundPacket> {
+    match id {
+        id if id == <puffkin_protocol::bedrock::client::CBlockEvent as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CBlockEvent as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CBossEvent as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CBossEvent as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CChunkRadiusUpdated as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CChunkRadiusUpdated as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CContainerOpen as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CContainerOpen as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CContainerSetData as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CContainerSetData as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CDisconnect as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CDisconnect as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CLevelEvent as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CLevelEvent as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CMobEffect as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CMobEffect as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CModalFormRequest as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CModalFormRequest as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CMoveActorAbsolute as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CMoveActorAbsolute as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CMoveActorDelta as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CMoveActorDelta as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CMovePlayer as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CMovePlayer as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CNetworkSettings as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CNetworkSettings as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::COpenSign as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::COpenSign as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CPlayerHotbar as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CPlayerHotbar as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CRemoveActor as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CRemoveActor as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CRemoveObjective as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CRemoveObjective as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CSetActorMotion as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CSetActorMotion as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CSetDifficulty as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CSetDifficulty as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CSetDisplayObjective as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CSetDisplayObjective as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CSetHealth as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CSetHealth as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CSetTime as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CSetTime as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CShowCredits as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CShowCredits as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CStonecutterSetRecipe as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CStonecutterSetRecipe as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CTakeItemActor as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CTakeItemActor as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CTransfer as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CTransfer as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        id if id == <puffkin_protocol::bedrock::client::CUpdateBlock as puffkin_protocol::Packet>::PACKET_ID as i32 => {
+            let p = <puffkin_protocol::bedrock::client::CUpdateBlock as puffkin_protocol::BServerPacket>::read(&mut payload).ok()?;
+            payload.is_empty().then(|| p.to_wit())
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+pub fn bedrock_clientbound_samples() -> Vec<BClientboundPacket> {
+    vec![
+        // CBlockEvent => 26u16;
+        BClientboundPacket::CBlockEvent(crate::puffkin::plugin::bedrock_packets::CBlockEvent {
+            block_position: (1 as _, 1 as _, -1 as _),
+            event_type: 2 as _,
+            event_value: 3 as _,
+        }),
+        // CBossEvent => 74u16;
+        BClientboundPacket::CBossEvent(crate::puffkin::plugin::bedrock_packets::CBossEvent {
+            boss_entity_id: 1 as _,
+            event_type: 2 as _,
+            title: "minecraft:value_3".to_string(),
+            filtered_title: "minecraft:value_4".to_string(),
+            health_percentage: 1.0 / 5.0,
+            color: 6 as _,
+            overlay: 7 as _,
+        }),
+        // CChunkRadiusUpdated => 70u16;
+        BClientboundPacket::CChunkRadiusUpdated(
+            crate::puffkin::plugin::bedrock_packets::CChunkRadiusUpdated {
+                chunk_radius: 1 as _,
+            },
+        ),
+        // CContainerOpen => 46u16;
+        BClientboundPacket::CContainerOpen(
+            crate::puffkin::plugin::bedrock_packets::CContainerOpen {
+                container_id: 1 as _,
+                container_type: 2 as _,
+                position: (3 as _, 3 as _, -1 as _),
+                target_entity_id: 4 as _,
+            },
+        ),
+        // CContainerSetData => 51u16;
+        BClientboundPacket::CContainerSetData(
+            crate::puffkin::plugin::bedrock_packets::CContainerSetData {
+                container_id: 1 as _,
+                id: 2 as _,
+                value: 3 as _,
+            },
+        ),
+        // CDisconnect => 5u16;
+        BClientboundPacket::CDisconnect(crate::puffkin::plugin::bedrock_packets::CDisconnect {
+            reason: 1 as _,
+            skip_message: true,
+            message: "minecraft:value_3".to_string(),
+            filtered_message: "minecraft:value_4".to_string(),
+        }),
+        // CLevelEvent => 25u16;
+        BClientboundPacket::CLevelEvent(crate::puffkin::plugin::bedrock_packets::CLevelEvent {
+            event_id: 1 as _,
+            position: (2 as _, 2 as _, -1 as _),
+            data: 3 as _,
+        }),
+        // CMobEffect => 28u16;
+        BClientboundPacket::CMobEffect(crate::puffkin::plugin::bedrock_packets::CMobEffect {
+            target_runtime_id: 1 as _,
+            event_id: 2 as _,
+            effect_id: 3 as _,
+            effect_amplifier: 4 as _,
+            show_particles: false,
+            effect_duration_ticks: 6 as _,
+            tick: 7 as _,
+            ambient: true,
+        }),
+        // CModalFormRequest => 100u16;
+        BClientboundPacket::CModalFormRequest(
+            crate::puffkin::plugin::bedrock_packets::CModalFormRequest {
+                form_id: 1 as _,
+                form_ui_json: "minecraft:value_2".to_string(),
+            },
+        ),
+        // CMoveActorAbsolute => 18u16;
+        BClientboundPacket::CMoveActorAbsolute(
+            crate::puffkin::plugin::bedrock_packets::CMoveActorAbsolute {
+                actor_runtime_id: 1 as _,
+                header: 2 as _,
+                position: (3 as _, 3 as _, -1 as _),
+                rotation_x: 4 as _,
+                rotation_y: 5 as _,
+                rotation_y_head: 6 as _,
+            },
+        ),
+        // CMoveActorDelta => 111u16;
+        BClientboundPacket::CMoveActorDelta(
+            crate::puffkin::plugin::bedrock_packets::CMoveActorDelta {
+                entity_runtime_id: 1 as _,
+                flags: 2 as _,
+                x: 1.0 / 3.0,
+                y: 1.0 / 4.0,
+                z: 1.0 / 5.0,
+                pitch: 6 as _,
+                yaw: 7 as _,
+                head_yaw: 8 as _,
+                tick: 9 as _,
+            },
+        ),
+        // CMovePlayer => 19u16;
+        BClientboundPacket::CMovePlayer(crate::puffkin::plugin::bedrock_packets::CMovePlayer {
+            player_runtime_id: 1 as _,
+            position: (2 as _, 2 as _, -1 as _),
+            pitch: 1.0 / 3.0,
+            yaw: 1.0 / 4.0,
+            head_yaw: 1.0 / 5.0,
+            mode: 6 as _,
+            on_ground: false,
+            riding_runtime_id: 8 as _,
+            teleport_cause: 9 as _,
+            teleport_source_entity_type: 10 as _,
+            tick: 11 as _,
+        }),
+        // CNetworkSettings => 143u16;
+        BClientboundPacket::CNetworkSettings(
+            crate::puffkin::plugin::bedrock_packets::CNetworkSettings {
+                compression_threshold: 1 as _,
+                compression_algorithm: 2 as _,
+                client_throttle_enabled: false,
+                client_throttle_threshold: 4 as _,
+                client_throttle_scalar: 1.0 / 5.0,
+                sctp_recovery_profile: 6 as _,
+            },
+        ),
+        // COpenSign => 303u16;
+        BClientboundPacket::COpenSign(crate::puffkin::plugin::bedrock_packets::COpenSign {
+            position: (1 as _, 1 as _, -1 as _),
+            front_side: true,
+        }),
+        // CPlayerHotbar => 48u16;
+        BClientboundPacket::CPlayerHotbar(crate::puffkin::plugin::bedrock_packets::CPlayerHotbar {
+            selected_slot: 1 as _,
+            container_id: 2 as _,
+            should_select_slot: false,
+        }),
+        // CRemoveActor => 14u16;
+        BClientboundPacket::CRemoveActor(crate::puffkin::plugin::bedrock_packets::CRemoveActor {
+            target_actor_id: 1 as _,
+        }),
+        // CRemoveObjective => 106u16;
+        BClientboundPacket::CRemoveObjective(
+            crate::puffkin::plugin::bedrock_packets::CRemoveObjective {
+                objective_name: "minecraft:value_1".to_string(),
+            },
+        ),
+        // CSetActorMotion => 40u16;
+        BClientboundPacket::CSetActorMotion(
+            crate::puffkin::plugin::bedrock_packets::CSetActorMotion {
+                target_runtime_id: 1 as _,
+                motion: (2 as _, 2 as _, -1 as _),
+                tick: 3 as _,
+            },
+        ),
+        // CSetDifficulty => 60u16;
+        BClientboundPacket::CSetDifficulty(
+            crate::puffkin::plugin::bedrock_packets::CSetDifficulty { difficulty: 1 as _ },
+        ),
+        // CSetDisplayObjective => 107u16;
+        BClientboundPacket::CSetDisplayObjective(
+            crate::puffkin::plugin::bedrock_packets::CSetDisplayObjective {
+                display_slot_name: "minecraft:value_1".to_string(),
+                objective_name: "minecraft:value_2".to_string(),
+                objective_display_name: "minecraft:value_3".to_string(),
+                criteria_name: "minecraft:value_4".to_string(),
+                sort_order: 5 as _,
+            },
+        ),
+        // CSetHealth => 42u16;
+        BClientboundPacket::CSetHealth(crate::puffkin::plugin::bedrock_packets::CSetHealth {
+            health: 1 as _,
+        }),
+        // CSetTime => 10u16;
+        BClientboundPacket::CSetTime(crate::puffkin::plugin::bedrock_packets::CSetTime {
+            time: 1 as _,
+        }),
+        // CShowCredits => 75u16;
+        BClientboundPacket::CShowCredits(crate::puffkin::plugin::bedrock_packets::CShowCredits {
+            player_runtime_id: 1 as _,
+            credits_state: 2 as _,
+        }),
+        // CStonecutterSetRecipe => 333u16;
+        BClientboundPacket::CStonecutterSetRecipe(
+            crate::puffkin::plugin::bedrock_packets::CStonecutterSetRecipe {
+                player_unique_id: 1 as _,
+                container_id: 2 as _,
+                recipe_index: 3 as _,
+            },
+        ),
+        // CTakeItemActor => 17u16;
+        BClientboundPacket::CTakeItemActor(
+            crate::puffkin::plugin::bedrock_packets::CTakeItemActor {
+                item_runtime_id: 1 as _,
+                actor_runtime_id: 2 as _,
+            },
+        ),
+        // CTransfer => 85u16;
+        BClientboundPacket::CTransfer(crate::puffkin::plugin::bedrock_packets::CTransfer {
+            server_address: "minecraft:value_1".to_string(),
+            server_port: 2 as _,
+            reload_world: false,
+        }),
+        // CUpdateBlock => 21u16;
+        BClientboundPacket::CUpdateBlock(crate::puffkin::plugin::bedrock_packets::CUpdateBlock {
+            block_position: (1 as _, 1 as _, -1 as _),
+            block_runtime_id: 2 as _,
+            flags: 3 as _,
+            layer: 4 as _,
+        }),
+    ]
+}
+
+#[cfg(test)]
+pub fn bedrock_serverbound_samples() -> Vec<BServerboundPacket> {
+    vec![
+        // SBlockPickRequest => 34u16;
+        BServerboundPacket::SBlockPickRequest(
+            crate::puffkin::plugin::bedrock_packets::SBlockPickRequest {
+                position: (1 as _, 1 as _, -1 as _),
+                with_data: true,
+                max_slots: 3 as _,
+            },
+        ),
+        // SClientCacheStatus => 129u16;
+        BServerboundPacket::SClientCacheStatus(
+            crate::puffkin::plugin::bedrock_packets::SClientCacheStatus {
+                is_cache_supported: false,
+            },
+        ),
+        // SContainerClose => 47u16;
+        BServerboundPacket::SContainerClose(
+            crate::puffkin::plugin::bedrock_packets::SContainerClose {
+                container_id: 1 as _,
+                container_type: 2 as _,
+                server_initiated_close: false,
+            },
+        ),
+        // SCursorItemDrag => 358u16;
+        BServerboundPacket::SCursorItemDrag(
+            crate::puffkin::plugin::bedrock_packets::SCursorItemDrag { state: 1 as _ },
+        ),
+        // SDisconnect => 5u16;
+        BServerboundPacket::SDisconnect(crate::puffkin::plugin::bedrock_packets::SDisconnect {
+            reason: 1 as _,
+            skip_message: true,
+            message: "minecraft:value_3".to_string(),
+            filtered_message: "minecraft:value_4".to_string(),
+        }),
+        // SPacketViolationWarning => 156u16;
+        BServerboundPacket::SPacketViolationWarning(
+            crate::puffkin::plugin::bedrock_packets::SPacketViolationWarning {
+                violation_type: 1 as _,
+                violation_severity: 2 as _,
+                violation_packet_id: 3 as _,
+                violation_context: "minecraft:value_4".to_string(),
+            },
+        ),
+        // SPlayerHotbar => 48u16;
+        BServerboundPacket::SPlayerHotbar(crate::puffkin::plugin::bedrock_packets::SPlayerHotbar {
+            selected_slot: 1 as _,
+            container_id: 2 as _,
+            should_select_slot: false,
+        }),
+        // SRequestChunkRadius => 69u16;
+        BServerboundPacket::SRequestChunkRadius(
+            crate::puffkin::plugin::bedrock_packets::SRequestChunkRadius {
+                chunk_radius: 1 as _,
+                max_chunk_radius: 2 as _,
+            },
+        ),
+        // SRequestNetworkSettings => 193u16;
+        BServerboundPacket::SRequestNetworkSettings(
+            crate::puffkin::plugin::bedrock_packets::SRequestNetworkSettings {
+                client_network_version: 1 as _,
+            },
+        ),
+        // SResourcePackChunkRequest => 84u16;
+        BServerboundPacket::SResourcePackChunkRequest(
+            crate::puffkin::plugin::bedrock_packets::SResourcePackChunkRequest {
+                pack_id: "minecraft:value_1".to_string(),
+                chunk_index: 2 as _,
+            },
+        ),
+        // SSetLocalPlayerAsInitialized => 113u16;
+        BServerboundPacket::SSetLocalPlayerAsInitialized(
+            crate::puffkin::plugin::bedrock_packets::SSetLocalPlayerAsInitialized {
+                player_id: 1 as _,
+            },
+        ),
+        // SSetPlayerInventoryOptions => 307u16;
+        BServerboundPacket::SSetPlayerInventoryOptions(
+            crate::puffkin::plugin::bedrock_packets::SSetPlayerInventoryOptions {
+                left_inventory_tab: 1 as _,
+                right_inventory_tab: 2 as _,
+                filtering: false,
+                layout_inv: 4 as _,
+                layout_craft: 5 as _,
+            },
+        ),
+        // SStonecutterSetRecipe => 332u16;
+        BServerboundPacket::SStonecutterSetRecipe(
+            crate::puffkin::plugin::bedrock_packets::SStonecutterSetRecipe {
+                container_id: 1 as _,
+                recipe_index: 2 as _,
+            },
+        ),
+    ]
 }
 
 pub trait ToWitClientboundBedrock {

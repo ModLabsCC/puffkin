@@ -4,11 +4,11 @@ use puffkin_macros::packet;
 
 use crate::{
     codec::{var_int::VarInt, var_ulong::VarULong},
-    serial::PacketWrite,
+    serial::{PacketRead, PacketWrite},
 };
 
 /// Sent by the server to add, modify, or remove potion/status effects on an entity.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(28)]
 pub struct CMobEffect {
     /// Runtime entity ID of the target actor.

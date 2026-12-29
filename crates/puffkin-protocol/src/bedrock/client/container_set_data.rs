@@ -2,10 +2,13 @@
 
 use puffkin_macros::packet;
 
-use crate::{codec::var_int::VarInt, serial::PacketWrite};
+use crate::{
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Sent by the server to update container property data (e.g. furnace burn/cook progress or brewing stand timers).
-#[derive(PacketWrite, Debug)]
+#[derive(PacketRead, PacketWrite, Debug)]
 #[packet(51)]
 pub struct CContainerSetData {
     /// Window ID assigned to the open container session.

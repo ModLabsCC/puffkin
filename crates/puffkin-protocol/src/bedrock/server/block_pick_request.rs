@@ -3,10 +3,10 @@
 use puffkin_macros::packet;
 use puffkin_util::math::position::BlockPos;
 
-use crate::serial::PacketRead;
+use crate::serial::{PacketRead, PacketWrite};
 
 /// Sent by the client when picking a targeted block (middle-click / pick block action).
-#[derive(Debug, PacketRead)]
+#[derive(Debug, PacketRead, PacketWrite)]
 #[packet(34)]
 pub struct SBlockPickRequest {
     /// World position coordinates of the targeted block.

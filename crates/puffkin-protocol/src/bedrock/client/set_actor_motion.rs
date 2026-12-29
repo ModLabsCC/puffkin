@@ -3,10 +3,13 @@
 use puffkin_macros::packet;
 use puffkin_util::math::vector3::Vector3;
 
-use crate::{codec::var_ulong::VarULong, serial::PacketWrite};
+use crate::{
+    codec::var_ulong::VarULong,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Sent by the server to set the movement velocity of an entity (e.g. knockback or explosion velocity).
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(40)]
 pub struct CSetActorMotion {
     /// Runtime entity ID of the target actor.

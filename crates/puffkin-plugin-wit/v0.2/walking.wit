@@ -1,0 +1,42 @@
+/// Lets mannequins walk with the path finding of mobs, also those that only players see.
+@since(version = 0.2.1)
+interface walking {
+    use common.{position};
+    use %world.{entity};
+
+    /// How a way ended
+    enum walk-end {
+        /// It is there
+        arrived,
+        /// No way leads there. It went as close as it could
+        blocked,
+        /// It got something else to do, or it is gone, or the one it followed is
+        stopped,
+    }
+
+    /// A circle that it does not leave. It does not swim there either.
+    record walk-area {
+        center: position,
+        radius: f64,
+    }
+
+    record walk-options {
+        /// 1 is the speed of a player who walks.
+        speed: f64,
+        /// Whether it stands still until `set-paused` lets it go.
+        paused: bool,
+        area: option<walk-area>,
+    }
+
+    /// Lets it walk to a place and returns when it does not walk there any more. It stands still
+    /// while no player sees it. Fails if the entity is no mannequin.
+    walk-to: async func(entity: borrow<entity>, destination: position, options: walk-options) -> result<walk-end, string>;
+
+    /// Lets it walk behind another entity until something stops it, and stay this many blocks away.
+    follow: async func(entity: borrow<entity>, followed: borrow<entity>, distance: f64, options: walk-options) -> result<walk-end, string>;
+
+    /// Lets it stand still or go on with what it did.
+    set-paused: func(entity: borrow<entity>, paused: bool);
+
+    stop: func(entity: borrow<entity>);
+}

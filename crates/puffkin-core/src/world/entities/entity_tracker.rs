@@ -3,7 +3,7 @@ use std::sync::atomic::{
     AtomicBool, AtomicU32, AtomicU64,
     Ordering::{self, Acquire, Relaxed, Release},
 };
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, Weak};
 
 use bytes::{BufMut, Bytes};
 use crossbeam::atomic::AtomicCell;
@@ -17,10 +17,11 @@ use puffkin_protocol::bedrock::client::move_actor_delta::{
     MOVE_ACTOR_DELTA_FLAG_HAS_PITCH, MOVE_ACTOR_DELTA_FLAG_HAS_X, MOVE_ACTOR_DELTA_FLAG_HAS_Y,
     MOVE_ACTOR_DELTA_FLAG_HAS_YAW, MOVE_ACTOR_DELTA_FLAG_HAS_Z, MOVE_ACTOR_DELTA_FLAG_ON_GROUND,
 };
+use puffkin_protocol::bedrock::client::move_player::CMovePlayer;
 use puffkin_protocol::bedrock::client::player_list::CPlayerList;
 use puffkin_protocol::bedrock::client::remove_actor::CRemoveActor;
 use puffkin_protocol::bedrock::client::set_actor_data::{
-    CSetActorData, PropertySyncData, SyncedActorDataList,
+    CSetActorData, MetadataValue, PropertySyncData, SyncedActorDataList, entity_data_key,
 };
 use puffkin_protocol::bedrock::client::{CPrimitiveShapes, CSetActorMotion, PrimitiveShape};
 use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
@@ -45,9 +46,11 @@ use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use uuid::Uuid;
 
-use crate::entity::decoration::item_frame::ItemFrameEntity;
-use crate::entity::player::Player;
-use crate::entity::{Entity, EntityBase};
+use crate::entity::decoration::{
+    display::TextDisplayEntity, item_frame::ItemFrameEntity, mannequin::MannequinEntity,
+};
+use crate::entity::player::{Player, entity_texts::EntityTexts};
+use crate::entity::{Entity, EntityBase, shown_seat_on};
 use crate::net::ClientPlatform;
 use crate::net::bedrock::{BedrockClient, custom_items::KnownItems};
 use crate::net::java::JavaClient;
@@ -57,6 +60,12 @@ use crate::world::chunker::get_view_distance;
 
 /// Vanilla `ServerEntity.sendChanges`: framed maps are synced every 10 tracker ticks.
 const ITEM_FRAME_MAP_UPDATE_INTERVAL: u32 = 10;
+/// Ticks between two looks of an entity at its viewers.
+const LOOK_INTERVAL: u32 = 2;
+/// Bedrock clients let a mannequin glide to its place unless it is further away.
+const BEDROCK_TELEPORT_DISTANCE_SQUARED: f64 = 64.0;
+/// Ends the list of entity data.
+const METADATA_END: u8 = 255;
 /// Entities whose changes one thread sends at once.
 const SENT_TOGETHER: usize = 64;
 
@@ -269,6 +278,9 @@ impl PendingActorData {
 struct TrackingViewer {
     bedrock_spawn_queued: AtomicBool,
     forgotten: AtomicBool,
+    /// Packed yaw and pitch with which the entity looks at this player, see
+    /// [`Entity::look_range`].
+    looks_at: AtomicCell<Option<[u8; 2]>>,
     player: Arc<Player>,
 }
 
@@ -291,6 +303,15 @@ pub struct TrackedEntity {
     bedrock_pos: AtomicCell<Vector3<f64>>,
     /// Packed pitch, yaw, head yaw.
     bedrock_rot: AtomicCell<[u8; 3]>,
+    /// The entity that this one rides on the screens, see [`World::show_riding`].
+    shown_vehicle: OnceLock<Weak<dyn EntityBase>>,
+}
+
+/// Whether the entity turned since the last time that the viewers were told.
+fn has_turned(entity: &Entity) -> bool {
+    pack_degrees(entity.yaw.load()) != entity.last_sent_yaw.load(Relaxed)
+        || pack_degrees(entity.pitch.load()) != entity.last_sent_pitch.load(Relaxed)
+        || pack_degrees(entity.head_yaw.load()) != entity.last_sent_head_yaw.load(Relaxed)
 }
 
 impl TrackedEntity {
@@ -336,7 +357,19 @@ impl TrackedEntity {
             was_riding: AtomicBool::new(false),
             bedrock_pos: AtomicCell::new(bedrock_pos),
             bedrock_rot: AtomicCell::new([pitch, yaw, head_yaw].map(pack_degrees)),
+            shown_vehicle: OnceLock::new(),
         }
+    }
+
+    fn shown_vehicle(&self) -> Option<Arc<dyn EntityBase>> {
+        self.shown_vehicle.get()?.upgrade()
+    }
+
+    /// The tracker of the entity that this one rides on the screens.
+    fn tracked_shown_vehicle(&self) -> Option<Arc<Self>> {
+        let vehicle = self.shown_vehicle()?;
+        let world = self.entity.get_entity().world.load();
+        (world.entity_tracker).get_tracked_entity(vehicle.get_entity().entity_id)
     }
 
     #[must_use]
@@ -364,6 +397,11 @@ impl TrackedEntity {
     /// Vanilla `ServerEntity.sendChanges`. Non-player entities only.
     pub fn send_changes(&self, world: &World) {
         let entity = self.entity.get_entity();
+        let look_range = entity.look_range.load();
+        let is_walking = look_range > 0.0
+            && (self.entity.cast_any().downcast_ref::<MannequinEntity>())
+                .is_some_and(MannequinEntity::is_walking);
+        let mut turned = has_turned(entity);
         if let Some(display) = self.entity.get_display() {
             display.tick_bedrock_place(self.has_bedrock_watchers());
         }
@@ -386,7 +424,7 @@ impl TrackedEntity {
             let rot_changed = yaw != entity.last_sent_yaw.load(Relaxed)
                 || pitch != entity.last_sent_pitch.load(Relaxed);
 
-            if self.entity.is_passenger() {
+            if self.entity.is_passenger() || self.shown_vehicle.get().is_some() {
                 if rot_changed {
                     self.send_move(entity, MoveSync::Rot, yaw, pitch, world);
                     entity.last_sent_yaw.store(yaw, Relaxed);
@@ -413,6 +451,7 @@ impl TrackedEntity {
                     if sync.sends_position() {
                         entity.last_sent_pos.store(pos);
                     }
+                    turned |= sync.sends_rotation();
                     if sync.sends_rotation() {
                         entity.last_sent_yaw.store(yaw, Relaxed);
                         entity.last_sent_pitch.store(pitch, Relaxed);
@@ -434,6 +473,58 @@ impl TrackedEntity {
         if head_yaw != entity.last_sent_head_yaw.load(Relaxed) {
             self.send_to_tracking_players(&CHeadRot::new(VarInt(self.entity_id), head_yaw), world);
             entity.last_sent_head_yaw.store(head_yaw, Relaxed);
+        }
+
+        if look_range > 0.0 && (turned || tick.is_multiple_of(LOOK_INTERVAL)) {
+            let range = if is_walking { 0.0 } else { look_range };
+            self.look_at_viewers(entity, range, turned);
+        }
+    }
+
+    /// Turns the entity to each viewer nearby, on the screen of this viewer only.
+    fn look_at_viewers(&self, entity: &Entity, range: f64, turned: bool) {
+        let eyes = self.entity.get_eye_pos();
+        let seen_by = self.seen_by.read().unwrap_or_else(PoisonError::into_inner);
+        for viewer in seen_by.values() {
+            let offset = viewer.player.eye_position() - eyes;
+            let looks_at = (offset.length_squared() <= range * range).then(|| {
+                let (yaw, pitch) = offset.look_rotation();
+                [pack_degrees(yaw), pack_degrees(pitch)]
+            });
+            if viewer.looks_at.swap(looks_at) == looks_at && !(turned && looks_at.is_some()) {
+                continue;
+            }
+            let own = [entity.yaw.load(), entity.pitch.load()].map(pack_degrees);
+            let [yaw, pitch] = looks_at.unwrap_or(own);
+            let head_yaw = looks_at.map_or_else(|| pack_degrees(entity.head_yaw.load()), |_| yaw);
+            self.send_rotation(&viewer.player, [yaw, pitch, head_yaw]);
+        }
+    }
+
+    fn send_rotation(&self, player: &Player, [yaw, pitch, head_yaw]: [u8; 3]) {
+        let id = VarInt(self.entity_id);
+        match player.client.as_ref() {
+            ClientPlatform::Java(_) => {
+                let on_ground = self.entity.get_entity().on_ground.load(Relaxed);
+                player.try_send_client_packet(&CUpdateEntityRot::new(id, yaw, pitch, on_ground));
+                player.try_send_client_packet(&CHeadRot::new(id, head_yaw));
+            }
+            ClientPlatform::Bedrock(client)
+                if self.entity.get_entity().entity_type == &EntityType::MANNEQUIN =>
+            {
+                let packet = self.bedrock_player_move([pitch, yaw, head_yaw], false);
+                client.try_enqueue_client_packet(&packet);
+            }
+            ClientPlatform::Bedrock(client) => {
+                let flags = MOVE_ACTOR_DELTA_FLAG_HAS_PITCH
+                    | MOVE_ACTOR_DELTA_FLAG_HAS_YAW
+                    | MOVE_ACTOR_DELTA_FLAG_HAS_HEAD_YAW;
+                let id = VarULong(self.entity_id as u64);
+                client.try_enqueue_client_packet(&CMoveActorDelta::new(
+                    id, flags, 0.0, 0.0, 0.0, pitch, yaw, head_yaw,
+                ));
+            }
+            ClientPlatform::SimulatedPlayer(_) => {}
         }
     }
 
@@ -673,6 +764,11 @@ impl TrackedEntity {
         if !self.has_bedrock_watchers() {
             return;
         }
+        if entity.entity_type == &EntityType::MANNEQUIN {
+            let is_far = (pos - last_pos).length_squared() > BEDROCK_TELEPORT_DISTANCE_SQUARED;
+            self.send_to_tracking_players_bedrock(&self.bedrock_player_move(rot, is_far), world);
+            return;
+        }
         if entity.on_ground.load(Relaxed) {
             flags |= MOVE_ACTOR_DELTA_FLAG_ON_GROUND;
         }
@@ -694,6 +790,30 @@ impl TrackedEntity {
         );
     }
 
+    /// Bedrock clients move players only with this packet.
+    fn bedrock_player_move(&self, [pitch, yaw, head_yaw]: [u8; 3], teleports: bool) -> CMovePlayer {
+        let mode = if teleports {
+            CMovePlayer::MODE_TELEPORT
+        } else {
+            CMovePlayer::MODE_NORMAL
+        };
+        // Vanilla `Mth.unpackDegrees`
+        let degrees = |packed: u8| f32::from(packed as i8) * 360.0 / 256.0;
+        CMovePlayer::new(
+            VarULong(self.entity_id as u64),
+            self.entity.bedrock_pos().to_f32_lossy(),
+            degrees(pitch),
+            degrees(yaw),
+            degrees(head_yaw),
+            mode,
+            self.entity.get_entity().on_ground.load(Relaxed),
+            VarULong(0),
+            0,
+            0,
+            VarULong(0),
+        )
+    }
+
     fn collect_indirect_passengers(
         entity: &Arc<dyn EntityBase>,
         result: &mut Vec<Arc<dyn EntityBase>>,
@@ -708,6 +828,9 @@ impl TrackedEntity {
 
     #[must_use]
     pub fn get_effective_range(&self) -> u32 {
+        if let Some(vehicle) = self.tracked_shown_vehicle() {
+            return vehicle.get_effective_range();
+        }
         let mut effective_range = self.tracking_range;
         let mut passengers = Vec::new();
         Self::collect_indirect_passengers(&self.entity, &mut passengers);
@@ -725,6 +848,10 @@ impl TrackedEntity {
             && self.entity.get_player().is_none_or(|target_player| {
                 player.gamemode.load() == GameMode::Spectator
                     || target_player.gamemode.load() != GameMode::Spectator
+            })
+            // It would stay in the air without the entity that it rides
+            && self.tracked_shown_vehicle().is_none_or(|vehicle| {
+                vehicle.entity_id == player.entity_id() || vehicle.broadcast_to_player(player)
             })
     }
 
@@ -1076,6 +1203,9 @@ impl TrackedEntity {
                 enqueue(packet_data);
             }
         }
+        if let Some(data) = self.own_texts(player, Vec::new()) {
+            enqueue(data);
+        }
 
         if let Some(living) = self.entity.get_living_entity() {
             match player.client.as_ref() {
@@ -1129,7 +1259,7 @@ impl TrackedEntity {
 
         let entity = self.entity.get_entity();
         self.send_pairing_passengers(viewer, entity);
-        if let Some(vehicle) = entity.get_vehicle() {
+        if let Some(vehicle) = entity.get_vehicle().or_else(|| self.shown_vehicle()) {
             self.send_pairing_passengers(viewer, vehicle.get_entity());
         }
     }
@@ -1161,10 +1291,7 @@ impl TrackedEntity {
                 let Ok(passengers) = vehicle.passengers.try_lock() else {
                     return;
                 };
-                let ids: Vec<_> = passengers
-                    .iter()
-                    .map(|p| VarInt(p.get_entity().entity_id))
-                    .collect();
+                let ids = vehicle.shown_passenger_ids(&passengers);
                 if !ids.is_empty()
                     && (!rider_side || ids.contains(&VarInt(self.entity_id)))
                     && let Ok(data) = client
@@ -1569,9 +1696,8 @@ impl TrackedEntity {
             return VarLong::read(&mut payload).is_ok_and(|id| id.0 == i64::from(self.entity_id));
         }
         if id == CAddPlayer::PACKET_ID {
-            return self.entity.get_player().is_some_and(|player| {
-                Uuid::read(&mut payload).is_ok_and(|uuid| uuid == player.gameprofile.id)
-            });
+            let entity = self.entity.get_entity().entity_uuid;
+            return Uuid::read(&mut payload).is_ok_and(|uuid| uuid == entity);
         }
         if id == CAddActor::PACKET_ID || id == CAddItemActor::PACKET_ID {
             return VarLong::read(&mut payload).is_ok_and(|id| id.0 == i64::from(self.entity_id));
@@ -1686,6 +1812,14 @@ impl TrackedEntity {
         }
     }
 
+    /// Removes the entity for the Bedrock viewers and spawns it anew.
+    pub(crate) fn pair_bedrock_viewers_again(&self) {
+        for viewer in self.bedrock_viewers() {
+            self.remove_player(&viewer.player);
+            self.add_pairing(&viewer.player);
+        }
+    }
+
     /// Only a client-side reset invalidates queued spawns. An ordered removal must
     /// preserve the spawn for any intervening entity events.
     pub fn forget_player(&self, player: &Player) {
@@ -1729,11 +1863,7 @@ impl TrackedEntity {
             return None;
         }
         // `Player::hide_player` may have run since the visibility check, and found no pairing.
-        if self
-            .entity
-            .get_player()
-            .is_some_and(|target| !player.can_see(&target.gameprofile.id))
-        {
+        if !player.can_see(&self.entity.get_entity().entity_uuid) {
             return None;
         }
         let Entry::Vacant(entry) = viewers.entry(player.gameprofile.id) else {
@@ -1742,6 +1872,7 @@ impl TrackedEntity {
         let viewer = Arc::new(TrackingViewer {
             bedrock_spawn_queued: AtomicBool::new(false),
             forgotten: AtomicBool::new(false),
+            looks_at: AtomicCell::new(None),
             player: player.clone(),
         });
         entry.insert(viewer.clone());
@@ -1773,6 +1904,137 @@ impl TrackedEntity {
             return;
         }
         world.broadcast_tracked(packet, seen_by.values().map(|viewer| &viewer.player));
+    }
+
+    /// Sends entity data to the viewers. Those with texts of their own keep them.
+    pub(crate) fn send_metadata(&self, packet: &CSetEntityMetadata, world: &World) {
+        let uuid = &self.entity.get_entity().entity_uuid;
+        let own: Vec<_> = {
+            let seen_by = self.seen_by.read().unwrap_or_else(PoisonError::into_inner);
+            seen_by
+                .values()
+                .filter_map(|viewer| {
+                    let own = viewer.player.own_entity_metadata(uuid)?;
+                    Some((viewer.player.clone(), own))
+                })
+                .collect()
+        };
+        if own.is_empty() {
+            self.send_to_tracking_players(packet, world);
+            return;
+        }
+        self.send_to_tracking_players_filtered(packet, world, |player| {
+            !own.iter()
+                .any(|(other, _)| std::ptr::eq(Arc::as_ptr(other), player))
+        });
+        for (player, texts) in own {
+            let entries = packet.metadata.strip_suffix(&[METADATA_END]);
+            let mut entries = entries.unwrap_or_default().to_vec();
+            entries.extend(texts);
+            entries.push(METADATA_END);
+            let packet = CSetEntityMetadata::new(packet.entity_id, entries.into());
+            player.try_send_client_packet(&packet);
+        }
+    }
+
+    /// Sends actor data to the Bedrock viewers, with the name that each of them sees.
+    pub(crate) fn send_actor_data(&self, actor_data: &SyncedActorDataList, world: &World) {
+        if !self.has_bedrock_watchers() {
+            return;
+        }
+        let actor_data = SyncedActorDataList(actor_data.0.clone());
+        let mut packet = Self::actor_data_packet(self.entity_id, actor_data);
+        let set_name = |packet: &mut CSetActorData, own: &EntityTexts| {
+            let name = self.entity.bedrock_name(own).unwrap_or_default();
+            (packet.actor_data).set(entity_data_key::NAME, MetadataValue::String(name));
+        };
+        let has_name = packet.actor_data.0.contains_key(&entity_data_key::NAME);
+        let own: Vec<_> = if has_name {
+            set_name(&mut packet, &EntityTexts::default());
+            let uuid = &self.entity.get_entity().entity_uuid;
+            let viewers = self.bedrock_viewers().into_iter();
+            viewers
+                .filter_map(|viewer| Some((viewer.player.own_entity_texts(uuid)?, viewer)))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if own.is_empty() {
+            self.send_to_tracking_players_bedrock(&packet, world);
+            return;
+        }
+        {
+            let seen_by = self.seen_by.read().unwrap_or_else(PoisonError::into_inner);
+            let others = seen_by
+                .values()
+                .filter(|viewer| !own.iter().any(|(_, other)| Arc::ptr_eq(viewer, other)))
+                .filter_map(|viewer| viewer.player.client.bedrock());
+            World::broadcast_bedrock_grouped(&packet, others);
+        };
+        for (texts, viewer) in own {
+            set_name(&mut packet, &texts);
+            if let Some(client) = viewer.player.client.bedrock() {
+                client.try_enqueue_client_packet(&packet);
+            }
+        }
+    }
+
+    pub(crate) fn actor_data_packet(id: i32, actor_data: SyncedActorDataList) -> CSetActorData {
+        CSetActorData {
+            target_runtime_id: VarULong(id as u64),
+            actor_data,
+            synced_properties: PropertySyncData {
+                int_entries_list: std::collections::HashMap::new(),
+                float_entries_list: std::collections::HashMap::new(),
+            },
+            tick: VarULong(0),
+        }
+    }
+
+    /// Sends a viewer entity data and then the texts that only this player sees.
+    pub(crate) fn send_own_texts(&self, player: &Player, entries: Vec<u8>) {
+        if !self.is_paired_with(player) {
+            return;
+        }
+        let Some(data) = self.own_texts(player, entries) else {
+            return;
+        };
+        match player.client.as_ref() {
+            ClientPlatform::Java(client) => client.try_enqueue_packet(data),
+            ClientPlatform::Bedrock(client) => {
+                client.try_enqueue_packet(data);
+                if let Some(text) = self.entity.cast_any().downcast_ref::<TextDisplayEntity>() {
+                    text.send_bedrock_shape(client);
+                }
+            }
+            ClientPlatform::SimulatedPlayer(_) => {}
+        }
+    }
+
+    /// The packet with `entries` and the texts that only `player` sees, or `None` without any.
+    fn own_texts(&self, player: &Player, mut entries: Vec<u8>) -> Option<Bytes> {
+        let uuid = &self.entity.get_entity().entity_uuid;
+        let own = player.own_entity_texts(uuid);
+        if own.is_none() && entries.is_empty() {
+            return None;
+        }
+        match player.client.as_ref() {
+            ClientPlatform::Java(client) => {
+                entries.extend(player.own_entity_metadata(uuid).unwrap_or_default());
+                entries.push(METADATA_END);
+                let packet = CSetEntityMetadata::new(self.entity_id.into(), entries.into());
+                client.serialize_packet(&packet).ok()
+            }
+            ClientPlatform::Bedrock(client) => {
+                let name = self.entity.bedrock_name(&own.unwrap_or_default());
+                let mut actor_data = SyncedActorDataList::new();
+                let name = MetadataValue::String(name.unwrap_or_default());
+                actor_data.set(entity_data_key::NAME, name);
+                let packet = Self::actor_data_packet(self.entity_id, actor_data);
+                client.serialize_packet(&packet).ok()
+            }
+            ClientPlatform::SimulatedPlayer(_) => None,
+        }
     }
 
     pub fn send_to_tracking_players_bedrock<P: BClientPacket + Sync>(
@@ -2022,6 +2284,8 @@ pub struct EntityTracker {
     version: AtomicU64,
     /// What `entity_map` had at a version, so that a tick without changes doesn't walk it.
     listed: Mutex<(u64, Arc<[Arc<TrackedEntity>]>)>,
+    /// The entities of [`World::show_riding`] by the ID of the one that they are on.
+    shown_riders: DashMap<i32, Vec<Arc<dyn EntityBase>>>,
 }
 
 impl Default for EntityTracker {
@@ -2037,6 +2301,87 @@ impl EntityTracker {
             entity_map: DashMap::new(),
             version: AtomicU64::new(0),
             listed: Mutex::default(),
+            shown_riders: DashMap::new(),
+        }
+    }
+
+    pub(crate) fn shown_rider_ids(&self, vehicle: i32) -> Vec<VarInt> {
+        self.shown_riders
+            .get(&vehicle)
+            .map_or_else(Vec::new, |riders| {
+                riders
+                    .iter()
+                    .map(|rider| VarInt(rider.get_entity().entity_id))
+                    .collect()
+            })
+    }
+
+    /// Lets a tracked entity ride another one of this world on the screens. It can only do so once.
+    pub(crate) fn add_shown_rider(
+        &self,
+        rider: &Arc<dyn EntityBase>,
+        vehicle: &Arc<dyn EntityBase>,
+    ) -> bool {
+        let is_new = self
+            .get_tracked_entity(rider.get_entity().entity_id)
+            .is_some_and(|tracked| (tracked.shown_vehicle.set(Arc::downgrade(vehicle))).is_ok());
+        if is_new {
+            let vehicle = vehicle.get_entity().entity_id;
+            self.shown_riders
+                .entry(vehicle)
+                .or_default()
+                .push(rider.clone());
+        }
+        is_new
+    }
+
+    /// What an entity of [`World::show_riding`] is on.
+    pub(crate) fn get_shown_vehicle(&self, rider: i32) -> Option<Arc<dyn EntityBase>> {
+        self.get_tracked_entity(rider)?.shown_vehicle()
+    }
+
+    fn remove_shown_rider(&self, rider: &TrackedEntity) {
+        let Some(vehicle) = rider.shown_vehicle() else {
+            return;
+        };
+        let vehicle = vehicle.get_entity().entity_id;
+        if let Some(mut riders) = self.shown_riders.get_mut(&vehicle) {
+            riders.retain(|known| known.get_entity().entity_id != rider.entity_id);
+        }
+        self.shown_riders
+            .remove_if(&vehicle, |_, riders| riders.is_empty());
+    }
+
+    /// Moves the entities of [`World::show_riding`] to those that they are on, also to another
+    /// world, and removes them once those are gone.
+    pub(crate) fn move_shown_riders(&self, world: &World) {
+        if self.shown_riders.is_empty() {
+            return;
+        }
+        let riders: Vec<_> = (self.shown_riders.iter())
+            .flat_map(|riders| riders.value().clone())
+            .collect();
+        for rider in riders {
+            let entity = rider.get_entity();
+            let vehicle = (self.get_shown_vehicle(entity.entity_id))
+                .filter(|vehicle| !vehicle.get_entity().is_removed());
+            let Some(vehicle) = vehicle else {
+                entity.remove();
+                continue;
+            };
+            let base = vehicle.get_entity();
+            let position = base.pos.load() + shown_seat_on(vehicle.as_ref(), rider.as_ref());
+            let destination = base.world.load_full();
+            if !std::ptr::eq(destination.as_ref(), world) {
+                let moved = world.move_shown_entity(entity, &destination, || {
+                    entity.set_pos(position);
+                });
+                if let Some(rider) = moved {
+                    destination.show_riding(&rider, &vehicle);
+                }
+            } else if entity.pos.load() != position {
+                entity.set_pos(position);
+            }
         }
     }
 
@@ -2074,6 +2419,7 @@ impl EntityTracker {
     fn untrack(&self, entity_id: i32) -> Option<Arc<TrackedEntity>> {
         let (_, tracked) = self.entity_map.remove(&entity_id)?;
         self.version.fetch_add(1, Release);
+        self.remove_shown_rider(&tracked);
         Some(tracked)
     }
 
@@ -2282,19 +2628,30 @@ impl EntityTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{HANG_TIMEOUT, java_sound_recipient, server};
+    use crate::test_support::{
+        HANG_TIMEOUT, java_sound_recipient, read_java_packets_through_marker, server,
+        world_in_dimension,
+    };
     use crate::{
+        entity::{
+            decoration::mannequin::walking::{Destination, WalkOrder},
+            player::entity_texts::EntityText,
+            r#type::{change_entity_data, load_entity},
+        },
         plugin::{BoxFuture, EventPriority, EventRwHandler, server::packet::PacketSentEvent},
         server::Server,
     };
     use puffkin_data::{
         data_component_impl::EquipmentSlot, dimension::Dimension, item::Item, item_stack::ItemStack,
     };
+    use puffkin_nbt::compound::NbtCompound;
     use puffkin_protocol::ServerPacket;
     use puffkin_protocol::java::{
         client::play::{CBundleDelimiter, CEntityStatus, CKeepAlive, CSpawnEntity},
         packet_decoder::TCPNetworkDecoder,
     };
+    use puffkin_protocol::ser::NetworkWriteExt;
+    use puffkin_util::{math::boundingbox::BoundingBox, text::TextComponent};
     use tokio::io::BufReader;
 
     // The writer emits event extras before processing a replacement pairing.
@@ -2305,6 +2662,329 @@ mod tests {
             let marker = client.serialize_packet(&CKeepAlive::new(71))?;
             assert!(tokio::time::timeout(HANG_TIMEOUT, client.wait_for_packet(marker)).await?);
         }
+        Ok(())
+    }
+
+    /// The packets with this ID that belong to `entity_id`, without the entity ID.
+    async fn packets_of(
+        viewer: &Player,
+        decoder: &mut TCPNetworkDecoder<BufReader<tokio::io::DuplexStream>>,
+        packet_id: i32,
+        entity_id: i32,
+    ) -> Result<Vec<Vec<u8>>, Box<dyn std::error::Error>> {
+        let client = viewer.client.java().ok_or("Expected a Java client")?;
+        assert!(client.try_send_packet(&CKeepAlive::new(73)));
+        let packets = read_java_packets_through_marker(decoder, CURRENT_MC_VERSION, 73).await?;
+        let mut found = Vec::new();
+        for packet in packets.iter().filter(|packet| packet.id == packet_id) {
+            let mut payload = packet.payload.as_ref();
+            if payload.get_var_int()?.0 == entity_id {
+                found.push(payload.to_vec());
+            }
+        }
+        Ok(found)
+    }
+
+    fn contains(data: &[u8], text: &str) -> bool {
+        (data.windows(text.len())).any(|window| window == text.as_bytes())
+    }
+
+    #[tokio::test]
+    async fn a_player_keeps_their_own_texts_of_an_entity() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (viewer, peer) = java_sound_recipient(&server, &world, "Viewer")?;
+        let (other, other_peer) = java_sound_recipient(&server, &world, "Other")?;
+        let mut peer = TCPNetworkDecoder::new(BufReader::new(peer));
+        let mut other_peer = TCPNetworkDecoder::new(BufReader::new(other_peer));
+        let metadata = CSetEntityMetadata::to_id(CURRENT_MC_VERSION);
+
+        let position = Vector3::new(0.0, 64.0, 0.0);
+        let base = Entity::new(world.clone(), position, &EntityType::MANNEQUIN);
+        let entity: Arc<dyn EntityBase> = MannequinEntity::new(base);
+        let base = entity.get_entity();
+        let id = base.entity_id;
+        base.set_custom_name(TextComponent::text("Guide"));
+        world.show_entity(&entity);
+        let tracked = (world.entity_tracker.get_tracked_entity(id)).ok_or("Not tracked")?;
+
+        // From the first moment
+        let own = |text: &'static str| Some(TextComponent::text(text));
+        assert!(viewer.set_entity_text(entity.as_ref(), EntityText::Name, own("Fremdenfuehrer")));
+        assert!(!viewer.set_entity_text(entity.as_ref(), EntityText::Display, own("No text")));
+        tracked.add_pairing(&viewer);
+        tracked.add_pairing(&other);
+        let sent = packets_of(&viewer, &mut peer, metadata, id).await?;
+        assert!(contains(
+            sent.last().ok_or("Nothing sent")?,
+            "Fremdenfuehrer"
+        ));
+        let sent = packets_of(&other, &mut other_peer, metadata, id).await?;
+        assert!(contains(sent.last().ok_or("Nothing sent")?, "Guide"));
+
+        // Also when everyone else sees another one
+        base.set_custom_name(TextComponent::text("Shop"));
+        tracked.send_changes(&world);
+        let sent = packets_of(&viewer, &mut peer, metadata, id).await?;
+        let last = sent.last().ok_or("Nothing sent")?;
+        assert!(last.ends_with(&[b"Fremdenfuehrer".as_slice(), &[METADATA_END]].concat()));
+        let sent = packets_of(&other, &mut other_peer, metadata, id).await?;
+        assert!(contains(&sent.concat(), "Shop") && !contains(&sent.concat(), "Fremden"));
+
+        // Until it is taken back
+        assert!(viewer.set_entity_text(entity.as_ref(), EntityText::Name, None));
+        let sent = packets_of(&viewer, &mut peer, metadata, id).await?;
+        assert_eq!(sent.len(), 1);
+        assert!(contains(&sent[0], "Shop"));
+        assert!(viewer.own_entity_texts(&base.entity_uuid).is_none());
+
+        // An entity that is gone leaves nothing behind
+        viewer.set_entity_text(entity.as_ref(), EntityText::Description, own("Below"));
+        viewer.hide_entity(entity.as_ref(), true);
+        assert!(!tracked.is_seen_by(&viewer.gameprofile.id));
+        base.remove();
+        assert!(viewer.own_entity_texts(&base.entity_uuid).is_none());
+        assert!(viewer.can_see(&base.entity_uuid));
+        assert!(world.get_shown_entity(id).is_none());
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_entity_looks_at_each_player_nearby() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (near, near_peer) = java_sound_recipient(&server, &world, "Near")?;
+        let (far, far_peer) = java_sound_recipient(&server, &world, "Far")?;
+        let mut near_peer = TCPNetworkDecoder::new(BufReader::new(near_peer));
+        let mut far_peer = TCPNetworkDecoder::new(BufReader::new(far_peer));
+        let head = CHeadRot::to_id(CURRENT_MC_VERSION);
+
+        let position = Vector3::new(0.0, 64.0, 0.0);
+        let base = Entity::new(world.clone(), position, &EntityType::MANNEQUIN);
+        let mannequin = MannequinEntity::new(base);
+        let entity: Arc<dyn EntityBase> = mannequin.clone();
+        let base = entity.get_entity();
+        base.look_range.store(8.0);
+        base.set_rotation(0.0, 0.0);
+        base.head_yaw.store(0.0);
+        world.show_entity(&entity);
+        let tracked =
+            (world.entity_tracker.get_tracked_entity(base.entity_id)).ok_or("Not tracked")?;
+        near.get_entity().set_pos(Vector3::new(-5.0, 64.0, 2.0));
+        far.get_entity().set_pos(Vector3::new(0.0, 64.0, 20.0));
+        tracked.add_pairing(&near);
+        tracked.add_pairing(&far);
+        let mut turns = async |ticks: u32| {
+            for _ in 0..ticks {
+                tracked.send_changes(&world);
+            }
+            let near = packets_of(&near, &mut near_peer, head, base.entity_id).await?;
+            let far = packets_of(&far, &mut far_peer, head, base.entity_id).await?;
+            Ok::<_, Box<dyn std::error::Error>>((near.concat(), far.concat()))
+        };
+        // The first one is that of the pairing
+        assert_eq!(turns(10).await?, (vec![0, 48], vec![0]));
+        assert_eq!(turns(10).await?, (vec![], vec![]));
+
+        // A turn for everyone does not turn it away from those that it looks at
+        base.set_rotation(180.0, 0.0);
+        base.head_yaw.store(180.0);
+        assert_eq!(turns(1).await?, (vec![128, 48], vec![128]));
+
+        // It looks ahead again when the player leaves
+        near.get_entity().set_pos(Vector3::new(-9.0, 64.0, 0.0));
+        assert_eq!(turns(2).await?, (vec![128], vec![]));
+        assert_eq!(base.yaw.load(), 180.0);
+
+        // Also when it walks
+        near.get_entity().set_pos(Vector3::new(-5.0, 64.0, 2.0));
+        assert_eq!(turns(10).await?, (vec![48], vec![]));
+        let _end = mannequin.walk(WalkOrder {
+            destination: Destination::Place(position),
+            speed: 1.0,
+            is_paused: false,
+            area: None,
+        });
+        world.walkers.tick(&world);
+        assert_eq!(turns(10).await?, (vec![128], vec![]));
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn changed_data_of_a_shown_entity_reaches_its_viewers()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (viewer, peer) = java_sound_recipient(&server, &world, "Viewer")?;
+        let mut peer = TCPNetworkDecoder::new(BufReader::new(peer));
+        let position = Vector3::new(0.0, 64.0, 0.0);
+        let mut data = NbtCompound::new();
+        data.put_list("Rotation", vec![90.0f32.into(), 0.0f32.into()]);
+        let entity = load_entity(&EntityType::MANNEQUIN, position, &data, &world);
+        let id = entity.get_entity().entity_id;
+        world.show_entity(&entity);
+        let tracked = (world.entity_tracker.get_tracked_entity(id)).ok_or("Not tracked")?;
+        tracked.add_pairing(&viewer);
+        let equipment = CSetEquipment::to_id(CURRENT_MC_VERSION);
+        packets_of(&viewer, &mut peer, equipment, id).await?;
+
+        let sword = ItemStack::new(1, &Item::IRON_SWORD);
+        let worn = sword.to_nbt().ok_or("No item")?;
+        assert!(change_entity_data(entity.as_ref(), |data| {
+            let mut equipment = NbtCompound::new();
+            equipment.put_compound("mainhand", worn);
+            data.put_compound("equipment", equipment);
+        }));
+        assert_eq!(
+            packets_of(&viewer, &mut peer, equipment, id).await?.len(),
+            1
+        );
+        assert_eq!(entity.get_entity().head_yaw.load(), 90.0);
+
+        // The equipment stays, and only what changed is sent
+        assert!(change_entity_data(entity.as_ref(), |data| {
+            data.put_bool("Glowing", true);
+        }));
+        assert!(
+            packets_of(&viewer, &mut peer, equipment, id)
+                .await?
+                .is_empty()
+        );
+        let living = entity.get_living_entity().ok_or("Not living")?;
+        assert!(living.held_item_from_equipment().are_equal(&sword));
+
+        assert!(change_entity_data(entity.as_ref(), |data| {
+            data.child_tags.remove("equipment");
+        }));
+        let sent = packets_of(&viewer, &mut peer, equipment, id).await?;
+        assert_eq!(sent.len(), 1, "the hand is empty");
+        assert!(!change_entity_data(viewer.as_ref(), |_| ()));
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_shown_entity_rides_another_one_on_the_screens_only()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let nether_folder = tempfile::tempdir()?;
+        let nether = world_in_dimension(&nether_folder, Dimension::THE_NETHER);
+        let (viewer, peer) = java_sound_recipient(&server, &world, "Viewer")?;
+        let mut peer = TCPNetworkDecoder::new(BufReader::new(peer));
+        let passengers = CSetPassengers::to_id(CURRENT_MC_VERSION);
+        let position = Vector3::new(0.0, 64.0, 0.0);
+        let show = |entity_type: &'static EntityType| {
+            let entity = load_entity(entity_type, position, &NbtCompound::new(), &world);
+            world.show_entity(&entity);
+            entity
+        };
+        let vehicle = show(&EntityType::MANNEQUIN);
+        let base = vehicle.get_entity();
+        let vehicle_id = base.entity_id;
+        let tracked = |entity: &Arc<dyn EntityBase>| {
+            let id = entity.get_entity().entity_id;
+            (world.entity_tracker.get_tracked_entity(id)).ok_or("Not tracked")
+        };
+        let rider = show(&EntityType::TEXT_DISPLAY);
+        let rider_id = rider.get_entity().entity_id;
+        assert!(world.show_riding(&rider, &vehicle));
+        assert!(!world.show_riding(&rider, &vehicle), "it rides already");
+        assert!(!world.show_riding(&vehicle, &vehicle));
+        assert!(!base.has_passengers() && !rider.is_passenger());
+
+        // Whichever of the two a player sees last
+        let mut expected = vec![1];
+        expected.write_var_int(&VarInt(rider_id))?;
+        tracked(&rider)?.add_pairing(&viewer);
+        let sent = packets_of(&viewer, &mut peer, passengers, vehicle_id).await?;
+        assert_eq!(sent.last(), Some(&expected));
+        tracked(&vehicle)?.add_pairing(&viewer);
+        let sent = packets_of(&viewer, &mut peer, passengers, vehicle_id).await?;
+        assert_eq!(sent.last(), Some(&expected));
+        assert_eq!(
+            tracked(&rider)?.get_effective_range(),
+            EntityType::MANNEQUIN.client_tracking_range
+        );
+
+        // Nobody sees it without the other one
+        viewer.hide_entity(vehicle.as_ref(), true);
+        assert!(!tracked(&rider)?.broadcast_to_player(&viewer));
+        viewer.hide_entity(vehicle.as_ref(), false);
+        assert!(tracked(&rider)?.broadcast_to_player(&viewer));
+
+        // Java clients move it themselves, for the others and for clicks it has to be on the seat
+        let head = Vector3::new(0.0, f64::from(base.height()), 0.0);
+        let to = Vector3::new(3.0, 70.0, -2.0);
+        base.set_pos(to);
+        world.entity_tracker.move_shown_riders(&world);
+        assert_eq!(rider.get_entity().pos.load(), to + head);
+
+        // The client gets a new player entity, which has nothing on it
+        let own = show(&EntityType::TEXT_DISPLAY);
+        let viewer_entity: Arc<dyn EntityBase> = viewer.clone();
+        assert!(world.show_riding(&own, &viewer_entity));
+        packets_of(&viewer, &mut peer, passengers, viewer.entity_id()).await?;
+        world.respawn_player(&viewer, false).await;
+        let sent = packets_of(&viewer, &mut peer, passengers, viewer.entity_id()).await?;
+        assert_eq!(sent.len(), 1);
+
+        base.teleport(position, None, None, &nether);
+        world.entity_tracker.move_shown_riders(&world);
+        assert!(world.get_shown_entity(rider_id).is_none());
+        assert!(nether.get_shown_entity(rider_id).is_some());
+        assert_eq!(rider.get_entity().pos.load(), position + head);
+        assert_eq!(
+            nether.entity_tracker.shown_rider_ids(vehicle_id),
+            [VarInt(rider_id)]
+        );
+
+        base.remove();
+        nether.entity_tracker.move_shown_riders(&nether);
+        assert!(rider.get_entity().is_removed());
+        assert!(nether.entity_tracker.shown_riders.is_empty());
+        assert!(!own.get_entity().is_removed());
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn the_world_does_not_know_an_entity_that_is_only_shown()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let position = Vector3::new(0.0, 64.0, 0.0);
+        let base = Entity::new(world.clone(), position, &EntityType::MANNEQUIN);
+        let entity: Arc<dyn EntityBase> = MannequinEntity::new(base);
+        let base = entity.get_entity();
+        world.show_entity(&entity);
+
+        assert!(world.get_entity_by_id(base.entity_id).is_none());
+        assert!(world.get_entity_by_uuid(base.entity_uuid).is_none());
+        let around = BoundingBox::new(
+            position.add_raw(-5.0, -5.0, -5.0),
+            position.add_raw(5.0, 5.0, 5.0),
+        );
+        assert!(world.get_entities_at_box(&around).is_empty());
+        assert!(world.get_shown_entity(base.entity_id).is_some());
+
+        base.remove();
+        assert!(base.is_removed());
+        assert!(world.get_shown_entity(base.entity_id).is_none());
+        world.show_entity(&entity);
+        assert!(
+            world.get_shown_entity(base.entity_id).is_none(),
+            "it stays removed"
+        );
+        server.shutdown().await;
         Ok(())
     }
 

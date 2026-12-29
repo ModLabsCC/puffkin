@@ -11,8 +11,6 @@ use super::{Module, Section, StackCopy, Thread, is_in_syscall};
 use crate::os;
 
 const SIGNAL: c_int = libc::SIGPROF;
-/// A thread in an uninterruptible kernel call does not run the handler until it returns.
-const TIMEOUT: Duration = Duration::from_millis(5);
 
 #[cfg(target_arch = "x86_64")]
 pub const REGISTERS: usize = 17;
@@ -236,10 +234,11 @@ impl StackCopier {
         &mut self,
         thread: &Thread,
         copy: &mut StackCopy,
+        timeout: Duration,
         after_copy: impl FnOnce(),
     ) -> bool {
         let stack = self.stacks.get(&thread.id).copied();
-        let Some(registers) = request(thread.id, stack.unwrap_or_default(), copy) else {
+        let Some(registers) = request(thread.id, stack.unwrap_or_default(), copy, timeout) else {
             return false;
         };
         after_copy();
@@ -259,6 +258,7 @@ fn request(
     thread: u64,
     (stack_start, stack_end): (u64, u64),
     copy: &mut StackCopy,
+    timeout: Duration,
 ) -> Option<[u64; REGISTERS]> {
     EXCHANGE
         .buffer
@@ -276,7 +276,7 @@ fn request(
     }
     let started = Instant::now();
     while EXCHANGE.state.load(Ordering::Acquire) != DONE {
-        if started.elapsed() > TIMEOUT
+        if started.elapsed() > timeout
             && EXCHANGE
                 .state
                 .compare_exchange(thread, IDLE, Ordering::Relaxed, Ordering::Relaxed)

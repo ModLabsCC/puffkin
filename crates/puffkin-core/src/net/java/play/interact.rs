@@ -1,6 +1,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::entity::interaction::InteractionEntity;
+use crate::world::areas::rule;
 
 impl JavaClient {
     #[expect(clippy::too_many_lines)]
@@ -32,13 +33,18 @@ impl JavaClient {
         let target: Option<Arc<dyn EntityBase>> = player_target
             .as_ref()
             .map(|p| Arc::clone(p) as Arc<dyn EntityBase>)
-            .or_else(|| world.get_entity_or_part(entity_id.0));
+            .or_else(|| world.get_entity_or_part(entity_id.0))
+            .or_else(|| world.get_shown_entity(entity_id.0));
 
         if let Some(target) = target {
             if !player.can_interact_with_entity(target.as_ref(), 1.0) {
                 return;
             }
+            let is_only_shown = target.get_entity().is_only_shown();
             if player.gamemode.load() == GameMode::Spectator {
+                if is_only_shown {
+                    return;
+                }
                 player.camera_target_id.store(Some(entity_id.0));
                 player.try_send_client_packet(&CSetCamera::new(entity_id));
                 return;
@@ -56,7 +62,7 @@ impl JavaClient {
                 );
 
                 'after: {
-                    if event.target.get_entity().is_removed() {
+                    if event.target.get_entity().is_removed() || is_only_shown {
                         return;
                     }
                     match event.action {
@@ -91,6 +97,10 @@ impl JavaClient {
                             player.attack(&event.target);
                         }
                         ActionType::Interact | ActionType::InteractAt => {
+                            let position = event.target.get_entity().pos.load();
+                            if !player.areas_allow(rule::USE, position) {
+                                return;
+                            }
                             if event.action == ActionType::InteractAt
                                 && let Some(pos) = interact.target_position
                             {

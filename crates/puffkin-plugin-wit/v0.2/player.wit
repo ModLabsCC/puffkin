@@ -13,7 +13,7 @@ interface player {
     use bedrock-packets.{clientbound-packet as bedrock-packet};
     use uuid.{uuid};
     use status-effect.{status-effect-type, status-effect-instance};
-    use scoreboard.{scoreboard, bedrock-scoreboard};
+    use scoreboard.{scoreboard, bedrock-scoreboard, sidebar};
     use advancement.{advancement-progress};
     use damage-types.{damage-type};
     use statistics.{statistic-category, custom-statistic};
@@ -838,6 +838,56 @@ interface player {
         log-to-console: bool,
     }
 
+    /// A text of an entity that can be a different one for each player.
+    @since(version = 0.2.1)
+    enum entity-text {
+        /// The name above it.
+        name,
+        /// The line below the name of a mannequin.
+        description,
+        /// The text of a text display.
+        display,
+    }
+
+    /// A text on the screen that several parts share, also those of different plugins.
+    @since(version = 0.2.1)
+    enum screen-text {
+        action-bar,
+        /// The title of a boss bar for all parts.
+        boss-bar,
+        /// Lines above the player list. Bedrock has none.
+        tab-list-header,
+        /// Lines below the player list. Bedrock has none.
+        tab-list-footer,
+    }
+
+    /// A part of a text on the screen.
+    @since(version = 0.2.1)
+    record text-part {
+        /// A part with the same name of the same plugin is replaced.
+        name: string,
+        /// The part with the lowest one comes first. Only one part of each place is visible.
+        place: s32,
+        /// How long it covers the other parts of its place. With none it stays until it is removed.
+        ticks: option<u32>,
+        text: text-component,
+    }
+
+    /// One kind of particle at many places, such as along a line.
+    record particle-shape {
+        particle: particle,
+        /// Its options as Java clients read them. None takes the default ones.
+        options: option<list<u8>>,
+        /// How far each one can be from its place.
+        spread: tuple<f32, f32, f32>,
+        speed: f32,
+        /// How many there are at each place.
+        count: s32,
+        /// Also shows them to players up to 512 blocks away instead of 32.
+        far: bool,
+        places: list<position>,
+    }
+
     /// A handle to a player on the server.
     resource player {
         /// Returns another handle to the same player, to keep or to pass on.
@@ -928,6 +978,13 @@ interface player {
         show-subtitle: func (text: text-component);
         /// Shows a message in the action bar area.
         show-actionbar: func (text: text-component);
+        /// Shows a part of a text that others use as well, or changes it. It ends when the player leaves
+        /// the server.
+        @since(version = 0.2.1)
+        show-text-part: func(shown-in: screen-text, part: text-part);
+        /// Removes a part of this plugin.
+        @since(version = 0.2.1)
+        remove-text-part: func(shown-in: screen-text, name: string);
         /// Sets the fade-in, stay, and fade-out times for titles.
         send-title-animation: func (fade-in: s32, stay: s32, fade-out: s32);
 
@@ -1124,6 +1181,20 @@ interface player {
         /// Sends the player's updated statistics packet to the client.
         send-stats: func();
 
+        /// Shows a sidebar over all others. It ends when the player leaves the server.
+        @since(version = 0.2.1)
+        show-sidebar: func(sidebar: borrow<sidebar>);
+        /// Hides a sidebar, so that the one before it is visible again or that of the scoreboard.
+        @since(version = 0.2.1)
+        hide-sidebar: func(sidebar: borrow<sidebar>);
+        /// Changes the first lines of a sidebar for this player only, who sees them instead of those for
+        /// everyone. An empty list shows the common ones again.
+        @since(version = 0.2.1)
+        set-sidebar-lines: func(sidebar: borrow<sidebar>, lines: list<text-component>);
+        /// Changes one line of a sidebar for this player only, or shows the common one again with none.
+        @since(version = 0.2.1)
+        set-sidebar-line: func(sidebar: borrow<sidebar>, index: u32, line: option<text-component>);
+
         /// Gets the team name that this player belongs to on their active scoreboard, if any.
         get-team: func() -> option<string>;
 
@@ -1307,6 +1378,22 @@ interface player {
         can-see: func(other: player) -> bool;
         /// Checks if this player can see another specified player.
         can-see-player: func(other: player) -> bool;
+
+        /// Hides an entity from this player only, also when it comes into view later. It ends when the
+        /// player leaves the server.
+        @since(version = 0.2.1)
+        hide-entity: func(entity: borrow<entity>);
+        /// Shows an entity again after `hide-entity`.
+        @since(version = 0.2.1)
+        show-entity: func(entity: borrow<entity>);
+        /// Whether an entity is not hidden from this player.
+        @since(version = 0.2.1)
+        can-see-entity: func(entity: borrow<entity>) -> bool;
+        /// Shows this player another text of an entity than everyone else, or with none the common one
+        /// again. It stays when the entity goes out of view and comes back, and ends when the player
+        /// leaves the server. Returns false if the entity has no such text.
+        @since(version = 0.2.1)
+        set-entity-text: func(entity: borrow<entity>, part: entity-text, text: option<text-component>) -> bool;
 
         /// Sets the tab list ping / latency indicator in milliseconds.
         set-tab-list-ping: func(latency-ms: s32);
@@ -1592,4 +1679,8 @@ interface player {
 
     /// Returns a list of all players in a specific world.
     get-world-players: func(world-ref: %world) -> list<player>;
+
+    /// Shows particles at many places in a world, to these players or to everyone who is near
+    /// enough. Bedrock Edition does not have all of them.
+    show-particles: func(world-ref: borrow<%world>, shape: particle-shape, players: option<list<borrow<player>>>);
 }

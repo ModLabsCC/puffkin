@@ -39,6 +39,12 @@ world plugin {
     import entity;
     /// Provides boss bar creation and management.
     import boss-bar;
+    /// Provides areas with their own rules.
+    import areas;
+    /// Provides mannequins that walk.
+    import walking;
+    /// Provides handlers for single kinds of packets.
+    import packet-listeners;
     /// Provides Bedrock custom forms.
     import forms;
     /// Provides Java Edition dialogs.

@@ -1,8 +1,8 @@
 use puffkin_macros::packet;
 
-use std::io::{Error, Write};
+use std::io::{Error, Read, Write};
 
-use crate::serial::PacketWrite;
+use crate::serial::{PacketRead, PacketWrite};
 
 /// Instructs the client to disconnect and reconnect to another server address and port.
 #[packet(85)]
@@ -24,6 +24,20 @@ impl PacketWrite for CTransfer {
         false.write(writer)?;
         // Optional TransferPlayerUIOptions.
         false.write(writer)
+    }
+}
+
+impl PacketRead for CTransfer {
+    fn read<R: Read>(reader: &mut R) -> Result<Self, Error> {
+        let packet = Self::new(
+            String::read(reader)?,
+            u16::read(reader)?,
+            bool::read(reader)?,
+        );
+        if bool::read(reader)? || bool::read(reader)? {
+            return Err(Error::other("Not implemented"));
+        }
+        Ok(packet)
     }
 }
 

@@ -1,6 +1,7 @@
 use std::ffi::c_void;
 use std::ops::Range;
 use std::ptr::{null_mut, with_exposed_provenance};
+use std::time::Duration;
 
 use framehop::ExplicitModuleSectionInfo;
 use framehop::x86_64::{Reg, UnwindRegsX86_64};
@@ -46,6 +47,7 @@ impl StackCopier {
         &mut self,
         thread: &Thread,
         copy: &mut StackCopy,
+        _: Duration,
         while_stopped: impl FnOnce(),
     ) -> bool {
         let context = &mut self.0.0;

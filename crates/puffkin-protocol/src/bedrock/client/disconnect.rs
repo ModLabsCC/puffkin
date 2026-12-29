@@ -1,9 +1,13 @@
 // Last verified for v2169
 
 use puffkin_macros::packet;
-use std::io::{Error, Write};
+use std::io::{Error, Read, Write};
 
-use crate::{codec::var_int::VarInt, serial::PacketWrite};
+use crate::{
+    bedrock::server::disconnect::SDisconnect,
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Sent by the server to cleanly disconnect a client with an optional error code and kick message.
 #[packet(5)]
@@ -39,5 +43,18 @@ impl PacketWrite for CDisconnect {
             self.filtered_message.write(writer)?;
         }
         Ok(())
+    }
+}
+
+impl PacketRead for CDisconnect {
+    fn read<R: Read>(reader: &mut R) -> Result<Self, Error> {
+        // Both sides send the same packet
+        let packet = SDisconnect::read(reader)?;
+        Ok(Self {
+            reason: packet.reason,
+            skip_message: packet.skip_message,
+            message: packet.message,
+            filtered_message: packet.filtered_message,
+        })
     }
 }

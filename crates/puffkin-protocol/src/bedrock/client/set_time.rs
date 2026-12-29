@@ -2,10 +2,13 @@
 
 use puffkin_macros::packet;
 
-use crate::{codec::var_int::VarInt, serial::PacketWrite};
+use crate::{
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Sent by the server to synchronize the day-night cycle time (in ticks) with the client.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(10)]
 pub struct CSetTime {
     /// In-game time of day in ticks.

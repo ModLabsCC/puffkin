@@ -1,7 +1,11 @@
 use puffkin_data::packet::clientbound::play::PROJECTILE_POWER;
 use puffkin_macros::java_packet;
 
-use crate::{ClientPacket, codec::var_int::VarInt, ser::NetworkWriteExt};
+use crate::{
+    ClientPacket, ServerPacket,
+    codec::var_int::VarInt,
+    ser::{NetworkReadExt, NetworkWriteExt},
+};
 use puffkin_util::version::JavaMinecraftVersion;
 
 #[java_packet(PROJECTILE_POWER)]
@@ -37,5 +41,21 @@ impl ClientPacket for CProjectilePower {
             write.write_f64_be(self.z_power)?;
         }
         Ok(())
+    }
+}
+
+impl<'a> ServerPacket<'a> for CProjectilePower {
+    fn read(
+        read: &mut &'a [u8],
+        version: &JavaMinecraftVersion,
+    ) -> Result<Self, crate::ReadingError> {
+        let entity_id = read.get_var_int()?;
+        let x_power = read.get_f64_be()?;
+        let (y_power, z_power) = if *version < JavaMinecraftVersion::V_1_21 {
+            (read.get_f64_be()?, read.get_f64_be()?)
+        } else {
+            (0.0, 0.0)
+        };
+        Ok(Self::new(entity_id, x_power, y_power, z_power))
     }
 }

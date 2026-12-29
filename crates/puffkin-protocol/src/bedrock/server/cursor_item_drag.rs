@@ -1,13 +1,13 @@
 // Last verified for v2225
 
-use crate::serial::PacketRead;
+use crate::serial::{PacketRead, PacketWrite};
 use puffkin_macros::packet;
 
 pub const CURSOR_ITEM_DRAG_START: u8 = 0;
 pub const CURSOR_ITEM_DRAG_STOP: u8 = 1;
 
 /// Sent by the client to signal the start and stop of a cursor item drag operation across inventory slots.
-#[derive(PacketRead)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(358)]
 pub struct SCursorItemDrag {
     /// Drag operation state (`0` for start, `1` for stop).

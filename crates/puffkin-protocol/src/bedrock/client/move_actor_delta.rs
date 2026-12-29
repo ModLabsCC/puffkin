@@ -1,6 +1,9 @@
-use crate::{codec::var_ulong::VarULong, serial::PacketWrite};
+use crate::{
+    codec::var_ulong::VarULong,
+    serial::{PacketRead, PacketWrite},
+};
 use puffkin_macros::packet;
-use std::io::{Error, Write};
+use std::io::{Error, Read, Write};
 
 /// Flag indicating the X delta field is present.
 pub const MOVE_ACTOR_DELTA_FLAG_HAS_X: u16 = 0x0001;
@@ -114,6 +117,49 @@ impl PacketWrite for CMoveActorDelta {
         (self.flags & MOVE_ACTOR_DELTA_FLAG_FORCE_COMPLETION != 0).write(writer)?;
         self.tick.write(writer)?;
         Ok(())
+    }
+}
+
+impl PacketRead for CMoveActorDelta {
+    fn read<R: Read>(reader: &mut R) -> Result<Self, Error> {
+        fn read_if_present<T: PacketRead + Default>(
+            reader: &mut impl Read,
+            flags: &mut u16,
+            flag: u16,
+        ) -> Result<T, Error> {
+            if bool::read(reader)? {
+                *flags |= flag;
+                T::read(reader)
+            } else {
+                Ok(T::default())
+            }
+        }
+
+        let entity_runtime_id = VarULong::read(reader)?;
+        let mut flags = 0;
+        let mut packet = Self::new(
+            entity_runtime_id,
+            0,
+            read_if_present(reader, &mut flags, MOVE_ACTOR_DELTA_FLAG_HAS_X)?,
+            read_if_present(reader, &mut flags, MOVE_ACTOR_DELTA_FLAG_HAS_Y)?,
+            read_if_present(reader, &mut flags, MOVE_ACTOR_DELTA_FLAG_HAS_Z)?,
+            read_if_present(reader, &mut flags, MOVE_ACTOR_DELTA_FLAG_HAS_PITCH)?,
+            read_if_present(reader, &mut flags, MOVE_ACTOR_DELTA_FLAG_HAS_YAW)?,
+            read_if_present(reader, &mut flags, MOVE_ACTOR_DELTA_FLAG_HAS_HEAD_YAW)?,
+        );
+        for flag in [
+            MOVE_ACTOR_DELTA_FLAG_ON_GROUND,
+            MOVE_ACTOR_DELTA_FLAG_FORCE_MOVE,
+            MOVE_ACTOR_DELTA_FLAG_FORCE_MOVE_LOCAL_ENTITY,
+            MOVE_ACTOR_DELTA_FLAG_FORCE_COMPLETION,
+        ] {
+            if bool::read(reader)? {
+                flags |= flag;
+            }
+        }
+        packet.flags = flags;
+        packet.tick = VarULong::read(reader)?;
+        Ok(packet)
     }
 }
 

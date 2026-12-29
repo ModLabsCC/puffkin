@@ -316,8 +316,13 @@ pub(crate) fn listen_raw(
     blocking: bool,
     handler: impl AsyncFn(&Event) + Send + Sync + 'static,
 ) {
-    let id = EVENT_HANDLERS.register(Arc::new(RawHandler(handler)));
+    let id = register_raw(handler);
     crate::host::event::register_handler(id, event_type, EventPriority::Normal, blocking);
+}
+
+/// The id of a handler that the server does not know yet
+pub(crate) fn register_raw(handler: impl AsyncFn(&Event) + Send + Sync + 'static) -> u32 {
+    EVENT_HANDLERS.register(Arc::new(RawHandler(handler)))
 }
 
 pub(crate) async fn dispatch(event_id: u32, server: Server, event: &Event) {

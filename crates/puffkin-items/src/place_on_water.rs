@@ -4,7 +4,7 @@ use puffkin_core::block::registry::BlockActionResult;
 use puffkin_core::entity::player::Player;
 use puffkin_core::item::{ItemBehaviour, ItemMetadata};
 use puffkin_core::server::Server;
-use puffkin_core::world::BlockFlags;
+use puffkin_core::world::{BlockFlags, areas::rule};
 use puffkin_data::fluid::Fluid;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::item::Item;
@@ -87,7 +87,7 @@ impl ItemBehaviour for PlaceOnWaterBlockItem {
             hit_fluid.has_tag(&tag::Fluid::MINECRAFT_SUPPORTS_FROGSPAWN)
                 || hit_block.has_tag(&tag::Block::MINECRAFT_SUPPORTS_FROGSPAWN)
         };
-        if !can_support {
+        if !can_support || !player.areas_allow(rule::BUILD, above_pos.to_centered_f64()) {
             return BlockActionResult::Fail;
         }
 

@@ -1,0 +1,36 @@
+/// Handlers for single kinds of packets. The server never calls the plugin for all the others.
+@since(version = 0.2.1)
+interface packet-listeners {
+    use event.{event-priority};
+    use player.{player};
+
+    /// A kind of packet in the play state.
+    variant packet-kind {
+        /// The vanilla name without namespace, such as `set_camera`.
+        java(string),
+        /// The number of the packet.
+        bedrock(u16),
+    }
+
+    enum packet-direction {
+        /// From the server to the client.
+        sent,
+        /// From the client to the server.
+        received,
+    }
+
+    /// Registers a handler for these packets of all players. Only a blocking one can change or
+    /// cancel them. Fails with the name of a packet that does not exist.
+    /// `event.unregister-handler` removes it.
+    listen: func(handler-id: u32, direction: packet-direction, kinds: list<packet-kind>, priority: event-priority, blocking: bool) -> result<_, string>;
+
+    /// Calls a handler only for the packets of these players, or of all without a list. A player who
+    /// leaves is taken off the list.
+    set-players: func(handler-id: u32, players: option<list<borrow<player>>>);
+
+    /// Puts a player on the list of a handler. Changes nothing if the handler has none.
+    include-player: func(handler-id: u32, player: borrow<player>);
+
+    /// Takes a player off the list of a handler.
+    exclude-player: func(handler-id: u32, player: borrow<player>);
+}

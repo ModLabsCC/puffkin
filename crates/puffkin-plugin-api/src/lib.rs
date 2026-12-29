@@ -34,19 +34,27 @@ use std::sync::{Arc, OnceLock};
 pub use puffkin_plugin_macros::{Settings, data_pack, languages};
 pub use registry::LocalBoxFuture;
 
+pub mod areas;
 pub mod block;
+pub mod cooldown;
+pub mod countdown;
 pub mod datapack;
 pub mod enchantment;
+mod entity_data;
 mod ext;
 pub mod files;
 pub mod forms;
+pub mod hologram;
 pub mod inventory;
 pub mod item;
 mod keys;
 pub mod logging;
+pub mod melody;
 pub mod menu;
 pub mod messages;
 pub mod mobs;
+pub mod npc;
+pub mod packets;
 pub mod permissions;
 pub mod persistent_data;
 pub mod question;
@@ -61,7 +69,12 @@ pub mod events;
 pub mod gametest;
 mod registry;
 pub mod scheduler;
+pub mod screen_text;
+pub mod shape;
+mod shown;
+pub mod sidebar;
 pub mod skin;
+mod slot;
 pub mod worldgen;
 
 /// The generated `puffkin:plugin@0.2.1` guest bindings
@@ -116,7 +129,10 @@ pub use wit::puffkin::plugin::{
 
 // Convenience re-exports of commonly-used plugin types so plugin authors can
 // name them directly (e.g. build an `ItemStack` for a GUI or `/give`).
+pub use areas::Area;
 pub use block::{BlockStateTypeExt, BlockTypeExt, IntoBlockKey};
+pub use cooldown::Cooldowns;
+pub use countdown::{Countdown, RunningCountdown};
 pub use damage_types_wit::DamageType;
 pub use datapack::{DatapackInfo, DatapackManager, EnablePosition};
 pub use display::{
@@ -132,10 +148,12 @@ pub use entity_statuses_wit::EntityStatus;
 pub use events::{EventAccessError, EventHandler, EventKind, EventRef};
 pub use ext::player::{PlayerCooldownExt, PlayerEnderChestExt};
 pub use game_events_wit::GameEvent;
+pub use hologram::{Hologram, HologramLine, SpawnedHologram};
 pub use host::game_rules::{GameRule, GameRuleValue};
 pub use host::world::{ChunkBuffer, GenerationPhase};
 pub use inventory::{Inventory, PlayerInventory};
 pub use item::{IntoItemKey, Item, ItemClick, ItemStackExt, ItemUse};
+pub use melody::{Melody, PlayingMelody};
 pub use menu::{Menu, MenuClick, MenuItem, MenuView};
 pub use messages::{MessageKind, Messages, Tell};
 pub use mobs::{
@@ -144,6 +162,7 @@ pub use mobs::{
     Shulker, ShulkerData, Slime, SlimeData, Villager, VillagerData, VillagerProfession, Wolf,
     WolfData, Zombie, ZombieData,
 };
+pub use npc::{Npc, NpcPose, Route, SpawnedNpc, Walk, WalkEnd};
 pub use persistent_data::PersistentDataHolder;
 pub use potions_wit::PotionType;
 pub use question::Question;
@@ -151,21 +170,26 @@ pub use recipe::{
     CookingRecipeBuilder, Ingredient, RecipeCategory, RecipeError, RecipeManager,
     RegistrableRecipe, ShapedRecipeBuilder, ShapelessRecipeBuilder,
 };
+pub use screen_text::{ScreenText, TextPart};
 pub use screens_wit::Screen;
 pub use settings::Settings;
+pub use shape::{Particles, Shape};
+pub use sidebar::Sidebar;
 pub use skin::Skin;
 pub use statistics_wit::{CustomStatistic, StatisticCategory};
 pub use team::{PlayerTeamExt, ScoreboardTeamExt, Team, TeamSettingsBuilder};
 pub use wit::puffkin::plugin::attributes::{Attribute, AttributeModifier, ModifierOperation};
 pub use wit::puffkin::plugin::item_stack::{ItemAttributeModifier, ItemStack};
+pub use wit::puffkin::plugin::particles::Particle;
 pub use wit::puffkin::plugin::player::{
     BedrockMinecraftVersion, BedrockPlayer, JavaMinecraftVersion, JavaPlayer, Player,
 };
 pub use wit::puffkin::plugin::scoreboard::{CollisionRule, NametagVisibility, TeamSettings};
 pub use wit::puffkin::plugin::server::Dimension;
 pub use wit::puffkin::plugin::world::{
-    Block, BlockDirection, BlockState, BlockStateInfo, Flammable, LivingEntity, Mob, PathNodeType,
-    RayTraceBlockResult, RayTraceEntityResult, RaycastResult, World, WorldBorder,
+    Block, BlockDirection, BlockState, BlockStateInfo, EntityData, EquipmentSlot, Flammable,
+    LivingEntity, Mob, PathNodeType, RayTraceBlockResult, RayTraceEntityResult, RaycastResult,
+    World, WorldBorder,
 };
 pub use worldgen::{ChunkGenerator, GeneratorManager, register_chunk_generator};
 
@@ -324,7 +348,8 @@ fn plugin() -> Arc<dyn ErasedPlugin> {
 #[doc(hidden)]
 pub mod runtime {
     use super::{
-        Arc, Context, IpcMessage, PLUGIN, Plugin, PluginId, PluginMetadata, Result, plugin,
+        Arc, Context, IpcMessage, OnceLock, PLUGIN, Plugin, PluginId, PluginMetadata, Result,
+        plugin,
     };
     use crate::{
         Event, Server, ai, commands, events, files,
@@ -352,8 +377,15 @@ pub mod runtime {
         plugin().metadata()
     }
 
+    static SERVER: OnceLock<Server> = OnceLock::new();
+
+    pub(crate) fn server() -> Result<&'static Server> {
+        Ok(SERVER.get().ok_or("The server takes until on_load")?)
+    }
+
     pub async fn on_load(context: Context) -> Result<()> {
         files::set_folder(context.get_data_folder());
+        SERVER.get_or_init(|| context.get_server());
         plugin().on_load(context).await
     }
 

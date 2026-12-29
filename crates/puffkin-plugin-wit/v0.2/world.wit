@@ -404,6 +404,19 @@ interface %world {
         id: u16,
     }
 
+    /// Data of an entity with the names that `/summon` and `/data` use. Texts and items don't have
+    /// to be written as NBT, and each has the path that it has in the data, such as `CustomName` or
+    /// `equipment.mainhand`.
+    @since(version = 0.2.1)
+    record entity-data {
+        /// A compound with everything but the texts and items below.
+        nbt: nbt-tree,
+        /// None removes the text that is there.
+        texts: list<tuple<string, option<text-component>>>,
+        /// An empty item removes the one that is there.
+        items: list<tuple<string, item-stack>>,
+    }
+
     resource entity {
         get-id: func() -> u32;
         get-uuid: func() -> uuid;
@@ -545,6 +558,21 @@ interface %world {
         remove-custom-data: func(namespace: string, key: string);
         /// Returns whether this entity has a namespaced custom data value.
         has-custom-data: func(namespace: string, key: string) -> bool;
+
+        /// Changes many things of this entity at once. Each name in the data replaces what the entity
+        /// has there, and the others stay. Returns false for a player, whose data can't be changed.
+        @since(version = 0.2.1)
+        set-data: async func(data: entity-data) -> bool;
+
+        /// Whether only players know this entity, see `world.show-entity`.
+        @since(version = 0.2.1)
+        is-only-shown: func() -> bool;
+
+        /// Lets an entity of `world.show-entity` ride another one of its world on the screens. The game
+        /// knows nothing of it: the other one has no more passengers than before. It moves along until
+        /// one of them is removed. Returns false if one is gone or this one rides already.
+        @since(version = 0.2.1)
+        show-riding: func(vehicle: borrow<entity>) -> bool;
 
         /// Returns this entity as a living-entity if it has health and attributes, or none otherwise.
         as-living: func() -> option<living-entity>;
@@ -1123,6 +1151,17 @@ interface %world {
 
         /// Spawns an entity of the specified type at the given position.
         spawn-entity: async func(entity-type: entity-type, pos: position) -> entity;
+
+        /// Spawns an entity with data, as `/summon` does. Returns none if a plugin cancels it or if
+        /// there is already an entity with the UUID in the data.
+        @since(version = 0.2.1)
+        spawn-entity-with-data: async func(entity-type: entity-type, pos: position, data: entity-data) -> option<entity>;
+
+        /// Shows players an entity that the world does not know. It costs nothing in a tick, nothing
+        /// finds, moves or hurts it and it is never saved. A click on it only fires the event. It
+        /// disappears with `entity.remove` or together with the plugin.
+        @since(version = 0.2.1)
+        show-entity: async func(entity-type: entity-type, pos: position, data: entity-data) -> entity;
 
         /// Spawns a dropped item entity with the given item stack at the exact position with zero initial velocity.
         drop-item: async func(pos: position, item: item-stack) -> entity;

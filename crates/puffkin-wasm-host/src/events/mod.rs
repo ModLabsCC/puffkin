@@ -12,7 +12,9 @@ use wasmtime::component::Resource;
 use crate::puffkin::{
     self,
     plugin::event::{
-        Event as WasmEvent, EventPriority as WasmEventPriority, EventType, TeleportDetails,
+        AreaCrossing, ClientboundPacket, Event as WasmEvent, EventPriority as WasmEventPriority,
+        EventType, RawPacket, ReceivedPacketChange, SentPacketChange, ServerboundPacket,
+        TeleportDetails,
     },
 };
 use crate::{
@@ -21,7 +23,7 @@ use crate::{
 };
 use puffkin_core::plugin::events::{
     inventory::InventoryDragEvent,
-    player::{InventoryClickEvent, InventoryCloseEvent, PlayerTeleportEvent},
+    player::{InventoryClickEvent, InventoryCloseEvent, PlayerCrossAreaEvent, PlayerTeleportEvent},
 };
 use puffkin_core::{
     entity::player::Player,
@@ -55,12 +57,7 @@ impl puffkin::plugin::event::Host for PluginHostState {
         event_priority: WasmEventPriority,
         blocking: bool,
     ) -> wasmtime::Result<()> {
-        let Some(context) = self
-            .name
-            .as_deref()
-            .zip(self.server.as_ref())
-            .and_then(|(name, server)| server.plugin_manager.active_plugin_context(name))
-        else {
+        let Some(context) = self.active_context() else {
             return Ok(());
         };
         self.register_event_handler(&context, handler_id, event_type, event_priority, blocking)
@@ -77,7 +74,7 @@ impl puffkin::plugin::event::Host for PluginHostState {
 /// The event a handler works on, until the server takes it back.
 pub type SharedEvent = Arc<Mutex<Option<QueuedEvent>>>;
 
-fn lock_event(event: &SharedEvent) -> MutexGuard<'_, Option<QueuedEvent>> {
+pub(crate) fn lock_event(event: &SharedEvent) -> MutexGuard<'_, Option<QueuedEvent>> {
     event.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -237,6 +234,60 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         value.pitch = data.pitch;
         value.cause = player::from_wasm_teleport_cause(data.cause);
         Ok(Ok(()))
+    }
+
+    fn sent_packet(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<(Resource<puffkin::plugin::player::Player>, ClientboundPacket), ()>>
+    {
+        self.sent_packet(&event)
+    }
+
+    fn received_packet(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<(Resource<puffkin::plugin::player::Player>, ServerboundPacket), ()>>
+    {
+        self.received_packet(&event)
+    }
+
+    fn packet_bytes(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<(Resource<puffkin::plugin::player::Player>, RawPacket), ()>> {
+        self.packet_bytes(&event)
+    }
+
+    fn change_sent_packet(
+        &mut self,
+        event: Resource<WasmEvent>,
+        change: SentPacketChange,
+    ) -> wasmtime::Result<Result<(), String>> {
+        self.change_sent(&event, change)
+    }
+
+    fn change_received_packet(
+        &mut self,
+        event: Resource<WasmEvent>,
+        change: ReceivedPacketChange,
+    ) -> wasmtime::Result<Result<(), String>> {
+        self.change_received(&event, change)
+    }
+
+    fn crossed_area(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<AreaCrossing, ()>> {
+        let crossing = {
+            let event = lock_event(self.get(&event)?);
+            let event = event.as_ref();
+            event
+                .and_then(QueuedEvent::read::<PlayerCrossAreaEvent>)
+                .cloned()
+        };
+        let crossing = crossing.map(|crossing| self.add_crossing(crossing));
+        Ok(crossing.transpose()?.ok_or(()))
     }
 
     impl_event_getter_setter!(
