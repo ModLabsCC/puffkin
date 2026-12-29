@@ -140,7 +140,7 @@ impl api::WorldsGlobal for GameServer {
         out(&WorldInfo {
             size: convert::size_of::<WorldInfo>(),
             world,
-            environment: environment(&info),
+            environment: environment(&info.dimension),
             flags: world_flag::LOADED
                 | if extra { world_flag::EXTRA } else { 0 }
                 | if info.is_flat() { world_flag::FLAT } else { 0 },
@@ -268,7 +268,8 @@ impl api::WorldsGlobal for GameServer {
     ) -> Result<()> {
         let sent = Particles::new(particles)?;
         let range = effects::particle_range(particles);
-        for player in listeners(&*self.world(world)?, particles.pos, to, range) {
+        let world = self.world(world)?;
+        for player in listeners(&world, particles.pos, to, range) {
             sent.send(&player);
         }
         Ok(())
@@ -283,7 +284,8 @@ impl api::WorldsGlobal for GameServer {
     ) -> Result<()> {
         let packet = effects::sound(sound)?;
         let range = effects::sound_range(sound);
-        for player in listeners(&*self.world(world)?, sound.pos, to, range) {
+        let world = self.world(world)?;
+        for player in listeners(&world, sound.pos, to, range) {
             player.try_send_client_packet(&packet);
         }
         Ok(())

@@ -79,6 +79,16 @@ impl BedrockClient {
         let client_data: ClientData = serde_json::from_slice(&payload_bytes)?;
 
         let bedrock_config = &server.advanced_config.networking.bedrock;
+        if bedrock_config.skins.enabled
+            && bedrock_config.online_mode
+            && matches!(auth_payload.authentication_type, AuthenticationType::Full)
+        {
+            self.skin_login.store(Some(Arc::new(SkinLogin {
+                xuid: player_data.xuid.clone(),
+                token: auth_payload.token.clone(),
+                client_data: raw_token_str.to_string(),
+            })));
+        }
         let name = build_username(
             // Can happen in self-signed / logged out clients
             if player_data.display_name.is_empty() {
@@ -148,6 +158,21 @@ impl BedrockClient {
                     is_ray_tracing_capable: pack.rtx_enabled,
                 });
             }
+        }
+
+        self.built_in_pack.store(built_in_pack());
+        if let Some(pack) = self.built_in_pack.load_full() {
+            entries.push(PackInfoData {
+                pack_id_version: PackIdVersion::new(pack.id, BuiltInPack::VERSION.into()),
+                pack_size: pack.data.len() as u64,
+                cdn_url: String::new(),
+                content_key: String::new(),
+                subpack_name: String::new(),
+                content_identity: String::new(),
+                has_scripts: false,
+                is_addon_pack: false,
+                is_ray_tracing_capable: false,
+            });
         }
 
         let packs_info = CResourcePacksInfo {

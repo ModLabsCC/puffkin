@@ -19,11 +19,12 @@ use puffkin_util::random::RandomSource;
 
 use crate::ai::goal::ranged_attack::{AttackInterval, RangedAttackGoal};
 use crate::ai::goal::zombie_attack::ZombieAttackGoal;
-use crate::mob::zombie::{ZOMBIE_HUNTS, ZombieEntityBase};
+use crate::mob::zombie::{ZOMBIE_HUNTS, ZOMBIE_PREY, ZombieEntityBase};
 use puffkin_core::entity::ai::behavior::hunting;
 use puffkin_core::entity::ai::goal::wander_around::WanderAroundGoal;
 use puffkin_core::entity::ai::goal::{Controls, Goal};
 use puffkin_core::entity::ai::pathfinder::node::PathType;
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::equipment::RegionalDifficulty;
 use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::mob::{Mob, RangedAttackMob};
@@ -123,7 +124,7 @@ impl FrostbiteEntity {
     }
 
     fn should_do_ranged_attack(&self) -> bool {
-        if self.main_hand_item().item != &Item::ICE_BALL {
+        if !self.main_hand_item().item.works_like(&Item::ICE_BALL) {
             return false;
         }
         let mob_entity = &self.entity.mob_entity;
@@ -180,7 +181,7 @@ impl RangedAttackMob for FrostbiteEntity {
         let world = entity.world.load_full();
 
         let main_hand = self.main_hand_item();
-        let item_stack = if main_hand.item == &Item::ICE_BALL {
+        let item_stack = if main_hand.item.works_like(&Item::ICE_BALL) {
             main_hand
         } else {
             ItemStack::new(1, &Item::ICE_BALL)
@@ -218,6 +219,10 @@ impl RangedAttackMob for FrostbiteEntity {
 }
 
 impl Mob for FrostbiteEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(ZOMBIE_PREY)
+    }
+
     crate::zombie_mob_hooks!(entity);
 
     fn mob_play_step_sound(&self, _pos: &BlockPos, _state: &BlockState) {

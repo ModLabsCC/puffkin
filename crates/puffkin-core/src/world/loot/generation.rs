@@ -231,7 +231,7 @@ pub(super) fn generate_with_random(
     let has_shears = params
         .tool
         .as_ref()
-        .is_some_and(|tool| tool.item == &Item::SHEARS);
+        .is_some_and(|tool| tool.item.works_like(&Item::SHEARS));
     let mut generator = Generator {
         params,
         rng,
@@ -608,9 +608,11 @@ impl Generator<'_, '_> {
                         if stack.count <= 0 {
                             continue;
                         }
-                        let (item, count) = smelt(stack.item, stack.count);
-                        stack.item = item;
-                        stack.count = count;
+                        if let Some(result) = smelt(stack.item, self.params.world) {
+                            stack.count = stack.count.saturating_mul(result.item_count.into());
+                            stack.item = result.item;
+                            stack.patch = result.patch;
+                        }
                     }
                     LootFunctionKind::SetStewEffect(effects) => {
                         if stack.item != &Item::SUSPICIOUS_STEW || effects.is_empty() {
@@ -797,18 +799,18 @@ impl Generator<'_, '_> {
                         };
                         use puffkin_util::text::TextComponent;
 
+                        let component = if is_translate {
+                            TextComponent::translate(name.into_owned(), [])
+                        } else {
+                            TextComponent::text(name.into_owned())
+                        };
                         if target_item_name {
                             set_patch_component(
                                 &mut stack.patch,
                                 DataComponent::ItemName,
-                                ItemNameImpl { name }.to_dyn(),
+                                ItemNameImpl::Text(component).to_dyn(),
                             );
                         } else {
-                            let component = if is_translate {
-                                TextComponent::translate(name.into_owned(), [])
-                            } else {
-                                TextComponent::text(name.into_owned())
-                            };
                             set_patch_component(
                                 &mut stack.patch,
                                 DataComponent::CustomName,
@@ -945,7 +947,7 @@ fn resolve_enchantment_options(
     use puffkin_data::tag::{self, RegistryKey};
 
     if options.is_empty() {
-        return Enchantment::ALL.to_vec();
+        return Enchantment::all().copied().collect();
     }
     let mut result = Vec::new();
     for entry in options {
@@ -983,7 +985,7 @@ fn apply_loot_enchantment(
     if stack.item == &Item::BOOK {
         stack.item = &Item::ENCHANTED_BOOK;
     }
-    let use_stored = stack.item == &Item::ENCHANTED_BOOK;
+    let use_stored = stack.item.works_like(&Item::ENCHANTED_BOOK);
     let mut template = ItemStack::new(1, stack.item);
     template.patch = std::mem::take(&mut stack.patch);
 

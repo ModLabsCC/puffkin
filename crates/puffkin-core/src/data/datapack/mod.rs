@@ -1,11 +1,15 @@
 pub mod advancement_loader;
+mod biome_loader;
 pub mod context_provider_loader;
 pub mod damage_type_loader;
 mod dimension_type;
+pub(crate) mod dimensions;
 pub mod dynamic_registry_loader;
 pub mod dynamic_registry_manager;
+mod enchantment_loader;
 pub mod function_loader;
-pub mod item_modifier_loader;
+pub mod item_loader;
+mod item_modifier_loader;
 pub mod loot_table_loader;
 mod macro_function;
 pub mod number_provider;
@@ -24,15 +28,14 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use puffkin_world::world_info::{
-    DEFAULT_ENABLED_DATA_PACK, Dimensions, GeneratorSettings, LevelData, WorldInfoError,
-    feature_flags,
-};
-use std::sync::{Arc, Mutex, RwLock};
+use puffkin_world::world_info::{DEFAULT_ENABLED_DATA_PACK, LevelData, feature_flags};
+use std::sync::{Arc, Mutex, RwLock, Weak};
 use tracing::{debug, info, warn};
 
 use puffkin_data::damage::DamageType;
+use puffkin_data::dimension::Dimension;
 use puffkin_data::registry::RegistryEntryData;
+use puffkin_data::tag::get_latest_map;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_nbt::{NbtCompound, nbt_compress::read_gzip_compound_tag_with_limit};
 use puffkin_protocol::codec::recipe::DynamicRecipe;
@@ -45,12 +48,16 @@ use crate::command::context::command_chain::CommandChain;
 use crate::command::context::command_source::{CommandSource, ResultValueTaker, ReturnValue};
 use crate::command::errors::command_syntax_error::CommandSyntaxError;
 use crate::command::node::dispatcher::{CommandDispatcher, ParsingResult};
+use crate::plugin::data_pack::PluginPack;
 use crate::server::Server;
 use crate::server::recipe::RecipeManager;
 use crate::world::loot::LootTableHandle;
 
+use self::biome_loader::WorldgenDefinitions;
 use self::context_provider_loader::ContextProviderRegistry;
 use self::damage_type_loader::{DamageTypeDefinition, DamageTypeEntry, DamageTypeRegistry};
+use self::dynamic_registry_loader::Definitions;
+use self::dynamic_registry_manager::RegistryContents;
 use self::macro_function::FunctionLine;
 use self::test_loader::{
     TestInstance, TestInstanceRegistry, load_test_instances_from_dir, to_registry_entry,
@@ -95,8 +102,12 @@ pub enum DatapackEnablePosition {
     After(String),
 }
 
+/// Start of the id of a pack that came inside a plugin, before the plugin's name.
+const PLUGIN_PACK_PREFIX: &str = "plugin/";
+
 pub struct DatapackManager {
     loaded_packs: RwLock<Vec<LoadedDatapack>>,
+    plugin_packs: Mutex<Vec<Weak<PluginPack>>>,
     pub functions: RwLock<HashMap<String, Arc<[String]>>>,
     /// The functions with a broken line that was logged already.
     broken_functions: Mutex<HashSet<String>>,
@@ -283,6 +294,7 @@ impl DatapackManager {
     pub fn new() -> Self {
         Self {
             loaded_packs: RwLock::new(Vec::new()),
+            plugin_packs: Mutex::new(Vec::new()),
             functions: RwLock::new(HashMap::new()),
             broken_functions: Mutex::new(HashSet::new()),
             function_tags: RwLock::new(HashMap::new()),
@@ -306,23 +318,62 @@ impl DatapackManager {
         }
     }
 
+    /// Makes `pack` load with the others for as long as its plugin holds it.
+    pub(crate) fn add_plugin_pack(&self, pack: &Arc<PluginPack>) {
+        self.plugin_packs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(Arc::downgrade(pack));
+    }
+
+    /// Id and folder of the packs plugins brought, sorted.
+    fn plugin_packs(&self) -> Vec<(String, PathBuf)> {
+        let mut packs = self
+            .plugin_packs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        packs.retain(|pack| pack.strong_count() > 0);
+        let mut found: Vec<_> = packs
+            .iter()
+            .filter_map(Weak::upgrade)
+            .map(|pack| {
+                let id = format!("{PLUGIN_PACK_PREFIX}{}", pack.plugin);
+                (id, pack.path.clone())
+            })
+            .collect();
+        drop(packs);
+        found.sort();
+        found
+    }
+
+    /// Whether plugins brought or took packs since the packs loaded.
+    pub(crate) fn plugin_packs_changed(&self) -> bool {
+        let loaded: Vec<_> = self
+            .get_loaded_packs()
+            .into_iter()
+            .filter(|pack| Self::is_plugin_pack(&pack.id))
+            .map(|pack| (pack.id, pack.root_path))
+            .collect();
+        loaded != self.plugin_packs()
+    }
+
     pub fn load_all(
         &self,
         world_path: &Path,
         enabled_packs: &[String],
         recipe_manager: &RecipeManager,
     ) {
-        self.load_all_with_dimensions(world_path, enabled_packs, recipe_manager, None);
+        self.load_all_with_dimensions(world_path, enabled_packs, recipe_manager);
     }
 
+    /// Loads the packs and returns the dimensions they define.
     #[allow(clippy::too_many_lines)]
     pub(crate) fn load_all_with_dimensions(
         &self,
         world_path: &Path,
         enabled_packs: &[String],
         recipe_manager: &RecipeManager,
-        dimension_definitions: Option<&mut HashMap<String, serde_json::Value>>,
-    ) {
+    ) -> HashMap<String, serde_json::Value> {
         let datapacks_dir = world_path.join("datapacks");
         structure_loader::clear_dynamic_worldgen_data();
         let mut loaded_packs_vec = Vec::new();
@@ -364,6 +415,7 @@ impl DatapackManager {
         if environment_count > 0 {
             info!("Loaded {environment_count} environment(s)");
         }
+        let mut definitions = Definitions::default();
         let mut all_trade_registry = TradeRegistry::new();
         let mut all_advancements: HashMap<
             String,
@@ -383,7 +435,7 @@ impl DatapackManager {
             context_float_providers: &mut all_context_float_providers,
             loot_tables: &mut all_loot_tables,
             dynamic_registries: &mut all_dynamic_registries,
-            dimension_definitions,
+            definitions: &mut definitions,
             trade_registry: &mut all_trade_registry,
             advancements: &mut all_advancements,
             predicates: &mut all_predicates,
@@ -395,6 +447,7 @@ impl DatapackManager {
         load_enabled_packs(
             &datapacks_dir,
             enabled_packs,
+            &self.plugin_packs(),
             &mut acc,
             &mut loaded_packs_vec,
         );
@@ -440,10 +493,33 @@ impl DatapackManager {
                 .or_default()
                 .insert(id.clone(), entry.to_registry_entry());
         }
+        let contents = RegistryContents {
+            enchantments: definitions.take(enchantment_loader::REGISTRY),
+            dimension_types: dimension_type::read_all(
+                definitions.take(dimension_type::REGISTRY),
+                all_dynamic_registries
+                    .entry(dimension_type::REGISTRY.to_owned())
+                    .or_default(),
+            ),
+            worldgen: WorldgenDefinitions::take(&mut definitions),
+        };
+        // Enchantments name these, and clients leave over a tag they do not get.
+        let mut tags = pack_tags.resolve_built_in_elements(&self.dynamic_registry_manager);
         if let Err(err) = self.dynamic_registry_manager.apply_custom_registries(
             all_dynamic_registries,
+            contents,
+            |registry, tag| {
+                tags.get(&registry).map_or_else(
+                    || get_latest_map(registry).contains_key(tag),
+                    |tags| tags.contains_key(tag),
+                )
+            },
             |registries| {
-                register_command_damage_types(&damage_type_registry);
+                puffkin_data::damage_types::load(
+                    damage_type_registry
+                        .iter()
+                        .map(|(name, entry)| (name.clone(), entry.damage_type)),
+                );
                 *self
                     .damage_types
                     .write()
@@ -456,7 +532,8 @@ impl DatapackManager {
         ) {
             tracing::error!("Failed to load dynamic registries (biome limit is 256): {err:?}");
         }
-        puffkin_data::loaded_tags::load(pack_tags.resolve(&self.dynamic_registry_manager));
+        tags.extend(pack_tags.resolve(&self.dynamic_registry_manager));
+        puffkin_data::loaded_tags::load(tags);
         recipe_loader::resolve_smithing_tags(&mut all_recipes);
         recipe_manager.set_recipes(all_recipes);
 
@@ -490,6 +567,7 @@ impl DatapackManager {
             .synced_registries
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        definitions.take("minecraft:dimension")
     }
 
     #[must_use]
@@ -858,50 +936,21 @@ impl DatapackManager {
         })
     }
 
-    /// Applies datapack generator overrides to the dimensions opened at startup.
-    pub(crate) fn resolve_dimensions(
-        mut dimensions: Dimensions,
-        mut dimension_definitions: HashMap<String, serde_json::Value>,
-        enabled: &[puffkin_data::dimension::Dimension],
-    ) -> Result<Dimensions, WorldInfoError> {
-        for dimension in enabled {
-            let id = dimension.minecraft_name;
-            let Some(definition) = dimension_definitions.remove(id) else {
-                continue;
-            };
-            if definition
-                .pointer("/generator/type")
-                .and_then(serde_json::Value::as_str)
-                .is_some_and(|generator_type| generator_type != "minecraft:flat")
-            {
-                continue;
-            }
-            let invalid = |message| {
-                WorldInfoError::DeserializationError(format!(
-                    "Datapack dimension '{id}': {message}"
-                ))
-            };
-            let resolved: puffkin_world::world_info::Dimension =
-                serde_json::from_value(definition).map_err(|error| invalid(error.to_string()))?;
+    /// The dimension `name` with a type of vanilla or a data pack. None if there is no such type.
+    #[must_use]
+    pub fn dimension(&self, name: &str, type_name: &str) -> Option<Dimension> {
+        self.dynamic_registry_manager.dimension(name, type_name)
+    }
 
-            if resolved.dimension_type != id {
-                return Err(invalid(format!(
-                    "expected dimension type '{id}', found '{}'",
-                    resolved.dimension_type
-                )));
-            }
-            if resolved
-                .generator
-                .settings
-                .as_ref()
-                .and_then(GeneratorSettings::as_flat_settings)
-                .is_none()
-            {
-                return Err(invalid("expected valid minecraft:flat settings".to_owned()));
-            }
-            dimensions.insert(id.to_owned(), resolved);
-        }
-        Ok(dimensions)
+    /// See [`dynamic_registry_manager::DynamicRegistryManager::dimension_with_height`].
+    pub fn dimension_with_height(
+        &self,
+        dimension: &Dimension,
+        min_y: i32,
+        height: i32,
+    ) -> Result<Dimension, dynamic_registry_manager::RegisterEntryError> {
+        self.dynamic_registry_manager
+            .dimension_with_height(dimension, min_y, height)
     }
 
     #[must_use]
@@ -943,6 +992,19 @@ impl DatapackManager {
             .get_registry_entries(registry_id)
     }
 
+    /// Adds a biome, written like in a data pack, until the server stops, and returns its raw id.
+    /// Its features have to be in a data pack already.
+    pub fn register_biome(
+        &self,
+        name: &str,
+        definition: &serde_json::Value,
+    ) -> Result<u8, dynamic_registry_manager::RegisterEntryError> {
+        self.dynamic_registry_manager
+            .register_biome(name, definition)
+    }
+
+    /// Adds an entry for clients. The server itself only learns the name of a biome from this, see
+    /// [`Self::register_biome`].
     pub fn register_dynamic_registry_entry(
         &self,
         registry_id: &str,
@@ -952,6 +1014,17 @@ impl DatapackManager {
     ) -> Result<u32, dynamic_registry_manager::RegisterEntryError> {
         self.dynamic_registry_manager
             .register_entry(registry_id, entry_id, data, max_raw_id)
+    }
+
+    /// Adds an enchantment, written like in a data pack, until the server stops. Fails if a
+    /// data pack could not have it either, and once a player has joined.
+    pub fn register_enchantment(
+        &self,
+        name: &str,
+        definition: &serde_json::Value,
+    ) -> Result<(), String> {
+        self.dynamic_registry_manager
+            .register_enchantment(name, definition)
     }
 
     #[must_use]
@@ -1052,10 +1125,11 @@ impl DatapackManager {
         // 2. Built-in feature packs that are enabled, vanilla `KnownPack.vanilla(id)`
         let enabled_packs = Self::get_enabled_packs(server);
         for pack_name in &enabled_packs {
-            let Some(feature_pack) = loaded_packs
-                .iter()
-                .find(|pack| pack.id == *pack_name && !pack.id.starts_with("file/"))
-            else {
+            let Some(feature_pack) = loaded_packs.iter().find(|pack| {
+                pack.id == *pack_name
+                    && !pack.id.starts_with("file/")
+                    && !Self::is_plugin_pack(&pack.id)
+            }) else {
                 continue;
             };
             let pack = KnownPack {
@@ -1114,7 +1188,7 @@ impl DatapackManager {
     /// `None` when vanilla can't read the pack at all.
     #[must_use]
     pub fn missing_features(server: &Server, pack: &str) -> Option<Vec<&'static str>> {
-        if Self::is_embedded_pack(pack) {
+        if Self::is_embedded_pack(pack) || Self::is_plugin_pack(pack) {
             return Some(Vec::new());
         }
         let available = available_packs(&server.basic_config.get_world_path(), false);
@@ -1564,12 +1638,23 @@ impl DatapackManager {
             .contains(&name)
     }
 
+    /// Whether `id` names a pack that came inside a plugin. It is enabled as long as that runs.
+    #[must_use]
+    pub fn is_plugin_pack(id: &str) -> bool {
+        id.starts_with(PLUGIN_PACK_PREFIX)
+    }
+
+    /// The packs `DataPacks.Enabled` does not list because nobody can disable them.
+    fn permanent_packs(&self) -> Vec<String> {
+        puffkin_world::generation::structure::template::all_embedded_datapack_names()
+            .iter()
+            .map(|name| (*name).to_owned())
+            .chain(self.plugin_packs().into_iter().map(|(id, _)| id))
+            .collect()
+    }
+
     pub fn get_all_known_packs(server: &Server) -> Vec<String> {
-        let mut packs: Vec<String> =
-            puffkin_world::generation::structure::template::all_embedded_datapack_names()
-                .iter()
-                .map(|name| (*name).to_owned())
-                .collect();
+        let mut packs = server.datapack_manager.permanent_packs();
 
         for pack in available_packs(&server.basic_config.get_world_path(), false) {
             if !packs.contains(&pack.id) {
@@ -1580,13 +1665,7 @@ impl DatapackManager {
     }
 
     pub fn get_enabled_packs(server: &Server) -> Vec<String> {
-        // Compile-time embedded datapacks cannot be disabled at runtime, so
-        // expose them as permanently enabled.
-        let mut packs: Vec<String> =
-            puffkin_world::generation::structure::template::all_embedded_datapack_names()
-                .iter()
-                .map(|name| (*name).to_owned())
-                .collect();
+        let mut packs = server.datapack_manager.permanent_packs();
 
         // Zip packs stay in `level.dat` for vanilla, but Puffkin can't load them.
         let world_path = server.basic_config.get_world_path();
@@ -1861,6 +1940,11 @@ impl DatapackManager {
                 "Cannot disable embedded datapack '{target_pack}' because it is compiled into the server"
             ));
         }
+        if Self::is_plugin_pack(&target_pack) {
+            return Err(format!(
+                "Cannot disable datapack '{target_pack}' because it is part of a plugin"
+            ));
+        }
         if Self::is_feature_pack(&target_pack) {
             return Err(format!(
                 "Pack '{target_pack}' cannot be disabled, since it is part of an enabled flag!"
@@ -1984,23 +2068,6 @@ fn build_damage_type_registry(
     damage_type_registry
 }
 
-fn register_command_damage_types(registry: &DamageTypeRegistry) {
-    let mut names: Vec<_> = registry.keys().cloned().collect();
-    names.sort();
-    let mut static_map: HashMap<String, &'static DamageType> = HashMap::new();
-    for id in &names {
-        let path = id.split_once(':').map_or(id.as_str(), |(_, p)| p);
-        let damage_type = Box::leak(Box::new(registry[id].damage_type));
-        static_map.insert(id.clone(), damage_type);
-        static_map.insert(path.to_string(), damage_type);
-    }
-
-    puffkin_command::argument_types::resource::register_dynamic_damage_types(
-        Box::new(move |req_id: &str| static_map.get(req_id).copied()),
-        names,
-    );
-}
-
 struct PackContentAccumulators<'a> {
     recipes: &'a mut Vec<DynamicRecipe>,
     functions: &'a mut HashMap<String, Vec<String>>,
@@ -2010,7 +2077,7 @@ struct PackContentAccumulators<'a> {
     context_float_providers: &'a mut ContextProviderRegistry,
     loot_tables: &'a mut HashMap<String, Arc<DynamicLootTable>>,
     dynamic_registries: &'a mut HashMap<String, HashMap<String, RegistryEntryData>>,
-    dimension_definitions: Option<&'a mut HashMap<String, serde_json::Value>>,
+    definitions: &'a mut Definitions,
     trade_registry: &'a mut TradeRegistry,
     advancements: &'a mut HashMap<String, advancement_loader::DynamicAdvancementDefinition>,
     predicates: &'a mut HashMap<String, serde_json::Value>,
@@ -2096,7 +2163,8 @@ fn world_pack_dirs(datapacks_dir: &Path) -> Vec<(String, PathBuf)> {
 }
 
 /// Loads the enabled world and feature packs in `DataPacks.Enabled` order, so a later pack
-/// overrides an earlier one like in vanilla `MultiPackResourceManager`.
+/// overrides an earlier one like in vanilla `MultiPackResourceManager`. The packs of plugins come
+/// before the world packs, so the server owner has the last word.
 // TODO: recipes don't follow that yet: every pack's recipes are appended and lookups take the
 // first match, so an earlier pack wins a duplicate recipe id.
 // TODO: read and parse the packs in parallel and merge them in pack order; #4694 parallelizes
@@ -2104,12 +2172,21 @@ fn world_pack_dirs(datapacks_dir: &Path) -> Vec<(String, PathBuf)> {
 fn load_enabled_packs(
     datapacks_dir: &Path,
     enabled_packs: &[String],
+    plugin_packs: &[(String, PathBuf)],
     acc: &mut PackContentAccumulators<'_>,
     loaded_packs_vec: &mut Vec<LoadedDatapack>,
 ) {
     let world_packs = world_pack_dirs(datapacks_dir);
     let feature_packs = feature_packs();
-    for id in enabled_packs {
+    let first_world_pack = enabled_packs
+        .iter()
+        .position(|id| id.starts_with("file/"))
+        .unwrap_or(enabled_packs.len());
+    let (before, after) = enabled_packs.split_at(first_world_pack);
+    let plugin_ids = plugin_packs.iter().map(|(id, _)| id);
+    let mut packs = Vec::new();
+    let mut items = item_loader::Definitions::default();
+    for id in before.iter().chain(plugin_ids).chain(after) {
         // Vanilla ids: `minecart_improvements` is a feature pack, `file/minecart_improvements`
         // a world pack.
         let (name, pack_path, kind) = if let Some(name) = id.strip_prefix("file/") {
@@ -2120,6 +2197,8 @@ fn load_enabled_packs(
                 continue;
             }
             (name, path.clone(), "datapack")
+        } else if let Some((_, path)) = plugin_packs.iter().find(|(pack, _)| pack == id) {
+            (id.as_str(), path.clone(), "plugin datapack")
         } else if let Some(path) = feature_packs
             .iter()
             .find(|pack| pack.id == *id)
@@ -2129,11 +2208,17 @@ fn load_enabled_packs(
         } else {
             continue;
         };
+        let item_count = items.read_pack(&pack_path);
+        packs.push((id, name, pack_path, kind, item_count));
+    }
+    // Recipes, tags and loot tables of any pack can name them.
+    items.add_items();
 
+    for (id, name, pack_path, kind, item_count) in packs {
         let (description, pack_format, known_packs) = read_pack_mcmeta(&pack_path);
         let counts = load_pack_contents(&pack_path, id, acc);
         info!(
-            "Loaded {kind} '{name}': {} recipe(s), {} function(s), {} test instance(s), {} damage type(s), {} int provider(s), {} float provider(s), {} loot table(s), {} structure(s), {} template pool(s), {} processor list(s), {} dynamic registry entry/entries, {} trade set(s), {} trade(s), {} advancement(s), {} predicate(s), {} tag(s)",
+            "Loaded {kind} '{name}': {item_count} item(s), {} recipe(s), {} function(s), {} test instance(s), {} damage type(s), {} int provider(s), {} float provider(s), {} loot table(s), {} structure(s), {} template pool(s), {} processor list(s), {} dynamic registry entry/entries, {} trade set(s), {} trade(s), {} advancement(s), {} predicate(s), {} tag(s)",
             counts.recipes,
             counts.functions,
             counts.test_instances,
@@ -2353,7 +2438,7 @@ fn load_pack_contents(
                 &namespace,
                 &ns_path,
                 acc.dynamic_registries,
-                acc.dimension_definitions.as_deref_mut(),
+                acc.definitions,
             );
 
             // Load trade sets
@@ -3085,30 +3170,6 @@ mod tests {
         .expect("the test server must start")
     }
 
-    #[test]
-    fn noise_datapack_override_preserves_saved_overworld_generator() {
-        use puffkin_data::dimension::Dimension;
-        use puffkin_util::world_seed::Seed;
-        use puffkin_world::world_info::WorldGenSettings;
-        use std::collections::HashMap;
-
-        let saved = WorldGenSettings::new(Seed(0)).dimensions;
-        let overworld = Dimension::OVERWORLD;
-        let id = overworld.minecraft_name;
-        let amplified = WorldGenSettings::from_preset_name("minecraft:amplified", Seed(0))
-            .expect("amplified preset");
-        let override_definition =
-            serde_json::to_value(&amplified.dimensions[id]).expect("serialize noise definition");
-        let resolved = DatapackManager::resolve_dimensions(
-            saved.clone(),
-            HashMap::from([(id.to_owned(), override_definition)]),
-            &[overworld],
-        )
-        .expect("ignore unsupported noise override");
-
-        assert_eq!(resolved, saved);
-    }
-
     #[tokio::test]
     async fn overworld_uses_the_datapack_generator_until_the_pack_is_removed() {
         use puffkin_data::{Block, chunk::Biome, dimension::Dimension};
@@ -3415,7 +3476,7 @@ mod tests {
         let mut context_float_providers = std::collections::HashMap::new();
         let mut loot_tables = std::collections::HashMap::new();
         let mut dynamic_registries = std::collections::HashMap::new();
-        let mut dimensions = std::collections::HashMap::new();
+        let mut definitions = super::Definitions::default();
         let mut trade_registry = super::TradeRegistry::new();
         let mut advancements = std::collections::HashMap::new();
         let mut predicates = std::collections::HashMap::new();
@@ -3431,7 +3492,7 @@ mod tests {
             context_float_providers: &mut context_float_providers,
             loot_tables: &mut loot_tables,
             dynamic_registries: &mut dynamic_registries,
-            dimension_definitions: Some(&mut dimensions),
+            definitions: &mut definitions,
             trade_registry: &mut trade_registry,
             advancements: &mut advancements,
             predicates: &mut predicates,
@@ -3441,11 +3502,12 @@ mod tests {
         };
         let mut loaded = Vec::new();
         let enabled = ["file/b".to_owned(), "file/a".to_owned()];
-        super::load_enabled_packs(&datapacks, &enabled, &mut acc, &mut loaded);
+        super::load_enabled_packs(&datapacks, &enabled, &[], &mut acc, &mut loaded);
 
         let ids: Vec<&str> = loaded.iter().map(|pack| pack.id.as_str()).collect();
         assert_eq!(ids, ["file/b", "file/a"]);
         assert_eq!(functions["test:f"], ["say a"]);
+        let dimensions = definitions.take("minecraft:dimension");
         assert_eq!(
             dimensions["minecraft:overworld"]["generator"]["settings"]["features"].as_bool(),
             Some(true)
@@ -3577,7 +3639,7 @@ mod tests {
             context_float_providers: &mut context_float_providers,
             loot_tables: &mut loot_tables,
             dynamic_registries: &mut dynamic_registries,
-            dimension_definitions: None,
+            definitions: &mut super::Definitions::default(),
             trade_registry: &mut trade_registry,
             advancements: &mut advancements,
             predicates: &mut predicates,
@@ -3660,7 +3722,7 @@ mod tests {
                 context_float_providers: &mut context_float_providers,
                 loot_tables: &mut loot_tables,
                 dynamic_registries: &mut dynamic_registries,
-                dimension_definitions: None,
+                definitions: &mut super::Definitions::default(),
                 trade_registry: &mut trade_registry,
                 advancements: &mut advancements,
                 predicates: &mut predicates,

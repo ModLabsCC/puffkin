@@ -95,7 +95,7 @@ impl ItemBehaviour for HangingEntityItem {
             f64::from(target_pos.0.z) + 0.5,
         );
 
-        if item.item.id == Item::PAINTING.id {
+        if item.item.works_like(&Item::PAINTING) {
             if face == BlockDirection::Up || face == BlockDirection::Down {
                 return BlockActionResult::Fail;
             }
@@ -114,7 +114,7 @@ impl ItemBehaviour for HangingEntityItem {
             if !world.is_in_build_limit(target_pos) {
                 return BlockActionResult::Fail;
             }
-            let entity_type = if item.item.id == Item::GLOW_ITEM_FRAME.id {
+            let entity_type = if item.item.works_like(&Item::GLOW_ITEM_FRAME) {
                 &EntityType::GLOW_ITEM_FRAME
             } else {
                 &EntityType::ITEM_FRAME

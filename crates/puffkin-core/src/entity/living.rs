@@ -17,22 +17,29 @@ use puffkin_util::Difficulty;
 use puffkin_util::GameMode;
 use puffkin_util::Hand;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::published_mutex::{Publish, PublishedMutex};
+use puffkin_util::wide_cell::WideCell;
 use rustc_hash::FxHashMap;
+use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::atomic::{
-    AtomicBool, AtomicI32, AtomicU8,
+    AtomicBool, AtomicI32, AtomicU8, AtomicU64,
     Ordering::{Relaxed, SeqCst},
 };
 use tracing::warn;
 use uuid::Uuid;
 
 use super::experience_orb::ExperienceOrbEntity;
+use super::resting::RestingPlace;
 use super::{Entity, EntityBase, GearDamage, NBTStorageInit};
+use crate::enchantment::EnchantmentHelper;
 use crate::entity::NBTStorage;
 use crate::entity::attributes::Modifier;
 use crate::entity::attributes::ModifierOperation;
-use crate::entity::attributes::{AttributeInstance, apply_attributes, pack_attributes};
+use crate::entity::attributes::{
+    AttributeInstance, AttributeMap, apply_attributes, pack_attributes,
+};
 use crate::entity::breath::DROWNING_INTERVAL;
 use crate::entity::combat::{
     CombatRules, CombatTracker, FallLocation, PlayerDamageCredit, knockback_after_resistance,
@@ -42,6 +49,7 @@ use crate::entity::mob::neutral::find_by_uuid;
 use crate::entity::mob::{Mob, equipment::DEFAULT_EQUIPMENT_DROP_CHANCE};
 use crate::entity::player::Player;
 use crate::entity::player::statistics::{CustomStatistic, StatisticCategory};
+use crate::net::bedrock::custom_items::KnownItems;
 use crate::server::Server;
 use crate::world::loot::LootContextParameters;
 use crate::world::waypoints::LocatorBarIcon;
@@ -60,7 +68,7 @@ use puffkin_data::entity::{EntityPose, EntityStatus, EntityType};
 use puffkin_data::game_rules::{GameRule, GameRuleValue};
 use puffkin_data::item_stack::{DamageResult, ItemStack};
 use puffkin_data::sound::SoundCategory;
-use puffkin_data::{Block, BlockState, Enchantment};
+use puffkin_data::{Block, BlockState};
 use puffkin_data::{damage::DamageType, sound::Sound};
 use puffkin_inventory::entity_equipment::EntityEquipment;
 use puffkin_nbt::compound::NbtCompound;
@@ -76,7 +84,6 @@ use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::{EPSILON, atan2_degrees, cos, sin};
 use puffkin_util::text::TextComponent;
-use std::sync::RwLock;
 
 /// Vanilla `EquipmentSlot.VALUES`.
 pub(super) const EQUIPMENT_SLOTS: [EquipmentSlot; 8] = [
@@ -107,6 +114,42 @@ pub type ActiveLocationEffects = FxHashMap<
     &'static puffkin_data::Enchantment,
 >;
 
+#[derive(Default)]
+pub struct ActiveEffects(FxHashMap<&'static StatusEffect, Effect>);
+
+impl Deref for ActiveEffects {
+    type Target = FxHashMap<&'static StatusEffect, Effect>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for ActiveEffects {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+impl Publish for ActiveEffects {
+    /// A bit per [`StatusEffect::id`]. Every tick asks for several effects that hardly anybody has.
+    type Published = AtomicU64;
+
+    fn publish(&self, published: &AtomicU64) {
+        let effects = self
+            .keys()
+            .fold(0, |bits, effect| bits | effect_bit(effect));
+        published.store(effects, Ordering::Release);
+    }
+}
+
+/// World age of a hit that no longer counts.
+const FORGOTTEN: i64 = i64::MIN;
+
+const fn effect_bit(effect: &StatusEffect) -> u64 {
+    1 << effect.id
+}
+
 /// Represents a living entity within the game world.
 ///
 /// This struct encapsulates the core properties and behaviors of living entities, including players, mobs, and other creatures.
@@ -135,7 +178,7 @@ pub struct LivingEntity {
     pub death_time: AtomicU8,
     /// Indicates whether the entity is dead. (`on_death_with_sound` called)
     pub dead: AtomicBool,
-    pub active_effects: std::sync::Mutex<FxHashMap<&'static StatusEffect, Effect>>,
+    pub active_effects: PublishedMutex<ActiveEffects>,
     // Only effects observed during Bedrock pairing need an identity. Lock after active_effects.
     pairing_effects: std::sync::Mutex<FxHashMap<u8, Arc<()>>>,
     pub active_location_effects: std::sync::Mutex<ActiveLocationEffects>,
@@ -144,9 +187,10 @@ pub struct LivingEntity {
     pending_location_refresh: std::sync::Mutex<Vec<EquipmentSlot>>,
     /// Effects queued behind the active one of the same type, nearest first. Lock after `active_effects`.
     pub hidden_effects: std::sync::Mutex<FxHashMap<&'static StatusEffect, Vec<Effect>>>,
-    pub entity_equipment: Arc<std::sync::Mutex<EntityEquipment>>,
+    pub entity_equipment: Arc<PublishedMutex<EntityEquipment>>,
     pub equipment_drop_chances: Arc<std::sync::Mutex<FxHashMap<EquipmentSlot, f32>>>,
-    pub movement_input: AtomicCell<Vector3<f64>>,
+    pub movement_input: WideCell<Vector3<f64>>,
+    pub(super) resting_place: WideCell<RestingPlace>,
     speed: AtomicCell<f32>,
     pub equipment_slots: Arc<FxHashMap<usize, EquipmentSlot>>,
 
@@ -159,7 +203,7 @@ pub struct LivingEntity {
     pub climbing: AtomicBool,
 
     /// The position where the entity was last climbing, used for death messages
-    pub climbing_pos: AtomicCell<Option<BlockPos>>,
+    pub climbing_pos: WideCell<Option<BlockPos>>,
 
     last_hurt_by_mob: AtomicCell<Option<LastHurtByMob>>,
     last_hurt_by_mob_timestamp: AtomicI32,
@@ -184,7 +228,7 @@ pub struct LivingEntity {
     livings_flags: AtomicU8,
 
     /// The last block position the entity occupied, used to trigger location changed effects.
-    pub last_block_pos: AtomicCell<Option<BlockPos>>,
+    pub last_block_pos: WideCell<Option<BlockPos>>,
 
     /// Vanilla `currentImpulseImpactPos` (persisted as `current_explosion_impact_pos`).
     pub current_impulse_impact_pos: AtomicCell<Option<Vector3<f64>>>,
@@ -200,7 +244,7 @@ pub struct LivingEntity {
     pub locator_bar_icon: std::sync::Mutex<LocatorBarIcon>,
 
     /// The attributes of the entity
-    pub attributes: RwLock<FxHashMap<u8, AttributeInstance>>,
+    pub attributes: AttributeMap,
     /// Modifier ids applied from the current item in each equipment slot.
     /// Used to remove them on unequip without the previous stack.
     equipment_attribute_modifier_ids: std::sync::Mutex<FxHashMap<EquipmentSlot, Vec<(u8, String)>>>,
@@ -250,8 +294,8 @@ impl EffectParticle {
             (effect.effect_type == effect_type).then_some(particle)
         });
 
-        own_particle.map_or_else(
-            || Self {
+        own_particle.map_or(
+            Self {
                 particle_id: VarInt(Particle::EntityEffect as i32),
                 color: Some(
                     (((if effect.ambient { 38 } else { 255 }) as u32) << 24
@@ -551,7 +595,7 @@ impl LivingEntity {
                     }
                     m.insert(attr.id, AttributeInstance::new(*base));
                 }
-                std::sync::RwLock::new(m)
+                AttributeMap::new(m)
             },
             health: AtomicCell::new(max_health), // Initial health value from attributes
             entity,
@@ -570,36 +614,37 @@ impl LivingEntity {
             active_hand: std::sync::Mutex::new(None),
             recent_kinetic_enemies: std::sync::Mutex::new(FxHashMap::default()),
             livings_flags: AtomicU8::new(0),
-            active_effects: std::sync::Mutex::new(FxHashMap::default()),
+            active_effects: PublishedMutex::new(ActiveEffects::default()),
             pairing_effects: std::sync::Mutex::default(),
             active_location_effects: std::sync::Mutex::new(FxHashMap::default()),
             reported_equipment: std::sync::Mutex::new(FxHashMap::default()),
             refreshing_location_effects: AtomicBool::new(false),
             pending_location_refresh: std::sync::Mutex::default(),
             hidden_effects: std::sync::Mutex::new(FxHashMap::default()),
-            entity_equipment: Arc::new(std::sync::Mutex::new(EntityEquipment::new())),
+            entity_equipment: Arc::new(PublishedMutex::new(EntityEquipment::new())),
             equipment_drop_chances: Arc::new(std::sync::Mutex::new(FxHashMap::default())),
             equipment_slots: Arc::new(build_equipment_slots()),
             jumping: AtomicBool::new(false),
             discard_friction: AtomicBool::new(false),
             jumping_cooldown: AtomicU8::new(0),
             climbing: AtomicBool::new(false),
-            climbing_pos: AtomicCell::new(None),
+            climbing_pos: WideCell::new(None),
             last_hurt_by_mob: AtomicCell::new(None),
             last_hurt_by_mob_timestamp: AtomicI32::new(0),
             last_damage_type: std::sync::Mutex::new(None),
             last_damage_attacker: AtomicI32::new(0),
-            last_damage_stamp: std::sync::atomic::AtomicI64::new(0),
+            last_damage_stamp: std::sync::atomic::AtomicI64::new(FORGOTTEN),
             last_attacking_id: AtomicI32::new(0),
             last_attack_time: AtomicI32::new(0),
             combat_tracker: std::sync::Mutex::new(CombatTracker::new()),
             last_hurt_by_player: AtomicCell::new(None),
             last_hurt_by_player_memory_time: AtomicI32::new(0),
             no_action_time: AtomicI32::new(0),
-            movement_input: AtomicCell::new(Vector3::default()),
+            movement_input: WideCell::new(Vector3::default()),
+            resting_place: WideCell::new(RestingPlace::NOWHERE),
             speed: AtomicCell::new(0.0),
             water_movement_speed_multiplier,
-            last_block_pos: AtomicCell::new(None),
+            last_block_pos: WideCell::new(None),
             current_impulse_impact_pos: AtomicCell::new(None),
             current_impulse_context_reset_grace_time: AtomicI32::new(0),
             auto_spin_attack_ticks: AtomicI32::new(0),
@@ -860,16 +905,18 @@ impl LivingEntity {
                     0
                 };
 
-                let be_packet = self.bedrock_hand_packet(stack, window_id);
-                world.send_to_tracking_players_bedrock(&self.entity, &be_packet);
+                world.send_items_to_tracking_players_bedrock(&self.entity, |known_items| {
+                    self.bedrock_hand_packet(stack, window_id, known_items)
+                });
             } else if slot.is_armor_slot() || matches!(slot, EquipmentSlot::Body(_)) {
                 armor_changed = true;
             }
         }
 
         if armor_changed {
-            let armor_packet = self.bedrock_armor_packet(equipment);
-            world.send_to_tracking_players_bedrock(&self.entity, &armor_packet);
+            world.send_items_to_tracking_players_bedrock(&self.entity, |known_items| {
+                self.bedrock_armor_packet(equipment, known_items)
+            });
         }
 
         if !any_changed {
@@ -948,10 +995,11 @@ impl LivingEntity {
         &self,
         stack: &ItemStack,
         container_id: u8,
+        known_items: KnownItems,
     ) -> puffkin_protocol::bedrock::client::CMobEquipment {
         puffkin_protocol::bedrock::client::CMobEquipment {
             target_runtime_id: (self.entity_id() as u64).into(),
-            item: stack.into(),
+            item: known_items.stack(stack),
             slot: 0,
             selected_slot: 0,
             container_id,
@@ -962,26 +1010,28 @@ impl LivingEntity {
     pub fn bedrock_armor_packet(
         &self,
         overrides: &[(EquipmentSlot, ItemStack)],
+        known_items: KnownItems,
     ) -> puffkin_protocol::bedrock::client::CMobArmorEquipment {
         let equipment_guard = self
             .entity_equipment
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.bedrock_armor_from_equipment(&equipment_guard, overrides)
+        self.bedrock_armor_from_equipment(&equipment_guard, overrides, known_items)
     }
 
     pub(crate) fn bedrock_armor_from_equipment(
         &self,
         equipment_guard: &EntityEquipment,
         overrides: &[(EquipmentSlot, ItemStack)],
+        known_items: KnownItems,
     ) -> puffkin_protocol::bedrock::client::CMobArmorEquipment {
         use puffkin_protocol::bedrock::network_item::NetworkItemStackDescriptor;
         let slot_desc = |target: &EquipmentSlot| -> NetworkItemStackDescriptor {
             if let Some((_, stack)) = overrides.iter().rfind(|(slot, _)| slot == target) {
-                NetworkItemStackDescriptor::from(stack)
+                known_items.stack(stack)
             } else {
                 let stack = equipment_guard.get(target);
-                NetworkItemStackDescriptor::from(&stack)
+                known_items.stack(&stack)
             }
         };
 
@@ -1631,13 +1681,10 @@ impl LivingEntity {
 
     /// Vanilla `refreshDirtyAttributes`: reports every attribute modified since the last refresh.
     fn refresh_dirty_attributes(&self, caller: &dyn EntityBase) {
-        let updated: Vec<u8> = self
-            .attributes
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .iter_mut()
-            .filter_map(|(id, instance)| std::mem::take(instance.updated.get_mut()).then_some(*id))
-            .collect();
+        let updated = self.attributes.take_updated();
+        if updated.is_empty() {
+            return;
+        }
         if updated.contains(&Attributes::WAYPOINT_TRANSMIT_RANGE.id)
             && caller.get_player().is_none()
         {
@@ -1709,14 +1756,7 @@ impl LivingEntity {
     /// Returns the computed value for `attribute` using the local instance, falling back
     /// to `attribute.default_value` if no local instance exists.
     pub fn get_attribute_value(&self, attribute: &Attributes) -> f64 {
-        let map = self
-            .attributes
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        map.get(&attribute.id)
-            .map_or(attribute.default_value, |instance| {
-                instance.sanitized_value(attribute)
-            })
+        self.attributes.value(attribute)
     }
 
     /// Returns the base attribute value for `attribute` for this entity's type.
@@ -2213,13 +2253,17 @@ impl LivingEntity {
     }
 
     pub fn has_effect(&self, effect: &'static StatusEffect) -> bool {
-        self.active_effects
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .contains_key(&effect)
+        self.active_effects.published().load(Ordering::Acquire) & effect_bit(effect) != 0
+    }
+
+    pub(crate) fn has_effects(&self) -> bool {
+        self.active_effects.published().load(Ordering::Acquire) != 0
     }
 
     pub fn get_effect(&self, effect: &'static StatusEffect) -> Option<Effect> {
+        if !self.has_effect(effect) {
+            return None;
+        }
         self.active_effects
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -2396,12 +2440,13 @@ impl LivingEntity {
                 sync_hit_player_velocity(caller, Vector3::default());
             }
             self.entity.velocity.store(Vector3::default());
-        } else if effective_ai && !caller.get_mob().is_some_and(|mob| mob.travel(caller)) {
-            // A mob with its own travel, e.g. the allay, replaces the default one
-            self.travel(caller);
         }
-
-        self.entity.apply_effects_from_blocks(caller);
+        // A mob with its own travel, e.g. the allay, replaces the default one
+        if effective_ai && !caller.get_mob().is_some_and(|mob| mob.travel(caller)) {
+            self.travel_unless_resting(caller);
+        } else {
+            self.entity.apply_effects_from_blocks(caller);
+        }
 
         self.push_entities(caller);
 
@@ -2427,14 +2472,10 @@ impl LivingEntity {
         let mut own_team: Option<Option<crate::world::scoreboard::Team>> = None;
 
         let pushable: Vec<Arc<dyn EntityBase>> = world
-            .get_all_at_box(&entity_bb)
+            .get_others_at_box(&self.entity, &entity_bb)
             .into_iter()
             .filter(|entity| {
-                let entity_ref = entity.get_entity();
-                if entity_ref.entity_id == self.entity.entity_id
-                    || entity.is_spectator()
-                    || !entity.is_pushable()
-                {
+                if entity.is_spectator() || !entity.is_pushable() {
                     return false;
                 }
                 let own = own_team.get_or_insert_with(|| dyn_self.get_team());
@@ -2570,6 +2611,13 @@ impl LivingEntity {
         ))
     }
 
+    /// The part of its vertical speed that the entity keeps in the air.
+    pub(super) fn vertical_air_drag(&self, caller: &dyn EntityBase) -> f64 {
+        caller
+            .get_y_velocity_drag()
+            .unwrap_or_else(|| self.get_air_drag(caller))
+    }
+
     /// `getFrictionInfluencedSpeed`.
     #[must_use]
     pub fn friction_influenced_speed(speed: f32, block_friction: f32) -> f32 {
@@ -2631,11 +2679,8 @@ impl LivingEntity {
 
         let mut velo = self.entity.velocity.load();
 
-        let can_powder_snow_climb = if self.entity.was_in_powder_snow.load(Relaxed) {
-            crate::block::common::powder_snow::can_entity_walk_on_powder_snow(caller)
-        } else {
-            false
-        };
+        let can_powder_snow_climb = self.entity.was_in_powder_snow.load(Relaxed)
+            && crate::block::common::powder_snow::can_entity_walk_on_powder_snow(caller);
 
         if (self.entity.horizontal_collision.load(SeqCst) || self.jumping.load(SeqCst))
             && (caller.on_climbable() || can_powder_snow_climb)
@@ -2658,13 +2703,7 @@ impl LivingEntity {
         if !self.discard_friction.load(Relaxed) {
             velo.x *= friction;
             velo.z *= friction;
-            velo.y *= caller.get_y_velocity_drag().unwrap_or_else(|| {
-                f64::from(if caller.is_flutterer() {
-                    air_drag
-                } else {
-                    Self::compute_modified_friction(0.98, air_drag_modifier)
-                })
-            });
+            velo.y *= self.vertical_air_drag(caller);
         }
 
         self.entity.velocity.store(velo);
@@ -3277,27 +3316,12 @@ impl LivingEntity {
             } else {
                 world.send_entity_status(&self.entity, EntityStatus::Death, ActorEventID::Death);
             }
-            let looting_level;
-            let tool = if let Some(cause_ent) = cause {
-                if let Some(player) = cause_ent
-                    .cast_any()
-                    .downcast_ref::<crate::entity::player::Player>()
-                {
-                    let hand_stack = player
-                        .inventory()
-                        .get_stack_in_hand(puffkin_util::Hand::Right);
-                    looting_level = hand_stack
-                        .get_enchantment_level(&Enchantment::LOOTING)
-                        .max(0) as u32;
-                    (!hand_stack.is_empty()).then(|| hand_stack.clone())
-                } else {
-                    looting_level = 0;
-                    None
-                }
-            } else {
-                looting_level = 0;
-                None
-            };
+            let tool = cause.and_then(EntityBase::get_player).and_then(|player| {
+                let stack = player
+                    .inventory()
+                    .get_stack_in_hand(puffkin_util::Hand::Right);
+                (!stack.is_empty()).then_some(stack)
+            });
 
             let is_raining = world.is_raining();
             let is_thundering = world.is_thundering();
@@ -3347,7 +3371,7 @@ impl LivingEntity {
             }
             if should_drop_loot && dyn_self.get_player().is_none() {
                 let held_back = watched.as_mut().map(|(_, event)| &mut event.drops);
-                self.drop_equipment(looting_level, has_player_kill, held_back);
+                self.drop_equipment(&params, has_player_kill, held_back);
             }
 
             // Award experience
@@ -3356,7 +3380,16 @@ impl LivingEntity {
                 && world.level_info.load().game_rules.mob_drops
                 && dyn_self.should_drop_experience()
             {
-                let amount = dyn_self.get_experience_reward(killer);
+                let mut amount = dyn_self.get_base_experience_reward();
+                if let Some(killer) = killer {
+                    let params = LootContextParameters::for_entity(&world, dyn_self.as_ref());
+                    amount = EnchantmentHelper::modify_value_by_equipment(
+                        killer,
+                        amount as f32,
+                        &params,
+                        |effects| effects.mob_experience,
+                    ) as u32;
+                }
                 if let Some((_, event)) = &mut watched {
                     event.dropped_exp = amount as i32;
                 } else if amount > 0 {
@@ -3421,7 +3454,7 @@ impl LivingEntity {
     /// Vanilla `Mob.dropCustomDeathLoot`. `held_back` collects the stacks instead of dropping them.
     fn drop_equipment(
         &self,
-        looting_level: u32,
+        params: &LootContextParameters<'_>,
         killed_by_player: bool,
         mut held_back: Option<&mut Vec<ItemStack>>,
     ) {
@@ -3439,9 +3472,9 @@ impl LivingEntity {
             }
             // A chance above 1.0 marks a guaranteed, undamaged drop.
             let preserved = chance > 1.0;
-            // Vanilla approximation: EnchantmentHelper.processEquipmentDropChance
-            // adds lootingLevel * 0.01 to the per-slot equipment drop chance.
-            chance += looting_level as f32 * 0.01;
+            if let Some(attacker) = params.killer_entity {
+                chance = EnchantmentHelper::equipment_drop_chance(attacker, params, chance);
+            }
             let mut item = {
                 let mut equipment = self
                     .entity_equipment
@@ -3653,6 +3686,9 @@ impl LivingEntity {
     }
 
     fn tick_effects(&self) {
+        if !self.has_effects() {
+            return;
+        }
         let effect_types: Vec<&'static StatusEffect> = {
             let Ok(effects) = self.active_effects.try_lock() else {
                 return;
@@ -4224,14 +4260,17 @@ impl LivingEntity {
     /// entity (0 when none), forgotten after 40 ticks.
     pub fn get_last_damage_source(&self) -> Option<(DamageType, i32)> {
         let stamp = self.last_damage_stamp.load(Ordering::Relaxed);
-        let mut last = self
-            .last_damage_type
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if self.entity.world.load().get_world_age() - stamp > 40 {
-            *last = None;
+        if stamp == FORGOTTEN {
+            return None;
         }
-        last.map(|damage_type| (damage_type, self.last_damage_attacker.load(Relaxed)))
+        if self.entity.world.load().get_world_age() - stamp > 40 {
+            self.last_damage_stamp.store(FORGOTTEN, Relaxed);
+            return None;
+        }
+        self.last_damage_type
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .map(|damage_type| (damage_type, self.last_damage_attacker.load(Relaxed)))
     }
 
     #[must_use]
@@ -4643,6 +4682,7 @@ impl LivingEntity {
         damage: f32,
         damage_type: &DamageType,
         source: Option<&dyn EntityBase>,
+        cause: Option<&dyn EntityBase>,
     ) -> f32 {
         if damage_type.has_tag(&tag::DamageType::MINECRAFT_BYPASSES_ARMOR) {
             return damage;
@@ -4658,7 +4698,9 @@ impl LivingEntity {
 
         let weapon = source_weapon_item(source);
 
-        CombatRules::get_damage_after_absorb(damage, armor, toughness, weapon.as_ref())
+        let world = self.entity.world.load();
+        let params = LootContextParameters::for_damage(&world, caller, *damage_type, source, cause);
+        CombatRules::get_damage_after_absorb(damage, armor, toughness, weapon.as_ref(), &params)
     }
 
     /// Calculates damage after magic/resistance/enchantment reduction, mirroring vanilla `LivingEntity.getDamageAfterMagicAbsorb`.
@@ -4667,6 +4709,7 @@ impl LivingEntity {
         mut damage: f32,
         damage_type: &DamageType,
         caller: &dyn EntityBase,
+        source: Option<&dyn EntityBase>,
         cause: Option<&dyn EntityBase>,
     ) -> f32 {
         if damage_type.has_tag(&tag::DamageType::MINECRAFT_BYPASSES_EFFECTS) {
@@ -4709,32 +4752,14 @@ impl LivingEntity {
             return damage;
         }
 
-        let mut epf = 0.0f32;
-        {
-            let equipment_lock = self
-                .entity_equipment
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            for slot in [
-                EquipmentSlot::HEAD,
-                EquipmentSlot::CHEST,
-                EquipmentSlot::LEGS,
-                EquipmentSlot::FEET,
-                EquipmentSlot::BODY,
-            ] {
-                if let Some(stack) = equipment_lock.equipment.get(&slot)
-                    && !stack.is_empty()
-                    && let Some(enchantments) = stack.get_data_component::<EnchantmentsImpl>()
-                {
-                    for (enchantment, level) in enchantments.enchantment.iter() {
-                        enchantment.modify_damage_protection_against(*level, damage_type, &mut epf);
-                    }
-                }
-            }
-        }
-
-        if epf > 0.0 {
-            damage = CombatRules::get_damage_after_magic_absorb(damage, epf);
+        let world = self.entity.world.load();
+        let params = LootContextParameters::for_damage(&world, caller, *damage_type, source, cause);
+        let protection =
+            EnchantmentHelper::modify_value_by_equipment(caller, 0.0, &params, |effects| {
+                effects.damage_protection
+            });
+        if protection > 0.0 {
+            damage = CombatRules::get_damage_after_magic_absorb(damage, protection);
         }
 
         damage
@@ -4845,6 +4870,11 @@ impl LivingEntity {
             || self.health.load() <= 0.0
             || self.dead.load(Relaxed)
         {
+            return false;
+        }
+        let world = self.entity.world.load();
+        let params = LootContextParameters::for_damage(&world, caller, damage_type, source, cause);
+        if EnchantmentHelper::is_immune_to_damage(caller, &params) {
             return false;
         }
         let Some(mut amount) =
@@ -5080,11 +5110,12 @@ impl LivingEntity {
     ) {
         let world = self.entity.world.load();
         let damage_after_armor =
-            self.get_damage_after_armor_absorb(caller, damage, &damage_type, source);
+            self.get_damage_after_armor_absorb(caller, damage, &damage_type, source, cause);
         let effective_amount = self.get_damage_after_magic_absorb(
             damage_after_armor,
             &damage_type,
             caller,
+            source,
             cause.or(source),
         );
         let damage_amount = effective_amount.max(0.0);
@@ -5287,6 +5318,7 @@ impl EntityBase for LivingEntity {
         // Vanilla `LivingEntity.isInWall`: sleeping entities are never in a wall.
         if self.is_alive()
             && self.entity.pose.load() != EntityPose::Sleeping
+            && !self.stayed_in_resting_place()
             && self.entity.is_in_wall()
         {
             caller.damage(caller, 1.0, DamageType::IN_WALL);
@@ -5365,7 +5397,7 @@ impl EntityBase for LivingEntity {
                         player.increment_stat(StatisticCategory::Used, i32::from(item.item.id), 1);
                         player.trigger_advancement(
                             crate::entity::player::advancement::trigger::AdvancementTrigger::ConsumeItem {
-                                item_id: format!("minecraft:{}", item.item.registry_key),
+                                item_id: item.item.full_name().into_owned(),
                             },
                         );
 
@@ -7567,14 +7599,17 @@ mod player_wall_tests {
 #[cfg(test)]
 mod equipment_enchantment_tests {
     use puffkin_data::{
-        Enchantment, attributes::Attributes, data_component_impl::EquipmentSlot,
-        dimension::Dimension, item::Item, item_stack::ItemStack,
+        Enchantment, attributes::Attributes, damage::DamageType,
+        data_component_impl::EquipmentSlot, dimension::Dimension, entity::EntityType, item::Item,
+        item_stack::ItemStack,
     };
 
     use crate::enchantment::EnchantmentHelper;
     use crate::entity::EntityBase;
     use crate::test_support::{java_sound_recipient, server};
+    use crate::world::loot::LootContextParameters;
     use puffkin_inventory::Inventory;
+    use puffkin_util::math::vector3::Vector3;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -7654,11 +7689,84 @@ mod equipment_enchantment_tests {
         Ok(())
     }
 
-    #[test]
-    fn punch_does_not_add_melee_knockback() {
-        let mut bow = ItemStack::new(1, &Item::BOW);
-        bow.enchant(&Enchantment::PUNCH, 2);
-        assert_eq!(EnchantmentHelper::modify_melee_knockback(&bow, 0.0), 0.0);
-        assert!(EnchantmentHelper::modify_knockback(&bow, 0.0) > 0.0);
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn enchantment_values_follow_their_requirements() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let spawn = |kind| {
+            let position = Vector3::new(0.0, 100.0, 0.0);
+            crate::entity::r#type::from_type(kind, position, &world, uuid::Uuid::new_v4())
+        };
+        let zombie = spawn(&EntityType::ZOMBIE);
+        let guardian = spawn(&EntityType::GUARDIAN);
+        let arrow = spawn(&EntityType::ARROW);
+        let enchanted = |item, enchantment, level| {
+            let mut stack = ItemStack::new(1, item);
+            stack.enchant(enchantment, level);
+            stack
+        };
+        let damage = |enchantment, victim: &dyn EntityBase, source: &dyn EntityBase| {
+            let params = LootContextParameters::for_damage(
+                &world,
+                victim,
+                DamageType::MOB_ATTACK,
+                Some(source),
+                Some(zombie.as_ref()),
+            );
+            let stack = enchanted(&Item::BOW, enchantment, 2);
+            let damage = EnchantmentHelper::modify_value(&stack, 1.0, &params, |e| e.damage);
+            let knockback = EnchantmentHelper::modify_value(&stack, 0.0, &params, |e| e.knockback);
+            (damage, knockback)
+        };
+        let (zombie, guardian, arrow) = (zombie.as_ref(), guardian.as_ref(), arrow.as_ref());
+        for (enchantment, victim, source, expected) in [
+            (&Enchantment::SHARPNESS, guardian, zombie, (2.5, 0.0)),
+            (&Enchantment::SMITE, zombie, zombie, (6.0, 0.0)),
+            (&Enchantment::SMITE, guardian, zombie, (1.0, 0.0)),
+            (&Enchantment::IMPALING, guardian, zombie, (6.0, 0.0)),
+            (&Enchantment::IMPALING, zombie, zombie, (1.0, 0.0)),
+            (&Enchantment::POWER, zombie, arrow, (2.5, 0.0)),
+            (&Enchantment::POWER, zombie, guardian, (1.0, 0.0)),
+            (&Enchantment::PUNCH, zombie, arrow, (1.0, 2.0)),
+            (&Enchantment::PUNCH, zombie, guardian, (1.0, 0.0)),
+            (&Enchantment::KNOCKBACK, zombie, guardian, (1.0, 2.0)),
+        ] {
+            let name = enchantment.name;
+            assert_eq!(damage(enchantment, victim, source), expected, "{name}");
+        }
+
+        let (player, _peer) = java_sound_recipient(&server, &world, "ArmorTest")?;
+        let wear = |enchantment, level| {
+            let boots = enchanted(&Item::DIAMOND_BOOTS, enchantment, level);
+            let inventory = player.inventory();
+            let index = inventory.equipment_slot_index(&EquipmentSlot::FEET);
+            inventory.set_stack(index.ok_or("no slot for boots")?, boots);
+            Ok::<_, &str>(())
+        };
+        let protection = |damage_type| {
+            let params =
+                LootContextParameters::for_damage(&world, player.as_ref(), damage_type, None, None);
+            EnchantmentHelper::modify_value_by_equipment(player.as_ref(), 0.0, &params, |e| {
+                e.damage_protection
+            })
+        };
+        wear(&Enchantment::PROTECTION, 4)?;
+        assert_eq!(protection(DamageType::GENERIC), 4.0);
+        assert_eq!(protection(DamageType::OUT_OF_WORLD), 0.0);
+        wear(&Enchantment::FIRE_PROTECTION, 4)?;
+        assert_eq!(protection(DamageType::IN_FIRE), 8.0);
+        assert_eq!(protection(DamageType::GENERIC), 0.0);
+
+        wear(&Enchantment::FROST_WALKER, 1)?;
+        let immune = |damage_type| {
+            let params =
+                LootContextParameters::for_damage(&world, player.as_ref(), damage_type, None, None);
+            EnchantmentHelper::is_immune_to_damage(player.as_ref(), &params)
+        };
+        assert!(immune(DamageType::HOT_FLOOR));
+        assert!(immune(DamageType::CAMPFIRE));
+        assert!(!immune(DamageType::LAVA));
+        Ok(())
     }
 }

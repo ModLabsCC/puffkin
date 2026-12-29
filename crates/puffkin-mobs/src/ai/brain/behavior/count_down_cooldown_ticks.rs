@@ -1,11 +1,12 @@
 use puffkin_core::entity::ai::brain::BrainTick;
 use puffkin_core::entity::ai::brain::behavior::timed::{DEFAULT_DURATION, pick_duration};
 use puffkin_core::entity::ai::brain::behavior::{BehaviorControl, Status};
-use puffkin_core::entity::ai::brain::memory::{MemoryModuleId, MemoryModuleType};
+use puffkin_core::entity::ai::brain::memory::{MemoryModuleId, MemoryModuleType, MemoryStatus};
 
 pub struct CountDownCooldownTicks {
     memory: MemoryModuleType<i32>,
     required: [MemoryModuleId; 1],
+    conditions: [(MemoryModuleId, MemoryStatus); 1],
     status: Status,
 }
 
@@ -15,6 +16,7 @@ impl CountDownCooldownTicks {
         Self {
             memory,
             required: [memory.id()],
+            conditions: [(memory.id(), MemoryStatus::ValuePresent)],
             status: Status::Stopped,
         }
     }
@@ -29,8 +31,12 @@ impl BehaviorControl for CountDownCooldownTicks {
         &self.required
     }
 
+    fn entry_conditions(&self) -> &[(MemoryModuleId, MemoryStatus)] {
+        &self.conditions
+    }
+
     fn try_start(&mut self, tick: &mut BrainTick<'_>) -> bool {
-        if !tick.state.has_memory_value(self.memory.id()) {
+        if !tick.state.check_all(&self.conditions) {
             return false;
         }
         // It never times out, but vanilla picks a duration all the same.

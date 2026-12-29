@@ -7,6 +7,7 @@ use puffkin_util::{
 use super::{FoliageAttachment, GrowingTree};
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct FancyTrunkPlacer;
 
 /// Where a branch ends and the height at which it leaves the trunk.

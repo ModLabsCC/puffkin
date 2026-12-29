@@ -15,12 +15,14 @@ pub use permission::PermissionLvl;
 use crate::{math::vector3::Axis, random::RandomImpl};
 
 pub mod biome;
+mod cpu;
 pub mod difficulty;
 pub mod gamemode;
 pub mod loot_table;
 pub mod math;
 pub mod noise;
 pub mod permission;
+pub mod published_mutex;
 pub mod random;
 pub mod registry;
 pub mod resource_location;
@@ -28,6 +30,7 @@ pub mod serde_enum_as_integer;
 pub mod text;
 pub mod translation;
 pub mod version;
+pub mod wide_cell;
 pub mod world_seed;
 pub mod y_offset;
 
@@ -229,7 +232,7 @@ impl<T> Index<usize> for MutableSplitSlice<'_, T> {
 }
 
 /// Codec for deserializing parameters of a double Perlin noise sampler.
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, Clone, Debug)]
 pub struct DoublePerlinNoiseParametersCodec {
     /// The first octave index (can be negative for lower frequencies).
     #[serde(rename = "firstOctave")]

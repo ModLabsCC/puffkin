@@ -10,6 +10,7 @@ use crate::generation::proto_chunk::GenerationCache;
 /// How far from the trunk leaves can still hang down.
 const MAX_HANGING_LEAVES_DISTANCE: i32 = 7;
 
+#[derive(Debug)]
 pub struct CherryFoliagePlacer {
     pub height: IntProvider,
     pub wide_bottom_layer_hole_chance: f32,

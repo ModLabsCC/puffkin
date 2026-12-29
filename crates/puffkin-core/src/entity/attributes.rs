@@ -8,9 +8,11 @@ use puffkin_protocol::java::client::play::{
     AttributeModifier as JeAttrMod, CUpdateAttributes as JePacket, Property as JeProperty,
 };
 use rustc_hash::FxHashMap;
+use std::ops::{Deref, DerefMut};
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
+use std::sync::{LockResult, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 #[derive(Clone, Debug, Copy, PartialEq, Eq)]
 #[repr(i8)]
@@ -56,6 +58,110 @@ pub struct AttributeInstance {
     pub dirty: AtomicBool,
     /// Vanilla `AttributeMap.attributesToUpdate` membership, drained by the owner's tick.
     pub updated: AtomicBool,
+}
+
+/// The attributes of an entity by [`Attributes::id`].
+#[derive(Debug)]
+pub struct AttributeMap {
+    instances: RwLock<FxHashMap<u8, AttributeInstance>>,
+    /// The sanitized values as the last writer left them. A tick reads several of them.
+    values: [AtomicU64; Attributes::ALL.len()],
+    /// Whether somebody locked it for writing since the owner's last tick.
+    changed: AtomicBool,
+}
+
+/// Publishes the values when it drops.
+pub struct AttributesGuard<'a> {
+    instances: RwLockWriteGuard<'a, FxHashMap<u8, AttributeInstance>>,
+    map: &'a AttributeMap,
+}
+
+impl Deref for AttributesGuard<'_> {
+    type Target = FxHashMap<u8, AttributeInstance>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.instances
+    }
+}
+
+impl DerefMut for AttributesGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.instances
+    }
+}
+
+impl Drop for AttributesGuard<'_> {
+    fn drop(&mut self) {
+        self.map.publish(&self.instances);
+        // Set while locked, so whoever takes the mark waits for the change it stands for.
+        self.map.changed.store(true, Ordering::Relaxed);
+    }
+}
+
+impl Default for AttributeMap {
+    fn default() -> Self {
+        Self::new(FxHashMap::default())
+    }
+}
+
+impl AttributeMap {
+    #[must_use]
+    pub fn new(instances: FxHashMap<u8, AttributeInstance>) -> Self {
+        let map = Self {
+            instances: RwLock::default(),
+            values: std::array::from_fn(|_| AtomicU64::default()),
+            changed: AtomicBool::new(true),
+        };
+        map.publish(&instances);
+        Self {
+            instances: RwLock::new(instances),
+            ..map
+        }
+    }
+
+    fn publish(&self, instances: &FxHashMap<u8, AttributeInstance>) {
+        for attribute in Attributes::ALL {
+            let value = instances
+                .get(&attribute.id)
+                .map_or(attribute.default_value, |instance| {
+                    instance.sanitized_value(attribute)
+                });
+            self.values[attribute.id as usize].store(value.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// The sanitized value, or the default one if the entity does not have the attribute.
+    pub fn value(&self, attribute: &Attributes) -> f64 {
+        f64::from_bits(self.values[attribute.id as usize].load(Ordering::Relaxed))
+    }
+
+    pub fn read(&self) -> LockResult<RwLockReadGuard<'_, FxHashMap<u8, AttributeInstance>>> {
+        self.instances.read()
+    }
+
+    pub fn write(&self) -> LockResult<AttributesGuard<'_>> {
+        let guard = |instances| AttributesGuard {
+            instances,
+            map: self,
+        };
+        self.instances
+            .write()
+            .map(guard)
+            .map_err(|error| PoisonError::new(guard(error.into_inner())))
+    }
+
+    /// Drains vanilla `AttributeMap.attributesToUpdate`.
+    pub fn take_updated(&self) -> Vec<u8> {
+        if !self.changed.load(Ordering::Relaxed) || !self.changed.swap(false, Ordering::Relaxed) {
+            return Vec::new();
+        }
+        self.instances
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter_mut()
+            .filter_map(|(id, instance)| std::mem::take(instance.updated.get_mut()).then_some(*id))
+            .collect()
+    }
 }
 
 impl AttributeInstance {

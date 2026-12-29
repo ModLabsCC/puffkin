@@ -1,9 +1,23 @@
-//! Return free pages after chunk unloads on Linux hosts using the system allocator.
+//! Keeps the memory of the system allocator low on Linux hosts.
 use std::time::Duration;
 
 use puffkin_core::PuffkinServer;
 use puffkin_world::chunk_system::schedule::take_retired_chunks;
 
+/// glibc opens up to eight heaps for each CPU of the host. With many players there are hundreds of
+/// them, and each keeps its own free memory. Has to run before other threads start.
+pub fn limit_heaps() {
+    /// With fewer of them, busy threads share a heap and ticks take longer.
+    const MAX_HEAPS: i32 = 16;
+
+    if std::env::var_os("MALLOC_ARENA_MAX").is_some() {
+        return;
+    }
+    // SAFETY: mallopt only changes a setting of the allocator, and no other thread uses it yet.
+    unsafe { libc::mallopt(libc::M_ARENA_MAX, MAX_HEAPS) };
+}
+
+/// Returns free pages after chunk unloads.
 #[derive(Default)]
 struct UnloadTrim {
     retired: usize,
@@ -62,7 +76,7 @@ impl IdleTrim {
     }
 }
 
-pub async fn run(server: &PuffkinServer) {
+pub async fn run(server: &PuffkinServer) -> ! {
     let mut idle = IdleTrim::default();
     let mut unload = UnloadTrim::default();
     loop {

@@ -1,5 +1,6 @@
 use puffkin_core::plugin::api::events::player::player_teleport::TeleportCause;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use puffkin_data::translation;
 use puffkin_util::PermissionLvl;
@@ -42,6 +43,34 @@ fn success_key_and_arg(
     }
 }
 
+/// Vanilla's `TeleportCommand.performTeleport`.
+fn perform_teleport(
+    victim: &dyn EntityBase,
+    position: Vector3<f64>,
+    yaw: Option<f32>,
+    pitch: Option<f32>,
+    world: Arc<World>,
+) {
+    if victim
+        .teleport_with_cause(position, yaw, pitch, world, TeleportCause::Command)
+        .is_none()
+    {
+        return;
+    }
+
+    let entity = victim.get_entity();
+    if victim.get_living_entity().is_none() || !entity.is_fall_flying() {
+        // Vanilla's `setDeltaMovement` doesn't send the motion by itself.
+        entity
+            .velocity
+            .store(entity.velocity.load().multiply(1.0, 0.0, 1.0));
+        entity.on_ground.store(true, Ordering::Relaxed);
+    }
+    if let Some(mob) = victim.get_mob() {
+        mob.get_mob_entity().steered().navigator().stop();
+    }
+}
+
 struct SelfToPosExecutor;
 
 impl CommandExecutor for SelfToPosExecutor {
@@ -55,7 +84,7 @@ impl CommandExecutor for SelfToPosExecutor {
 
         // Vanilla sends an omitted rotation as relative, so the client keeps its view.
         let world = context.source.world();
-        entity.teleport_with_cause(pos, None, None, world.clone(), TeleportCause::Command);
+        perform_teleport(entity.as_ref(), pos, None, None, world.clone());
 
         context.source.send_feedback(
             TextComponent::translate_cross(
@@ -92,7 +121,7 @@ impl CommandExecutor for SelfToEntityExecutor {
             return Err(ERROR_INVALID_POSITION.create_without_context());
         }
 
-        entity.teleport_with_cause(pos, Some(yaw), Some(pitch), world, TeleportCause::Command);
+        perform_teleport(entity.as_ref(), pos, Some(yaw), Some(pitch), world);
 
         context.source.send_feedback(
             TextComponent::translate_cross(
@@ -127,13 +156,7 @@ impl CommandExecutor for EntitiesToEntityExecutor {
         }
 
         for target in &targets {
-            target.teleport_with_cause(
-                pos,
-                Some(yaw),
-                Some(pitch),
-                world.clone(),
-                TeleportCause::Command,
-            );
+            perform_teleport(target.as_ref(), pos, Some(yaw), Some(pitch), world.clone());
         }
 
         let (key, target_arg) = success_key_and_arg(
@@ -168,7 +191,7 @@ impl CommandExecutor for EntitiesToPosExecutor {
         let world = context.source.world();
         for target in &targets {
             // Vanilla sends an omitted rotation as relative, so the client keeps its view.
-            target.teleport_with_cause(pos, None, None, world.clone(), TeleportCause::Command);
+            perform_teleport(target.as_ref(), pos, None, None, world.clone());
         }
 
         let (key, target_arg) = success_key_and_arg(
@@ -211,13 +234,7 @@ impl CommandExecutor for EntitiesToPosWithRotationExecutor {
         let world = context.source.world();
 
         for target in &targets {
-            target.teleport_with_cause(
-                pos,
-                Some(yaw),
-                Some(pitch),
-                world.clone(),
-                TeleportCause::Command,
-            );
+            perform_teleport(target.as_ref(), pos, Some(yaw), Some(pitch), world.clone());
         }
 
         let (key, target_arg) = success_key_and_arg(
@@ -265,13 +282,7 @@ impl CommandExecutor for EntitiesToPosFacingPosExecutor {
             };
             let looking_from = Vector3::new(pos.x, pos.y + eye_offset, pos.z);
             let (yaw, pitch) = (facing_pos - looking_from).look_rotation();
-            target.teleport_with_cause(
-                pos,
-                Some(yaw),
-                Some(pitch),
-                world.clone(),
-                TeleportCause::Command,
-            );
+            perform_teleport(target.as_ref(), pos, Some(yaw), Some(pitch), world.clone());
         }
 
         let (key, target_arg) = success_key_and_arg(
@@ -327,13 +338,7 @@ impl CommandExecutor for EntitiesToPosFacingEntityExecutor {
             };
             let looking_from = Vector3::new(pos.x, pos.y + eye_offset, pos.z);
             let (yaw, pitch) = (facing_pos - looking_from).look_rotation();
-            target.teleport_with_cause(
-                pos,
-                Some(yaw),
-                Some(pitch),
-                world.clone(),
-                TeleportCause::Command,
-            );
+            perform_teleport(target.as_ref(), pos, Some(yaw), Some(pitch), world.clone());
         }
 
         let (key, target_arg) = success_key_and_arg(

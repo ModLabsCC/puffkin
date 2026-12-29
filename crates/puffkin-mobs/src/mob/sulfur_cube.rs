@@ -1153,9 +1153,9 @@ impl Mob for SulfurCubeEntity {
         }
 
         if !self.can_explode()
-            || (item.id != Item::FLINT_AND_STEEL.id && item.id != Item::FIRE_CHARGE.id)
+            || (!item.works_like(&Item::FLINT_AND_STEEL) && !item.works_like(&Item::FIRE_CHARGE))
         {
-            if item.id == Item::SHEARS.id && self.has_body_item() {
+            if item.works_like(&Item::SHEARS) && self.has_body_item() {
                 let entity = self.get_entity();
                 let world = entity.world.load();
                 if let Some(server) = world.server.upgrade() {
@@ -1178,7 +1178,7 @@ impl Mob for SulfurCubeEntity {
                 let _ = player.damage_item_stack(item_stack, 1);
                 player.trigger_advancement(AdvancementTrigger::PlayerShearedEquipment {
                     entity_type: "minecraft:sulfur_cube".to_string(),
-                    item_id: format!("minecraft:{}", sheared_item.item.registry_key),
+                    item_id: sheared_item.item.full_name().into_owned(),
                 });
                 return true;
             }
@@ -1210,7 +1210,7 @@ impl Mob for SulfurCubeEntity {
         self.prime_time(false);
         let sound_pos = self.get_entity().block_pos.load().to_centered_f64();
         let random = world.random();
-        if item.id == Item::FLINT_AND_STEEL.id {
+        if item.works_like(&Item::FLINT_AND_STEEL) {
             world.play_sound_fine(
                 Sound::ItemFlintandsteelUse,
                 SoundCategory::Players,

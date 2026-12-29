@@ -4,6 +4,8 @@ pub mod configured_features;
 // using the `configured_features`, there is the logic for how we are going to place the
 // feature.
 pub mod placed_features;
+pub mod reader;
+mod registry;
 
 pub mod features;
 mod size;

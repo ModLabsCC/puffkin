@@ -42,7 +42,7 @@ impl ItemBehaviour for WindChargeItem {
             puffkin_util::Hand::Right => player.inventory.held_item(),
             puffkin_util::Hand::Left => player.inventory.off_hand_item(),
         };
-        if stack.is_empty() || stack.item.id != Item::WIND_CHARGE.id {
+        if stack.is_empty() || !stack.item.works_like(&Item::WIND_CHARGE) {
             return BlockActionResult::Pass;
         }
 

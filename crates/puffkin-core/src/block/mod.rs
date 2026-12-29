@@ -5,12 +5,14 @@ use puffkin_data::BlockStateId;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomGenerator;
 
+use crate::enchantment::EnchantmentHelper;
 use crate::entity::block_effects::InsideBlockEffects;
 use crate::entity::experience_orb::ExperienceOrbEntity;
 use crate::entity::player::Player;
 use crate::world::World;
 use crate::world::game_event::GameEventContext;
 use crate::world::loot::LootContextParameters;
+use std::cell::Cell;
 use std::sync::Arc;
 
 pub mod common;
@@ -92,12 +94,17 @@ pub trait BlockBehaviour: Send + Sync {
         BlockActionResult::PassToDefaultBlockAction
     }
 
-    fn on_entity_collision(&self, _args: OnEntityCollisionArgs<'_>) {}
+    /// Vanilla `entityInside`.
+    fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
+        args.effects.ignore();
+    }
 
     fn on_projectile_hit(&self, _args: OnProjectileHitArgs<'_>) {}
 
     /// Called when an entity is standing on / walking over the top face of this block.
-    fn on_entity_step(&self, _args: OnEntityStepArgs<'_>) {}
+    fn on_entity_step(&self, args: OnEntityStepArgs<'_>) {
+        args.ignored.set(true);
+    }
 
     fn should_drop_items_on_explosion(&self) -> bool {
         true
@@ -384,6 +391,8 @@ pub struct OnEntityStepArgs<'a> {
     pub state: &'a BlockState,
     pub position: &'a BlockPos,
     pub entity: &'a dyn EntityBase,
+    /// Set by blocks that do nothing when somebody steps on them.
+    pub ignored: &'a Cell<bool>,
 }
 
 pub enum ExplosionRemoval {
@@ -730,18 +739,16 @@ pub fn drop_rolled_loot(
         return;
     }
 
-    let has_silk_touch = params.tool.as_ref().is_some_and(|tool| {
-        puffkin_data::Enchantment::from_name("silk_touch")
-            .is_some_and(|e| tool.get_enchantment_level(e) > 0)
-    });
-
     if experience && let Some(experience) = &block.experience {
-        // Vanilla `tryDropExperience` rolls the amount before silk touch sets it to zero.
         let mut random = RandomGenerator::Shared(world.random().clone());
-        let amount = experience.experience.get(&mut random);
-        if !has_silk_touch {
-            pop_experience(world, pos, amount);
+        let mut amount = experience.experience.get(&mut random);
+        if let Some(tool) = &params.tool {
+            let params = LootContextParameters::for_item(world, tool);
+            amount = EnchantmentHelper::modify_value(tool, amount as f32, &params, |effects| {
+                effects.block_experience
+            }) as i32;
         }
+        pop_experience(world, pos, amount);
     }
 }
 
@@ -933,15 +940,15 @@ pub fn calculate_comparator_output(inventory: &dyn puffkin_inventory::Inventory)
     }
     let mut fill_sum = 0.0;
     let mut non_empty_count = 0;
-    for i in 0..size {
-        let stack = inventory.get_stack(i);
+    inventory.all_stacks(&mut |stack| {
         if !stack.is_empty() {
             let max_stack = stack.get_max_stack_size() as f32;
             let count = stack.item_count as f32;
             fill_sum += count / max_stack;
             non_empty_count += 1;
         }
-    }
+        true
+    });
     if non_empty_count == 0 {
         return 0;
     }

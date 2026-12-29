@@ -1,23 +1,46 @@
+mod actor;
+#[cfg(test)]
+mod molang;
+mod placement;
+mod text_shape;
+
 use puffkin_data::block_state::PistonBehavior;
 use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicI8, AtomicI32, AtomicU8, Ordering},
+    Arc, Mutex, PoisonError,
+    atomic::{AtomicI8, AtomicI32, AtomicU8, AtomicU32, Ordering},
 };
 
 use puffkin_data::{BlockStateId, damage::DamageType, item_stack::ItemStack};
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::{
+    bedrock::client::{
+        CPrimitiveShapes,
+        set_actor_data::{MetadataValue, PropertySyncData, SyncedActorDataList, entity_data_key},
+    },
     codec::{item_stack_seralizer::ItemStackSerializer, var_int::VarInt},
     java::client::play::MetadataSerializer,
     ser::{NetworkWriteExt, WritingError},
 };
-use puffkin_util::{math::vector3::Vector3, text::TextComponent, version::JavaMinecraftVersion};
+use puffkin_util::{
+    math::{quaternion::Quaternion, transformation::Transformation, vector3::Vector3},
+    text::TextComponent,
+    version::JavaMinecraftVersion,
+};
 use puffkin_world::block::BlockStateCodec;
 
 use crate::{
-    entity::{Entity, EntityBase, living::LivingEntity},
+    entity::{Entity, EntityBase, living::LivingEntity, seat_on},
+    net::bedrock::BedrockClient,
     server::Server,
+    world::{entity_islands::AuditedReach, entity_tracker::TrackedEntity},
 };
+use actor::{BedrockActor, Shown};
+use placement::{Place, Placement};
+use text_shape::{Animation, Frame};
+
+/// Vanilla `Display.BillboardConstraints`.
+const BILLBOARD_FIXED: u8 = 0;
+const BILLBOARD_HORIZONTAL: u8 = 2;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Vector3fSerializer(pub f32, pub f32, pub f32);
@@ -67,6 +90,10 @@ pub struct DisplayEntity {
     pub scale: Mutex<Vector3<f32>>,
     pub left_rotation: Mutex<[f32; 4]>,
     pub right_rotation: Mutex<[f32; 4]>,
+    /// Counts how often the client was told to start interpolating.
+    interpolation_starts: AtomicU32,
+    /// Where Bedrock players see it.
+    bedrock_placement: Mutex<Placement>,
 }
 
 impl DisplayEntity {
@@ -89,6 +116,56 @@ impl DisplayEntity {
             scale: Mutex::new(Vector3::new(1.0, 1.0, 1.0)),
             left_rotation: Mutex::new([0.0, 0.0, 0.0, 1.0]),
             right_rotation: Mutex::new([0.0, 0.0, 0.0, 1.0]),
+            interpolation_starts: AtomicU32::new(0),
+            bedrock_placement: Mutex::default(),
+        }
+    }
+
+    pub fn transformation(&self) -> Transformation {
+        let rotation = |[x, y, z, w]: [f32; 4]| Quaternion::new(x, y, z, w);
+        Transformation {
+            translation: self.get_translation(),
+            left_rotation: rotation(self.get_left_rotation()),
+            scale: self.get_scale(),
+            right_rotation: rotation(self.get_right_rotation()),
+        }
+    }
+
+    fn interpolation_starts(&self) -> u32 {
+        self.interpolation_starts.load(Ordering::Relaxed)
+    }
+
+    fn place(&self) -> Place {
+        Place {
+            position: self.entity.pos.load(),
+            yaw: self.entity.yaw.load(),
+            pitch: self.entity.pitch.load(),
+        }
+    }
+
+    /// Where Bedrock players see the display, which lags behind for its teleport duration.
+    pub(crate) fn bedrock_place(&self) -> Place {
+        self.bedrock_placement
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .shown()
+            .unwrap_or_else(|| self.place())
+    }
+
+    pub(crate) fn tick_bedrock_place(&self, is_watched: bool) {
+        let mut placement = self
+            .bedrock_placement
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if is_watched {
+            let steps = if self.entity.has_vehicle() {
+                0
+            } else {
+                self.get_teleport_duration()
+            };
+            placement.tick(self.place(), steps);
+        } else if placement.shown().is_some() {
+            *placement = Placement::default();
         }
     }
 
@@ -99,6 +176,7 @@ impl DisplayEntity {
     pub fn set_interpolation_start_delta_ticks(&self, ticks: i32) {
         self.interpolation_start_delta_ticks
             .store(ticks, Ordering::Relaxed);
+        self.interpolation_starts.fetch_add(1, Ordering::Relaxed);
         // Forced like vanilla `setTransformationInterpolationDelay`: resending the same delay is
         // what restarts the client's interpolation for a new transformation.
         self.entity.set_synced_data_forced(
@@ -437,7 +515,6 @@ impl DisplayEntity {
         );
     }
 
-    #[expect(clippy::too_many_lines)]
     pub fn write_display_nbt(&self, nbt: &mut NbtCompound) {
         nbt.put_int(
             "interpolation_duration",
@@ -504,77 +581,28 @@ impl DisplayEntity {
         nbt.put_int("glow_color_override", self.get_glow_color_override());
 
         let mut transform = NbtCompound::new();
-        let trans = *self
-            .translation
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        transform.put(
-            "translation",
-            NbtTag::List(vec![trans.x.into(), trans.y.into(), trans.z.into()]),
-        );
-        let scale = *self
-            .scale
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        transform.put(
-            "scale",
-            NbtTag::List(vec![scale.x.into(), scale.y.into(), scale.z.into()]),
-        );
-        let left_rot = *self
-            .left_rotation
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        transform.put(
-            "left_rotation",
-            NbtTag::List(vec![
-                left_rot[0].into(),
-                left_rot[1].into(),
-                left_rot[2].into(),
-                left_rot[3].into(),
-            ]),
-        );
-        let right_rot = *self
-            .right_rotation
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        transform.put(
-            "right_rotation",
-            NbtTag::List(vec![
-                right_rot[0].into(),
-                right_rot[1].into(),
-                right_rot[2].into(),
-                right_rot[3].into(),
-            ]),
-        );
+        let Vector3 { x, y, z } = self.get_translation();
+        transform.put("translation", float_list(&[x, y, z]));
+        let Vector3 { x, y, z } = self.get_scale();
+        transform.put("scale", float_list(&[x, y, z]));
+        transform.put("left_rotation", float_list(&self.get_left_rotation()));
+        transform.put("right_rotation", float_list(&self.get_right_rotation()));
         nbt.put("transformation", NbtTag::Compound(transform));
     }
 
     /// Vanilla `Display.readAdditionalSaveData`: what is missing goes back to its default.
     pub fn read_display_nbt(&self, nbt: &NbtCompound) {
-        let transformation = nbt.get_compound("transformation");
-        let floats = |name: &str| transformation?.get_list(name);
-        store(
-            &self.translation,
-            floats("translation")
-                .and_then(read_floats)
-                .map_or(Vector3::new(0.0, 0.0, 0.0), |[x, y, z]| {
-                    Vector3::new(x, y, z)
-                }),
-        );
-        store(
-            &self.scale,
-            floats("scale")
-                .and_then(read_floats)
-                .map_or(Vector3::new(1.0, 1.0, 1.0), |[x, y, z]| {
-                    Vector3::new(x, y, z)
-                }),
-        );
-        for (name, rotation) in [
-            ("left_rotation", &self.left_rotation),
-            ("right_rotation", &self.right_rotation),
+        let transformation = nbt
+            .get("transformation")
+            .and_then(read_transformation)
+            .unwrap_or(Transformation::IDENTITY);
+        store(&self.translation, transformation.translation);
+        store(&self.scale, transformation.scale);
+        for (field, Quaternion { x, y, z, w }) in [
+            (&self.left_rotation, transformation.left_rotation),
+            (&self.right_rotation, transformation.right_rotation),
         ] {
-            let value = floats(name).and_then(read_floats);
-            store(rotation, value.unwrap_or([0.0, 0.0, 0.0, 1.0]));
+            store(field, [x, y, z, w]);
         }
 
         self.interpolation_duration.store(
@@ -636,14 +664,61 @@ fn read_brightness(brightness: &NbtCompound) -> Option<i32> {
     Some((level("sky")? << 20) | (level("block")? << 4))
 }
 
-fn read_floats<const N: usize>(list: &[NbtTag]) -> Option<[f32; N]> {
-    let values: Vec<_> = list.iter().map_while(NbtTag::as_numeric_float).collect();
+/// Vanilla `FloatTag.valueOf` turns a negative zero, which decomposed matrices have, into a
+/// positive one.
+fn float_list(values: &[f32]) -> NbtTag {
+    NbtTag::List(values.iter().map(|value| (value + 0.0).into()).collect())
+}
+
+/// Vanilla `Transformation.EXTENDED_CODEC`: all four fields, or a row-major matrix.
+fn read_transformation(tag: &NbtTag) -> Option<Transformation> {
+    let Some(fields) = tag.extract_compound() else {
+        return read_floats(tag).map(|rows| Transformation::from_matrix(&rows));
+    };
+    Some(Transformation {
+        translation: read_vector(fields.get("translation")?)?,
+        left_rotation: read_quaternion(fields.get("left_rotation")?)?,
+        scale: read_vector(fields.get("scale")?)?,
+        right_rotation: read_quaternion(fields.get("right_rotation")?)?,
+    })
+}
+
+/// Vanilla `ExtraCodecs.QUATERNIONF`: the components, or an angle and an axis.
+fn read_quaternion(tag: &NbtTag) -> Option<Quaternion> {
+    let Some(fields) = tag.extract_compound() else {
+        return read_floats(tag).map(|[x, y, z, w]| Quaternion::new(x, y, z, w).normalize());
+    };
+    Some(Quaternion::from_axis_angle(
+        fields.get_numeric_float("angle")?,
+        read_vector(fields.get("axis")?)?,
+    ))
+}
+
+fn read_vector(tag: &NbtTag) -> Option<Vector3<f32>> {
+    read_floats(tag).map(|[x, y, z]| Vector3::new(x, y, z))
+}
+
+/// Vanilla `ValueInput.read` keeps the partial result of a codec that fails. For a list this skips
+/// what is not a number and cuts off what is too much.
+fn read_floats<const N: usize>(tag: &NbtTag) -> Option<[f32; N]> {
+    let values: Vec<f32> = match tag {
+        NbtTag::List(list) => list
+            .iter()
+            .filter_map(NbtTag::as_numeric_float)
+            .take(N)
+            .collect(),
+        NbtTag::ByteArray(array) => array.iter().take(N).map(|value| (*value).into()).collect(),
+        NbtTag::IntArray(array) => array.iter().take(N).map(|value| *value as f32).collect(),
+        NbtTag::LongArray(array) => array.iter().take(N).map(|value| *value as f32).collect(),
+        _ => return None,
+    };
     values.try_into().ok()
 }
 
 pub struct BlockDisplayEntity {
     pub display: DisplayEntity,
     pub block_state: AtomicI32,
+    bedrock: BedrockActor,
 }
 
 impl BlockDisplayEntity {
@@ -651,7 +726,12 @@ impl BlockDisplayEntity {
         Arc::new(Self {
             display: DisplayEntity::new(entity),
             block_state: AtomicI32::new(0),
+            bedrock: BedrockActor::default(),
         })
+    }
+
+    fn shown(&self) -> Shown {
+        Shown::Block(display_state_id(self.get_block_state()).unwrap_or(BlockStateId::AIR))
     }
 
     pub fn get_block_state(&self) -> i32 {
@@ -695,6 +775,10 @@ impl EntityBase for BlockDisplayEntity {
         self.init_data_tracker();
     }
 
+    fn audited_reach(&self) -> Option<AuditedReach> {
+        AuditedReach::at_rest(self)
+    }
+
     fn tick(&self, _caller: &dyn EntityBase, _server: &Server) {}
 
     fn init_data_tracker(&self) {
@@ -705,8 +789,34 @@ impl EntityBase for BlockDisplayEntity {
         );
     }
 
+    fn entity_bedrock_properties(&self) -> PropertySyncData {
+        self.bedrock.properties(&self.display, self.shown())
+    }
+
+    fn entity_bedrock_spawn_metadata(&self) -> Option<SyncedActorDataList> {
+        Some(BedrockActor::spawn_metadata())
+    }
+
+    fn send_bedrock_spawn_extras(
+        &self,
+        client: &BedrockClient,
+        send: &mut dyn FnMut(bytes::Bytes),
+    ) {
+        self.bedrock
+            .send_equipment(&self.display, self.shown(), client, send);
+    }
+
+    fn send_bedrock_changes(&self, tracked: &TrackedEntity) {
+        self.bedrock
+            .send_changes(&self.display, || self.shown(), tracked);
+    }
+
     fn get_entity(&self) -> &Entity {
         &self.display.entity
+    }
+
+    fn get_display(&self) -> Option<&DisplayEntity> {
+        Some(&self.display)
     }
 
     fn get_living_entity(&self) -> Option<&LivingEntity> {
@@ -754,6 +864,7 @@ pub struct ItemDisplayEntity {
     pub display: DisplayEntity,
     pub item_stack: Mutex<ItemStack>,
     pub item_display: AtomicU8,
+    bedrock: BedrockActor,
 }
 
 impl ItemDisplayEntity {
@@ -762,7 +873,15 @@ impl ItemDisplayEntity {
             display: DisplayEntity::new(entity),
             item_stack: Mutex::new(ItemStack::new(0, &puffkin_data::item::Item::AIR)),
             item_display: AtomicU8::new(0),
+            bedrock: BedrockActor::default(),
         })
+    }
+
+    fn shown(&self) -> Shown {
+        Shown::Item {
+            stack: self.get_item(),
+            context: self.get_item_display_mode(),
+        }
     }
 
     pub fn get_item(&self) -> ItemStack {
@@ -850,6 +969,10 @@ impl EntityBase for ItemDisplayEntity {
         self.init_data_tracker();
     }
 
+    fn audited_reach(&self) -> Option<AuditedReach> {
+        AuditedReach::at_rest(self)
+    }
+
     fn tick(&self, _caller: &dyn EntityBase, _server: &Server) {}
 
     fn init_data_tracker(&self) {
@@ -869,8 +992,34 @@ impl EntityBase for ItemDisplayEntity {
         );
     }
 
+    fn entity_bedrock_properties(&self) -> PropertySyncData {
+        self.bedrock.properties(&self.display, self.shown())
+    }
+
+    fn entity_bedrock_spawn_metadata(&self) -> Option<SyncedActorDataList> {
+        Some(BedrockActor::spawn_metadata())
+    }
+
+    fn send_bedrock_spawn_extras(
+        &self,
+        client: &BedrockClient,
+        send: &mut dyn FnMut(bytes::Bytes),
+    ) {
+        self.bedrock
+            .send_equipment(&self.display, self.shown(), client, send);
+    }
+
+    fn send_bedrock_changes(&self, tracked: &TrackedEntity) {
+        self.bedrock
+            .send_changes(&self.display, || self.shown(), tracked);
+    }
+
     fn get_entity(&self) -> &Entity {
         &self.display.entity
+    }
+
+    fn get_display(&self) -> Option<&DisplayEntity> {
+        Some(&self.display)
     }
 
     fn get_living_entity(&self) -> Option<&LivingEntity> {
@@ -921,6 +1070,8 @@ pub struct TextDisplayEntity {
     pub background: AtomicI32,
     pub text_opacity: AtomicI8,
     pub flags: AtomicU8,
+    /// What Bedrock players see, while there are any.
+    bedrock: Mutex<Option<(Animation, Frame)>>,
 }
 
 impl TextDisplayEntity {
@@ -936,7 +1087,38 @@ impl TextDisplayEntity {
             background: AtomicI32::new(Self::INITIAL_BACKGROUND),
             text_opacity: AtomicI8::new(Self::INITIAL_TEXT_OPACITY),
             flags: AtomicU8::new(0),
+            bedrock: Mutex::new(None),
         })
+    }
+
+    fn bedrock_frame(&self, animation: &Animation) -> Frame {
+        let entity = &self.display.entity;
+        let place = self.display.bedrock_place();
+        // Bedrock moves its own player ahead of the server, so the text has to hang on the vehicle
+        let carrier = entity
+            .get_vehicle()
+            .and_then(|vehicle| {
+                let seat = seat_on(vehicle.as_ref(), self)?;
+                Some((vehicle.get_entity().entity_id, seat))
+            })
+            .unwrap_or_else(|| (entity.entity_id, Vector3::default()));
+        animation.frame(
+            place,
+            self.display.get_view_range(),
+            entity.world.load().dimension.bedrock_id(),
+            carrier,
+        )
+    }
+
+    fn bedrock_shape(&self, frame: &Frame, client: &BedrockClient) -> CPrimitiveShapes {
+        let client_data = client.client_data.load();
+        let language = client_data
+            .as_ref()
+            .as_ref()
+            .map_or("", |data| data.language_code.as_str());
+        CPrimitiveShapes {
+            shapes: vec![frame.shape(self.display.entity.entity_id, language)],
+        }
     }
 
     pub fn get_text(&self) -> TextComponent {
@@ -1154,6 +1336,10 @@ impl EntityBase for TextDisplayEntity {
         self.init_data_tracker();
     }
 
+    fn audited_reach(&self) -> Option<AuditedReach> {
+        AuditedReach::at_rest(self)
+    }
+
     fn tick(&self, _caller: &dyn EntityBase, _server: &Server) {}
 
     fn init_data_tracker(&self) {
@@ -1184,8 +1370,65 @@ impl EntityBase for TextDisplayEntity {
         );
     }
 
+    /// The text hangs on an actor that nobody sees or touches.
+    fn entity_bedrock_spawn_metadata(&self) -> Option<SyncedActorDataList> {
+        let mut metadata = SyncedActorDataList::new();
+        metadata.set(entity_data_key::SCALE, MetadataValue::Float(0.0));
+        metadata.set(
+            entity_data_key::HIT_BOX,
+            MetadataValue::CompoundTag(NbtCompound::new()),
+        );
+        Some(metadata)
+    }
+
+    fn send_bedrock_spawn_extras(
+        &self,
+        client: &BedrockClient,
+        send: &mut dyn FnMut(bytes::Bytes),
+    ) {
+        let bedrock = self.bedrock.lock().unwrap_or_else(PoisonError::into_inner);
+        let frame = bedrock.as_ref().map_or_else(
+            || self.bedrock_frame(&Animation::new(self)),
+            |(_, frame)| frame.clone(),
+        );
+        drop(bedrock);
+        if let Ok(data) = client.serialize_packet(&self.bedrock_shape(&frame, client)) {
+            send(data);
+        }
+    }
+
+    fn send_bedrock_changes(&self, tracked: &TrackedEntity) {
+        let mut bedrock = self.bedrock.lock().unwrap_or_else(PoisonError::into_inner);
+        if !tracked.has_bedrock_watchers() {
+            *bedrock = None;
+            return;
+        }
+        let frame = if let Some((animation, sent)) = &mut *bedrock {
+            animation.tick(self);
+            let frame = self.bedrock_frame(animation);
+            if frame == *sent {
+                return;
+            }
+            *sent = frame.clone();
+            frame
+        } else {
+            let animation = Animation::new(self);
+            let frame = self.bedrock_frame(&animation);
+            *bedrock = Some((animation, frame.clone()));
+            frame
+        };
+        drop(bedrock);
+        tracked.for_each_bedrock_client(|client| {
+            client.try_enqueue_client_packet(&self.bedrock_shape(&frame, client));
+        });
+    }
+
     fn get_entity(&self) -> &Entity {
         &self.display.entity
+    }
+
+    fn get_display(&self) -> Option<&DisplayEntity> {
+        Some(&self.display)
     }
 
     fn get_living_entity(&self) -> Option<&LivingEntity> {
@@ -1232,7 +1475,17 @@ impl EntityBase for TextDisplayEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use puffkin_data::{Block, entity::EntityType};
+    use crate::{
+        entity::player::Player,
+        net::{
+            ClientPlatform, GameProfile, PlayerConfig,
+            bedrock::{built_in_pack::built_in_pack, custom_items::KnownItems},
+        },
+        test_support::{bedrock_client, bedrock_packets},
+    };
+    use puffkin_command::{snbt::SnbtParser, string_reader::StringReader};
+    use puffkin_data::{Block, custom_item, dimension::Dimension, entity::EntityType, item::Item};
+    use puffkin_protocol::{bedrock::client::PrimitiveShape, codec::var_long::VarLong};
 
     #[tokio::test]
     async fn legacy_displays_migrate_and_preserve_light_channels()
@@ -1289,11 +1542,9 @@ mod tests {
         let mut fresh = NbtCompound::new();
         text.write_custom_nbt(&mut fresh);
 
-        let mut transformation = NbtCompound::new();
-        let floats = |values: &[f32]| values.iter().map(|value| (*value).into()).collect();
-        transformation.put_list("scale", floats(&[2.0, 3.0, 4.0]));
-        let mut nbt = NbtCompound::new();
-        nbt.put_compound("transformation", transformation);
+        let mut nbt = transformation(
+            "{translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],scale:[2f,3f,4f],right_rotation:[0f,0f,0f,1f]}",
+        );
         nbt.put_int("line_width", 50);
         text.get_entity().synched_data.clear_dirty();
         text.read_custom_nbt(&nbt);
@@ -1309,6 +1560,363 @@ mod tests {
         let mut reset = NbtCompound::new();
         text.write_custom_nbt(&mut reset);
         assert_eq!(reset, fresh);
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    fn transformation(snbt: &str) -> NbtCompound {
+        let snbt = format!("{{transformation:{snbt}}}");
+        let tag = SnbtParser::parse_for_commands(&mut StringReader::new(snbt.as_str())).unwrap();
+        tag.extract_compound().unwrap().clone()
+    }
+
+    /// The expected values are what `ValueInput.read` with `Transformation.EXTENDED_CODEC` returns
+    /// in Minecraft 26.4.1.
+    #[tokio::test]
+    async fn transformation_forms_match_vanilla() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = crate::test_support::world(&folder);
+        let display = DisplayEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(0.0, 64.0, 0.0),
+            &EntityType::BLOCK_DISPLAY,
+        ));
+        let none = [0.0, 0.0, 0.0, 1.0];
+        let identity = ([0.0; 3], none, [1.0; 3], none);
+        let moved = |left, right| ([1.0, 2.0, 3.0], left, [2.0, 3.0, 4.0], right);
+        let fields = "translation:[1f,2f,3f],scale:[2f,3f,4f]";
+        for (snbt, expected) in [
+            (
+                format!("{{{fields},left_rotation:{{angle:4,axis:[1d,2,3b]}},right_rotation:{{angle:-7f,axis:[0f,0f,1f]}}}}"),
+                moved(
+                    [0.909_297_4, 1.818_594_8, 2.727_892_2, -0.416_146_9],
+                    [0.0, 0.0, 0.350_783_05, -0.936_456_74],
+                ),
+            ),
+            (
+                format!("{{{fields},left_rotation:[1f,2f,3f,4f],right_rotation:[0,0,0,2]}}"),
+                moved(
+                    [0.182_574_18, 0.365_148_37, 0.547_722_6, 0.730_296_73],
+                    none,
+                ),
+            ),
+            (
+                "[2f,0f,0f,5f,0f,3f,0f,6f,0f,0f,4f,7f,0f,0f,0f,1f]".to_owned(),
+                ([5.0, 6.0, 7.0], none, [2.0, 3.0, 4.0], none),
+            ),
+            // Too long lists are cut off and other tags skipped.
+            (
+                "{translation:[1f,\"a\",2f,3f],scale:[2f,3f,4f,5f],left_rotation:[0f,0f,0f,1f,7f],right_rotation:[I;0,0,0,1]}".to_owned(),
+                moved(none, none),
+            ),
+            (format!("{{{fields},left_rotation:[0f,0f,0f,1f]}}"), identity),
+            (
+                format!("{{{fields},left_rotation:{{angle:1f}},right_rotation:[0f,0f,0f,1f]}}"),
+                identity,
+            ),
+            (
+                format!("{{{fields},left_rotation:[0f,0f,1f],right_rotation:[0f,0f,0f,1f]}}"),
+                identity,
+            ),
+            ("[2f,0f,0f,5f,0f,3f,0f,6f,0f,0f,4f,7f,0f,0f,0f]".to_owned(), identity),
+        ] {
+            display.read_display_nbt(&transformation(&snbt));
+            let (translation, scale) = (display.get_translation(), display.get_scale());
+            let read = (
+                [translation.x, translation.y, translation.z],
+                display.get_left_rotation(),
+                [scale.x, scale.y, scale.z],
+                display.get_right_rotation(),
+            );
+            assert_eq!(read, expected, "{snbt}");
+
+            let mut saved = NbtCompound::new();
+            display.write_display_nbt(&mut saved);
+            assert!(!format!("{saved:?}").contains("-0.0"), "{saved:?}");
+        }
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    fn bedrock_player(
+        client: &Arc<BedrockClient>,
+        world: &Arc<crate::world::World>,
+    ) -> Arc<Player> {
+        Arc::new(Player::new(
+            Arc::new(ClientPlatform::Bedrock(client.clone())),
+            GameProfile {
+                id: uuid::Uuid::new_v4(),
+                name: "Viewer".into(),
+                properties: arc_swap::ArcSwap::default(),
+                profile_actions: None,
+            },
+            PlayerConfig::default(),
+            world,
+            puffkin_util::GameMode::Survival,
+        ))
+    }
+
+    fn spawns(packets: &[bytes::Bytes], actor: &str) -> bool {
+        let is_actor = |part: &[u8]| part == actor.as_bytes();
+        packets
+            .iter()
+            .any(|packet| packet.windows(actor.len()).any(is_actor))
+    }
+
+    #[tokio::test]
+    async fn bedrock_players_only_get_what_changed() -> Result<(), Box<dyn std::error::Error>> {
+        const ACTOR_DATA: u8 = 39;
+        const EQUIPMENT: u8 = 31;
+
+        let folder = tempfile::tempdir()?;
+        let server = crate::test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let client = bedrock_client(&server).await?;
+        let player = bedrock_player(&client, &world);
+        let block = BlockDisplayEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(0.0, 64.0, 0.0),
+            &EntityType::BLOCK_DISPLAY,
+        ));
+        block.set_block_state(Block::STONE.default_state.id.as_u16().into());
+        let tracked = TrackedEntity::new(block.clone(), 160, 3, false);
+        tracked.add_pairing(&player);
+        let spawned = bedrock_packets(&client).await;
+        assert!(spawns(&spawned, DisplayEntity::BEDROCK_IDENTIFIER));
+        assert!(spawned.iter().any(|packet| packet[0] == EQUIPMENT));
+        tracked.send_changes(&world);
+
+        let sent = async || {
+            bedrock_packets(&client).await;
+            tracked.send_changes(&world);
+            let packets = bedrock_packets(&client).await;
+            let packets = packets.iter().map(|packet| (packet[0], packet.len()));
+            packets.collect::<Vec<_>>()
+        };
+        assert_eq!(sent().await, []);
+        // The id of the packet and actor, no data, and two numbers: the scale and the counter
+        block.display.set_scale(Vector3::new(1.0, 2.0, 1.0));
+        let changes = sent().await;
+        assert!(matches!(changes[..], [(ACTOR_DATA, 5..20)]), "{changes:?}");
+        block.set_block_state(Block::DIRT.default_state.id.as_u16().into());
+        let changes = sent().await;
+        assert!(
+            matches!(changes[..], [(EQUIPMENT, _), (ACTOR_DATA, 5..15)]),
+            "{changes:?}"
+        );
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn bedrock_players_get_custom_items_or_their_base()
+    -> Result<(), Box<dyn std::error::Error>> {
+        const EQUIPMENT: u8 = 31;
+
+        let folder = tempfile::tempdir()?;
+        let server = crate::test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let picture = Some(Box::from(&b"png"[..]));
+        let ruby = custom_item::add("display_test:ruby", &Item::EMERALD, Vec::new(), picture)?;
+        let knows_it = bedrock_client(&server).await?;
+        knows_it.built_in_pack.store(built_in_pack());
+        let was_there_before = bedrock_client(&server).await?;
+
+        let entity = Entity::new(
+            world.clone(),
+            Vector3::new(0.0, 64.0, 0.0),
+            &EntityType::ITEM_DISPLAY,
+        );
+        let item = ItemDisplayEntity::new(entity);
+        item.set_item(ItemStack::new(1, ruby));
+        let tracked = TrackedEntity::new(item.clone(), 160, 3, false);
+        let clients = [&knows_it, &was_there_before];
+        let players = clients.map(|client| bedrock_player(client, &world));
+        for player in &players {
+            tracked.add_pairing(player);
+        }
+        let shown = async |client: &Arc<BedrockClient>| {
+            let packets = bedrock_packets(client).await;
+            let packet = packets
+                .iter()
+                .find(|packet| packet[0] == EQUIPMENT)
+                .unwrap();
+            // The id of the item is after those of the packet and the actor
+            let actor = packet[1..]
+                .iter()
+                .position(|byte| byte & 0x80 == 0)
+                .unwrap();
+            i16::from_le_bytes([packet[actor + 2], packet[actor + 3]])
+        };
+        let ruby_id = knows_it.known_items().name(ruby).unwrap().id;
+        let id_of = |item| KnownItems::default().name(item).unwrap().id;
+        assert_eq!(shown(&knows_it).await, ruby_id);
+        assert_eq!(shown(&was_there_before).await, id_of(&Item::EMERALD));
+
+        // And the same for changes, which all of them get
+        for (stack, seen, seen_before) in [
+            (&Item::STICK, id_of(&Item::STICK), id_of(&Item::STICK)),
+            (ruby, ruby_id, id_of(&Item::EMERALD)),
+        ] {
+            item.set_item(ItemStack::new(1, stack));
+            tracked.send_changes(&world);
+            assert_eq!(shown(&knows_it).await, seen);
+            assert_eq!(shown(&was_there_before).await, seen_before);
+        }
+        server.shutdown().await;
+        Ok(())
+    }
+
+    /// Bedrock can't fade between two shapes, so each step of `interpolation_duration` is sent.
+    #[tokio::test]
+    async fn bedrock_players_see_every_step_of_a_text() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = crate::test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let client = bedrock_client(&server).await?;
+        let player = bedrock_player(&client, &world);
+        let position = Vector3::new(0.0, 64.0, 0.0);
+        let text = TextDisplayEntity::new(Entity::new(
+            world.clone(),
+            position,
+            &EntityType::TEXT_DISPLAY,
+        ));
+        text.set_text(TextComponent::text("Hi"));
+        let id = text.get_entity().entity_id;
+        let tracked = TrackedEntity::new(text.clone(), 160, 3, false);
+        tracked.add_pairing(&player);
+        let spawned = bedrock_packets(&client).await;
+        assert!(spawns(&spawned, "minecraft:armor_stand"));
+
+        let shown = |frame: &Frame| {
+            let shape = frame.shape(id, "en_us");
+            (shape.scale, shape.attached_to)
+        };
+        let java_scale = |scale: f32| Some(scale * 0.25 / 0.266_071_43);
+        let mut scales = Vec::new();
+        for tick in 0..7 {
+            if tick == 1 {
+                text.display.set_scale(Vector3::new(3.0, 3.0, 3.0));
+                text.display.set_interpolation_duration(4);
+                text.display.set_interpolation_start_delta_ticks(0);
+            }
+            bedrock_packets(&client).await;
+            tracked.send_changes(&world);
+            let shapes = bedrock_packets(&client)
+                .await
+                .iter()
+                .filter(|packet| packet.starts_with(&[0xC8, 0x02]))
+                .count();
+            let bedrock = text.bedrock.lock().unwrap();
+            let (scale, attached_to) = shown(&bedrock.as_ref().unwrap().1);
+            assert_eq!(attached_to, Some(VarLong(id.into())));
+            scales.push((shapes, scale));
+        }
+        let expected = [
+            (1, 1.0),
+            (0, 1.0),
+            (1, 1.5),
+            (1, 2.0),
+            (1, 2.5),
+            (1, 3.0),
+            (0, 3.0),
+        ];
+        for ((shapes, scale), (expected_shapes, expected)) in scales.into_iter().zip(expected) {
+            assert_eq!(shapes, expected_shapes);
+            let error = scale.unwrap() - java_scale(expected).unwrap();
+            assert!(error.abs() < 1.0e-5, "{scale:?} instead of {expected}");
+        }
+
+        // Without a new start, vanilla is already at the end
+        text.display.set_scale(Vector3::new(1.0, 1.0, 1.0));
+        tracked.send_changes(&world);
+        let (scale, _) = shown(&text.bedrock.lock().unwrap().as_ref().unwrap().1);
+        assert!((scale.unwrap() - java_scale(1.0).unwrap()).abs() < 1.0e-5);
+
+        let vehicle: Arc<dyn EntityBase> = BlockDisplayEntity::new(Entity::new(
+            world.clone(),
+            position,
+            &EntityType::BLOCK_DISPLAY,
+        ));
+        vehicle
+            .get_entity()
+            .add_passenger(vehicle.clone(), text.clone());
+        tracked.send_changes(&world);
+        let (_, attached_to) = shown(&text.bedrock.lock().unwrap().as_ref().unwrap().1);
+        let vehicle_id = vehicle.get_entity().entity_id;
+        assert_eq!(attached_to, Some(VarLong(vehicle_id.into())));
+        assert!(vehicle.get_entity().bedrock_actor_links().is_empty());
+
+        bedrock_packets(&client).await;
+        tracked.remove_player(&player);
+        let removal = client.serialize_packet(&CPrimitiveShapes {
+            shapes: vec![PrimitiveShape::removal(id as u64)],
+        })?;
+        assert!(bedrock_packets(&client).await.contains(&removal));
+        server.shutdown().await;
+        Ok(())
+    }
+
+    /// `fixed` turns with the entity's yaw and pitch, `horizontal` with its yaw and
+    /// `vertical` with its pitch, so clients need the rotation from the data.
+    #[tokio::test]
+    async fn a_rotation_from_changed_data_is_still_sent() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let folder = tempfile::tempdir()?;
+        let world = crate::test_support::world(&folder);
+        let text: Arc<dyn EntityBase> = TextDisplayEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(0.0, 64.0, 0.0),
+            &EntityType::TEXT_DISPLAY,
+        ));
+        let tracked = TrackedEntity::new(text.clone(), 160, 3, false);
+        let base = text.get_entity();
+        let sent = || {
+            (
+                base.last_sent_yaw.load(Ordering::Relaxed),
+                base.last_sent_pitch.load(Ordering::Relaxed),
+                base.last_sent_head_yaw.load(Ordering::Relaxed),
+            )
+        };
+
+        // Vanilla's `Vec2.CODEC` takes any number.
+        let mut nbt = NbtCompound::new();
+        nbt.put_list("Rotation", vec![NbtTag::Int(90), NbtTag::Double(45.0)]);
+        text.read_nbt_non_mut(&nbt);
+        assert_eq!((base.yaw.load(), base.pitch.load()), (90.0, 45.0));
+        assert_eq!(sent(), (0, 0, 0));
+        tracked.send_changes(&world);
+        assert_eq!(sent(), (64, 32, 64));
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_sprite_text_survives_saving() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = crate::test_support::world(&folder);
+        let text = TextDisplayEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(0.0, 64.0, 0.0),
+            &EntityType::TEXT_DISPLAY,
+        ));
+        let mut sprite = NbtCompound::new();
+        sprite.put_string("object", "atlas".to_owned());
+        sprite.put_string("atlas", "minecraft:items".to_owned());
+        sprite.put_string("sprite", "item/apple".to_owned());
+        let mut nbt = NbtCompound::new();
+        nbt.put_compound("text", sprite);
+        nbt.put_string("billboard", "vertical".to_owned());
+        text.read_custom_nbt(&nbt);
+        let mut saved = NbtCompound::new();
+        text.write_custom_nbt(&mut saved);
+        let saved_text = saved.get_compound("text").ok_or("The sprite is lost")?;
+        assert_eq!(saved_text.get_string("atlas"), Some("minecraft:items"));
+        assert_eq!(
+            saved_text.get_string("sprite"),
+            Some("minecraft:item/apple")
+        );
+        assert_eq!(saved.get_string("billboard"), Some("vertical"));
         world.level.shutdown().await;
         Ok(())
     }

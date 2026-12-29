@@ -52,37 +52,45 @@ impl StonecutterRecipeChoice {
     }
 }
 
+/// The recipes that a client lists for `input`, `None` for those of another item.
+///
+/// Clients know custom items as their base, so they list the recipes of all items with that base.
 #[must_use]
 pub fn get_stonecutter_recipes(
     input: &ItemStack,
     provider: Option<&dyn RecipeProvider>,
-) -> Vec<StonecutterRecipeChoice> {
+) -> Vec<Option<StonecutterRecipeChoice>> {
     if input.is_empty() {
         return Vec::new();
     }
     let item = input.item;
+    let same_for_clients: Vec<_> = Item::all()
+        .filter(|other| other.base().id == item.base().id)
+        .collect();
     let mut results = Vec::new();
     for r in RECIPES_STONECUTTING {
-        if r.ingredient.match_item(item) {
-            results.push(StonecutterRecipeChoice {
+        if same_for_clients.iter().any(|i| r.ingredient.match_item(i)) {
+            let choice = || StonecutterRecipeChoice {
                 result_id: r.result.id.to_string(),
                 count: r.result.count,
                 components: r.result.components,
                 stack: None,
-            });
+            };
+            results.push(r.ingredient.match_item(item).then(choice));
         }
     }
     if let Some(provider) = provider {
         for dynamic in provider.get_dynamic_recipes() {
             if let DynamicRecipe::Stonecutting(r) = dynamic
-                && r.ingredient.match_item(item)
+                && same_for_clients.iter().any(|i| r.ingredient.match_item(i))
             {
-                results.push(StonecutterRecipeChoice {
+                let fits = r.ingredient.match_item(item);
+                results.push(fits.then_some(StonecutterRecipeChoice {
                     result_id: r.result.item_id,
                     count: r.result.count,
                     components: &[],
                     stack: r.result.stack,
-                });
+                }));
             }
         }
     }
@@ -95,13 +103,13 @@ pub struct StonecutterState {
     pub selected_recipe_index: AtomicI32,
     pub input_item: AtomicU16,
     /// The choices for `input_item`, which a reload leaves as they are (vanilla `recipesForInput`).
-    pub recipes_for_input: Mutex<Arc<[StonecutterRecipeChoice]>>,
+    pub recipes_for_input: Mutex<Arc<[Option<StonecutterRecipeChoice>]>>,
     pub last_sound_time: AtomicI64,
     pub recipe_provider: Option<Arc<dyn RecipeProvider>>,
 }
 
 impl StonecutterState {
-    fn recipes_for_input(&self) -> Arc<[StonecutterRecipeChoice]> {
+    fn recipes_for_input(&self) -> Arc<[Option<StonecutterRecipeChoice>]> {
         self.recipes_for_input
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -129,7 +137,7 @@ impl StonecutterState {
     pub fn setup_result_slot(&self, index: i32) {
         let recipes = self.recipes_for_input();
         let result = if index >= 0
-            && let Some(recipe) = recipes.get(index as usize)
+            && let Some(Some(recipe)) = recipes.get(index as usize)
         {
             recipe.assemble()
         } else {
@@ -244,18 +252,20 @@ impl StonecutterScreenHandler {
 
     /// The choices a recipe index refers to.
     #[must_use]
-    pub fn recipes_for_input(&self) -> Arc<[StonecutterRecipeChoice]> {
+    pub fn recipes_for_input(&self) -> Arc<[Option<StonecutterRecipeChoice>]> {
         self.state.slots_changed();
         self.state.recipes_for_input()
     }
 
     #[must_use]
-    pub fn get_available_recipes(&self, input: &ItemStack) -> Vec<StonecutterRecipeChoice> {
+    pub fn get_available_recipes(&self, input: &ItemStack) -> Vec<Option<StonecutterRecipeChoice>> {
         get_stonecutter_recipes(input, self.state.recipe_provider.as_deref())
     }
 
     fn accepts_input(&self, stack: &ItemStack) -> bool {
-        !self.get_available_recipes(stack).is_empty()
+        self.get_available_recipes(stack)
+            .iter()
+            .any(Option::is_some)
     }
 }
 
@@ -473,6 +483,7 @@ impl Slot for StonecutterOutputSlot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use puffkin_data::custom_item;
     use puffkin_protocol::codec::recipe::{
         OwnedRecipeIngredient, OwnedRecipeResult, OwnedStonecutterRecipe,
     };
@@ -485,25 +496,21 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_reload_keeps_the_choices_for_the_input() {
-        let recipe = |output: &str| {
-            DynamicRecipe::Stonecutting(OwnedStonecutterRecipe {
-                recipe_id: format!("test:{output}"),
-                group: None,
-                ingredient: OwnedRecipeIngredient::Simple("minecraft:dirt".into()),
-                result: OwnedRecipeResult {
-                    item_id: output.into(),
-                    count: 1,
-                    stack: None,
-                },
-            })
-        };
-        let recipes = Arc::new(Recipes(Mutex::new(vec![
-            recipe("stone"),
-            recipe("bricks"),
-            recipe("glass"),
-        ])));
+    fn recipe(input: &str, output: &str) -> DynamicRecipe {
+        DynamicRecipe::Stonecutting(OwnedStonecutterRecipe {
+            recipe_id: format!("test:{output}"),
+            group: None,
+            ingredient: OwnedRecipeIngredient::Simple(input.into()),
+            result: OwnedRecipeResult {
+                item_id: output.into(),
+                count: 1,
+                stack: None,
+            },
+        })
+    }
+
+    fn state(recipes: Vec<DynamicRecipe>) -> (StonecutterState, Arc<Recipes>) {
+        let recipes = Arc::new(Recipes(Mutex::new(recipes)));
         let state = StonecutterState {
             input_inventory: Arc::new(SimpleInventory::new(1)),
             output_inventory: Arc::new(SimpleInventory::new(1)),
@@ -513,6 +520,13 @@ mod tests {
             last_sound_time: AtomicI64::new(0),
             recipe_provider: Some(recipes.clone()),
         };
+        (state, recipes)
+    }
+
+    #[test]
+    fn a_reload_keeps_the_choices_for_the_input() {
+        let dirt = |output| recipe("minecraft:dirt", output);
+        let (state, recipes) = state(vec![dirt("stone"), dirt("bricks"), dirt("glass")]);
         state
             .input_inventory
             .set_stack(0, ItemStack::new(2, &Item::DIRT));
@@ -523,5 +537,27 @@ mod tests {
         state.setup_result_slot(1);
 
         assert_eq!(state.output_inventory.get_stack(0).item.id, Item::BRICKS.id);
+    }
+
+    /// Clients take a custom item for its base, so they list the recipes of both for either one.
+    #[test]
+    fn choices_are_numbered_as_the_client_lists_them() {
+        let marble = custom_item::add("test:marble", &Item::DIRT, Vec::new(), None).unwrap();
+        let (state, _) = state(vec![
+            recipe("minecraft:dirt", "stone"),
+            recipe("test:marble", "bricks"),
+            recipe("minecraft:sand", "sandstone"),
+            recipe("minecraft:dirt", "glass"),
+        ]);
+        let results = |input| {
+            state.input_inventory.set_stack(0, ItemStack::new(1, input));
+            state.slots_changed();
+            [0, 1, 2, 3].map(|index| {
+                state.setup_result_slot(index);
+                state.output_inventory.get_stack(0).item.registry_key
+            })
+        };
+        assert_eq!(results(marble), ["air", "bricks", "air", "air"]);
+        assert_eq!(results(&Item::DIRT), ["stone", "air", "glass", "air"]);
     }
 }

@@ -274,7 +274,7 @@ impl Forward for PlayerInteractEvent {
         let item = if stack.is_empty() {
             String::new()
         } else {
-            format!("minecraft:{}", stack.item.registry_key)
+            stack.item.full_name().into_owned()
         };
         let action = match self.action {
             InteractAction::LeftClickBlock => interact::LEFT_CLICK_BLOCK,

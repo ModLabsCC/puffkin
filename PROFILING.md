@@ -42,14 +42,23 @@ On Windows the binary is `target/profiling/puffkin.exe`.
 | `crowd` | 50 players who walk close together |
 | `mobs` | 300 mobs in a closed arena |
 | `redstone` | 256 observer clocks and 512 hoppers |
+| `farm` | One copy per bot of each `--schematic <file>` in an empty world |
 | `dust` | 256 torch clocks with 15 dust and 1 repeater each |
 | `repeaters` | 256 torch clocks with 20 repeaters and 4 dust each |
+| `machine` | 59 layers of 64 rows with 63 repeaters each. Torch towers switch the rows, 8 clocks switch the towers |
 
 The summary goes to stdout. `target/puffkin-perf/` gets `results.json`, the three report files and the server log. Use `--out` to choose another folder, and `--config` for a file with more settings for the server's `puffkin.toml`. A file with these lines measures [optimized redstone](docs/superpowers/specs/2026-12-26-optimized-redstone-design.md):
 
 ```toml
 [world.redstone]
 mode = "optimized"
+```
+
+Many farms only run once somebody switches them on. `--switch 5,10,18` lets the bot of each copy use the lever or button there, counted from the lowest corner of the farm. Both options can be given more than once:
+
+```bash
+target/release/puffkin-perf run --server target/profiling/puffkin --workload farm --bots 2 \
+  --schematic cobble-farm.litematic --switch 5,10,18
 ```
 
 `--command` runs a console command before the bots join, for example `--command "gamerule puffkin:redstone_tick_rate 40"`.

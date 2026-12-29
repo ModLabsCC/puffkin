@@ -1,4 +1,6 @@
-"""Prints PARITY.md, STATUS.md and benchmarks/servers.json for https://puffcube.net/puffkin.
+"""Prints PARITY.md, STATUS.md, benchmarks/servers.json and who built Puffkin for https://puffcube.net/puffkin.
+
+The people come from the Git history, which has to be complete. If this checkout is not, name another one.
 
 It stops with an error if a table no longer looks as expected, so the website never shows a
 wrong number. Rename a heading or a column here too, and in Puffcube if a key changes.
@@ -6,9 +8,13 @@ wrong number. Rename a heading or a column here too, and in Puffcube if a key ch
 
 import json
 import re
+import sys
 from pathlib import Path
 from statistics import median
 
+import contributors
+
+ROOT = Path(__file__).resolve().parent.parent
 STATES = {"Works": "works", "Partly": "partly", "Untested": "untested", "No": "no"}
 
 
@@ -76,13 +82,6 @@ def read(parity, status):
             ],
         },
         "compatibility": compatibility,
-        "memory": {
-            "rows": [
-                {"name": name, "puffkin": int(ours), "blazefolia": int(theirs)}
-                for name, ours, theirs in table(status, "Memory", ["Situation", "Puffkin", "BlazeFolia"])
-            ],
-            "note": find(r"(?m)^(Measured on .+)$", section(status, "Memory")),
-        },
     }
 
 
@@ -111,12 +110,12 @@ def benchmarks(data):
     }
 
 
-def main():
-    root = Path(__file__).resolve().parent.parent
-    files = [(root / name).read_text(encoding="utf-8") for name in ("PARITY.md", "STATUS.md")]
-    measured = json.loads((root / "benchmarks/servers.json").read_text(encoding="utf-8"))
-    return json.dumps({**read(*files), "benchmarks": benchmarks(measured)}, indent=2)
+def files():
+    texts = [(ROOT / name).read_text(encoding="utf-8") for name in ("PARITY.md", "STATUS.md")]
+    measured = json.loads((ROOT / "benchmarks/servers.json").read_text(encoding="utf-8"))
+    return {**read(*texts), "benchmarks": benchmarks(measured)}
 
 
 if __name__ == "__main__":
-    print(main())
+    people = contributors.read(sys.argv[1] if len(sys.argv) > 1 else ROOT)
+    print(json.dumps({**files(), "contributors": people}, separators=(",", ":")))

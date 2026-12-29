@@ -3,6 +3,7 @@ use super::chunk_holder::ChunkHolder;
 use super::chunk_state::{Chunk, StagedChunkEnum};
 use super::dag::{DAG, EdgeKey, Node, NodeKey};
 use super::generation_cache::{Cache, SurfaceBiomeNeighborhood};
+use super::generation_pool::generation_pool;
 use super::worker_logic::{RecvChunk, io_read_work, io_write_work};
 use super::{
     ChunkLevel, ChunkListener, ChunkLoading, ChunkPos, HashMapType, HashSetType, IOLock,
@@ -12,6 +13,7 @@ use crate::chunk::io::Dirtiable;
 use crate::level::{Level, LoadedChunkChange, SyncChunk, UnloadGate};
 use dashmap::DashMap;
 use puffkin_config::lighting::LightingEngineConfig;
+use puffkin_data::biome::Biome;
 use puffkin_util::math::vector2::Vector2;
 use rustc_hash::FxBuildHasher;
 use slotmap::Key;
@@ -19,7 +21,10 @@ use std::cmp::{Ordering, max};
 use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::mem::swap;
 use std::sync::Arc;
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{
+    AtomicUsize,
+    Ordering::{Relaxed, Release},
+};
 use std::thread;
 use std::time::{Duration, Instant};
 use tracing::{debug, error, info, trace, warn};
@@ -100,6 +105,7 @@ pub struct GenerationSchedule {
 
     public_chunk_map: Arc<DashMap<Vector2<i32>, SyncChunk, FxBuildHasher>>,
     loaded_chunk_changes: Arc<crossbeam::queue::SegQueue<LoadedChunkChange>>,
+    removed_chunks: Arc<AtomicUsize>,
     chunk_map: HashMap<ChunkPos, ChunkHolder>,
     /// Chunks that nothing needs, and when to unload them.
     unload_chunks: HashMapType<ChunkPos, Instant>,
@@ -126,7 +132,6 @@ pub struct GenerationSchedule {
     listener: Arc<ChunkListener>,
     lighting_config: LightingEngineConfig,
     last_unload: std::time::Instant,
-    generation_pool: Arc<rayon::ThreadPool>,
 }
 
 impl GenerationSchedule {
@@ -135,6 +140,8 @@ impl GenerationSchedule {
         if previous.is_none() {
             self.loaded_chunk_changes
                 .push(LoadedChunkChange::Loaded(pos));
+        } else {
+            self.removed_chunks.fetch_add(1, Release);
         }
         previous
     }
@@ -142,6 +149,7 @@ impl GenerationSchedule {
     fn unpublish_chunk(&self, pos: ChunkPos) -> Option<SyncChunk> {
         let removed = self.public_chunk_map.remove(&pos).map(|(_, chunk)| chunk);
         if removed.is_some() {
+            self.removed_chunks.fetch_add(1, Release);
             self.loaded_chunk_changes
                 .push(LoadedChunkChange::Unloaded(pos));
         }
@@ -179,18 +187,7 @@ impl GenerationSchedule {
             io_lock.clone(),
         ));
 
-        let cpus = thread::available_parallelism().map_or(1, std::num::NonZero::get);
-        // Each dimension owns a pool. Keep large hosts from multiplying worker
-        // scratch and in-flight requests across worlds and concurrent servers.
-        let gen_threads = (cpus / 2).clamp(2, 8);
-        let generation_pool = Arc::new(
-            rayon::ThreadPoolBuilder::new()
-                .num_threads(gen_threads)
-                .thread_name(|i| format!("ChunkGen-{i}"))
-                .build()
-                .expect("Failed to build Chunk Generation ThreadPool"),
-        );
-        let max_in_flight = (gen_threads * 2) as u16;
+        let max_in_flight = (generation_pool().current_num_threads() * 2) as u16;
 
         let level_sched = level;
         let lighting_config = level_sched.lighting_config;
@@ -205,6 +202,7 @@ impl GenerationSchedule {
                     send_level: level_channel,
                     public_chunk_map: level_sched.loaded_chunks.clone(),
                     loaded_chunk_changes: level_sched.loaded_chunk_changes.clone(),
+                    removed_chunks: level_sched.removed_chunks.clone(),
                     unload_chunks: HashMapType::default(),
                     waiting_for_chunks: HashSetType::default(),
                     blocked_stages: HashMapType::default(),
@@ -223,7 +221,6 @@ impl GenerationSchedule {
                     chunk_map: HashMap::default(),
                     lighting_config,
                     last_unload: std::time::Instant::now(),
-                    generation_pool,
                 };
                 scheduler.work(&level_sched);
             })
@@ -1234,7 +1231,7 @@ impl GenerationSchedule {
                 return false;
             };
             let blocked = match reason {
-                BlockedStage::MissingBiome(name) => crate::biome::custom::id(name).is_none(),
+                BlockedStage::MissingBiome(name) => Biome::from_name(name).is_none(),
                 BlockedStage::FailedNoise(generator) => {
                     std::ptr::eq(generator.as_ptr(), Arc::as_ptr(&level.world_gen.load()))
                 }
@@ -1678,7 +1675,7 @@ impl GenerationSchedule {
                     self.waiting_for_chunks.shrink_to_fit();
                     self.unload_chunks.shrink_to_fit();
                     density_dirty = false;
-                    self.generation_pool.spawn_broadcast(|_| {
+                    generation_pool().spawn_broadcast(|_| {
                         crate::generation::noise::router::density_volume::clear_density_buffers();
                     });
                 }
@@ -1983,7 +1980,7 @@ impl GenerationSchedule {
                         let send_chunk = self.send_chunk.clone();
                         let level = level.clone();
 
-                        self.generation_pool.spawn(move || {
+                        generation_pool().spawn(move || {
                             let result = crate::chunk_system::worker_logic::run_generation(
                                 pos, cache, stage, &level,
                             );
@@ -2064,7 +2061,7 @@ impl GenerationSchedule {
                             >= Duration::from_secs(1)
                     {
                         density_dirty = false;
-                        self.generation_pool.spawn_broadcast(|_| {
+                        generation_pool().spawn_broadcast(|_| {
                             crate::generation::noise::router::density_volume::clear_density_buffers();
                         });
                     }

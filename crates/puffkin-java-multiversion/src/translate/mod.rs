@@ -53,6 +53,7 @@ pub mod combat;
 pub mod commands;
 pub mod container;
 pub mod cooldown;
+pub mod dimension_type;
 pub mod effect;
 pub mod enchantment;
 pub mod entity;

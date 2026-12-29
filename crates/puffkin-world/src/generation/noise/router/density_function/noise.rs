@@ -473,24 +473,33 @@ impl StaticIndependentChunkNoiseFunctionComponentImpl for InterpolatedNoiseSampl
         for value in buffer.iter_mut() {
             *value = Self::choice(*value);
         }
-        let mut first = DensityBuffer::acquire(volume);
-        first.fill(0.0);
-        self.min_limit_noise.add_to_volume(
-            &mut first,
-            volume,
-            self.xz_multiplier,
-            self.y_multiplier,
-            1.0,
-        );
-        let mut second = DensityBuffer::acquire(volume);
-        second.fill(0.0);
-        self.max_limit_noise.add_to_volume(
-            &mut second,
-            volume,
-            self.xz_multiplier,
-            self.y_multiplier,
-            1.0,
-        );
+        // Most of the main noise is out of bounds, and then only one of the limits counts.
+        let limit = |noise: &NoiseStack<SmearedPerlinNoise>, unused_alpha: f32| {
+            let is_needed = |&alpha: &f32| alpha != unused_alpha;
+            let needed: Vec<_> = buffer
+                .chunks_exact(volume.size_y)
+                .map(|column| {
+                    let start = column.iter().position(is_needed).unwrap_or(volume.size_y);
+                    start
+                        ..column
+                            .iter()
+                            .rposition(is_needed)
+                            .map_or(start, |last| last + 1)
+                })
+                .collect();
+            let mut values = DensityBuffer::acquire(volume);
+            values.fill(0.0);
+            noise.add_to_columns(
+                &mut values,
+                volume,
+                self.xz_multiplier,
+                self.y_multiplier,
+                &needed,
+            );
+            values
+        };
+        let first = limit(&self.min_limit_noise, 1.0);
+        let second = limit(&self.max_limit_noise, 0.0);
         for ((value, first), second) in buffer.iter_mut().zip(first.iter()).zip(second.iter()) {
             let alpha = *value;
             *value = if alpha == 0.0 {

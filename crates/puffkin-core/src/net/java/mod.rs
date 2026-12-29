@@ -53,6 +53,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{debug, error, warn};
+use uuid::Uuid;
 
 /// The client-to-server half of a Java connection: a TCP socket, or an in-memory pipe when the
 /// server is embedded in a client.
@@ -68,7 +69,9 @@ mod outgoing;
 pub mod pending;
 pub mod play;
 pub mod recipe_helper;
+pub mod resource_packs;
 pub mod status;
+pub(crate) mod tracked_batch;
 pub mod versions;
 
 pub use chunk_data::{CChunkData, ChunkLightExt};
@@ -191,6 +194,8 @@ pub struct JavaClient {
     pub server_address: String,
     /// The port used to connect to the server, sent in the handshake.
     pub server_port: u16,
+    /// The resource packs the client was told to load in the configuration phase.
+    pub resource_packs: Vec<Uuid>,
     /// The current connection state of the client (e.g., Handshaking, Status, Play).
     pub connection_state: AtomicCell<ConnectionState>,
     /// The client's IP address. Direct field (lock-free).
@@ -281,6 +286,7 @@ impl JavaClient {
             config: ArcSwap::from_pointee(config),
             server_address: pending.server_address,
             server_port: pending.server_port,
+            resource_packs: pending.resource_packs,
             address: pending.address,
             connection_state: pending.connection_state,
             close_token: pending.close_token,
@@ -609,6 +615,9 @@ impl JavaClient {
             .map(|chunk| Vector2::new(chunk.x, chunk.z))
             .collect();
 
+        for chunk in &valid_chunks {
+            world.refresh_saved_block_entities(chunk);
+        }
         let has_skylight = world.dimension.has_skylight;
         let level = world.level.clone();
         let (tx, rx) = oneshot::channel();
@@ -1027,7 +1036,7 @@ impl JavaClient {
             && self.suspend_flushing.load(Ordering::Acquire)
             && !self.translated_by_plugin
         {
-            if self.close_token.is_cancelled() {
+            if tracked_batch::collect(self, data, len) || self.close_token.is_cancelled() {
                 return;
             }
             let mut held = self
@@ -1044,6 +1053,35 @@ impl JavaClient {
             }
         }
         self.try_enqueue_packet_data_unobserved(data.clone());
+    }
+
+    /// Sends what a thread collected with a [`tracked_batch::TrackedBatch`].
+    fn enqueue_collected(&self, packets: &mut outgoing::TickPackets) {
+        if self.close_token.is_cancelled() {
+            packets.clear();
+            return;
+        }
+        let mut held = self
+            .tick_packets
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.hold_collected(&mut held, packets);
+        // The tick may have ended for this client, then nobody else sends what is held.
+        if !self.suspend_flushing.load(Ordering::Acquire) {
+            self.drain_tick(&mut held);
+        }
+    }
+
+    fn hold_collected(
+        &self,
+        held: &mut outgoing::TickPackets,
+        packets: &mut outgoing::TickPackets,
+    ) {
+        if self.reserve_bytes(packets.reserved()).is_none() {
+            packets.clear();
+        } else if held.append(packets) {
+            self.drain_tick(held);
+        }
     }
 
     /// Like [`Self::try_enqueue_packet_data`] but does not fire `PacketSentEvent` for
@@ -1111,6 +1149,7 @@ impl JavaClient {
             .tick_packets
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        tracked_batch::hand_over(self, |packets| self.hold_collected(&mut held, packets));
         self.drain_tick(&mut held) && self.outgoing_packet_queue_send.send(packet).is_ok()
     }
 

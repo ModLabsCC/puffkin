@@ -7,11 +7,11 @@ use puffkin_data::Block;
 use puffkin_util::math::position::BlockPos;
 
 use super::{PandaEntity, TOTAL_UNHAPPY_TIME, as_panda};
-use crate::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_core::entity::EntityBase;
 use puffkin_core::entity::ageable::AgeableMob;
 use puffkin_core::entity::ai::goal::breed::BreedGoal;
 use puffkin_core::entity::ai::goal::look_at_entity::LookTargetSlot;
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_core::entity::ai::goal::revenge::RevengeGoal;
 use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, to_goal_ticks};
 use puffkin_core::entity::ai::pathfinder::NavigatorGoal;

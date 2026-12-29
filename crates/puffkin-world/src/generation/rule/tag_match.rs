@@ -1,15 +1,13 @@
-use puffkin_data::{
-    BlockStateId,
-    tag::{self},
-};
+use puffkin_data::{BlockStateId, loaded_tags::HolderSet};
 
+#[derive(Debug)]
 pub struct TagMatchRuleTest {
-    pub tag: tag::Tag,
+    pub tag: HolderSet,
 }
 
 impl TagMatchRuleTest {
     #[must_use]
     pub fn test(&self, state: BlockStateId) -> bool {
-        state.to_block_id().has_tag(self.tag)
+        self.tag.contains(state.to_block_id().as_u16())
     }
 }

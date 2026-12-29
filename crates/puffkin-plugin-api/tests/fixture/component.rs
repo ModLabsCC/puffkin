@@ -3,12 +3,16 @@
 // The component exports only link on wasm, so on native targets this example is empty
 #![cfg(target_family = "wasm")]
 
+use std::{fmt::Display, time::Duration};
+
 use puffkin_plugin_api::{
-    Context, EventPriority, Plugin, PluginMetadata, Result, Server,
+    Context, Enchantment, EventPriority, Item, ItemStack, ItemStackExt, Menu, MenuItem, Messages,
+    Player, Plugin, PluginMetadata, Result, Server, Tell, TextComponent,
     ai::{AiGoal, register_ai_goal},
     commands::{CommandHandler, CommandSuggestionHandler},
+    data_pack,
     display::EntityDisplayExt,
-    events::{EventHandler, EventRef, PlayerChatEvent},
+    events::{EventHandler, EventRef, PlayerChatEvent, unregister_event_handler},
     gametest::{register_async_test, register_entity_predicate, register_void_callback},
     host::{
         command::{
@@ -18,10 +22,14 @@ use puffkin_plugin_api::{
         ipc, scheduler,
         world::{ChunkBuffer, Entity},
     },
+    languages,
+    menu::ClickType,
     register_plugin,
     scheduler::{schedule_delayed_task, schedule_repeating_task},
     worldgen::{ChunkGenerator, register_chunk_generator},
 };
+
+data_pack!("tests/fixture/datapack");
 
 struct Fixture;
 
@@ -120,8 +128,8 @@ impl Plugin for Fixture {
 
     async fn on_load(&self, context: Context) -> Result<()> {
         use puffkin_plugin_api::{
-            ItemStack, ItemStackExt, PlayerCooldownExt, PlayerEnderChestExt, TextComponent,
-            enchantment::EnchantmentBuilder, recipe::ShapedRecipeBuilder,
+            PlayerCooldownExt, PlayerEnderChestExt, enchantment::EnchantmentBuilder,
+            recipe::ShapedRecipeBuilder,
         };
         context.register_event_handler::<PlayerChatEvent, _>(
             ChatGuard,
@@ -133,6 +141,8 @@ impl Plugin for Fixture {
         context
             .register_command(ping.then(node), "fixture.ping".to_string())
             .await;
+        register_closures(&context).await;
+        Messages::new(languages!("tests/fixture/lang")).load()?;
         let player = context
             .get_server()
             .get_player_by_name("fixture")
@@ -195,8 +205,7 @@ impl Plugin for Fixture {
     ) -> Result<ipc::IpcMessage> {
         if sender == "helpers" {
             use puffkin_plugin_api::{
-                IntoBlockKey, IntoItemKey, ItemStack, ItemStackExt, PersistentDataHolder,
-                TextComponent, TransformationBuilder,
+                IntoBlockKey, IntoItemKey, PersistentDataHolder, TransformationBuilder,
                 enchantment::EnchantmentBuilder,
                 forms::{FormResponse, SimpleFormBuilder},
                 recipe::{Ingredient, ShapedRecipeBuilder},
@@ -269,6 +278,122 @@ impl Plugin for Fixture {
             .await
             .map_err(|()| "ipc send failed".to_string())?
     }
+}
+
+async fn register_closures(context: &Context) {
+    // Captured state is borrowed by every call, without a clone for each of them
+    let prefix = String::from("watched");
+    context.listen::<PlayerChatEvent>(async move |server, chat| {
+        let text = TextComponent::text(&format!("{prefix} {}", chat.message));
+        server
+            .broadcast_message(text, TextComponent::text("Server"))
+            .await;
+    });
+    let removed = context.listen::<PlayerChatEvent>(|_server, _chat| async move {
+        scheduler::cancel_task(200);
+    });
+    assert!(unregister_event_handler(removed));
+    context.listen_mut::<PlayerChatEvent>(async |_server, chat| {
+        if chat.message == "loud" {
+            chat.message.make_ascii_uppercase();
+        }
+    });
+
+    let color = CommandNode::literal("color")
+        .suggest_from(async |_sender, _server, _request| ["gray", "green", "red"]);
+    let heal = Command::new(&["heal".into()], "Heals you").run(async |sender, _server, _args| {
+        let player = sender.as_player().ok_or("Only players can be healed")?;
+        player.set_health(20.0);
+        Ok(1)
+    });
+    context
+        .register_command(heal.then(color), "fixture.heal".into())
+        .await;
+    context.listen::<PlayerChatEvent>(async |_server, chat| {
+        if chat.message == "shop" {
+            open_shop(&chat.player).await;
+        }
+        if chat.message == "bought" {
+            let values: &[(&str, &dyn Display)] = &[("item", &"<red>Sword"), ("price", &100)];
+            chat.player.tell_success("shop.bought", values);
+            chat.player.tell("shop.closed", &[]);
+        }
+        if chat.message == "realm" {
+            let player = chat.player.clone();
+            puffkin_plugin_api::scheduler::spawn(async move {
+                let answers = format!("answers {:?}", create_realm(&player).await);
+                let reply = ipc::send_ipc_message(answers, Vec::new()).await;
+                assert!(matches!(reply, Ok(Ok(_))));
+            });
+        }
+        if chat.message == "compass" {
+            let compass = Item::of("compass")
+                .count(2)
+                .name("<green>To the spawn")
+                .lore(["Right-click", "to go there"])
+                .enchant(Enchantment::Sharpness, 3)
+                .unbreakable()
+                .data("fixture", "price", 100)
+                .action("spawn");
+            assert!(chat.player.give(compass).await.is_none());
+        }
+    });
+    context.on_item_use("spawn", async |click| {
+        assert!(click.block.is_none());
+        let reply = ipc::send_ipc_message("slow".into(), Vec::new()).await;
+        assert!(matches!(reply, Ok(Ok(_))));
+    });
+}
+
+async fn create_realm(player: &Player) -> Option<(String, usize, bool)> {
+    let name = player
+        .ask_text("Name?")
+        .check(|name| {
+            if name.len() < 3 {
+                Err("Too short")
+            } else {
+                Ok(())
+            }
+        })
+        .time_limit(Duration::from_secs(1))
+        .await?;
+    let biome = player
+        .ask_choice("Biome?", ["Forest", "Desert"])
+        .details("It stays")
+        .time_limit(Duration::from_secs(1))
+        .await?;
+    let sure = player
+        .ask_yes_no("Sure?")
+        .time_limit(Duration::from_secs(1));
+    Some((name, biome, sure.await?))
+}
+
+async fn open_shop(player: &Player) {
+    let item = |name: &str| ItemStack::of(name, 1);
+    let button = |name: &'static str| {
+        MenuItem::button(item(name), async move |click| {
+            if click.kind == ClickType::Drop {
+                let _ = ipc::send_ipc_message("slow".into(), Vec::new()).await;
+            }
+            let clicked = format!("{name}_{:?}_{}", click.kind, click.slot);
+            click.menu.set_item(4, item(&clicked.to_lowercase())).await;
+        })
+    };
+    Menu::new("Shop", 1)
+        .fill(item("glass"))
+        .item(0, item("sign"))
+        .item(1, button("sword"))
+        .button(2, item("door"), async |click| click.menu.close().await)
+        .list(5..7, [button("a"), button("b"), button("c")])
+        .next_page(8, item("arrow"))
+        .free_slots([3])
+        .on_close(async |menu| {
+            assert!(!menu.is_open());
+            let reply = ipc::send_ipc_message("closed".into(), Vec::new()).await;
+            assert!(matches!(reply, Ok(Ok(_))));
+        })
+        .open(player)
+        .await;
 }
 
 fn check_cancelled_tasks() -> Result<()> {

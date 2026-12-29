@@ -51,6 +51,55 @@ impl World {
         }
         Surroundings { states }
     }
+
+    /// The blocks at `offsets` from `pos`, each like [`World::get_block_state_id`]. Finds and
+    /// locks every chunk only once.
+    #[must_use]
+    pub fn read_blocks<const N: usize>(
+        &self,
+        pos: &BlockPos,
+        offsets: &[Vector3<i32>; N],
+    ) -> [BlockStateId; N] {
+        const { assert!(N <= u32::BITS as usize) };
+        let mut states = [Block::AIR.default_state.id; N];
+        // A bit for each block that wasn't read yet.
+        let mut waiting = ((1u64 << N) - 1) as u32;
+        while waiting != 0 {
+            let chunk_pos = pos
+                .offset(offsets[waiting.trailing_zeros() as usize])
+                .chunk_position();
+            let origin = BlockPos::new(chunk_pos.x * 16, 0, chunk_pos.y * 16);
+            let center = pos.0.sub(&origin.0);
+            let mut here = 0;
+            for (index, offset) in offsets.iter().enumerate() {
+                let is_here = ((center.x + offset.x) | (center.z + offset.z)) & !15 == 0;
+                here |= u32::from(is_here) << index;
+            }
+            waiting &= !here;
+            if !Self::is_valid_horizontally(origin) {
+                continue;
+            }
+            self.level.read_chunk_sync(&chunk_pos, |chunk| {
+                chunk.section.with_blocks(|sections| {
+                    while here != 0 {
+                        let index = here.trailing_zeros() as usize;
+                        here &= here - 1;
+                        let relative = center.add(&offsets[index]);
+                        if let Ok(y) = usize::try_from(relative.y - chunk.section.min_y)
+                            && let Some(section) = sections.get(y / BlockPalette::SIZE)
+                        {
+                            states[index] = section.get(
+                                relative.x as usize,
+                                y % BlockPalette::SIZE,
+                                relative.z as usize,
+                            );
+                        }
+                    }
+                });
+            });
+        }
+        states
+    }
 }
 
 /// Reads the part that is in one chunk. `center` counts from the chunk's lowest corner and can be
@@ -115,6 +164,13 @@ mod tests {
         for (x, z) in [(0, 0), (-1, -1), (1, -2), (-2, 1), (8, 8), (14, -8)] {
             for y in [bottom - 1, bottom, 64, top, top + 1] {
                 let center = BlockPos::new(x, y, z);
+                let row = [0, 1, 2, 3, 4, 5].map(|step| Vector3::new(step - 3, step % 2, 3 - step));
+                let single = row.map(|offset| world.get_block_state_id(&center.offset(offset)));
+                assert_eq!(
+                    world.read_blocks(&center, &row),
+                    single,
+                    "row at {center:?}"
+                );
                 let blocks = world.read_surroundings(&center);
                 for dx in -REACH..=REACH {
                     for dy in -REACH..=REACH {

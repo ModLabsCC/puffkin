@@ -7,6 +7,7 @@ use puffkin_util::{
 use crate::generation::proto_chunk::GenerationCache;
 use crate::world::WorldPortalExt;
 
+#[derive(Debug)]
 pub struct ReplaceBlobsFeature {
     pub target: &'static BlockState,
     pub state: &'static BlockState,
@@ -19,7 +20,7 @@ impl ReplaceBlobsFeature {
         &self,
         chunk: &mut T,
         _block_registry: &dyn WorldPortalExt,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature, // This placed feature
         random: &mut RandomGenerator,

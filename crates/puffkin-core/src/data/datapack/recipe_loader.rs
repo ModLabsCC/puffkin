@@ -66,7 +66,10 @@ fn normalize_id(id: &str) -> String {
 
 fn parse_ingredient(value: &Value) -> Option<OwnedRecipeIngredient> {
     match value {
-        Value::String(s) => Some(OwnedRecipeIngredient::Simple(normalize_id(s))),
+        Value::String(s) => Some(s.strip_prefix('#').map_or_else(
+            || OwnedRecipeIngredient::Simple(normalize_id(s)),
+            |tag| OwnedRecipeIngredient::Tagged(normalize_id(tag)),
+        )),
         Value::Object(map) => map
             .get("tag")
             .and_then(Value::as_str)
@@ -446,7 +449,8 @@ pub(super) fn resolve_smithing_tags(recipes: &mut Vec<DynamicRecipe>) {
     });
 }
 
-fn parse_result_stack(value: &Value) -> Option<ItemStack> {
+/// Reads a stack like the results of recipes. None if a component is wrong.
+pub(super) fn parse_result_stack(value: &Value) -> Option<ItemStack> {
     if let Some(count) = value.get("count") {
         let count = u8::try_from(count.as_u64()?).ok()?;
         if !(1..=MAX_NBT_COUNT).contains(&count) {
@@ -524,7 +528,8 @@ fn parse_result_stack(value: &Value) -> Option<ItemStack> {
             }
         }
     }
-    let result = ItemStack::read_item_stack_template(&result_nbt)?;
+    let result =
+        ItemStack::read_item_stack_template(&result_nbt).filter(|result| !result.is_missing())?;
     if let Some(trim) = result.get_data_component::<TrimImpl>() {
         trim.pattern_enum()?;
         trim.material_enum()?;
@@ -757,6 +762,17 @@ mod tests {
             let malformed = input.replace(r#""base""#, &format!(r#""template":{invalid},"base""#));
             assert!(parse_recipe("test", "smithing", &malformed).is_none());
         }
+    }
+
+    #[test]
+    fn ingredients_name_tags_like_vanilla() {
+        let gems = serde_json::json!("#test:gems");
+        assert!(matches!(
+            parse_ingredient(&gems),
+            Some(OwnedRecipeIngredient::Tagged(tag)) if tag == "test:gems"
+        ));
+        let planks = serde_json::json!("#planks");
+        assert!(parse_ingredient(&planks).is_some_and(|it| it.match_item(&Item::OAK_PLANKS)));
     }
 
     #[test]

@@ -221,8 +221,6 @@ struct HostWorldgenChunkBuffer {
     vanilla_ran: bool,
     replay_vanilla_on_failure: bool,
     undo: rustc_hash::FxHashMap<usize, ChunkRollback>,
-    /// Vanilla surface estimates sampled during this phase.
-    vanilla_heights: rustc_hash::FxHashMap<u64, i32>,
 }
 
 /// Offset of block `y` from the bottom of `proto`, or `None` when `y` is outside its height.
@@ -246,10 +244,9 @@ fn in_chunk(x: i32) -> bool {
     (0..16).contains(&x)
 }
 
-/// Whether `id` belongs to a vanilla biome or one registered at runtime.
+/// Whether `id` belongs to a biome of vanilla, a data pack or a plugin.
 fn is_known_biome_id(id: u8) -> bool {
     puffkin_data::biome::Biome::from_id(id).is_some()
-        || puffkin_world::biome::custom::name(id).is_some()
 }
 
 fn known_biome_id(id: u32) -> Option<u8> {
@@ -760,11 +757,11 @@ impl HostWorldgenChunkBuffer {
         };
 
         let mut placed = 0u32;
-        for block in &template.blocks {
+        for block in template.blocks() {
             let Some((rel_x, target_y, rel_z)) = offset(block.pos) else {
                 continue;
             };
-            let Some(palette) = template.palette.get(block.state as usize) else {
+            let Some(palette) = template.palette().get(block.state as usize) else {
                 continue;
             };
             if palette.name == "minecraft:structure_void" {
@@ -781,7 +778,7 @@ impl HostWorldgenChunkBuffer {
                 let world_z = start_z + rel_z;
                 snapshot.set_block_state(proto, world_x, target_y, world_z, block_state);
                 if let Some(be_nbt) = &block.nbt {
-                    let mut nbt = be_nbt.clone();
+                    let mut nbt = NbtCompound::clone(be_nbt);
                     nbt.put_int("x", world_x);
                     nbt.put_int("y", target_y);
                     nbt.put_int("z", world_z);
@@ -1158,12 +1155,11 @@ fn add_host_functions(linker: &mut Linker<WorkerState>) -> wasmtime::Result<()> 
         "sample_vanilla_height",
         |mut caller: WorkerCaller<'_>, x: i32, z: i32| -> wasmtime::Result<i64> {
             charge(&mut caller, VANILLA_SAMPLE_UNITS)?;
-            Ok(chunk_mut(&mut caller).map_or(i64::MIN, |buf| {
-                let Some(vanilla) = buf.borrows.vanilla() else {
-                    return i64::MIN;
-                };
-                i64::from(vanilla.sample_surface_height(x, z, &mut buf.vanilla_heights))
-            }))
+            Ok(chunk(&caller)
+                .and_then(|buf| buf.borrows.vanilla())
+                .map_or(i64::MIN, |vanilla| {
+                    i64::from(vanilla.sample_surface_height(x, z))
+                }))
         },
     )?;
 
@@ -1510,7 +1506,7 @@ fn add_host_functions(linker: &mut Linker<WorkerState>) -> wasmtime::Result<()> 
             if let Ok(template) = &template {
                 charge(
                     &mut caller,
-                    template.blocks.len() + template.entity_info_list.len(),
+                    template.block_count() + template.entity_info_list.len(),
                 )?;
             }
             let (mem, buf) = memory_and_chunk(&mut caller)?;
@@ -1926,7 +1922,6 @@ impl SyncWasmWorldgen {
             vanilla_ran: false,
             replay_vanilla_on_failure: false,
             undo: rustc_hash::FxHashMap::default(),
-            vanilla_heights: rustc_hash::FxHashMap::default(),
         };
         // A broken worker shouldn't leave the chunk without this phase when vanilla can do it.
         if self.run_with_target(phase, buffer) {
@@ -1964,7 +1959,6 @@ impl SyncWasmWorldgen {
             vanilla_ran: false,
             replay_vanilla_on_failure: false,
             undo: rustc_hash::FxHashMap::default(),
-            vanilla_heights: rustc_hash::FxHashMap::default(),
         };
         if self.run_with_target(WorldgenPhase::Features, buffer)
             && let Some(run_vanilla) = run_vanilla
@@ -2041,14 +2035,7 @@ impl CustomChunkGenerator for SyncWasmWorldgen {
             })
             .ok_or(StructureQueryFailed)?
             .and_then(|id| u8::try_from(id).ok())
-            .and_then(|id| {
-                puffkin_data::biome::Biome::from_id(id).or_else(|| {
-                    // No vanilla structure lists a plugin biome or the void, so this keeps them
-                    // out instead of checking the vanilla biome there.
-                    puffkin_world::biome::custom::name(id)
-                        .map(|_| &puffkin_data::biome::Biome::THE_VOID)
-                })
-            }))
+            .and_then(puffkin_data::biome::Biome::from_id))
     }
 
     fn step_to_biomes(&self, chunk: &mut ProtoChunk) {

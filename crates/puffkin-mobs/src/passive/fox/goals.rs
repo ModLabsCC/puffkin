@@ -20,11 +20,11 @@ use puffkin_util::random::RandomSource;
 use puffkin_world::world::BlockFlags;
 
 use super::{FoxEntity, as_fox};
-use crate::ai::goal::melee_attack::MeleeAttackGoal;
 use crate::ai::goal::move_to_target_pos::{MoveToTargetPos, MoveToTargetPosGoal};
 use crate::ai::goal::stroll_through_village::StrollThroughVillageGoal;
 use puffkin_core::entity::EntityBase;
 use puffkin_core::entity::ai::goal::breed::BreedGoal;
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_core::entity::ai::goal::track_target::TrackTargetGoal;
 use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, ParentHandle, to_goal_ticks};
 use puffkin_core::entity::ai::pathfinder::NavigatorGoal;
@@ -916,7 +916,7 @@ impl SleepGoal {
 impl Goal for SleepGoal {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         Some(GoalReach {
-            entities: 12.0,
+            searches: vec![(12.0, TargetMatch::Any)],
             players: 12.0,
             ..GoalReach::default()
         })
@@ -990,7 +990,7 @@ impl PerchAndSearchGoal {
 impl Goal for PerchAndSearchGoal {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         Some(GoalReach {
-            entities: 12.0,
+            searches: vec![(12.0, TargetMatch::Any)],
             players: 12.0,
             ..GoalReach::default()
         })
@@ -1288,7 +1288,7 @@ impl FoxSearchForItemsGoal {
 impl Goal for FoxSearchForItemsGoal {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         Some(GoalReach {
-            entities: 8.0,
+            searches: vec![(8.0, TargetMatch::Type(&EntityType::ITEM))],
             speed: Self::SPEED,
             ..GoalReach::default()
         })

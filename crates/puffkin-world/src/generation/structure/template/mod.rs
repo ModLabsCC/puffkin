@@ -35,6 +35,6 @@ pub use puffkin_data::{BlockState, Mirror as BlockMirror, Rotation as BlockRotat
 pub use structure_template::{
     JigsawBlockInfo, MAX_STRUCTURE_ARRAY_LENGTH, Palette, PaletteEntry, SimplePalette,
     StructureBlockInfo, StructureEntityInfo, StructurePlaceSettings, StructureTemplate,
-    TemplateBlock, TemplateEntity,
+    TemplateBlock,
 };
 pub use template_piece::{TemplatePiece, TemplateStructurePiece};

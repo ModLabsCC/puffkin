@@ -13,7 +13,8 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::random::RandomSource;
 
-use crate::mob::skeleton::SkeletonEntityBase;
+use crate::mob::skeleton::{SKELETON_PREY, SkeletonEntityBase};
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::{
     Entity, EntityBase,
     custom_sound::CustomSound,
@@ -94,6 +95,14 @@ impl CustomSound for BoggedSkeletonEntity {
 }
 
 impl Mob for BoggedSkeletonEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(SKELETON_PREY)
+    }
+
+    fn has_audited_tick(&self) -> bool {
+        true
+    }
+
     fn get_ambient_sound(&self) -> Option<Sound> {
         self.get_entity().entity_type.ambient_sound
     }
@@ -162,7 +171,7 @@ impl Mob for BoggedSkeletonEntity {
     }
 
     fn mob_interact(&self, player: &Arc<Player>, item_stack: &mut ItemStack) -> bool {
-        if item_stack.get_item() == &Item::SHEARS && self.ready_for_shearing() {
+        if item_stack.get_item().works_like(&Item::SHEARS) && self.ready_for_shearing() {
             return shear_by_player(self, player, item_stack);
         }
         false

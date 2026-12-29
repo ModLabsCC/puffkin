@@ -91,7 +91,7 @@ impl BucketEntityDataImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
         if let NbtTag::Compound(c) = data {
             Some(Self {
-                nbt: Some(c.clone()),
+                nbt: Some(c.clone()).filter(|c| !c.is_empty()),
             })
         } else {
             Some(Self { nbt: None })
@@ -293,7 +293,7 @@ impl ContainerLootImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
         let compound = data.extract_compound()?;
         let loot_table = compound.get_string("loot_table")?.to_string();
-        let seed = compound.get_long("seed").unwrap_or(0);
+        let seed = compound.get_numeric_long("seed").unwrap_or(0);
         Some(Self { loot_table, seed })
     }
 }

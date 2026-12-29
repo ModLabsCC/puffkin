@@ -6,7 +6,7 @@
 //! worlds, and item stacks that is automatically persisted to disk in NBT format.
 
 use crate::wit::puffkin::plugin::block_entity::BlockEntity;
-use crate::wit::puffkin::plugin::common::{NbtTag, NbtTree};
+use crate::wit::puffkin::plugin::common::{NbtEntry, NbtTag, NbtTree};
 use crate::wit::puffkin::plugin::item_stack::ItemStack;
 use crate::wit::puffkin::plugin::player::Player;
 use crate::wit::puffkin::plugin::world::{Chunk, Entity, World};
@@ -108,6 +108,81 @@ pub fn long_array_tree(val: Vec<i64>) -> NbtTree {
         root: 0,
         tags: vec![NbtTag::LongArray(val)],
     }
+}
+
+impl NbtTree {
+    /// Puts trees together to a compound with a name for each.
+    #[must_use]
+    pub fn compound<'a>(entries: impl IntoIterator<Item = (&'a str, Self)>) -> Self {
+        let mut tags = Vec::new();
+        let entries = entries
+            .into_iter()
+            .map(|(name, tree)| NbtEntry {
+                key: name.to_owned(),
+                value: tree.move_into(&mut tags),
+            })
+            .collect();
+        Self::with_root(tags, NbtTag::Compound(entries))
+    }
+
+    /// Puts trees together to a list. The game only knows lists of a single type.
+    #[must_use]
+    pub fn list(entries: impl IntoIterator<Item = Self>) -> Self {
+        let mut tags = Vec::new();
+        let entries = entries
+            .into_iter()
+            .map(|tree| tree.move_into(&mut tags))
+            .collect();
+        Self::with_root(tags, NbtTag::ListTag(entries))
+    }
+
+    fn with_root(mut tags: Vec<NbtTag>, root: NbtTag) -> Self {
+        tags.push(root);
+        Self {
+            root: tags.len() as u32 - 1,
+            tags,
+        }
+    }
+
+    /// Appends all tags to `target` and returns where the root is there.
+    fn move_into(mut self, target: &mut Vec<NbtTag>) -> u32 {
+        let offset = target.len() as u32;
+        for tag in &mut self.tags {
+            match tag {
+                NbtTag::Compound(entries) => {
+                    for entry in entries {
+                        entry.value += offset;
+                    }
+                }
+                NbtTag::ListTag(entries) => {
+                    for entry in entries {
+                        *entry += offset;
+                    }
+                }
+                _ => {}
+            }
+        }
+        target.append(&mut self.tags);
+        self.root + offset
+    }
+}
+
+macro_rules! tree_from {
+    ($($value:ty => $tree:ident),* $(,)?) => {
+        $(impl From<$value> for NbtTree {
+            fn from(value: $value) -> Self {
+                $tree(value)
+            }
+        })*
+    };
+}
+
+tree_from! {
+    &str => string_tree,
+    bool => bool_tree,
+    i32 => int_tree,
+    i64 => long_tree,
+    f64 => double_tree,
 }
 
 /// Trait for objects that can hold persistent, namespaced custom NBT data.
@@ -507,5 +582,37 @@ mod tests {
         holder.remove_custom_data("my_mod", "greeting").await;
         assert!(!holder.has_custom_data("my_mod", "greeting").await);
         assert_eq!(holder.get_string("my_mod", "greeting").await, None);
+    }
+
+    #[test]
+    fn trees_keep_their_parts_when_put_together() {
+        let texture = NbtTree::compound([("name", "textures".into()), ("signed", true.into())]);
+        let tree = NbtTree::compound([
+            ("id", 7.into()),
+            (
+                "properties",
+                NbtTree::list([texture, NbtTree::compound([])]),
+            ),
+        ]);
+        assert_eq!(
+            show(&tree, tree.root),
+            "{id: Int(7), properties: [{name: StringTag(\"textures\"), signed: Byte(1)}, {}]}"
+        );
+    }
+
+    fn show(tree: &NbtTree, index: u32) -> String {
+        match &tree.tags[index as usize] {
+            NbtTag::Compound(entries) => {
+                let entries = entries.iter();
+                let entries =
+                    entries.map(|entry| format!("{}: {}", entry.key, show(tree, entry.value)));
+                format!("{{{}}}", entries.collect::<Vec<_>>().join(", "))
+            }
+            NbtTag::ListTag(entries) => {
+                let entries = entries.iter().map(|entry| show(tree, *entry));
+                format!("[{}]", entries.collect::<Vec<_>>().join(", "))
+            }
+            tag => format!("{tag:?}").replace("NbtTag::", ""),
+        }
     }
 }

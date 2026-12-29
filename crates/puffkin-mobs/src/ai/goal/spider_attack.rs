@@ -1,5 +1,5 @@
-use crate::ai::goal::melee_attack::MeleeAttackGoal;
-use puffkin_core::entity::ai::goal::{Controls, Goal};
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach};
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::plugin::api::events::entity::entity_target::TargetReason;
 
@@ -18,6 +18,10 @@ impl SpiderAttackGoal {
 }
 
 impl Goal for SpiderAttackGoal {
+    fn tick_reach(&self, mob: &dyn Mob, running: bool) -> Option<GoalReach> {
+        self.melee_attack_goal.tick_reach(mob, running)
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         self.melee_attack_goal.can_start(mob) && !mob.get_entity().has_passengers()
     }

@@ -1,6 +1,5 @@
 use std::borrow::Cow;
 
-use puffkin_data::biome::Biome;
 use puffkin_data::structures::{StructureKeys, StructurePlacementType, StructureSet};
 use puffkin_data::tag::{self, RegistryKey};
 use puffkin_data::translation;
@@ -286,20 +285,7 @@ impl CommandExecutor for LocateBiomeExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         let searched = context.get_argument::<ResourceOrTag>(ARG_BIOME)?.clone();
 
-        let targets: FxHashSet<u8> = match &searched {
-            ResourceOrTag::Resource(id) => Biome::from_name(id.path())
-                .map(|biome| biome.id)
-                .into_iter()
-                .collect(),
-            ResourceOrTag::Tag(id) => {
-                tag::get_tag_values(RegistryKey::WorldgenBiome, &id.to_string())
-                    .unwrap_or_default()
-                    .iter()
-                    .filter_map(Biome::from_name)
-                    .map(|biome| biome.id)
-                    .collect()
-            }
-        };
+        let targets: FxHashSet<u8> = searched.biome_ids().into_iter().collect();
 
         let not_found = || {
             BIOME_NOT_FOUND_ERROR_TYPE
@@ -331,7 +317,7 @@ impl CommandExecutor for LocateBiomeExecutor {
             context,
             translation::java::COMMANDS_LOCATE_BIOME_SUCCESS,
             translation::bedrock::COMMANDS_LOCATE_BIOME_SUCCESS,
-            result_name(&searched, &format!("minecraft:{}", biome.registry_id)),
+            result_name(&searched, &biome.full_name()),
             &target,
             true,
             distance,

@@ -7,7 +7,6 @@ use crate::{
 };
 use puffkin_data::data_component_impl::CookingFuelImpl;
 use puffkin_data::item_stack::ItemStack;
-use puffkin_data::recipes::{CookingRecipeKind, CookingRecipeType};
 use puffkin_data::screen::WindowType;
 
 use crate::{
@@ -16,27 +15,6 @@ use crate::{
 };
 
 use super::furnace_like_slot::{FurnaceLikeSlot, FurnaceLikeSlotType, FurnaceOutputSlot};
-
-#[must_use]
-pub fn can_smelt_item(item: &puffkin_data::item::Item, window_type: WindowType) -> bool {
-    let kind = match window_type {
-        WindowType::Furnace => CookingRecipeKind::Smelting,
-        WindowType::BlastFurnace => CookingRecipeKind::Blasting,
-        WindowType::Smoker => CookingRecipeKind::Smoking,
-        _ => return false,
-    };
-
-    puffkin_data::recipes::RECIPES_COOKING
-        .iter()
-        .any(|recipe| match (recipe, &kind) {
-            (CookingRecipeType::Smelting(r), CookingRecipeKind::Smelting)
-            | (CookingRecipeType::Blasting(r), CookingRecipeKind::Blasting)
-            | (CookingRecipeType::Smoking(r), CookingRecipeKind::Smoking) => {
-                r.ingredient.match_item(item)
-            }
-            _ => false,
-        })
-}
 
 pub struct FurnaceLikeScreenHandler {
     pub inventory: Arc<dyn Inventory>,
@@ -101,7 +79,7 @@ impl FurnaceLikeScreenHandler {
 
     #[must_use]
     pub fn can_smelt(&self, item_stack: &ItemStack) -> bool {
-        can_smelt_item(item_stack.item, self.window_type)
+        self.experience_container.has_recipe(item_stack.item)
     }
 
     #[must_use]

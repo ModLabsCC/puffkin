@@ -125,14 +125,12 @@ impl<'a> EnvironmentAttributes<'a> {
                 self.world.dimension.nether_portal_spawns_piglin
             }
             EnvironmentAttribute::GameplayCanPillagerPatrolSpawn => {
-                if self.world.dimension.has_skylight && !self.world.dimension.has_fixed_time {
-                    sample_unbounded_bool_track(
+                self.world.dimension.has_skylight
+                    && !self.world.dimension.has_fixed_time
+                    && sample_unbounded_bool_track(
                         EarlyGameTimeline::CAN_PILLAGER_PATROL_SPAWN_KEYFRAMES,
                         self.world.get_time_of_day(),
                     )
-                } else {
-                    false
-                }
             }
             EnvironmentAttribute::GameplayMonstersBurn => {
                 self.world.dimension.has_skylight
@@ -279,10 +277,10 @@ impl<'a> EnvironmentAttributes<'a> {
         if !SpawnCosts::applies_to(entity_type) {
             return None;
         }
-        self.world
-            .get_biome(pos)
-            .spawn_costs
-            .get(entity_type.resource_name)
+        let costs = self.world.get_biome(pos).spawn_costs;
+        costs
+            .iter()
+            .find_map(|(name, costs)| (*name == entity_type.resource_name).then_some(costs))
     }
 
     /// Evaluates a `BedRule` environment attribute at a position.

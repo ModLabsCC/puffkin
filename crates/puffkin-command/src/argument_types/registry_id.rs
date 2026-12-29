@@ -82,9 +82,11 @@ impl RegistryIdArgumentType {
         Self::with_names(
             JavaClientArgumentType::Feature,
             || {
-                puffkin_data::placed_feature::PlacedFeature::all_names()
+                puffkin_data::placed_feature::PlacedFeature::built_in_names()
                     .iter()
-                    .map(|name| (*name).to_owned())
+                    .copied()
+                    .chain(puffkin_data::added_feature::PLACED.names())
+                    .map(ToOwned::to_owned)
                     .collect()
             },
             &["minecraft:acacia", "minecraft:amethyst_geode"],

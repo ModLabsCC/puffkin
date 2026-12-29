@@ -63,13 +63,14 @@ impl CChunkData<'_> {
                 .heightmap
                 .lock()
                 .map_err(|_| WritingError::Message("heightmap lock poisoned".into()))?;
+            let empty = vec![0; heightmaps.longs()];
             write.write_var_int(&VarInt(3))?; // Map size
             for (index, data) in [
                 (1, heightmaps.world_surface.as_deref()),
                 (4, heightmaps.motion_blocking.as_deref()),
                 (5, heightmaps.motion_blocking_no_leaves.as_deref()),
             ] {
-                let data = data.unwrap_or(&[0; 37]);
+                let data = data.unwrap_or(&empty);
                 write.write_var_int(&VarInt(index))?;
                 write.write_var_int(&VarInt(data.len() as i32))?;
                 for val in data {
@@ -184,6 +185,7 @@ impl CChunkData<'_> {
                 ] {
                     client_nbt.child_tags.remove(key);
                 }
+                puffkin_data::custom_item::show_block_entity(&mut client_nbt);
                 write_entry(&mut write, version, pos, id, &client_nbt)?;
             }
         }

@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:smelting",
+  "category": "misc",
+  "ingredient": "puffkin_test:raw_ruby",
+  "result": {
+    "id": "puffkin_test:ruby"
+  },
+  "experience": 1.0,
+  "cookingtime": 20
+}

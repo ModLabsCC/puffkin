@@ -202,6 +202,7 @@ pub struct AdvancementCriterion {
     pub conditions: AdvancementCondition,
 }
 
+/// Every criterion has one, so the larger conditions are behind a reference.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum AdvancementCondition {
     #[default]
@@ -214,40 +215,40 @@ pub enum AdvancementCondition {
         from: Option<&'static str>,
         to: Option<&'static str>,
     },
-    ConsumeItem(ItemCondition),
+    ConsumeItem(&'static ItemCondition),
     PlacedBlock {
         block: Option<&'static str>,
         item: Option<&'static str>,
     },
     EnterBlock(&'static str),
     SlideDownBlock(&'static str),
-    PlayerKilledEntity(EntityCondition),
+    PlayerKilledEntity(&'static EntityCondition),
     PlayerKilledEntityWithDamage {
-        entity: EntityCondition,
+        entity: &'static EntityCondition,
         killing_blow: DamageSourceCondition,
     },
     BredAnimals(&'static BredAnimalsCondition),
-    TameAnimal(EntityCondition),
+    TameAnimal(&'static EntityCondition),
     FilledBucket(&'static str),
-    FishingRodHooked(ItemCondition),
+    FishingRodHooked(&'static ItemCondition),
     UsingItem {
-        item: ItemCondition,
+        item: &'static ItemCondition,
         looking_at: Option<&'static str>,
     },
-    UsedTotem(ItemCondition),
-    EntityHurtPlayer(DamageCondition),
-    PlayerHurtEntity(DamageCondition),
+    UsedTotem(&'static ItemCondition),
+    EntityHurtPlayer(&'static DamageCondition),
+    PlayerHurtEntity(&'static DamageCondition),
     TargetHit(TargetHitCondition),
     ConstructBeacon(BeaconCondition),
     AllayDropItemOnBlock(&'static ItemUsedOnBlockCondition),
-    ThrownItemPickedUpByPlayer(EntityCondition),
+    ThrownItemPickedUpByPlayer(&'static EntityCondition),
     ItemUsedOnBlock(&'static ItemUsedOnBlockCondition),
     Location(&'static LocationCondition),
     KilledByArrow {
         victims: &'static [EntityCondition],
         unique_entity_types_min: Option<i64>,
         unique_entity_types_max: Option<i64>,
-        fired_from_weapon: Option<ItemCondition>,
+        fired_from_weapon: Option<&'static ItemCondition>,
     },
     SleptInBed,
     EntityKilledPlayer,
@@ -257,7 +258,7 @@ pub enum AdvancementCondition {
     EnchantedItem,
     BrewedPotion,
     ItemDurabilityChanged {
-        item: ItemCondition,
+        item: &'static ItemCondition,
         vehicle_type: Option<&'static str>,
     },
     Levitation {
@@ -278,11 +279,11 @@ pub enum AdvancementCondition {
         dimension: Option<&'static str>,
         vehicle_type: Option<&'static str>,
     },
-    ShotCrossbow(ItemCondition),
+    ShotCrossbow(&'static ItemCondition),
     AvoidVibration,
     BeeNestDestroyed {
         block: Option<&'static str>,
-        item: Option<ItemCondition>,
+        item: Option<&'static ItemCondition>,
         num_bees_inside: Option<i32>,
     },
     ChanneledLightning {
@@ -296,25 +297,25 @@ pub enum AdvancementCondition {
     KillMobNearSculkCatalyst,
     HeroOfTheVillage,
     PlayerInteractedWithEntity {
-        entity: Option<EntityCondition>,
-        item: Option<ItemCondition>,
-        player: Option<EntityCondition>,
+        entity: Option<&'static EntityCondition>,
+        item: Option<&'static ItemCondition>,
+        player: Option<&'static EntityCondition>,
     },
     ThrownItemPickedUpByEntity {
-        entity: Option<EntityCondition>,
-        item: Option<ItemCondition>,
-        player: Option<EntityCondition>,
+        entity: Option<&'static EntityCondition>,
+        item: Option<&'static ItemCondition>,
+        player: Option<&'static EntityCondition>,
     },
     PlayerShearedEquipment {
-        entity: Option<EntityCondition>,
-        item: Option<ItemCondition>,
+        entity: Option<&'static EntityCondition>,
+        item: Option<&'static ItemCondition>,
     },
-    StartedRiding(Option<EntityCondition>),
-    SummonedEntity(EntityCondition),
+    StartedRiding(Option<&'static EntityCondition>),
+    SummonedEntity(&'static EntityCondition),
     CrafterRecipeCrafted(&'static str),
     EffectsChanged {
         effects: &'static [MobEffectCondition],
-        source: Option<EntityCondition>,
+        source: Option<&'static EntityCondition>,
     },
     SpearMobs {
         count: Option<i32>,
@@ -448,17 +449,13 @@ pub struct BeaconCondition {
 }
 /// Represents the requirements needed to complete an advancement.
 /// To mark as done, at least one criterion from each requirement group must be satisfied.
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct AdvancementRequirement {
-    pub requirements: Vec<Vec<Arc<str>>>,
+    pub requirements: &'static [&'static [&'static str]],
 }
 
 impl AdvancementRequirement {
-    pub fn from_const(static_requirements: &[&[&str]]) -> Self {
-        let requirements = static_requirements
-            .iter()
-            .map(|inner| inner.iter().map(|s| Arc::from(*s)).collect())
-            .collect();
+    pub const fn from_const(requirements: &'static [&'static [&'static str]]) -> Self {
         AdvancementRequirement { requirements }
     }
 
@@ -467,7 +464,7 @@ impl AdvancementRequirement {
         if self.requirements.is_empty() {
             false
         } else {
-            for requirement in &self.requirements {
+            for requirement in self.requirements {
                 if !Self::any_match(requirement, &predicate) {
                     return false;
                 }
@@ -477,7 +474,7 @@ impl AdvancementRequirement {
     }
 
     /// check if any test pass
-    fn any_match(requirements: &Vec<Arc<str>>, predicate: impl Fn(&str) -> bool) -> bool {
+    fn any_match(requirements: &[&str], predicate: impl Fn(&str) -> bool) -> bool {
         for requirement in requirements {
             if predicate(requirement) {
                 return true;
@@ -486,8 +483,8 @@ impl AdvancementRequirement {
         false
     }
 
-    pub fn names(&self) -> Vec<Arc<str>> {
-        self.requirements.iter().flatten().cloned().collect()
+    pub fn names(&self) -> impl Iterator<Item = &'static str> + use<> {
+        self.requirements.iter().copied().flatten().copied()
     }
 }
 pub trait Criterion {}

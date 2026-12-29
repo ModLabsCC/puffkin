@@ -1,11 +1,11 @@
-use puffkin_core::entity::ai::brain::sensing::Sensor;
+use puffkin_core::entity::ai::brain::sensing::{ITEM_SEARCH_RANGE, Sensor};
 use puffkin_core::entity::ai::brain::{
     BrainTick,
     memory::{MemoryModuleId, types},
 };
 use puffkin_core::entity::item::ItemEntity;
+use puffkin_data::entity::EntityType;
 
-const XZ_RANGE: f64 = 32.0;
 const Y_RANGE: f64 = 16.0;
 const MAX_DISTANCE_TO_WANTED_ITEM: f64 = 32.0;
 
@@ -21,17 +21,13 @@ impl Sensor for NearestItemSensor {
     fn do_tick(&mut self, tick: &mut BrainTick<'_>) {
         let entity = tick.mob.get_entity();
         let position = entity.pos.load();
-        let mut items: Vec<_> = tick
-            .world
-            .get_entities_at_box(
-                &entity
-                    .bounding_box
-                    .load()
-                    .expand(XZ_RANGE, Y_RANGE, XZ_RANGE),
-            )
-            .into_iter()
-            .filter(|entity| entity.cast_any().is::<ItemEntity>())
-            .collect();
+        let mut items = tick.world.get_entities_of_type_at_box(
+            &entity
+                .bounding_box
+                .load()
+                .expand(ITEM_SEARCH_RANGE, Y_RANGE, ITEM_SEARCH_RANGE),
+            |entity_type| entity_type == &EntityType::ITEM,
+        );
         items.sort_by(|a, b| {
             position
                 .squared_distance_to_vec(&a.get_entity().pos.load())

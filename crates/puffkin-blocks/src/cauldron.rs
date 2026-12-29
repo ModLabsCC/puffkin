@@ -117,7 +117,7 @@ fn is_under_water(world: &World, pos: &BlockPos) -> bool {
 }
 
 pub(crate) fn is_water_potion(stack: &ItemStack) -> bool {
-    stack.item.id == Item::POTION.id
+    stack.item.works_like(&Item::POTION)
         && stack
             .get_data_component::<PotionContentsImpl>()
             .is_some_and(|contents| contents.potion_id == Some(i32::from(Potion::WATER.id)))
@@ -343,7 +343,7 @@ impl CauldronBlock {
         state_id: BlockStateId,
         level: u8,
     ) -> BlockActionResult {
-        let item_id = item_stack.item.id;
+        let item_id = item_stack.item.base().id;
         let entity = || -> Arc<dyn EntityBase> { Arc::clone(player) as Arc<dyn EntityBase> };
 
         if item_id == Item::GLASS_BOTTLE.id {
@@ -575,7 +575,7 @@ impl BlockBehaviour for CauldronBlock {
     }
 
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {
-        let item_id = args.item_stack.item.id;
+        let item_id = args.item_stack.item.base().id;
         let block_id = args.block.id;
         let state_id = args.world.get_block_state_id(args.position);
 

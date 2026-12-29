@@ -1,7 +1,9 @@
-use crate::mob::zombie::ZombieEntityBase;
+use crate::mob::zombie::{ZOMBIE_PREY, ZombieEntityBase};
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::entity::mob::equipment::RegionalDifficulty;
 use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
+use puffkin_core::entity::mob::species_data::SpeciesData;
 use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_data::BlockState;
 use puffkin_data::entity::EntityType;
@@ -26,7 +28,35 @@ impl ZombieEntity {
 }
 
 impl Mob for ZombieEntity {
+    fn species_data(&self) -> Option<SpeciesData> {
+        Some(SpeciesData::Zombie {
+            baby: self.is_baby(),
+            can_break_doors: self.can_break_doors(),
+        })
+    }
+
+    fn set_species_data(&self, data: &SpeciesData) -> bool {
+        let SpeciesData::Zombie {
+            baby,
+            can_break_doors,
+        } = *data
+        else {
+            return false;
+        };
+        self.set_baby(baby);
+        self.set_can_break_doors(can_break_doors);
+        true
+    }
+
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(ZOMBIE_PREY)
+    }
+
     crate::zombie_mob_hooks!(entity);
+
+    fn has_audited_tick(&self) -> bool {
+        self.entity.has_audited_tick()
+    }
 
     fn wants_to_pick_up(
         &self,

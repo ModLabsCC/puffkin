@@ -499,7 +499,7 @@ impl Mob for ArmadilloEntity {
         item_stack: &mut ItemStack,
         hand: puffkin_util::Hand,
     ) -> Option<bool> {
-        if item_stack.item == &Item::BRUSH
+        if item_stack.item.works_like(&Item::BRUSH)
             && self.brush_off_scute(Some(player.as_ref()), item_stack)
         {
             player.damage_held_stack(item_stack, BRUSH_DURABILITY_COST, hand);

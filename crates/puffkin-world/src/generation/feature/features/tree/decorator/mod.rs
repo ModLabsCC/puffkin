@@ -29,6 +29,7 @@ pub mod place_on_ground;
 pub mod shelf_mushroom;
 pub mod trunk_vine;
 
+#[derive(Debug)]
 pub enum TreeDecorator {
     TrunkVine(TrunkVineTreeDecorator),
     LeaveVine(LeavesVineTreeDecorator),

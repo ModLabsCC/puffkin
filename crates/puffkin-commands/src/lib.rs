@@ -501,3 +501,29 @@ mod override_tests {
         assert!(!dispatcher.has_command("ver"));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use puffkin_core::command::client_suggestions::bedrock_commands_packet;
+    use puffkin_protocol::bedrock::client::available_commands::MAX_COMMAND_OVERLOADS;
+
+    use crate::test_support;
+
+    /// A command with as many overloads as allowed had more, which were left out.
+    #[tokio::test]
+    async fn bedrock_players_get_all_overloads_of_every_command()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Viewer")?;
+        let dispatcher = server.command_dispatcher.load();
+        let packet = bedrock_commands_packet(&player, &server, &dispatcher);
+        assert!(packet.commands.iter().any(|command| command.name == "data"));
+        for command in &packet.commands {
+            let count = command.overloads.len();
+            assert!(count < MAX_COMMAND_OVERLOADS, "/{}: {count}", command.name);
+        }
+        Ok(())
+    }
+}

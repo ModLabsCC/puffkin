@@ -1041,10 +1041,11 @@ async fn free_creaking_damage_listener_changes_the_island_plan()
         EventPriority::Normal,
         None,
     );
-    let plan = world
-        .plan_entity_islands(&unrelated, &config, &entities, &tickable, &[])
-        .ok_or("separated free Creaking fixture must plan in parallel")?;
-    assert!(plan.islands.len() > 1);
+    assert!(
+        world
+            .plan_entity_ticks(&unrelated, &config, &entities, &tickable, &[])
+            .is_some()
+    );
     let relevant = PluginManager::new(Vec::new());
     relevant.register_blocking::<EntityDamageEvent, _>(
         Arc::new(Listener),
@@ -1053,7 +1054,7 @@ async fn free_creaking_damage_listener_changes_the_island_plan()
     );
     assert!(
         world
-            .plan_entity_islands(&relevant, &config, &entities, &tickable, &[])
+            .plan_entity_ticks(&relevant, &config, &entities, &tickable, &[])
             .is_none()
     );
     world.level.shutdown().await;
@@ -1099,12 +1100,9 @@ async fn idle_linked_creaking_connects_attackers_to_remote_heart_readers()
     let plugins = PluginManager::new(Vec::new());
     let joined = || -> Result<bool, &'static str> {
         let plan = world
-            .plan_entity_islands(&plugins, &config, &entities, &tickable, &[])
-            .ok_or("fixture should have parallel islands")?;
-        Ok(plan
-            .islands
-            .iter()
-            .any(|island| island.contains(&0) && island.contains(&1)))
+            .plan_entity_ticks(&plugins, &config, &entities, &tickable, &[])
+            .ok_or("fixture should tick in parallel")?;
+        Ok(plan.is_ordered(0, 1))
     };
     assert!(!joined()?);
     creaking.set_transient(BlockPos::new(30, 64, 0));
@@ -1585,6 +1583,7 @@ async fn delayed_chest_removal_preserves_the_replacement_inventory()
             .item_count,
         5
     );
+    world.refresh_saved_block_entities(&chunk);
     let saved = chunk
         .pending_block_entities
         .lock()

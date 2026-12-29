@@ -20,14 +20,14 @@ use puffkin_core::entity::ai::brain::{BrainState, BrainTick, VisibilityContext};
 
 #[must_use]
 pub fn world_for_dimension(world: &Arc<World>, dimension: &Dimension) -> Option<Arc<World>> {
-    if world.dimension.id == dimension.id {
+    if world.dimension == *dimension {
         return Some(Arc::clone(world));
     }
     let server = world.server.upgrade()?;
     let worlds = server.worlds.load();
     worlds
         .iter()
-        .find(|candidate| candidate.dimension.id == dimension.id)
+        .find(|candidate| candidate.dimension == *dimension)
         .cloned()
 }
 
@@ -200,7 +200,7 @@ pub fn is_within_attack_range_with_margin(
 }
 
 #[must_use]
-pub fn is_breeding(brain: &BrainState) -> bool {
+pub const fn is_breeding(brain: &BrainState) -> bool {
     brain.has_memory_value(types::BREED_TARGET.id())
 }
 

@@ -1,0 +1,32 @@
+[package]
+name = "puffkin-schematics"
+version.workspace = true
+description = "Shows and places schematic files."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+puffkin-command.workspace = true
+puffkin-core.workspace = true
+puffkin-data = { workspace = true, features = ["default"] }
+puffkin-datafix.workspace = true
+puffkin-nbt.workspace = true
+puffkin-protocol = { workspace = true, features = ["default"] }
+puffkin-util.workspace = true
+puffkin-world.workspace = true
+
+flate2.workspace = true
+rustc-hash.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -27,11 +27,24 @@ pub const ERROR_ENTITY_INVALID: CommandErrorType<0> = CommandErrorType::new(
     translation::java::COMMANDS_DATA_ENTITY_INVALID,
 );
 
+/// Vanilla `TextComponentTagVisitor.MAX_DEPTH`.
+const MAX_DISPLAY_DEPTH: usize = 64;
+
 #[expect(clippy::too_many_lines)]
 #[must_use]
-pub fn snbt_colorful_display(tag: &NbtTag, _depth: usize) -> TextComponent {
+pub fn snbt_colorful_display(tag: &NbtTag, depth: usize) -> TextComponent {
     let folded = TextComponent::text("<...>").color_named(NamedColor::Gray);
     match tag {
+        NbtTag::List(value) if depth >= MAX_DISPLAY_DEPTH && !value.is_empty() => {
+            TextComponent::text("[")
+                .add_child(folded)
+                .add_child(TextComponent::text("]"))
+        }
+        NbtTag::Compound(value) if depth >= MAX_DISPLAY_DEPTH && !value.is_empty() => {
+            TextComponent::text("{")
+                .add_child(folded)
+                .add_child(TextComponent::text("}"))
+        }
         NbtTag::End => TextComponent::text(""),
         NbtTag::Byte(value) => TextComponent::text(format!("{value}"))
             .color_named(NamedColor::Gold)
@@ -75,7 +88,7 @@ pub fn snbt_colorful_display(tag: &NbtTag, _depth: usize) -> TextComponent {
         NbtTag::List(value) => {
             let mut content = TextComponent::text("[");
             for (index, tag) in value.iter().take(128).enumerate() {
-                content = content.add_child(snbt_colorful_display(tag, 0));
+                content = content.add_child(snbt_colorful_display(tag, depth + 1));
                 if index < value.len() - 1 {
                     content = content.add_child(TextComponent::text(", "));
                 }
@@ -95,7 +108,7 @@ pub fn snbt_colorful_display(tag: &NbtTag, _depth: usize) -> TextComponent {
                     .add_child(
                         TextComponent::text(format!("{key}: ")).color_named(NamedColor::Aqua),
                     )
-                    .add_child(snbt_colorful_display(tag, 0));
+                    .add_child(snbt_colorful_display(tag, depth + 1));
                 if index < value.child_tags.len() - 1 {
                     content = content.add_child(TextComponent::text(", "));
                 }
@@ -360,5 +373,20 @@ impl DataAccessor for StorageDataAccessor {
                 TextComponent::text(value.to_string()),
             ],
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deep_lists_are_folded() {
+        let mut tag = NbtTag::Int(1);
+        for _ in 0..500 {
+            tag = NbtTag::List(vec![tag]);
+        }
+        let expected = format!("{}<...>{}", "[".repeat(65), "]".repeat(65));
+        assert_eq!(snbt_colorful_display(&tag, 0).get_text(), expected);
     }
 }

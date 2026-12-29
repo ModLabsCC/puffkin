@@ -11,6 +11,7 @@ const UNCLUSTERED_REACH: i32 = 8;
 const CLUSTERED_SIZE: i32 = 50;
 const UNCLUSTERED_SIZE: i32 = 15;
 
+#[derive(Debug)]
 pub struct BasaltColumnsFeature {
     pub height: IntProvider,
     pub reach: IntProvider,
@@ -22,7 +23,7 @@ impl BasaltColumnsFeature {
         &self,
         chunk: &mut T,
         _block_registry: &dyn WorldPortalExt,
-        _min_y: i8,
+        _min_y: i16,
         _height_limit: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,

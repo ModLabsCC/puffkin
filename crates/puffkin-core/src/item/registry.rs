@@ -292,6 +292,11 @@ impl ItemRegistry {
 
     #[must_use]
     pub fn get_puffkin_item(&self, item: u16) -> Option<&Arc<dyn ItemBehaviour>> {
+        let item = if item < Item::BUILT_IN_COUNT {
+            item
+        } else {
+            Item::from_id(item)?.base().id
+        };
         self.items.get(&item)
     }
 }

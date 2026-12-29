@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use puffkin_data::effect::StatusEffect;
 use puffkin_data::entity::EntityType;
-use puffkin_data::item::{Item, JavaToBedrockItemMapping};
+use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::Sound;
 use puffkin_data::statistic::{CustomStatistic, StatisticCategory};
@@ -48,6 +48,7 @@ use puffkin_core::entity::mob::role::{MobRole, WanderingTrader};
 use puffkin_core::entity::mob::{Mob, MobEntity};
 use puffkin_core::entity::player::Player;
 use puffkin_core::entity::{Entity, EntityBase};
+use puffkin_core::net::bedrock::custom_items::KnownItems;
 use puffkin_core::world::World;
 
 const DEFAULT_DESPAWN_DELAY: i32 = 0;
@@ -340,22 +341,23 @@ impl WanderingTraderEntity {
         }
     }
 
-    fn bedrock_trade_item(stack: &ItemStack, count: u8) -> NbtCompound {
+    fn bedrock_trade_item(stack: &ItemStack, count: u8, known_items: KnownItems) -> NbtCompound {
         let mut item = NbtCompound::new();
         if stack.is_empty() {
             return item;
         }
-        let Some(mapping) = JavaToBedrockItemMapping::from_java_item_id(stack.item.id) else {
+        let Some(shown) = known_items.name(stack.item) else {
             return item;
         };
         item.put_byte("Count", count as i8);
-        item.put_short("Damage", mapping.bedrock_data as i16);
-        item.put_string("Name", mapping.bedrock_item.registry_key.to_owned());
+        item.put_short("Damage", shown.data as i16);
+        item.put_string("Name", shown.name.to_owned());
         item
     }
 
     fn bedrock_trade_data(
         offers: &[puffkin_protocol::java::client::play::MerchantOffer],
+        known_items: KnownItems,
     ) -> NbtCompound {
         use puffkin_nbt::tag::NbtTag;
 
@@ -387,7 +389,7 @@ impl WanderingTraderEntity {
             recipe.put_float("priceMultiplierB", 0.0);
             recipe.put_compound(
                 "sell",
-                Self::bedrock_trade_item(&offer.output.0, offer.output.0.item_count),
+                Self::bedrock_trade_item(&offer.output.0, offer.output.0.item_count, known_items),
             );
             recipe.put_int("buyCountA", i32::from(base_cost.item_count));
             recipe.put_int(
@@ -399,14 +401,17 @@ impl WanderingTraderEntity {
             );
             recipe.put_int("demand", offer.demand);
             recipe.put_int("tier", 0);
-            recipe.put_compound("buyA", Self::bedrock_trade_item(base_cost, adjusted_count));
+            recipe.put_compound(
+                "buyA",
+                Self::bedrock_trade_item(base_cost, adjusted_count, known_items),
+            );
             // TODO(buyB): duplicated in `villager/mod.rs` and `wandering_trader.rs`;
             // unify into one trade-recipe codec shared by `Villager` and `WanderingTrader`.
             // Bedrock always sends `buyB`, an empty compound for "no second cost".
             recipe.put_compound(
                 "buyB",
                 offer.cost_b.as_ref().map_or_else(NbtCompound::new, |cost| {
-                    Self::bedrock_trade_item(&cost.0, cost.0.item_count)
+                    Self::bedrock_trade_item(&cost.0, cost.0.item_count, known_items)
                 }),
             );
             recipe.put_int("uses", offer.uses);
@@ -446,6 +451,7 @@ impl WanderingTraderEntity {
             false,
             false,
         );
+        let known_items = player.client.known_bedrock_items();
         let bedrock = CUpdateTrade {
             container_id: sync_id,
             r#type: 15,
@@ -456,7 +462,7 @@ impl WanderingTraderEntity {
             display_name: ScreenHandlerFactory::get_display_name(self).to_pretty_console(),
             use_new_trade_screen: true,
             using_economy_trade: true,
-            data: Self::bedrock_trade_data(offers),
+            data: Self::bedrock_trade_data(offers, known_items),
         };
         player.client.try_enqueue_packet_editioned(&java, &bedrock);
     }
@@ -628,6 +634,10 @@ impl WanderingTrader for WanderingTraderEntity {
 }
 
 impl Mob for WanderingTraderEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn role(&self) -> Option<MobRole<'_>> {
         Some(MobRole::WanderingTrader(self))
     }

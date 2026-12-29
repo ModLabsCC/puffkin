@@ -12,27 +12,30 @@ use syn::LitInt;
 #[serde(tag = "type")]
 pub enum NormalIntProvider {
     /// Always returns the same constant value.
-    #[serde(rename = "minecraft:constant")]
+    #[serde(rename = "minecraft:constant", alias = "constant")]
     Constant(ConstantIntProvider),
     /// Returns uniformly distributed random values within an inclusive range [min, max].
-    #[serde(rename = "minecraft:uniform")]
+    #[serde(rename = "minecraft:uniform", alias = "uniform")]
     Uniform(UniformIntProvider),
     /// Returns values biased toward the lower end of the range (triangular distribution).
-    #[serde(rename = "minecraft:biased_to_bottom")]
+    #[serde(rename = "minecraft:biased_to_bottom", alias = "biased_to_bottom")]
     BiasedToBottom(BiasedToBottomIntProvider),
     /// Returns values very biased toward the lower end of the range.
-    #[serde(rename = "minecraft:very_biased_to_bottom")]
+    #[serde(
+        rename = "minecraft:very_biased_to_bottom",
+        alias = "very_biased_to_bottom"
+    )]
     VeryBiasedToBottom(VeryBiasedToBottomIntProvider),
     /// Wraps another provider and clamps its output to a specified range.
-    #[serde(rename = "minecraft:clamped")]
+    #[serde(rename = "minecraft:clamped", alias = "clamped")]
     Clamped(ClampedIntProvider),
-    #[serde(rename = "minecraft:trapezoid")]
+    #[serde(rename = "minecraft:trapezoid", alias = "trapezoid")]
     Trapezoid(TrapezoidIntProvider),
     /// Returns values from a normal (Gaussian) distribution, clamped to a specified inclusive range.
-    #[serde(rename = "minecraft:clamped_normal")]
+    #[serde(rename = "minecraft:clamped_normal", alias = "clamped_normal")]
     ClampedNormal(ClampedNormalIntProvider),
     /// Returns values from a weighted list where entries have different probabilities.
-    #[serde(rename = "minecraft:weighted_list")]
+    #[serde(rename = "minecraft:weighted_list", alias = "weighted_list")]
     WeightedList(WeightedListIntProvider),
 }
 
@@ -457,8 +460,10 @@ impl ClampedIntProvider {
 #[derive(Deserialize, Clone, Debug)]
 pub struct TrapezoidIntProvider {
     /// The minimum value (inclusive) to clamp to.
+    #[serde(rename = "min")]
     pub min_inclusive: i32,
     /// The maximum value (inclusive) to clamp to.
+    #[serde(rename = "max")]
     pub max_inclusive: i32,
     pub plateau: i32,
 }

@@ -240,7 +240,7 @@ impl AllayEntity {
                     "minecraft:{}",
                     world.get_block(&BlockPos::floored_v(target).down()).name
                 ),
-                item_id: format!("minecraft:{}", stack.item.registry_key),
+                item_id: stack.item.full_name().into_owned(),
             });
         }
         let random = world.random();

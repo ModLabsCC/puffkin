@@ -28,6 +28,15 @@ pub struct PlacementOptions {
     pub allow_water_placement: bool,
 }
 
+impl PlacementOptions {
+    pub const DEFAULT: Self = Self {
+        placement_mode: PlacementMode::FloorAndCeiling,
+        base_block_transformer: BaseBlockTransformer::None,
+        allow_water_placement: true,
+    };
+}
+
+#[derive(Debug)]
 pub struct SpeleothemClusterFeature {
     pub base_block: &'static Block,
     pub pointed_block: &'static Block,

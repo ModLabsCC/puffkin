@@ -478,6 +478,7 @@ mod tests {
         CSetContainerContent, CSetContainerProperty, CSetContainerSlot, CSetCursorItem,
         CSetPlayerInventory, CSetSelectedSlot,
     };
+    use puffkin_util::published_mutex::PublishedMutex;
 
     struct TestPlayer {
         inventory: Arc<PlayerInventory>,
@@ -551,7 +552,7 @@ mod tests {
 
     fn player() -> TestPlayer {
         let inventory = Arc::new(PlayerInventory::new(
-            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::new(PublishedMutex::new(EntityEquipment::new())),
             Arc::new(rustc_hash::FxHashMap::default()),
         ));
         TestPlayer {

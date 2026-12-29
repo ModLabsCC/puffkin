@@ -46,7 +46,7 @@ impl CommandExecutor for GiveExecutor {
             .add_child(parsed_stack.translated_name())
             .add_child(TextComponent::text("]"))
             .hover_event(HoverEvent::ShowItem {
-                id: parsed_stack.item.registry_key.to_string().into(),
+                id: parsed_stack.item.full_name(),
                 count: Some(1),
                 components: None,
             });

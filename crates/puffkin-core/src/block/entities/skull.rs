@@ -123,7 +123,7 @@ impl BlockEntity for SkullBlockEntity {
     }
 
     fn collect_loot_components(&self, stack: &mut ItemStack, _tool: Option<&ItemStack>) {
-        if stack.item == &Item::PLAYER_HEAD {
+        if stack.item.works_like(&Item::PLAYER_HEAD) {
             self.collect_item_components(stack);
         } else if let Some(name) = self.get_custom_name() {
             stack.set_data_component(CustomNameImpl { name });

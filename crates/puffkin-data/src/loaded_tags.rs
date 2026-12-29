@@ -14,6 +14,7 @@ use arc_swap::ArcSwapOption;
 
 use puffkin_util::version::JavaMinecraftVersion;
 
+use crate::item::Item;
 use crate::tag::{BUILT_IN_TAG_COUNT, RegistryKey, get_latest_map};
 
 /// A built-in tag. Its members are read as loaded.
@@ -179,15 +180,28 @@ impl Names {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HolderSet {
     Tag(&'static Tag),
+    /// A tag that is not built in, by its full name. Empty while no data pack defines it.
+    AddedTag(RegistryKey, &'static str),
     Direct(&'static [u16]),
 }
 
 impl HolderSet {
+    /// The tag `name`, with or without `minecraft:`.
+    #[must_use]
+    pub fn tag(registry: RegistryKey, name: &str) -> Self {
+        let name = full_id(name);
+        get_latest_map(registry).get(&*name).map_or_else(
+            || Self::AddedTag(registry, name.into_owned().leak()),
+            |tag| Self::Tag(tag),
+        )
+    }
+
     /// Its members, in order.
     #[must_use]
     pub fn ids(&self) -> Ids {
         match self {
             Self::Tag(tag) => tag.ids(),
+            Self::AddedTag(registry, name) => ids(*registry, name).unwrap_or_default(),
             Self::Direct(ids) => Ids::BuiltIn(ids),
         }
     }
@@ -196,6 +210,7 @@ impl HolderSet {
     pub fn contains(&self, id: u16) -> bool {
         match self {
             Self::Tag(tag) => tag.contains(id),
+            Self::AddedTag(registry, name) => contains(*registry, name, id).unwrap_or_default(),
             Self::Direct(ids) => ids.contains(&id),
         }
     }
@@ -221,6 +236,20 @@ impl From<ResolvedTag> for LoadedTag {
             ids: tag.ids.into(),
         }
     }
+}
+
+/// Moves the custom items of a tag to its end.
+fn vanilla_first(tag: ResolvedTag) -> ResolvedTag {
+    let members = tag.values.into_iter().zip(tag.ids);
+    let (vanilla, custom): (Vec<_>, Vec<_>) =
+        members.partition(|(_, id)| *id < Item::BUILT_IN_COUNT);
+    let (values, ids) = vanilla.into_iter().chain(custom).unzip();
+    ResolvedTag { values, ids }
+}
+
+/// The items of a tag that clients know.
+fn known_items(items: &[u16]) -> &[u16] {
+    &items[..items.partition_point(|&id| id < Item::BUILT_IN_COUNT)]
 }
 
 /// A tag's members, where a lookup found them.
@@ -292,6 +321,11 @@ pub fn load(tags: HashMap<RegistryKey, BTreeMap<String, ResolvedTag>>) {
         .collect();
     let mut added = HashMap::new();
     for (registry, mut resolved) in tags {
+        if registry == RegistryKey::Item {
+            for tag in resolved.values_mut() {
+                *tag = vanilla_first(std::mem::take(tag));
+            }
+        }
         for built_in in get_latest_map(registry).values() {
             let Some(slot) = slots.get_mut(usize::from(built_in.index)) else {
                 continue;
@@ -407,7 +441,15 @@ impl Snapshot {
         RegistryKey::NETWORK_KEYS
             .iter()
             .filter(|key| key.is_valid_for_version(version))
-            .map(|&key| (key, self.all(key)))
+            .map(|&key| {
+                let mut tags = self.all(key);
+                if key == RegistryKey::Item {
+                    for (_, ids) in &mut tags {
+                        *ids = known_items(ids);
+                    }
+                }
+                (key, tags)
+            })
             .filter(|(_, tags)| !tags.is_empty())
             .collect()
     }
@@ -417,6 +459,22 @@ impl Snapshot {
 mod tests {
     use super::*;
     use crate::tag::Instrument;
+
+    #[test]
+    fn clients_get_no_custom_items_in_tags() {
+        let gem = crate::custom_item::add("tags:gem", &Item::EMERALD, Vec::new(), None).unwrap();
+        let tag = ResolvedTag {
+            values: vec!["tags:gem".to_owned(), "emerald".to_owned()],
+            ids: vec![gem.id, Item::EMERALD.id],
+        };
+        let tag: LoadedTag = vanilla_first(tag).into();
+        assert_eq!(*tag.ids, [Item::EMERALD.id, gem.id]);
+        assert_eq!(
+            tag.names.iter().map(|n| &**n).collect::<Vec<_>>(),
+            ["emerald", "tags:gem"]
+        );
+        assert_eq!(known_items(&tag.ids), [Item::EMERALD.id]);
+    }
 
     #[test]
     fn a_load_changes_drops_and_adds_tags_until_the_next() {
@@ -443,8 +501,11 @@ mod tests {
         let held = regular.ids();
         assert_eq!(*held, [*first]);
         assert!(!regular.contains(rest[0]));
-        let set = HolderSet::Tag(regular);
+        let set = HolderSet::tag(RegistryKey::Instrument, "regular_goat_horns");
+        assert_eq!(set, HolderSet::Tag(regular));
         assert!(set.contains(*first) && !set.contains(rest[0]));
+        let added = HolderSet::tag(RegistryKey::Instrument, "test:added");
+        assert!(added.contains(rest[0]) && *added.ids() == *rest);
         assert!(screaming.ids().is_empty());
         assert!(ids(RegistryKey::Instrument, "#minecraft:screaming_goat_horns").is_none());
         assert_eq!(
@@ -475,6 +536,7 @@ mod tests {
         load(HashMap::new());
         assert_eq!(*regular.ids(), *built_in);
         assert!(ids(RegistryKey::Instrument, "test:added").is_none());
+        assert!(added.ids().is_empty() && !added.contains(rest[0]));
         // What was read before the reload stays as it was.
         assert_eq!(*held, [*first]);
         assert!(

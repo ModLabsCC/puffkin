@@ -3,7 +3,6 @@ use crate::LockIgnorePoison;
 use crate::RequireServer;
 use crate::RwLockIgnorePoison;
 
-use puffkin_util::text::TextComponent;
 use wasmtime::component::{Accessor, HasSelf, Resource};
 
 use crate::puffkin::plugin::enchantments::{
@@ -385,7 +384,7 @@ impl puffkin::plugin::server::HostServer for PluginHostState {
         _rep: Resource<Server>,
     ) -> wasmtime::Result<Resource<WitEnchantmentManager>> {
         let server = self.require_server()?;
-        self.add(server.enchantment_manager.clone())
+        self.add(server.clone())
     }
 
     fn get_datapack_manager(
@@ -403,83 +402,49 @@ impl puffkin::plugin::server::HostServer for PluginHostState {
     ) -> wasmtime::Result<Result<u8, String>> {
         let server = self.require_server()?;
         let id = config.id.trim().to_string();
-        if id.len() > i16::MAX as usize {
-            return Ok(Err(
-                "custom biome ID is too long to send to clients".to_string()
-            ));
-        }
-        let Some((namespace, _)) = id.split_once(':').filter(|(namespace, path)| {
-            !namespace.is_empty()
-                && !path.is_empty()
-                && puffkin_util::identifier::Identifier::is_valid_namespace(namespace)
-                && puffkin_util::identifier::Identifier::is_valid_path(path)
-        }) else {
-            return Ok(Err(
-                "custom biome ID must be a valid namespaced ID (e.g. \"myplugin:crimson_highlands\")"
-                    .to_string(),
-            ));
-        };
-        if namespace == "minecraft" {
-            return Ok(Err(
-                "custom biome ID cannot use the \"minecraft\" namespace".to_string(),
-            ));
+        if let Err(e) = super::common::check_plugin_id("custom biome", &id) {
+            return Ok(Err(e));
         }
 
-        let fmt_hex = |rgb: u32| format!("#{:06x}", rgb & 0x00FF_FFFF);
-
-        let mut effects = puffkin_nbt::compound::NbtCompound::new();
-        effects.put_string("water_color", fmt_hex(config.water_color));
-        if let Some(grass) = config.grass_color {
-            effects.put_string("grass_color", fmt_hex(grass));
-        }
-        if let Some(foliage) = config.foliage_color {
-            effects.put_string("foliage_color", fmt_hex(foliage));
-        }
-
-        let mut attributes = puffkin_nbt::compound::NbtCompound::new();
-        attributes.put_string("minecraft:visual/sky_color", fmt_hex(config.sky_color));
-        if let Some(fog) = config.fog_color {
-            attributes.put_string("minecraft:visual/fog_color", fmt_hex(fog));
-        }
-        if let Some(water_fog) = config.water_fog_color {
-            attributes.put_string("minecraft:visual/water_fog_color", fmt_hex(water_fog));
-        }
-
-        let mut root = puffkin_nbt::compound::NbtCompound::new();
-        root.put_double("temperature", f64::from(config.temperature));
-        root.put_double("downfall", f64::from(config.downfall));
-        root.put_bool("has_precipitation", config.has_precipitation);
-        root.put_compound("effects", effects);
-        root.put_compound("attributes", attributes);
-        root.put_list("carvers", Vec::new());
-        root.put_list("features", Vec::new());
-
-        let nbt_bytes = puffkin_nbt::Nbt::from(root)
-            .write_unnamed()
-            .to_vec()
-            .into_boxed_slice();
-
-        // Chunks store biomes as `u8`, so the registry cannot grow past 256 entries.
-        let raw_id = server.datapack_manager.register_dynamic_registry_entry(
-            "minecraft:worldgen/biome",
-            id,
-            nbt_bytes,
-            u32::from(u8::MAX),
-        );
-        let raw_id = match raw_id {
-            Ok(raw_id) => u8::try_from(raw_id).ok(),
-            // Clients only receive registries once, during configuration.
-            Err(RegisterEntryError::SentToClient) => {
-                return Ok(Err(
-                    "custom biomes must be registered before any player joins".to_string(),
-                ));
+        let color = |rgb: u32| format!("#{:06x}", rgb & 0x00FF_FFFF);
+        let mut effects = serde_json::json!({ "water_color": color(config.water_color) });
+        for (key, rgb) in [
+            ("grass_color", config.grass_color),
+            ("foliage_color", config.foliage_color),
+        ] {
+            if let Some(rgb) = rgb {
+                effects[key] = color(rgb).into();
             }
-            Err(RegisterEntryError::RawIdLimit) => None,
-        };
-        let Some(raw_id) = raw_id else {
-            return Ok(Err("biome registry is full (256 biomes)".to_string()));
-        };
-        Ok(Ok(raw_id))
+        }
+        let mut attributes =
+            serde_json::json!({ "minecraft:visual/sky_color": color(config.sky_color) });
+        for (key, rgb) in [
+            ("minecraft:visual/fog_color", config.fog_color),
+            ("minecraft:visual/water_fog_color", config.water_fog_color),
+        ] {
+            if let Some(rgb) = rgb {
+                attributes[key] = color(rgb).into();
+            }
+        }
+        let definition = serde_json::json!({
+            "temperature": config.temperature,
+            "downfall": config.downfall,
+            "has_precipitation": config.has_precipitation,
+            "effects": effects,
+            "attributes": attributes,
+            "carvers": [],
+            "features": [],
+        });
+
+        let result = server.datapack_manager.register_biome(&id, &definition);
+        Ok(result.map_err(|error| match error {
+            // Clients only receive registries once, during configuration.
+            RegisterEntryError::SentToClient => {
+                "custom biomes must be registered before any player joins".to_string()
+            }
+            RegisterEntryError::RawIdLimit => "biome registry is full (256 biomes)".to_string(),
+            RegisterEntryError::InvalidEntry(reason) => reason,
+        }))
     }
 
     fn get_biome_raw_id(
@@ -675,65 +640,14 @@ impl puffkin::plugin::server::HostServerWithStore<PluginHostState> for HasSelf<P
         _rep: Resource<Server>,
         id: String,
     ) -> wasmtime::Result<Option<WitCustomEnchantment>> {
-        let server = accessor.server()?;
-
-        if let Some(entry) = server.enchantment_manager.get(&id).await {
-            let description = accessor.add_res(entry.description)?;
-            return Ok(Some(WitCustomEnchantment {
-                id: entry.id,
-                description,
-                max_level: entry.max_level,
-                anvil_cost: entry.anvil_cost,
-                supported_items: entry.supported_items,
-                weight: entry.weight,
-                slots: entry
-                    .slots
-                    .iter()
-                    .map(super::enchantment::to_wit_slot)
-                    .collect(),
-                exclusive_set: entry.exclusive_set,
-            }));
-        }
-
-        if let Some(vanilla) = super::enchantment::find_vanilla_enchantment(&id) {
-            let description =
-                accessor.add_res(TextComponent::translate(vanilla.description, []))?;
-            return Ok(Some(WitCustomEnchantment {
-                id: vanilla.name.to_string(),
-                description,
-                max_level: vanilla.max_level.max(1) as u32,
-                anvil_cost: vanilla.anvil_cost,
-                supported_items: vanilla
-                    .supported_items
-                    .values()
-                    .get(0)
-                    .unwrap_or("")
-                    .to_string(),
-                weight: vanilla.weight.max(1) as u32,
-                slots: vanilla
-                    .slots
-                    .iter()
-                    .map(super::enchantment::to_wit_slot)
-                    .collect(),
-                exclusive_set: vanilla.exclusive_set.map_or_else(Vec::new, |tag| {
-                    tag.values().iter().map(str::to_string).collect()
-                }),
-            }));
-        }
-
-        Ok(None)
+        super::enchantment::describe(accessor, &id)
     }
 
     async fn get_all_enchantment_ids(
-        accessor: &Accessor<PluginHostState, Self>,
+        _accessor: &Accessor<PluginHostState, Self>,
         _rep: Resource<Server>,
     ) -> wasmtime::Result<Vec<String>> {
-        let server = accessor.server()?;
-        let mut ids = server.enchantment_manager.get_all_ids().await;
-        for enc in puffkin_data::enchantment::Enchantment::ALL {
-            ids.push(enc.name.to_string());
-        }
-        Ok(ids)
+        Ok(super::enchantment::all_names())
     }
 
     async fn create_world(
@@ -764,6 +678,31 @@ impl puffkin::plugin::server::HostServerWithStore<PluginHostState> for HasSelf<P
         accessor
             .add_res(world)
             .map_err(|_| wasmtime::Error::msg("failed to add world resource"))
+    }
+
+    async fn create_world_with_dimension_type(
+        accessor: &Accessor<PluginHostState, Self>,
+        _rep: Resource<Server>,
+        name: String,
+        dimension_type: String,
+        seed: Option<i64>,
+    ) -> wasmtime::Result<Result<Resource<puffkin::plugin::world::World>, String>> {
+        let server = accessor.server()?;
+        let world = run_blocking(accessor, move || {
+            let datapacks = &server.datapack_manager;
+            let dimension = datapacks
+                .dimension(&dimension_type, &dimension_type)
+                .ok_or_else(|| format!("unknown dimension type {dimension_type}"))?;
+            server.try_create_world_with_seed(name, dimension, seed)
+        })
+        .await?;
+
+        match world {
+            Ok(world) => Ok(Ok(accessor
+                .add_res(world)
+                .map_err(|_| wasmtime::Error::msg("failed to add world resource"))?)),
+            Err(err) => Ok(Err(err)),
+        }
     }
 
     async fn create_world_with_worker(

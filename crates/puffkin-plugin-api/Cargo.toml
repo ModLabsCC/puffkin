@@ -5,12 +5,15 @@ edition.workspace = true
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-wit-bindgen = { workspace = true, features = ["async"] }
+puffkin-plugin-macros.workspace = true
+wit-bindgen = { workspace = true, features = ["async", "async-spawn", "inter-task-wakeup"] }
 
 tracing.workspace = true
 postcard.workspace = true
 tracing-serde-structured.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+toml_edit.workspace = true
 
 # DO NOT BUILD FOR WASM / HOST ONLY
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]

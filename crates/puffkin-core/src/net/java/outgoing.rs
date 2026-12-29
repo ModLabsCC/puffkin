@@ -179,7 +179,30 @@ impl TickPackets {
         self.data.extend_from_slice(data);
         self.longest = self.longest.max(len);
         self.reserved += data.len();
+        self.is_long()
+    }
+
+    /// Moves the packets of `other` behind these.
+    pub(super) fn append(&mut self, other: &mut Self) -> bool {
+        self.data.append(&mut other.data);
+        self.longest = self.longest.max(std::mem::take(&mut other.longest));
+        self.reserved += std::mem::take(&mut other.reserved);
+        self.is_long()
+    }
+
+    /// Whether to send this now instead of waiting for more.
+    const fn is_long(&self) -> bool {
         self.data.len() >= 8192
+    }
+
+    pub(super) const fn reserved(&self) -> usize {
+        self.reserved
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.data.clear();
+        self.longest = 0;
+        self.reserved = 0;
     }
 
     pub(super) fn take(&mut self) -> Option<(OutgoingPacket, usize)> {
@@ -505,7 +528,7 @@ fn take_frame_batch(packets: &mut VecDeque<FramePacket>) -> Vec<FramePacket> {
 
 /// Frames `packet`, or what an older client gets for it.
 fn frame_translated<W: AsyncWrite + Unpin>(
-    writer: &mut TCPNetworkEncoder<W>,
+    writer: &TCPNetworkEncoder<W>,
     translator: Option<&mut PlayTranslator>,
     packet: &[u8],
     frame: &mut Vec<u8>,
@@ -519,7 +542,7 @@ fn frame_translated<W: AsyncWrite + Unpin>(
 }
 
 fn frame_packet_batch<W: AsyncWrite + Unpin>(
-    mut writer: TCPNetworkEncoder<W>,
+    writer: TCPNetworkEncoder<W>,
     mut translator: Option<&mut PlayTranslator>,
     batch: &[FramePacket],
 ) -> (TCPNetworkEncoder<W>, Vec<u8>, Option<PacketEncodeError>) {
@@ -531,7 +554,7 @@ fn frame_packet_batch<W: AsyncWrite + Unpin>(
             while let Some((&len, rest)) = remaining.split_first() {
                 let (data, tail) = rest.split_at(usize::from(len));
                 if let Err(err) =
-                    frame_translated(&mut writer, translator.as_deref_mut(), data, &mut frame)
+                    frame_translated(&writer, translator.as_deref_mut(), data, &mut frame)
                 {
                     return (writer, frame, Some(err));
                 }
@@ -543,7 +566,7 @@ fn frame_packet_batch<W: AsyncWrite + Unpin>(
             PacketGroup::ClientFormat => None,
             _ => translator.as_deref_mut(),
         };
-        if let Err(err) = frame_translated(&mut writer, translator, &packet.data, &mut frame) {
+        if let Err(err) = frame_translated(&writer, translator, &packet.data, &mut frame) {
             frame_err = Some(err);
             break;
         }
@@ -1096,13 +1119,22 @@ mod tests {
                 Bytes::from(vec![5; 255]),
             ];
             let mut held = TickPackets::default();
+            // What a thread collected goes behind the packets that are held already.
+            let mut collected = TickPackets::default();
             let mut expected = TCPNetworkEncoder::new(Vec::new());
             expected.set_compression((threshold, 6));
             let mut frames = Vec::new();
-            for data in &packets {
-                assert!(!held.push(data, u8::try_from(data.len()).unwrap()));
+            for (index, data) in packets.iter().enumerate() {
+                let target = if index == 0 {
+                    &mut held
+                } else {
+                    &mut collected
+                };
+                assert!(!target.push(data, u8::try_from(data.len()).unwrap()));
                 expected.frame_packet(data, &mut frames).unwrap();
             }
+            assert!(!held.append(&mut collected));
+            assert!(collected.take().is_none());
             let (batch, n) = held.take().unwrap();
             assert!(held.take().is_none());
             assert_eq!(n, 259);

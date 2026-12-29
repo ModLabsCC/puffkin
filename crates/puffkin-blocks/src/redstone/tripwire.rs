@@ -30,7 +30,13 @@ pub struct TripwireBlock;
 impl BlockBehaviour for TripwireBlock {
     /// Shears disarm the wire before it breaks, so the hooks don't fire.
     fn player_will_destroy(&self, args: PlayerWillDestroyArgs<'_>) -> &'static BlockState {
-        if args.player.inventory().held_item().item != &Item::SHEARS {
+        if !args
+            .player
+            .inventory()
+            .held_item()
+            .item
+            .works_like(&Item::SHEARS)
+        {
             return args.state;
         }
         let mut props = TripwireProperties::from_state_id(args.state.id);

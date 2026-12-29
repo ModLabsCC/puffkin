@@ -46,7 +46,7 @@ impl BlockBehaviour for RedstoneOreBlock {
         if args.item_stack.is_empty() {
             return BlockActionResult::Success;
         }
-        let Some(placed_block) = Block::from_item_id(args.item_stack.item.id) else {
+        let Some(placed_block) = Block::from_item_id(args.item_stack.item.base().id) else {
             return BlockActionResult::Success;
         };
         // Vanilla only passes a block item on when BlockPlaceContext.canPlace() holds; otherwise the use is consumed.

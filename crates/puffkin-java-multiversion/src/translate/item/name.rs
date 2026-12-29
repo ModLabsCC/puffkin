@@ -9,7 +9,7 @@ use puffkin_data::{
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::ser::NetworkReadSliceExt;
 use puffkin_util::{
-    text::TextComponent,
+    text::{TextComponent, TextContent},
     translation::{Locale, get_translation},
     version::JavaMinecraftVersion,
 };
@@ -28,15 +28,19 @@ eras! {
     }
 }
 
-/// An item name in English. Core keeps a translation key or plain text.
-fn english(name: &str) -> TextComponent {
-    let key = format!("minecraft:{name}");
-    let text = get_translation(&key, Locale::EnUs);
-    // An unknown key comes back as it is, in lower case
-    if text == key.to_lowercase() {
-        return TextComponent::text(name.to_owned());
+/// An item name with its translation key, if it is one, in English.
+fn english(name: &ItemNameImpl) -> TextComponent {
+    let mut name = name.text();
+    if let TextContent::Translate { translate, .. } = name.0.content.as_ref() {
+        let key = format!("minecraft:{translate}");
+        let mut text = get_translation(&key, Locale::EnUs);
+        // An unknown key comes back as it is, in lower case
+        if text == key.to_lowercase() {
+            text = translate.to_string();
+        }
+        name.0.content = Box::new(TextContent::Text { text: text.into() });
     }
-    TextComponent::text(text)
+    name
 }
 
 /// English name of an item the client shows as another one, such as a copper axe as an iron
@@ -57,7 +61,7 @@ pub fn substituted_name(item: &Item, version: JavaMinecraftVersion) -> Option<Te
         .iter()
         .find(|(id, _)| *id == DataComponent::ItemName)
         .and_then(|(_, name)| name.as_any().downcast_ref::<ItemNameImpl>())?;
-    Some(english(&key.name))
+    Some(english(key))
 }
 
 /// The item a client holds as `item` under the name of [`substituted_name`], from its `name`
@@ -68,7 +72,8 @@ pub fn substituted_item(item: u16, mut name: &[u8], version: JavaMinecraftVersio
         .ok()?
         .get_text();
     let client_id = remap_item_id_for_version(item, version);
-    (0..).map_while(Item::from_id).find_map(|other| {
+    let vanilla = (0..Item::BUILT_IN_COUNT).filter_map(Item::from_id);
+    vanilla.into_iter().find_map(|other| {
         let shown_the_same = remap_item_id_for_version(other.id, version) == client_id;
         (shown_the_same && substituted_name(other, version)?.get_text() == name).then_some(other.id)
     })
@@ -81,7 +86,7 @@ fn name(stack: &ItemStack, version: JavaMinecraftVersion) -> Option<Name> {
     }
     let patched = stack.patch.iter().find_map(|(_, data)| {
         let name = data.as_ref()?.as_any().downcast_ref::<ItemNameImpl>()?;
-        Some(english(&name.name))
+        Some(english(name))
     });
     patched
         .or_else(|| substituted_name(stack.item, version))

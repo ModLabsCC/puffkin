@@ -96,7 +96,7 @@ pub trait Carver {
         random: &mut RandomGenerator,
         chunk_pos: &Vector2<i32>,
         carver_chunk_pos: &Vector2<i32>,
-        min_gen_y: i8,
+        min_gen_y: i16,
         gen_depth: u16,
         legacy_random_source: bool,
     );
@@ -123,12 +123,13 @@ pub fn generate_carving_mask(
         .is_none()
         .then(|| MultiNoiseSampler::generate(&generator.base_router.multi_noise));
 
-    let generation_shape = &generator.settings.shape;
-    let min_gen_y = generation_shape.min_y;
-    let gen_depth = generation_shape.height;
+    let heights = generator.heights();
+    let min_gen_y = heights.min_y as i16;
+    let gen_depth = heights.height;
     let protected_blocks_on_top = 7;
     let min_y = min_gen_y as i32 + 1;
-    let max_y = (min_gen_y as i32 + gen_depth as i32 - 1) - protected_blocks_on_top;
+    let world_top = heights.world_min_y + heights.world_height;
+    let max_y = (heights.min_y + i32::from(gen_depth)).min(world_top) - 1 - protected_blocks_on_top;
     let mut mask = mask::CarvingMask::new(min_y, max_y);
 
     let cave_carver = cave::CaveCarver;

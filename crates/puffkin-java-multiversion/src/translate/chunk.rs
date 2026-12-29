@@ -3,6 +3,7 @@
 use std::io::Write;
 
 use puffkin_data::block_properties::BLOCK_ENTITY_TYPES;
+use puffkin_data::dimension::{Dimension, Skybox};
 use puffkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::{
     VarInt,
@@ -14,6 +15,7 @@ use puffkin_util::{math::position::BlockPos, version::JavaMinecraftVersion};
 use super::{
     biome::BiomeRemap,
     block, block_entity, ceil_log2,
+    dimension_type::closest_vanilla,
     light::{
         decode_current_light, inline_section_lights, write_chunk_light_packet, write_light_data,
     },
@@ -41,10 +43,14 @@ eras! {
 }
 
 /// 26.4 chunk for `version` (`1.7.2` - `26.3`).
-pub fn chunk_from_current(mut payload: &[u8], version: JavaMinecraftVersion) -> Option<Vec<u8>> {
+pub fn chunk_from_current(
+    mut payload: &[u8],
+    version: JavaMinecraftVersion,
+    dimension: &Dimension,
+) -> Option<Vec<u8>> {
     let format = ChunkFormat::of(version);
     if format < ChunkFormat::V1_18 {
-        return legacy_chunk_from_current(payload, format, version);
+        return legacy_chunk_from_current(payload, format, version, dimension);
     }
     let mut out = Vec::with_capacity(payload.len());
     out.write_i32_be(payload.get_i32_be().ok()?).ok()?;
@@ -59,13 +65,17 @@ pub fn chunk_from_current(mut payload: &[u8], version: JavaMinecraftVersion) -> 
     out.write_var_int(&VarInt(sections.len() as i32)).ok()?;
     out.extend_from_slice(&sections);
 
-    block_entities(&mut payload, data, version, &mut out)?;
-    write_light_data(payload, version, &mut out)?;
+    block_entities(&mut payload, data, version, dimension, &mut out)?;
+    write_light_data(payload, version, dimension, &mut out)?;
     Some(out)
 }
 
 /// Companion `LIGHT_UPDATE` payload for 1.14 - 1.17.1 chunks, where light is a separate packet.
-pub fn light_from_current(mut payload: &[u8], version: JavaMinecraftVersion) -> Option<Vec<u8>> {
+pub fn light_from_current(
+    mut payload: &[u8],
+    version: JavaMinecraftVersion,
+    dimension: &Dimension,
+) -> Option<Vec<u8>> {
     if version < JavaMinecraftVersion::V_1_14 || version >= JavaMinecraftVersion::V_1_18 {
         return None;
     }
@@ -73,15 +83,13 @@ pub fn light_from_current(mut payload: &[u8], version: JavaMinecraftVersion) -> 
     let chunk_z = payload.get_i32_be().ok()?;
     let _ = read_heightmaps(&mut payload)?;
     let data_len = usize::try_from(payload.get_var_int().ok()?.0).ok()?;
-    let (mut sec_data, rest) = payload.split_at_checked(data_len)?;
-    payload = rest;
-    let sec_count = count_sections(&mut sec_data)?;
+    payload = payload.split_at_checked(data_len)?.1;
     read_block_entities(&mut payload)?;
     let light = decode_current_light(payload)?;
-    let base_section = (-min_y(sec_count) / 16) as usize;
-    write_chunk_light_packet(chunk_x, chunk_z, base_section, &light, version)
+    write_chunk_light_packet(chunk_x, chunk_z, &light, version, dimension)
 }
 
+#[derive(Default)]
 struct DecodedSection {
     block_count: i16,
     states: Vec<u32>,
@@ -110,12 +118,16 @@ struct NeededBlock {
     state: u32,
 }
 
-fn needed_blocks(mut data: &[u8], version: JavaMinecraftVersion) -> Option<Vec<NeededBlock>> {
+fn needed_blocks(
+    mut data: &[u8],
+    version: JavaMinecraftVersion,
+    dimension: &Dimension,
+) -> Option<Vec<NeededBlock>> {
     let mut blocks = Vec::new();
     if block_entity::needs_no_blocks(version) {
         return Some(blocks);
     }
-    let mut sections = 0;
+    let mut min_y = dimension.min_y;
     while !data.is_empty() {
         let _ = data.get_i16_be().ok()?;
         let _ = data.get_i16_be().ok()?;
@@ -127,37 +139,15 @@ fn needed_blocks(mut data: &[u8], version: JavaMinecraftVersion) -> Option<Vec<N
             |index, state| {
                 blocks.push(NeededBlock {
                     packed_xz: ((index & 0xF) << 4 | (index >> 4 & 0xF)) as u8,
-                    y: (sections * 16 + (index >> 8)) as i16,
+                    y: (min_y + (index >> 8) as i32) as i16,
                     state,
                 });
             },
         )?;
         palette::find(&mut data, 4096, 8, |_| false, |_, _| ())?;
-        sections += 1;
-    }
-    let min_y = min_y(sections) as i16;
-    for block in &mut blocks {
-        block.y += min_y;
+        min_y += 16;
     }
     Some(blocks)
-}
-
-/// The lowest block of a dimension with this many sections. The packet doesn't have it, so only
-/// vanilla's dimensions are right.
-const fn min_y(sections: usize) -> i32 {
-    if sections >= 24 { -64 } else { 0 }
-}
-
-fn count_sections(read: &mut &[u8]) -> Option<usize> {
-    let mut n = 0usize;
-    while !read.is_empty() {
-        let _ = read.get_i16_be().ok()?;
-        let _ = read.get_i16_be().ok()?;
-        let _ = palette::unpack(read, 4096, 8, |id| id)?;
-        let _ = palette::unpack(read, 4096, 8, |id| id)?;
-        n += 1;
-    }
-    Some(n)
 }
 
 struct DecodedBlockEntity<'a> {
@@ -203,33 +193,49 @@ fn legacy_chunk_from_current(
     mut payload: &[u8],
     format: ChunkFormat,
     version: JavaMinecraftVersion,
+    dimension: &Dimension,
 ) -> Option<Vec<u8>> {
     let chunk_x = payload.get_i32_be().ok()?;
     let chunk_z = payload.get_i32_be().ok()?;
     let maps = read_heightmaps(&mut payload)?;
+    let maps = [
+        (1, "WORLD_SURFACE"),
+        (4, "MOTION_BLOCKING"),
+        (5, "MOTION_BLOCKING_NO_LEAVES"),
+    ]
+    .map(|(kind, name)| {
+        let map = maps.iter().find(|(other, _)| *other == kind);
+        (
+            name,
+            legacy_heights(map.map(|(_, map)| map.as_slice()), dimension),
+        )
+    });
 
     let data_len = usize::try_from(payload.get_var_int().ok()?.0).ok()?;
     let (sec_bytes, rest) = payload.split_at_checked(data_len)?;
     payload = rest;
-    let all_sections = decode_sections(sec_bytes, version)?;
+    let sections = legacy_sections(decode_sections(sec_bytes, version)?, dimension);
 
-    let mut block_entities =
-        legacy_block_entities(chunk_x, chunk_z, &mut payload, sec_bytes, version)?;
+    let mut block_entities = legacy_block_entities(
+        chunk_x,
+        chunk_z,
+        &mut payload,
+        sec_bytes,
+        version,
+        dimension,
+    )?;
     for (kind, _, data) in &mut block_entities {
         block_entity::convert(kind, data, version);
     }
     let light = decode_current_light(payload)?;
 
-    let min_y = min_y(all_sections.len());
-    let base_section = (-min_y / 16) as usize;
-    let has_sky_light = all_sections.len() > 16 || !light.sky_light_arrays.is_empty();
-    let (block_lights, sky_lights) = inline_section_lights(&light, base_section);
+    // Their own dimension decides whether they expect sky light.
+    let has_sky_light = closest_vanilla(dimension).skybox == Skybox::Overworld;
+    let (block_lights, sky_lights) = inline_section_lights(&light, dimension);
 
     let mut chunk_mask = 0u32;
-    for i in 0..16 {
-        if let Some(sec) = all_sections.get(base_section + i)
-            && (sec.block_count != 0 || sec.states.iter().any(|&s| s != 0))
-        {
+    for (i, section) in sections.iter().enumerate() {
+        if section.block_count != 0 || section.states.iter().any(|&s| s != 0) {
             chunk_mask |= 1 << i;
         }
     }
@@ -239,8 +245,7 @@ fn legacy_chunk_from_current(
             chunk_x,
             chunk_z,
             chunk_mask as u16,
-            base_section,
-            &all_sections,
+            &sections,
             &block_lights,
             &sky_lights,
             has_sky_light,
@@ -249,8 +254,7 @@ fn legacy_chunk_from_current(
             chunk_x,
             chunk_z,
             chunk_mask as u16,
-            base_section,
-            &all_sections,
+            &sections,
             &block_lights,
             &sky_lights,
             has_sky_light,
@@ -259,11 +263,9 @@ fn legacy_chunk_from_current(
             chunk_x,
             chunk_z,
             chunk_mask,
-            min_y,
-            base_section,
             &maps,
             &block_entities,
-            &all_sections,
+            &sections,
             &block_lights,
             &sky_lights,
             has_sky_light,
@@ -273,40 +275,33 @@ fn legacy_chunk_from_current(
     }
 }
 
-#[expect(clippy::too_many_arguments)]
 fn encode_v1_7(
     chunk_x: i32,
     chunk_z: i32,
     chunk_mask: u16,
-    base_section: usize,
     sections: &[DecodedSection],
     block_lights: &[[u8; 2048]],
     sky_lights: &[[u8; 2048]],
     has_sky_light: bool,
 ) -> Option<Vec<u8>> {
     let mut extended_mask = 0u16;
-    for i in 0..16 {
-        if (chunk_mask & (1 << i)) != 0
-            && sections[base_section + i]
-                .states
-                .iter()
-                .any(|&s| (s >> 4) > 255)
-        {
+    for (i, section) in sections.iter().enumerate() {
+        if (chunk_mask & (1 << i)) != 0 && section.states.iter().any(|&s| (s >> 4) > 255) {
             extended_mask |= 1 << i;
         }
     }
 
     let mut raw = Vec::new();
-    for i in 0..16 {
+    for (i, section) in sections.iter().enumerate() {
         if (chunk_mask & (1 << i)) != 0 {
-            for &s in &sections[base_section + i].states {
+            for &s in &section.states {
                 raw.push(((s >> 4) & 0xFF) as u8);
             }
         }
     }
-    for i in 0..16 {
+    for (i, section) in sections.iter().enumerate() {
         if (chunk_mask & (1 << i)) != 0 {
-            for pair in sections[base_section + i].states.as_chunks::<2>().0 {
+            for pair in section.states.as_chunks::<2>().0 {
                 raw.push(((pair[0] & 0x0F) as u8) | (((pair[1] & 0x0F) as u8) << 4));
             }
         }
@@ -324,9 +319,9 @@ fn encode_v1_7(
         }
     }
     if extended_mask != 0 {
-        for i in 0..16 {
+        for (i, section) in sections.iter().enumerate() {
             if (extended_mask & (1 << i)) != 0 {
-                for pair in sections[base_section + i].states.as_chunks::<2>().0 {
+                for pair in section.states.as_chunks::<2>().0 {
                     let e0 = (((pair[0] >> 4) >> 8) & 0x0F) as u8;
                     let e1 = (((pair[1] >> 4) >> 8) & 0x0F) as u8;
                     raw.push(e0 | (e1 << 4));
@@ -334,7 +329,7 @@ fn encode_v1_7(
             }
         }
     }
-    write_biomes_2d_u8(&mut raw, sections.get(base_section));
+    write_biomes_2d_u8(&mut raw, sections.first());
 
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
     encoder.write_all(&raw).ok()?;
@@ -351,21 +346,19 @@ fn encode_v1_7(
     Some(out)
 }
 
-#[expect(clippy::too_many_arguments)]
 fn encode_v1_8(
     chunk_x: i32,
     chunk_z: i32,
     chunk_mask: u16,
-    base_section: usize,
     sections: &[DecodedSection],
     block_lights: &[[u8; 2048]],
     sky_lights: &[[u8; 2048]],
     has_sky_light: bool,
 ) -> Option<Vec<u8>> {
     let mut data = Vec::new();
-    for i in 0..16 {
+    for (i, section) in sections.iter().enumerate() {
         if (chunk_mask & (1 << i)) != 0 {
-            for &s in &sections[base_section + i].states {
+            for &s in &section.states {
                 data.extend_from_slice(&(s as u16).to_le_bytes());
             }
         }
@@ -382,7 +375,7 @@ fn encode_v1_8(
             }
         }
     }
-    write_biomes_2d_u8(&mut data, sections.get(base_section));
+    write_biomes_2d_u8(&mut data, sections.first());
 
     let mut out = Vec::with_capacity(16 + data.len());
     out.write_i32_be(chunk_x).ok()?;
@@ -399,9 +392,7 @@ fn encode_v1_9(
     chunk_x: i32,
     chunk_z: i32,
     chunk_mask: u32,
-    min_y: i32,
-    base_section: usize,
-    maps: &[(i32, Vec<i64>)],
+    maps: &[(&str, [u32; 256])],
     block_entities: &[(&str, BlockPos, NbtCompound)],
     sections: &[DecodedSection],
     block_lights: &[[u8; 2048]],
@@ -433,17 +424,12 @@ fn encode_v1_9(
 
     if version >= JavaMinecraftVersion::V_1_14 {
         let mut comp = NbtCompound::new();
-        for &(kind, name) in &[
-            (1, "WORLD_SURFACE"),
-            (4, "MOTION_BLOCKING"),
-            (5, "MOTION_BLOCKING_NO_LEAVES"),
-        ] {
-            let modern = maps
-                .iter()
-                .find(|(k, _)| *k == kind)
-                .map(|(_, v)| v.as_slice());
-            let packed =
-                convert_heightmap_to_256(modern, min_y, version >= JavaMinecraftVersion::V_1_16);
+        for (name, heights) in maps {
+            let packed = if version >= JavaMinecraftVersion::V_1_16 {
+                pack_modern_data(heights, 9)
+            } else {
+                pack_legacy_data(heights, 9)
+            };
             comp.put(name, NbtTag::LongArray(packed));
         }
         write_network_nbt(&Nbt::from(comp).write_unnamed(), version, &mut out);
@@ -454,7 +440,7 @@ fn encode_v1_9(
             out.write_var_int(&VarInt(1024)).ok()?;
         }
         for i in 0..16 {
-            let sec = sections.get(base_section + i).or_else(|| sections.first());
+            let sec = sections.get(i);
             for idx in 0..64 {
                 let biome_id = sec.and_then(|s| s.biomes.get(idx).copied()).unwrap_or(1);
                 if version >= JavaMinecraftVersion::V_1_16_2 {
@@ -473,7 +459,7 @@ fn encode_v1_9(
         if (chunk_mask & (1 << i)) == 0 {
             continue;
         }
-        let sec = &sections[base_section + i];
+        let sec = &sections[i];
         if version >= JavaMinecraftVersion::V_1_14 {
             let non_air = sec.states.iter().filter(|&&s| s != 0).count() as i16;
             data_buf.write_i16_be(non_air).ok()?;
@@ -534,7 +520,7 @@ fn encode_v1_9(
     }
 
     if version < JavaMinecraftVersion::V_1_15 {
-        let sec = sections.get(base_section).or_else(|| sections.first());
+        let sec = sections.first();
         for z in 0..16 {
             for x in 0..16 {
                 let idx = (z / 4) * 4 + (x / 4);
@@ -572,6 +558,7 @@ fn legacy_block_entities(
     read: &mut &[u8],
     sections: &[u8],
     version: JavaMinecraftVersion,
+    dimension: &Dimension,
 ) -> Option<Vec<(&'static str, BlockPos, NbtCompound)>> {
     let position = |packed_xz: u8, y: i16| {
         BlockPos::new(
@@ -580,7 +567,7 @@ fn legacy_block_entities(
             chunk_z * 16 + i32::from(packed_xz & 0xF),
         )
     };
-    let blocks = needed_blocks(sections, version)?;
+    let blocks = needed_blocks(sections, version, dimension)?;
     let mut entities = Vec::new();
     for entity in read_block_entities(read)? {
         let kind = *BLOCK_ENTITY_TYPES.get(entity.kind as usize)?;
@@ -613,6 +600,7 @@ fn legacy_block_entities(
 pub fn block_entity_updates_from_current(
     mut payload: &[u8],
     version: JavaMinecraftVersion,
+    dimension: &Dimension,
 ) -> Option<Vec<(i32, Vec<u8>)>> {
     let chunk_x = payload.get_i32_be().ok()?;
     let chunk_z = payload.get_i32_be().ok()?;
@@ -620,7 +608,8 @@ pub fn block_entity_updates_from_current(
     let data_len = usize::try_from(payload.get_var_int().ok()?.0).ok()?;
     let (sections, rest) = payload.split_at_checked(data_len)?;
     payload = rest;
-    let entities = legacy_block_entities(chunk_x, chunk_z, &mut payload, sections, version)?;
+    let entities =
+        legacy_block_entities(chunk_x, chunk_z, &mut payload, sections, version, dimension)?;
     Some(
         entities
             .into_iter()
@@ -641,23 +630,44 @@ fn write_biomes_2d_u8(out: &mut Vec<u8>, sec: Option<&DecodedSection>) {
     }
 }
 
-fn convert_heightmap_to_256(modern: Option<&[i64]>, min_y: i32, non_spanning: bool) -> Vec<i64> {
-    let mut heights = [0u32; 256];
-    if let Some(data) = modern {
-        for (col, h) in heights.iter_mut().enumerate() {
-            let word = data.get(col / 7).copied().unwrap_or(0) as u64;
-            let raw = ((word >> ((col % 7) * 9)) & 0x1FF) as i32;
-            if raw > 0 {
-                let world_y = raw + min_y;
-                *h = world_y.clamp(0, 256) as u32;
+/// The 16 sections from 0 to 255, which are the whole world of these clients.
+fn legacy_sections(
+    mut sections: Vec<DecodedSection>,
+    dimension: &Dimension,
+) -> Vec<DecodedSection> {
+    let lowest = dimension.min_y >> 4;
+    let highest = sections.len().saturating_sub(1);
+    (0..16)
+        .map(|y| {
+            let index = usize::try_from(y - lowest);
+            if let Some(section) = index.ok().and_then(|index| sections.get_mut(index)) {
+                let cut = std::mem::take(section);
+                section.biomes.clone_from(&cut.biomes);
+                return cut;
             }
+            let nearest = sections.get(index.unwrap_or(0).min(highest));
+            DecodedSection {
+                biomes: nearest.map_or_else(Vec::new, |nearest| nearest.biomes.clone()),
+                ..DecodedSection::default()
+            }
+        })
+        .collect()
+}
+
+/// The heights of a heightmap from 0 to 256.
+fn legacy_heights(map: Option<&[i64]>, dimension: &Dimension) -> [u32; 256] {
+    let mut heights = [0; 256];
+    let bits = u32::from(ceil_log2(dimension.height as u32 + 1));
+    let columns = (u64::BITS / bits) as usize;
+    for (column, height) in heights.iter_mut().enumerate() {
+        let word = map.and_then(|map| map.get(column / columns)).copied();
+        let raw = word.unwrap_or(0) as u64 >> ((column % columns) as u32 * bits);
+        let raw = (raw & ((1 << bits) - 1)) as i32;
+        if raw > 0 {
+            *height = (raw + dimension.min_y).clamp(0, 256) as u32;
         }
     }
-    if non_spanning {
-        pack_modern_data(&heights, 9)
-    } else {
-        pack_legacy_data(&heights, 9)
-    }
+    heights
 }
 
 fn pack_modern_data(entries: &[u32], bits_per_entry: usize) -> Vec<i64> {
@@ -768,11 +778,12 @@ fn block_entities(
     read: &mut &[u8],
     sections: &[u8],
     version: JavaMinecraftVersion,
+    dimension: &Dimension,
     out: &mut Vec<u8>,
 ) -> Option<()> {
     let mut block_entities = read_block_entities(read)?;
     block_entities.retain(|entity| block_entity::client_type(entity.kind, version).is_some());
-    let beds = needed_blocks(sections, version)?;
+    let beds = needed_blocks(sections, version, dimension)?;
     out.write_var_int(&VarInt((block_entities.len() + beds.len()) as i32))
         .ok()?;
     for entity in block_entities {
@@ -799,6 +810,13 @@ mod tests {
     use puffkin_nbt::deserializer::NbtReadHelperJava;
 
     use super::*;
+
+    /// The height of [`chunk`].
+    const TWO_SECTIONS: Dimension = Dimension {
+        min_y: 0,
+        height: 32,
+        ..Dimension::OVERWORLD
+    };
 
     struct Ids<'a> {
         fluid_count: bool,
@@ -898,7 +916,7 @@ mod tests {
                 block_entity: &|id| block_entity::client_type(id, version).unwrap(),
             });
             assert_eq!(
-                chunk_from_current(&payload, version).unwrap(),
+                chunk_from_current(&payload, version, &TWO_SECTIONS).unwrap(),
                 expected,
                 "{version}"
             );
@@ -929,7 +947,7 @@ mod tests {
             (JavaMinecraftVersion::V_26_2, None),
         ] {
             let beds = needed_blocks_of(&payload, version);
-            let out = chunk_from_current(&payload, version).unwrap();
+            let out = chunk_from_current(&payload, version, &TWO_SECTIONS).unwrap();
             // Position, type and an empty compound
             let empty: &[u8] = if version < JavaMinecraftVersion::V_1_20_2 {
                 &[10, 0, 0, 0]
@@ -960,7 +978,7 @@ mod tests {
         payload.get_i64_be().unwrap();
         read_heightmaps(&mut payload).unwrap();
         let len = payload.get_var_int().unwrap().0 as usize;
-        needed_blocks(&payload[..len], version).unwrap()
+        needed_blocks(&payload[..len], version, &TWO_SECTIONS).unwrap()
     }
 
     #[test]
@@ -982,9 +1000,51 @@ mod tests {
         }
         // One biome
         data.extend([0, 0]);
-        let blocks = needed_blocks(&data, JavaMinecraftVersion::V_1_21_4).unwrap();
+        let blocks = needed_blocks(&data, JavaMinecraftVersion::V_1_21_4, &TWO_SECTIONS).unwrap();
         let blocks = blocks.iter().map(|b| (b.packed_xz, b.y, b.state));
         assert_eq!(blocks.collect::<Vec<_>>(), [(0x31, 2, u32::from(bed))]);
+    }
+
+    #[test]
+    fn chunks_before_1_18_are_cut_out_of_any_height() {
+        let sections = |count: u32| {
+            let section = |biome| DecodedSection {
+                biomes: vec![biome],
+                ..DecodedSection::default()
+            };
+            (0..count).map(section).collect::<Vec<_>>()
+        };
+        // The biomes are the indexes of the sections in the world.
+        for (min_y, count, expected) in [
+            (-512, 96, [32, 33, 47]),
+            (0, 16, [0, 1, 15]),
+            (16, 2, [0, 0, 1]),
+            (-512, 2, [1, 1, 1]),
+        ] {
+            let dimension = Dimension {
+                min_y,
+                height: count as i32 * 16,
+                ..Dimension::OVERWORLD
+            };
+            let cut = legacy_sections(sections(count), &dimension);
+            assert_eq!(cut.len(), 16);
+            assert_eq!([0, 1, 15].map(|y| cut[y].biomes[0]), expected, "{min_y}");
+        }
+    }
+
+    #[test]
+    fn heightmaps_of_tall_worlds_have_wider_columns() {
+        let dimension = Dimension {
+            min_y: -512,
+            height: 1536,
+            ..Dimension::OVERWORLD
+        };
+        // 11 bits per column: 100, 0 and 500 above the bottom, then 1500
+        let first = [612, 512, 1012, 1500]
+            .iter()
+            .rfold(0, |bits, height| bits << 11 | height);
+        let heights = legacy_heights(Some(&[first, 700]), &dimension);
+        assert_eq!(heights[..6], [100, 0, 256, 256, 0, 188]);
     }
 
     #[test]
@@ -1011,7 +1071,7 @@ mod tests {
             JavaMinecraftVersion::V_1_16_4,
             JavaMinecraftVersion::V_1_17_1,
         ] {
-            let out = chunk_from_current(&payload, version).unwrap();
+            let out = chunk_from_current(&payload, version, &TWO_SECTIONS).unwrap();
             // One entry, its root compound with an empty name; the fields have no fixed order
             let tail = &out[out.len() - len - 3..];
             assert_eq!(tail[0], 1, "{version}");
@@ -1020,7 +1080,7 @@ mod tests {
             assert_eq!(nbt, Nbt::from(expected.clone()), "{version}");
         }
         // Not part of the packet yet
-        let out = chunk_from_current(&payload, JavaMinecraftVersion::V_1_9).unwrap();
+        let out = chunk_from_current(&payload, JavaMinecraftVersion::V_1_9, &TWO_SECTIONS).unwrap();
         assert!(!out.windows(4).any(|bytes| bytes == b"mine"));
     }
 }

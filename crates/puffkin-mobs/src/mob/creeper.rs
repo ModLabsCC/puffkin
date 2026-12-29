@@ -3,7 +3,9 @@ use std::sync::{
     atomic::{AtomicBool, AtomicI32, Ordering},
 };
 
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_core::entity::area_effect_cloud::AreaEffectCloudEntity;
+use puffkin_core::entity::mob::species_data::SpeciesData;
 use puffkin_core::plugin::api::events::entity::CreeperPowerEvent;
 use puffkin_core::world::loot::{LootContextParameters, generate_loot_from_handle};
 use puffkin_data::damage::DamageType;
@@ -19,7 +21,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::Hand;
 
-use crate::ai::goal::{creeper_ignite::CreeperIgniteGoal, melee_attack::MeleeAttackGoal};
+use crate::ai::goal::creeper_ignite::CreeperIgniteGoal;
 use puffkin_core::entity::ai::behavior::hunting::{self, Hunt};
 use puffkin_core::entity::{
     Entity, EntityBase,
@@ -200,6 +202,36 @@ impl CreeperEntity {
 }
 
 impl Mob for CreeperEntity {
+    fn species_data(&self) -> Option<SpeciesData> {
+        Some(SpeciesData::Creeper {
+            charged: self.is_charged(),
+            fuse: self.get_fuse(),
+            ignited: self.is_ignited(),
+            explosion_radius: self.get_explosion_radius(),
+        })
+    }
+
+    fn set_species_data(&self, data: &SpeciesData) -> bool {
+        let SpeciesData::Creeper {
+            charged,
+            fuse,
+            ignited,
+            explosion_radius,
+        } = *data
+        else {
+            return false;
+        };
+        self.set_charged(charged);
+        self.set_fuse(fuse);
+        self.set_ignited(ignited);
+        self.set_explosion_radius(explosion_radius);
+        true
+    }
+
+    fn has_audited_tick(&self) -> bool {
+        true
+    }
+
     fn cause_fall_damage(
         &self,
         caller: &dyn EntityBase,
@@ -350,7 +382,7 @@ impl Mob for CreeperEntity {
         {
             return None;
         }
-        let sound = if item_stack.item.id == Item::FIRE_CHARGE.id {
+        let sound = if item_stack.item.works_like(&Item::FIRE_CHARGE) {
             Sound::ItemFirechargeUse
         } else {
             Sound::ItemFlintandsteelUse

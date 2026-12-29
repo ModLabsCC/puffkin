@@ -19,7 +19,8 @@ use crate::entity::player::Player;
 use crate::plugin::player::player_command_send::PlayerCommandSendEvent;
 use crate::server::Server;
 use puffkin_protocol::bedrock::client::available_commands::{
-    CAvailableCommands, CommandData, EnumData, OverloadData, ParamData, arg_flags, arg_types,
+    CAvailableCommands, CommandData, EnumData, MAX_COMMAND_OVERLOADS, OverloadData, ParamData,
+    arg_flags, arg_types,
 };
 use puffkin_protocol::java::client::play::SuggestionProviders;
 
@@ -219,6 +220,20 @@ pub fn send_bedrock_commands_packet(
     server: &Arc<Server>,
     dispatcher: &CommandDispatcher,
 ) {
+    let packet = bedrock_commands_packet(player, server, dispatcher);
+    if let crate::net::ClientPlatform::Bedrock(bedrock_client) = player.client.as_ref()
+        && let Ok(data) = bedrock_client.serialize_packet(&packet)
+    {
+        bedrock_client.try_enqueue_packet(data);
+    }
+}
+
+/// The commands that a Bedrock player can use.
+pub fn bedrock_commands_packet(
+    player: &Arc<Player>,
+    server: &Arc<Server>,
+    dispatcher: &CommandDispatcher,
+) -> CAvailableCommands {
     let mut enum_values: Vec<String> = Vec::new();
     let mut enums: Vec<EnumData> = Vec::new();
     let mut commands: Vec<CommandData> = Vec::new();
@@ -296,7 +311,7 @@ pub fn send_bedrock_commands_packet(
         });
     }
 
-    let packet = CAvailableCommands {
+    CAvailableCommands {
         enum_values,
         chained_subcommand_values: Vec::new(),
         post_fixes: Vec::new(),
@@ -305,12 +320,6 @@ pub fn send_bedrock_commands_packet(
         commands,
         soft_enums: Vec::new(),
         constraints: Vec::new(),
-    };
-
-    if let crate::net::ClientPlatform::Bedrock(bedrock_client) = player.client.as_ref()
-        && let Ok(data) = bedrock_client.serialize_packet(&packet)
-    {
-        bedrock_client.try_enqueue_packet(data);
     }
 }
 
@@ -327,20 +336,26 @@ fn build_overloads_from_attached_nodes(
             parameter_data: Vec::new(),
         });
     }
-    collect_overloads_from_attached(tree, child_ids, &Vec::new(), &mut overloads, ctx);
+    let shorter = is_root_executable.then_some(0);
+    collect_overloads_from_attached(tree, child_ids, &[], shorter, &mut overloads, ctx);
     if overloads.is_empty() {
         overloads.push(OverloadData {
             is_chaining: false,
             parameter_data: Vec::new(),
         });
     }
+    // The server still runs what the client has no overload for.
+    overloads.truncate(MAX_COMMAND_OVERLOADS);
     overloads
 }
 
+/// `shorter` is the overload that ends before these nodes. The first of them that can end a
+/// command becomes an optional parameter of it, the others need overloads of their own.
 fn collect_overloads_from_attached(
     tree: &[&AttachedNode],
     child_ids: &[NodeId],
     current_params: &[ParamData],
+    mut shorter: Option<usize>,
     overloads: &mut Vec<OverloadData>,
     ctx: &mut BuilderContext,
 ) {
@@ -348,79 +363,61 @@ fn collect_overloads_from_attached(
         let idx = child_id.0.get() - 1;
         let Some(node) = tree.get(idx) else { continue };
 
-        match node {
-            AttachedNode::Literal(lit) => {
-                let name = lit.meta.literal.as_ref();
-                let enum_idx = ensure_command_enum(
-                    ctx.enums,
-                    ctx.enum_values,
-                    &format!("SubCommand_{name}"),
-                    &[name.to_string()],
-                );
-                let mut params = current_params.to_vec();
-                params.push(ParamData {
-                    name: name.to_string(),
-                    parse_symbol: arg_flags::ARG_FLAG_VALID
-                        | arg_flags::ARG_FLAG_ENUM
-                        | enum_idx as u32,
-                    is_optional: false,
-                    options: 0,
-                });
-                let grandchild_ids: Vec<NodeId> = node.children_ref().values().copied().collect();
-                if lit.owned.command.is_some() {
-                    overloads.push(OverloadData {
-                        is_chaining: false,
-                        parameter_data: params.clone(),
-                    });
-                }
-                collect_overloads_from_attached(tree, &grandchild_ids, &params, overloads, ctx);
-            }
-            AttachedNode::Command(cmd) => {
-                let name = cmd.meta.literal.as_ref();
-                let enum_idx = ensure_command_enum(
-                    ctx.enums,
-                    ctx.enum_values,
-                    &format!("SubCommand_{name}"),
-                    &[name.to_string()],
-                );
-                let mut params = current_params.to_vec();
-                params.push(ParamData {
-                    name: name.to_string(),
-                    parse_symbol: arg_flags::ARG_FLAG_VALID
-                        | arg_flags::ARG_FLAG_ENUM
-                        | enum_idx as u32,
-                    is_optional: false,
-                    options: 0,
-                });
-                let grandchild_ids: Vec<NodeId> = node.children_ref().values().copied().collect();
-                if cmd.owned.command.is_some() {
-                    overloads.push(OverloadData {
-                        is_chaining: false,
-                        parameter_data: params.clone(),
-                    });
-                }
-                collect_overloads_from_attached(tree, &grandchild_ids, &params, overloads, ctx);
-            }
-            AttachedNode::Argument(arg) => {
-                let parser = arg.meta.argument_type.client_side_parser();
-                let mut params = current_params.to_vec();
-                params.push(ParamData {
+        let (param, is_executable) = match node {
+            AttachedNode::Literal(lit) => (
+                literal_param(&lit.meta.literal, ctx),
+                lit.owned.command.is_some(),
+            ),
+            AttachedNode::Command(cmd) => (
+                literal_param(&cmd.meta.literal, ctx),
+                cmd.owned.command.is_some(),
+            ),
+            AttachedNode::Argument(arg) => (
+                ParamData {
                     name: arg.meta.name.to_string(),
-                    parse_symbol: bedrock_param_type(&parser),
+                    parse_symbol: bedrock_param_type(&arg.meta.argument_type.client_side_parser()),
                     is_optional: false,
                     options: 0,
+                },
+                arg.owned.command.is_some(),
+            ),
+            AttachedNode::Root(_) => continue,
+        };
+        let mut params = current_params.to_vec();
+        params.push(param.clone());
+
+        let overload = is_executable.then(|| {
+            if let Some(shorter) = shorter.take() {
+                overloads[shorter].parameter_data.push(ParamData {
+                    is_optional: true,
+                    ..param
                 });
-                let grandchild_ids: Vec<NodeId> = node.children_ref().values().copied().collect();
-                if arg.owned.command.is_some() {
-                    overloads.push(OverloadData {
-                        is_chaining: false,
-                        parameter_data: params.clone(),
-                    });
-                }
-                collect_overloads_from_attached(tree, &grandchild_ids, &params, overloads, ctx);
+                shorter
+            } else {
+                overloads.push(OverloadData {
+                    is_chaining: false,
+                    parameter_data: params.clone(),
+                });
+                overloads.len() - 1
             }
-            AttachedNode::Root(_) => {}
-        }
+        });
+        let grandchild_ids: Vec<NodeId> = node.children_ref().values().copied().collect();
+        collect_overloads_from_attached(tree, &grandchild_ids, &params, overload, overloads, ctx);
+    }
+}
+
+fn literal_param(name: &str, ctx: &mut BuilderContext) -> ParamData {
+    let enum_idx = ensure_command_enum(
+        ctx.enums,
+        ctx.enum_values,
+        &format!("SubCommand_{name}"),
+        &[name.to_string()],
+    );
+    ParamData {
+        name: name.to_string(),
+        parse_symbol: arg_flags::ARG_FLAG_VALID | arg_flags::ARG_FLAG_ENUM | enum_idx as u32,
+        is_optional: false,
+        options: 0,
     }
 }
 
@@ -511,10 +508,11 @@ mod tests {
     use puffkin_util::GameMode;
     use uuid::Uuid;
 
-    use super::{complete_command_name, send_c_commands_packet};
+    use super::{bedrock_commands_packet, complete_command_name, send_c_commands_packet};
     use crate::{
         command::{
-            argument_builder::{ArgumentBuilder, command},
+            argument_builder::{ArgumentBuilder, argument, command, literal},
+            argument_types::core::integer::IntegerArgumentType,
             context::command_context::CommandContext,
             node::{CommandExecutor, CommandExecutorResult, dispatcher::CommandDispatcher},
         },
@@ -695,6 +693,61 @@ mod tests {
         for world in server.worlds.load().iter() {
             world.level.shutdown().await;
         }
+        Ok(())
+    }
+
+    /// A client that gets more overloads of a command disconnects.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn bedrock_commands_have_optional_arguments_and_limited_overloads()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (_dir, server, player, _peer) = test_server_and_player().await?;
+
+        let number = |name| argument(name, IntegerArgumentType::any());
+        let mut dispatcher = CommandDispatcher::default();
+        dispatcher.register(
+            command("rule", "rule")
+                .then(
+                    literal("speed").executes(NoopExecutor).then(
+                        number("value")
+                            .executes(NoopExecutor)
+                            // Needs both arguments
+                            .then(number("from").then(number("to").executes(NoopExecutor))),
+                    ),
+                )
+                .executes(NoopExecutor),
+        );
+        let mut large = command("large", "large");
+        for index in 0..300 {
+            large = large.then(literal(format!("option{index}")).executes(NoopExecutor));
+        }
+        dispatcher.register(large);
+
+        let packet = bedrock_commands_packet(&player, &server, &dispatcher);
+        let overloads = |name| {
+            (packet.commands.iter())
+                .find(|command| command.name == name)
+                .map(|command| &command.overloads)
+        };
+        let rule: Vec<Vec<_>> = (overloads("rule").ok_or("No rule")?.iter())
+            .map(|overload| {
+                (overload.parameter_data.iter())
+                    .map(|param| (param.name.as_str(), param.is_optional))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            rule,
+            [
+                vec![("speed", true), ("value", true)],
+                vec![
+                    ("speed", false),
+                    ("value", false),
+                    ("from", false),
+                    ("to", false)
+                ],
+            ]
+        );
+        assert_eq!(overloads("large").ok_or("No large")?.len(), 250);
         Ok(())
     }
 

@@ -1,0 +1,138 @@
+meta:
+  version: PLCN_v3
+  update_url: null
+exported_at: '2026-12-28T00:00:00+00:00'
+name: Puffkin
+author: ModLabsCC
+uuid: 5e0c1c5c-2f5b-4b0e-9d0a-6b8f3f1f7a42
+description: 'Minecraft server written in Rust, for Java Edition and experimentally for Bedrock Edition.'
+tags:
+  - minecraft
+features:
+  - pid_limit
+docker_images:
+  'Java 25 (runs all plugins)': 'ghcr.io/pelican-eggs/yolks:java_25'
+  'Debian (no Java, smaller)': 'ghcr.io/pelican-eggs/yolks:debian'
+file_denylist: {  }
+startup_commands:
+  Default: ./puffkin
+config:
+  files:
+    puffkin.toml:
+      parser: toml
+      find:
+        networking.java.address: '0.0.0.0:{{server.allocations.default.port}}'
+        networking.java.max_players: '{{server.environment.MAX_PLAYERS}}'
+        networking.java.motd: '{{server.environment.MOTD}}'
+        networking.query.address: '0.0.0.0:{{server.allocations.default.port}}'
+        networking.bedrock.enabled: '{{server.environment.BEDROCK_ENABLED}}'
+        networking.bedrock.max_players: '{{server.environment.MAX_PLAYERS}}'
+        networking.bedrock.motd: '{{server.environment.MOTD}}'
+        networking.bedrock.nethernet.address: '0.0.0.0:{{server.environment.BEDROCK_PORT}}'
+  startup:
+    done: 'Server is now running. Connect using port: '
+  logs: {  }
+  stop: stop
+scripts:
+  installation:
+    script: |-
+      #!/bin/bash
+      # Installs the server to /mnt/server. Worlds, plugins and settings are kept on a reinstall.
+      set -euo pipefail
+
+      mkdir -p /mnt/server
+      cd /mnt/server
+
+      case "$(uname -m)" in
+          x86_64) asset=puffkin-X64-Linux.tar.gz ;;
+          *) echo "Puffkin has no build for $(uname -m)"; exit 1 ;;
+      esac
+
+      job=https://ci.flwc.cc/job/ModLabsPublic/job/puffkin/job/main
+      work=$(mktemp -d)
+      trap 'rm -rf "$work"' EXIT
+
+      if [ -n "${DOWNLOAD_URL:-}" ]; then
+          echo 'Downloading Puffkin from the download URL'
+          curl -fsSL --retry 3 -o "$work/$asset" "$DOWNLOAD_URL"
+      else
+          build=$(curl -fsSL --retry 3 "$job/lastSuccessfulBuild/buildNumber")
+          echo "Downloading build $build of Puffkin"
+          for file in "$asset" "$asset.sha256"; do
+              curl -fsSL --retry 3 -o "$work/$file" "$job/$build/artifact/target/jenkins/$file"
+          done
+          (cd "$work" && sha256sum --check "$asset.sha256")
+      fi
+      tar -xzf "$work/$asset" -C "$work" puffkin
+
+      # Next to the old file first, so that a failed copy leaves the old one in place.
+      install -m 755 "$work/puffkin" puffkin.new
+      mv -f puffkin.new puffkin
+
+      # Writes puffkin.toml, and fails here if the build does not run on this node.
+      ./puffkin --init-settings
+      echo 'Puffkin is installed'
+    container: 'ghcr.io/pelican-eggs/installers:debian'
+    entrypoint: bash
+variables:
+  -
+    name: 'Server list text'
+    description: 'Text below the server name in the server list.'
+    env_variable: MOTD
+    default_value: 'A Puffkin server'
+    user_viewable: true
+    user_editable: true
+    rules:
+      - required
+      - string
+      - 'max:256'
+    sort: 1
+  -
+    name: 'Player slots'
+    description: 'How many players can be online at the same time.'
+    env_variable: MAX_PLAYERS
+    default_value: '20'
+    user_viewable: true
+    user_editable: true
+    rules:
+      - required
+      - integer
+      - 'min:1'
+      - 'max:100000'
+    sort: 2
+  -
+    name: 'Bedrock Edition'
+    description: 'Lets Bedrock players join. Experimental. Needs a second port, see Bedrock port.'
+    env_variable: BEDROCK_ENABLED
+    default_value: 'false'
+    user_viewable: true
+    user_editable: true
+    rules:
+      - required
+      - 'in:true,false'
+    sort: 3
+  -
+    name: 'Bedrock port'
+    description: 'Has to be an additional allocation of this server.'
+    env_variable: BEDROCK_PORT
+    default_value: '19132'
+    user_viewable: true
+    user_editable: false
+    rules:
+      - required
+      - integer
+      - 'between:1024,65535'
+    sort: 4
+  -
+    name: 'Download URL'
+    description: |-
+      Address of another build (.tar.gz) to install instead of the newest one. The running server gets it
+      as an environment variable too, so don't put a password into it.
+    env_variable: DOWNLOAD_URL
+    default_value: ''
+    user_viewable: false
+    user_editable: false
+    rules:
+      - nullable
+      - url
+    sort: 5

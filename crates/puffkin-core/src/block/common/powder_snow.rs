@@ -30,7 +30,7 @@ pub fn can_entity_walk_on_powder_snow(entity: &dyn EntityBase) -> bool {
         equipment
             .equipment
             .get(&EquipmentSlot::FEET)
-            .is_some_and(|boots| boots.item == &Item::LEATHER_BOOTS)
+            .is_some_and(|boots| boots.item.works_like(&Item::LEATHER_BOOTS))
     })
 }
 

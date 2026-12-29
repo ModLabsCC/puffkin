@@ -91,6 +91,10 @@ macro_rules! impl_block_entity_for_chest {
                 true
             }
 
+            fn has_work(&self) -> bool {
+                self.viewers.has_changed()
+            }
+
             fn tick(&self, world: &Arc<$crate::world::World>) {
                 self.update_viewers(world);
             }
@@ -247,6 +251,14 @@ macro_rules! impl_inventory_for_chest {
                 items[slot].clone()
             }
 
+            fn all_stacks(&self, test: &mut dyn FnMut(&ItemStack) -> bool) -> bool {
+                self.items
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .iter()
+                    .all(test)
+            }
+
             fn remove_stack(&self, slot: usize) -> ItemStack {
                 let mut items = self
                     .items
@@ -298,6 +310,10 @@ macro_rules! impl_inventory_for_chest {
 
             fn mark_dirty(&self) {
                 self.changes.mark_changed();
+            }
+
+            fn change_count(&self) -> Option<u32> {
+                Some(self.changes.count())
             }
 
             fn as_any(&self) -> &dyn std::any::Any {

@@ -8,6 +8,7 @@ members = [
     "crates/puffkin-api-macros",
     "crates/puffkin-auth",
     "crates/puffkin-axiom",
+    "crates/puffkin-bedrock-skins",
     "crates/puffkin-blocks",
     "crates/puffkin-bukkit",
     "crates/puffkin-builtin-tests",
@@ -29,11 +30,13 @@ members = [
     "crates/puffkin-native-wit-macro",
     "crates/puffkin-plugin-api",
     "crates/puffkin-plugin-bindings",
+    "crates/puffkin-plugin-macros",
     "crates/puffkin-worldgen-api",
     "crates/puffkin-worldgen-math",
     "crates/puffkin-plugin-runtime",
     "crates/puffkin-profiler",
     "crates/puffkin-protocol",
+    "crates/puffkin-schematics",
     "crates/puffkin-test-support",
     "crates/puffkin-util",
     "crates/puffkin-wasm-host",
@@ -188,6 +191,10 @@ strip = false
 [profile.dev]
 debug = false
 
+# Tests and debug servers spend most of their time in its noise when they generate chunks.
+[profile.dev.package.puffkin-util]
+opt-level = 2
+
 [workspace.dependencies]
 tokio = { version = "1.54", default-features = false }
 syn = { version = "3.0", default-features = false, features = [
@@ -282,6 +289,7 @@ proc-macro2 = { version = "1.0", default-features = false, features = [
 puffkin-java-multiversion = { path = "crates/puffkin-java-multiversion", default-features = false }
 puffkin-auth = { path = "crates/puffkin-auth", default-features = false }
 puffkin-axiom = { path = "crates/puffkin-axiom", default-features = false }
+puffkin-bedrock-skins = { path = "crates/puffkin-bedrock-skins", default-features = false }
 puffkin-codecs = { path = "crates/puffkin-codecs", default-features = false }
 puffkin-blocks = { path = "crates/puffkin-blocks", default-features = false }
 puffkin-builtin-tests = { path = "crates/puffkin-builtin-tests", default-features = false }
@@ -303,8 +311,10 @@ puffkin-nbt = { path = "crates/puffkin-nbt", default-features = false }
 puffkin-native-wit = { path = "crates/puffkin-native-wit", default-features = false }
 puffkin-native-wit-macro = { path = "crates/puffkin-native-wit-macro", default-features = false }
 puffkin-plugin-bindings = { path = "crates/puffkin-plugin-bindings", default-features = false }
+puffkin-plugin-macros = { path = "crates/puffkin-plugin-macros", default-features = false }
 puffkin-plugin-runtime = { path = "crates/puffkin-plugin-runtime", default-features = false }
 puffkin-protocol = { path = "crates/puffkin-protocol", default-features = false }
+puffkin-schematics = { path = "crates/puffkin-schematics", default-features = false }
 puffkin-profiler = { path = "crates/puffkin-profiler", default-features = false }
 puffkin-test-support = { path = "crates/puffkin-test-support", default-features = false }
 puffkin-util = { path = "crates/puffkin-util", default-features = false }
@@ -361,6 +371,10 @@ toml-spanner = { version = "1.0.3", default-features = false, features = [
     "from-toml",
     "serde",
 ] }
+toml_edit = { version = "0.25", default-features = false, features = [
+    "parse",
+    "display",
+] }
 toml = { version = "1.2", default-features = false, features = [
     "parse",
     "display",
@@ -416,6 +430,7 @@ wasmtime-wasi-http = { version = "51.0.1", default-features = false, features = 
 
 # needed for interacting with wasmtime-wasi-http - keep in sync
 hyper = { version = "^1.13", default-features = false }
+hyper-util = { version = "0.1.22", default-features = false }
 axum = { version = "0.8.9", default-features = false, features = [
     "http1",
     "tokio",
@@ -462,5 +477,5 @@ rustls = { version = "0.23.49", default-features = false, features = [
     "logging",
 ] }
 zip = { version = "9.9", default-features = false, features = [
-    "deflate-flate2",
+    "deflate-flate2-zlib-rs",
 ] }

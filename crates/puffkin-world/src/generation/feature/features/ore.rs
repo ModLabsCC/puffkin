@@ -2,22 +2,68 @@ use core::f32;
 
 use puffkin_data::{BlockDirection, BlockState, BlockStateId};
 use puffkin_util::{
-    math::{lerp, position::BlockPos},
+    math::{floor_to_i32, lerp, position::BlockPos},
     random::{RandomGenerator, RandomImpl},
+    with_avx2,
 };
 
 use crate::generation::proto_chunk::{GenerationCache, ProtoChunk};
 use crate::{generation::rule::RuleTest, world::WorldPortalExt};
 
+#[derive(Debug)]
 pub struct OreFeature {
     pub size: i32,
     pub discard_chance_on_air_exposure: f32,
     pub targets: Vec<OreTarget>,
 }
 
+#[derive(Debug)]
 pub struct OreTarget {
     pub target: RuleTest,
     pub state: &'static BlockState,
+}
+
+/// How many columns [`widen_spans`] looks at together.
+const SPAN_LANES: usize = 4;
+
+with_avx2! {
+    /// Widens the spans of columns next to each other along z by the blocks whose center is
+    /// inside of a sphere. `remaining` is its squared radius without the distance along x, and
+    /// `center_y` is relative to the center of a block.
+    #[expect(
+        clippy::needless_bitwise_bool,
+        reason = "with lazy operators the compiler does one column after the other"
+    )]
+    fn widen_spans(
+        lows: &mut [f64],
+        highs: &mut [f64],
+        first_z: f64,
+        center_z: f64,
+        remaining: f64,
+        center_y: f64,
+        allowed_y: [f64; 2],
+    ) {
+        const OFFSETS: [f64; SPAN_LANES] = [0.0, 1.0, 2.0, 3.0];
+
+        let mut z = first_z;
+        let lows = lows.as_chunks_mut::<SPAN_LANES>().0;
+        let highs = highs.as_chunks_mut::<SPAN_LANES>().0;
+        for (lows, highs) in lows.iter_mut().zip(highs) {
+            for lane in 0..SPAN_LANES {
+                let dz = z + OFFSETS[lane] + 0.5 - center_z;
+                let remaining = remaining - dz * dz;
+                let half_span = remaining.sqrt();
+                let low = (center_y - half_span).floor() + 1.0;
+                let high = (center_y + half_span).ceil() - 1.0;
+                let low = if low > allowed_y[0] { low } else { allowed_y[0] };
+                let high = if high < allowed_y[1] { high } else { allowed_y[1] };
+                let is_inside = (remaining > 0.0) & (low <= high);
+                lows[lane] = if is_inside & (low < lows[lane]) { low } else { lows[lane] };
+                highs[lane] = if is_inside & (high > highs[lane]) { high } else { highs[lane] };
+            }
+            z += SPAN_LANES as f64;
+        }
+    }
 }
 
 impl OreFeature {
@@ -26,7 +72,7 @@ impl OreFeature {
         &self,
         chunk: &mut T,
         _block_registry: &dyn WorldPortalExt,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature, // This placed feature
         random: &mut RandomGenerator,
@@ -148,12 +194,14 @@ impl OreFeature {
             }
         }
 
-        let lowest_allowed_y = i32::from(chunk.bottom_y());
-        let highest_allowed_y = lowest_allowed_y + i32::from(chunk.height()) - 1;
+        let bottom_y = i32::from(chunk.bottom_y());
+        let allowed_y = [bottom_y, bottom_y + i32::from(chunk.height()) - 1].map(f64::from);
         let grid_max_x = x_start + size_xz - 1;
         let grid_max_z = z_start + size_xz - 1;
-        let columns = (size_xz * size_xz) as usize;
-        let mut spans = vec![(i32::MAX, i32::MIN); columns];
+        // `widen_spans` looks at a few columns more at the end of a row.
+        let row_len = size_xz as usize + SPAN_LANES - 1;
+        let mut lows = vec![f64::INFINITY; size_xz as usize * row_len];
+        let mut highs = vec![f64::NEG_INFINITY; size_xz as usize * row_len];
         let mut touched_min_x = size_xz;
         let mut touched_max_x = -1;
         let mut touched_min_z = size_xz;
@@ -168,38 +216,32 @@ impl OreFeature {
             let xx = data[i * STRIDE + X_INDEX];
             let yy = data[i * STRIDE + Y_INDEX];
             let zz = data[i * STRIDE + Z_INDEX];
-            let x_min = ((xx - r).floor() as i32).max(x_start);
-            let z_min = ((zz - r).floor() as i32).max(z_start);
-            let x_max = ((xx + r).floor() as i32).clamp(x_min, grid_max_x);
-            let z_max = ((zz + r).floor() as i32).clamp(z_min, grid_max_z);
+            let x_min = floor_to_i32(xx - r).max(x_start);
+            let z_min = floor_to_i32(zz - r).max(z_start);
+            let x_max = floor_to_i32(xx + r).clamp(x_min, grid_max_x);
+            let z_max = floor_to_i32(zz + r).clamp(z_min, grid_max_z);
             touched_min_x = touched_min_x.min(x_min - x_start);
             touched_max_x = touched_max_x.max(x_max - x_start);
             touched_min_z = touched_min_z.min(z_min - z_start);
             touched_max_z = touched_max_z.max(z_max - z_start);
 
+            let len = ((z_max - z_min) as usize + 1).next_multiple_of(SPAN_LANES);
             for x in x_min..=x_max {
                 let dx = f64::from(x) + 0.5 - xx;
-                let remaining_after_x = r_sq - dx * dx;
-                if remaining_after_x <= 0.0 {
+                let remaining = r_sq - dx * dx;
+                if remaining <= 0.0 {
                     continue;
                 }
-                let row_offset = (x - x_start) * size_xz - z_start;
-                for z in z_min..=z_max {
-                    let dz = f64::from(z) + 0.5 - zz;
-                    let remaining = remaining_after_x - dz * dz;
-                    if remaining <= 0.0 {
-                        continue;
-                    }
-                    let half_span = remaining.sqrt();
-                    let y_low = ((yy - 0.5 - half_span).floor() as i32 + 1).max(lowest_allowed_y);
-                    let y_high = ((yy - 0.5 + half_span).ceil() as i32 - 1).min(highest_allowed_y);
-                    if y_low <= y_high {
-                        let index = (row_offset + z) as usize;
-                        let (y_min, y_max) = &mut spans[index];
-                        *y_min = (*y_min).min(y_low);
-                        *y_max = (*y_max).max(y_high);
-                    }
-                }
+                let start = (x - x_start) as usize * row_len + (z_min - z_start) as usize;
+                widen_spans(
+                    &mut lows[start..start + len],
+                    &mut highs[start..start + len],
+                    f64::from(z_min),
+                    zz,
+                    remaining,
+                    yy - 0.5,
+                    allowed_y,
+                );
             }
         }
 
@@ -211,12 +253,14 @@ impl OreFeature {
         let mut placed = 0;
         for grid_x in touched_min_x..=touched_max_x {
             let x = x_start + grid_x;
-            let row_offset = grid_x * size_xz;
+            let row = grid_x as usize * row_len;
             for grid_z in touched_min_z..=touched_max_z {
-                let index = (row_offset + grid_z) as usize;
-                let (y_min, y_max) = spans[index];
+                let index = row + grid_z as usize;
+                if lows[index] > highs[index] {
+                    continue;
+                }
                 let z = z_start + grid_z;
-                for y in y_min..=y_max {
+                for y in lows[index] as i32..=highs[index] as i32 {
                     let ore_pos = BlockPos::new(x, y, z);
                     let block_state = GenerationCache::get_block_state(chunk, &ore_pos.0);
                     let target = match last_match {

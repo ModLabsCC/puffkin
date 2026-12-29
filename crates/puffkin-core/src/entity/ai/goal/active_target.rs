@@ -1,4 +1,4 @@
-use super::{Controls, Goal, to_goal_ticks};
+use super::{Controls, Goal, GoalReach, IdleReach, to_goal_ticks, watched};
 
 use crate::entity::ageable::AgeableMob;
 use crate::entity::ai::behavior::hunting::TargetPredicateFn;
@@ -252,9 +252,28 @@ impl ActiveTargetGoal {
 
         self.target = found.as_ref().map(Arc::downgrade);
     }
+
+    /// The conditions and filters only look at the mob and the candidate.
+    fn search_reach(&self) -> GoalReach {
+        GoalReach {
+            hunts: vec![(self.track_target_goal.follow_range_scale, self.target_type)],
+            ..GoalReach::default()
+        }
+    }
 }
 
 impl Goal for ActiveTargetGoal {
+    fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        Some(GoalReach {
+            watched: watched(self.target.as_ref()),
+            ..self.search_reach()
+        })
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::always(self.search_reach()))
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         if self.gate.is_some_and(|gate| !gate(mob)) {
             return false;

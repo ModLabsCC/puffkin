@@ -5,6 +5,7 @@ use std::sync::{Arc, PoisonError};
 use puffkin_core::{
     entity::{
         EntityBase,
+        placement::{hanging_yaw, set_placement, turn_hanging},
         r#type::{load_entity_from_nbt, self_and_passengers},
     },
     plugin::player::player_teleport::TeleportCause,
@@ -27,7 +28,7 @@ use uuid::Uuid;
 
 use crate::{
     context::Context,
-    entity_data::{hanging_yaw, merge_from, sanitize, set_placement, turn_hanging},
+    entity_data::{merge_from, sanitize},
     permission::Permission,
     protocol::ClientVersion,
     rules::{Rules, entity_type},

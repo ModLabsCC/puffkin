@@ -367,6 +367,7 @@ mod tests {
         },
         server::play::SlotActionType,
     };
+    use puffkin_util::published_mutex::PublishedMutex;
     use std::sync::Mutex;
 
     struct DummyCrafterDelegate {
@@ -459,7 +460,7 @@ mod tests {
     #[test]
     fn crafter_menu_updates_noninteractive_preview_and_skips_disabled_slots() {
         let player_inventory = Arc::new(PlayerInventory::new(
-            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::new(PublishedMutex::new(EntityEquipment::new())),
             Arc::new(rustc_hash::FxHashMap::default()),
         ));
         let player = DummyPlayer {

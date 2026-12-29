@@ -7,10 +7,11 @@ use puffkin_util::{
 
 use crate::generation::proto_chunk::GenerationCache;
 use crate::world::WorldPortalExt;
-use puffkin_data::BlockDirection;
+use puffkin_data::{BlockDirection, loaded_tags::HolderSet};
 
 use super::vegetation_patch::VegetationPatchFeature;
 
+#[derive(Debug)]
 pub struct WaterloggedVegetationPatchFeature {
     pub base: VegetationPatchFeature,
 }
@@ -21,7 +22,7 @@ impl WaterloggedVegetationPatchFeature {
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        min_y: i8,
+        min_y: i16,
         height: u16,
         feature_name: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,
@@ -67,7 +68,7 @@ impl WaterloggedVegetationPatchFeature {
         block_registry: &dyn WorldPortalExt,
         random: &mut RandomGenerator,
         origin: BlockPos,
-        replaceable: &crate::generation::block_predicate::BlockPredicate,
+        replaceable: &HolderSet,
         x_radius: i32,
         z_radius: i32,
     ) -> JavaBlockPosHashSet {
@@ -99,7 +100,7 @@ impl WaterloggedVegetationPatchFeature {
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        min_y: i8,
+        min_y: i16,
         height: u16,
         feature_name: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,

@@ -25,7 +25,7 @@ use puffkin_util::math::vector3::Vector3;
 
 pub fn record_item_use(player: &Player, item: &Item) {
     // Rods and filled maps award the statistic only after a successful cast or banner use.
-    if item.id != Item::FISHING_ROD.id && !item.has_tag(&tag::Item::MINECRAFT_CLONABLE_MAPS) {
+    if !item.works_like(&Item::FISHING_ROD) && !item.has_tag(&tag::Item::MINECRAFT_CLONABLE_MAPS) {
         player.increment_stat(
             puffkin_data::statistic::StatisticCategory::Used,
             i32::from(item.id),

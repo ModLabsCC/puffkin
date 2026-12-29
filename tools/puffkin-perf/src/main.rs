@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use puffkin_util::math::vector3::Vector3;
 use serde::Serialize;
 
 use crate::compare::{Comparison, MIN_PAIRS, Verdict};
@@ -72,9 +73,24 @@ struct Shared {
     /// Console command to run before the bots join. Can be given more than once.
     #[arg(long = "command")]
     commands: Vec<String>,
+    /// Schematic for the `farm` workload. Can be given more than once.
+    #[arg(long = "schematic", required_if_eq("workload", "farm"))]
+    schematics: Vec<PathBuf>,
+    /// Lever or button of the farms to use, as x,y,z from their lowest corner. Can be given more
+    /// than once.
+    #[arg(long = "switch", value_parser = parse_position)]
+    switches: Vec<Vector3<i32>>,
     /// Folder for results.json, the reports and the server logs.
     #[arg(long, default_value = "target/puffkin-perf")]
     out: PathBuf,
+}
+
+fn parse_position(text: &str) -> Result<Vector3<i32>, String> {
+    let numbers: Result<Vec<i32>, _> = text.split(',').map(str::parse).collect();
+    match numbers.as_deref() {
+        Ok([x, y, z]) => Ok(Vector3::new(*x, *y, *z)),
+        _ => Err("expected three numbers like 5,10,18".to_owned()),
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -112,6 +128,8 @@ impl Shared {
             view_distance: self.view_distance,
             config,
             commands: self.commands.clone(),
+            schematics: self.schematics.clone(),
+            switches: self.switches.clone(),
             mode: capture.command_word(),
         })
     }

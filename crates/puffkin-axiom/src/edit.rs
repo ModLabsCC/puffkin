@@ -273,8 +273,7 @@ impl SetBiomes {
         let palette = (0..reader.get_u8()?)
             .map(|_| {
                 let name = reader.get_str_bounded(MAX_NAME_LENGTH)?;
-                let name = name.strip_prefix("minecraft:").unwrap_or(&name);
-                Ok(Biome::from_name(name).map(|biome| biome.id))
+                Ok(Biome::from_name(&name).map(|biome| biome.id))
             })
             .collect::<Result<_, ReadingError>>()?;
         let default = reader.get_u8()?;

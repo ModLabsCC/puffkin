@@ -26,6 +26,7 @@ use puffkin_core::{
 use puffkin_plugin_bindings as bindings;
 use puffkin_plugin_bindings::PluginPre;
 pub use puffkin_plugin_bindings::puffkin;
+use puffkin_util::published_mutex::{Publish, PublishedMutex, PublishingGuard};
 
 use tokio::runtime::Handle;
 use wasmtime::component::{Accessor, HasSelf, InstancePre, Linker, Resource};
@@ -241,10 +242,13 @@ impl WasmPluginLoader {
                 .await
                 .map_err(|error| LoaderError::WasmInitializationError(Box::new(error)))?;
 
+            let data = HashedPluginData::new(bytes, Box::new(()))
+                .with_data_pack(plugin::data_pack(bytes).map(<[u8]>::to_vec));
+
             Ok((
                 Arc::new(WasmPluginHandle(plugin)) as Arc<dyn CorePlugin>,
                 metadata,
-                Box::new(HashedPluginData::new(bytes, Box::new(()))) as Box<dyn Any + Send + Sync>,
+                Box::new(data) as Box<dyn Any + Send + Sync>,
             ))
         })
     }
@@ -743,13 +747,34 @@ impl RequireServer for PluginHostState {
 ///
 /// Returns the guard even after a panic has poisoned the mutex
 /// The protected data is left as the panicking thread left it, with no validation or repair
-pub(crate) trait LockIgnorePoison<T: ?Sized> {
+pub(crate) trait LockIgnorePoison {
+    type Guard<'a>
+    where
+        Self: 'a;
+
     /// Locks the mutex, taking the guard out of the poison error if it was poisoned.
-    fn lock_ignore_poison(&self) -> std::sync::MutexGuard<'_, T>;
+    fn lock_ignore_poison(&self) -> Self::Guard<'_>;
 }
 
-impl<T: ?Sized> LockIgnorePoison<T> for std::sync::Mutex<T> {
-    fn lock_ignore_poison(&self) -> std::sync::MutexGuard<'_, T> {
+impl<T: ?Sized> LockIgnorePoison for std::sync::Mutex<T> {
+    type Guard<'a>
+        = std::sync::MutexGuard<'a, T>
+    where
+        Self: 'a;
+
+    fn lock_ignore_poison(&self) -> Self::Guard<'_> {
+        self.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl<T: Publish> LockIgnorePoison for PublishedMutex<T> {
+    type Guard<'a>
+        = PublishingGuard<'a, T>
+    where
+        Self: 'a;
+
+    fn lock_ignore_poison(&self) -> Self::Guard<'_> {
         self.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -781,6 +806,7 @@ mod resource_with {
     use super::puffkin::plugin;
     use crate::{
         args::ConsumedArgsResource,
+        events::SharedEvent,
         state::{
             ChunkBuffer, FromResource, InventoryProvider, ScoreboardProvider, WasmCommand,
             WasmCommandNode,
@@ -789,7 +815,7 @@ mod resource_with {
     use puffkin_core::{
         command::CommandSender,
         entity::{EntityBase, player::Player},
-        plugin::{Context, QueuedEvent, api::gui::PluginGui},
+        plugin::{Context, api::gui::PluginGui},
         server::{RecipeManager, Server},
         world::World,
     };
@@ -859,7 +885,7 @@ mod resource_with {
         type Internal = Arc<RecipeManager>;
     }
     impl FromResource for plugin::enchantments::EnchantmentManager {
-        type Internal = Arc<puffkin_core::server::enchantment::EnchantmentManager>;
+        type Internal = Arc<Server>;
     }
     impl FromResource for plugin::server::OpManager {
         type Internal = Arc<Server>;
@@ -1077,7 +1103,7 @@ mod resource_with {
     }
 
     impl FromResource for plugin::event::Event {
-        type Internal = Option<QueuedEvent>;
+        type Internal = SharedEvent;
     }
 }
 

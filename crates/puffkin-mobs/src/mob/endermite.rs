@@ -1,15 +1,14 @@
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Weak};
 
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_data::BlockState;
 use puffkin_data::entity::EntityType;
 use puffkin_data::sound::Sound;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 
-use crate::ai::goal::{
-    climb_on_top_of_powder_snow::ClimbOnTopOfPowderSnowGoal, melee_attack::MeleeAttackGoal,
-};
+use crate::ai::goal::climb_on_top_of_powder_snow::ClimbOnTopOfPowderSnowGoal;
 use puffkin_core::entity::ai::behavior::hunting::{self, Hunt};
 use puffkin_core::entity::ai::goal::revenge::RevengeGoal;
 use puffkin_core::entity::ai::target_match::TargetMatch;
@@ -66,6 +65,10 @@ impl EndermiteEntity {
 }
 
 impl Mob for EndermiteEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn mob_play_step_sound(&self, _pos: &BlockPos, _state: &BlockState) {
         self.play_entity_sound(Sound::EntityEndermiteStep, 0.15, 1.0);
     }

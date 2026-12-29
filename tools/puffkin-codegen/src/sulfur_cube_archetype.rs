@@ -214,7 +214,7 @@ pub fn build() -> TokenStream {
 
         use crate::attributes::Attributes;
         use crate::damage::DamageType;
-        use crate::enchantment::{EnchantmentEntityEffect, LevelBasedValue, ReplaceDiskPredicate};
+        use crate::enchantment::{EnchantmentEntityEffect, LevelBasedValue, EffectBlockPredicate};
         use crate::data_component_impl::Operation;
         use crate::sound::Sound;
         use crate::tag::Tag;

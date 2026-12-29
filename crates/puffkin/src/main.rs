@@ -42,6 +42,8 @@ mod former_names;
 mod game_test_server;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod idle_trim;
+mod licenses;
+mod watchdog;
 
 #[global_allocator]
 static ALLOCATOR: puffkin_profiler::alloc::ProfilingAllocator =
@@ -57,11 +59,17 @@ fn warn_unknown_startup_arg(arg: &str) {
     eprintln!("Warning: ignoring unknown startup argument {arg:?}");
 }
 
+fn main() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    idle_trim::limit_heaps();
+    run();
+}
+
 // WARNING: All rayon calls from the tokio runtime must be non-blocking! This includes things
 // like `par_iter`. These should be spawned in the the rayon pool and then passed to the tokio
 // runtime with a channel! See `Level::fetch_chunks` as an example!
 #[tokio::main]
-async fn main() {
+async fn run() {
     #[cfg(target_os = "linux")]
     if !puffkin_core::hot_restart::init() {
         return;
@@ -78,6 +86,11 @@ async fn main() {
     }
 
     match command {
+        StartupCommand::Licenses => {
+            if let Err(error) = licenses::print() {
+                clap::Error::raw(clap::error::ErrorKind::Io, format!("{error}\n")).exit();
+            }
+        }
         StartupCommand::DedicatedServer(options) => dedicated_server::run(options).await,
         StartupCommand::GameTestServer(options) => {
             if let Err(error) = game_test_server::run(options).await {

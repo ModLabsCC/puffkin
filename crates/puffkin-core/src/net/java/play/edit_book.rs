@@ -21,7 +21,7 @@ impl JavaClient {
         }
 
         let held_stack = player.inventory().held_item();
-        if held_stack.item.id != Item::WRITABLE_BOOK.id {
+        if !held_stack.item.works_like(&Item::WRITABLE_BOOK) {
             return;
         }
 

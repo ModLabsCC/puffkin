@@ -72,19 +72,19 @@ impl ItemMetadata for MilkBucketItem {
 }
 
 const fn get_mob_for_bucket(item: &Item) -> Option<(&'static EntityType, Sound)> {
-    if item.id == Item::AXOLOTL_BUCKET.id {
+    if item.works_like(&Item::AXOLOTL_BUCKET) {
         Some((&EntityType::AXOLOTL, Sound::ItemBucketEmptyAxolotl))
-    } else if item.id == Item::COD_BUCKET.id {
+    } else if item.works_like(&Item::COD_BUCKET) {
         Some((&EntityType::COD, Sound::ItemBucketEmptyFish))
-    } else if item.id == Item::SALMON_BUCKET.id {
+    } else if item.works_like(&Item::SALMON_BUCKET) {
         Some((&EntityType::SALMON, Sound::ItemBucketEmptyFish))
-    } else if item.id == Item::TROPICAL_FISH_BUCKET.id {
+    } else if item.works_like(&Item::TROPICAL_FISH_BUCKET) {
         Some((&EntityType::TROPICAL_FISH, Sound::ItemBucketEmptyFish))
-    } else if item.id == Item::PUFFERFISH_BUCKET.id {
+    } else if item.works_like(&Item::PUFFERFISH_BUCKET) {
         Some((&EntityType::PUFFERFISH, Sound::ItemBucketEmptyFish))
-    } else if item.id == Item::TADPOLE_BUCKET.id {
+    } else if item.works_like(&Item::TADPOLE_BUCKET) {
         Some((&EntityType::TADPOLE, Sound::ItemBucketEmptyTadpole))
-    } else if item.id == Item::SULFUR_CUBE_BUCKET.id {
+    } else if item.works_like(&Item::SULFUR_CUBE_BUCKET) {
         Some((&EntityType::SULFUR_CUBE, Sound::ItemBucketEmptySulfurCube))
     } else {
         None
@@ -94,9 +94,9 @@ const fn get_mob_for_bucket(item: &Item) -> Option<(&'static EntityType, Sound)>
 const fn get_empty_sound(item: &Item) -> Sound {
     if let Some((_, sound)) = get_mob_for_bucket(item) {
         sound
-    } else if item.id == Item::LAVA_BUCKET.id {
+    } else if item.works_like(&Item::LAVA_BUCKET) {
         Sound::ItemBucketEmptyLava
-    } else if item.id == Item::POWDER_SNOW_BUCKET.id {
+    } else if item.works_like(&Item::POWDER_SNOW_BUCKET) {
         Sound::ItemBucketEmptyPowderSnow
     } else {
         Sound::ItemBucketEmpty
@@ -104,9 +104,9 @@ const fn get_empty_sound(item: &Item) -> Sound {
 }
 
 const fn get_fill_sound(item: &Item) -> Sound {
-    if item.id == Item::LAVA_BUCKET.id {
+    if item.works_like(&Item::LAVA_BUCKET) {
         Sound::ItemBucketFillLava
-    } else if item.id == Item::POWDER_SNOW_BUCKET.id {
+    } else if item.works_like(&Item::POWDER_SNOW_BUCKET) {
         Sound::ItemBucketFillPowderSnow
     } else {
         Sound::ItemBucketFill
@@ -364,7 +364,7 @@ pub fn try_pickup_fluid_at(world: &Arc<World>, block_pos: BlockPos) -> Option<&'
 
 /// `BucketItem.content`; mob buckets hold water except the sulfur cube.
 const fn bucket_content(item: &Item) -> &'static Fluid {
-    match item.id {
+    match item.base().id {
         id if id == Item::LAVA_BUCKET.id => &Fluid::LAVA,
         id if id == Item::SULFUR_CUBE_BUCKET.id => &Fluid::EMPTY,
         id if id == Item::WATER_BUCKET.id => &Fluid::WATER,
@@ -489,11 +489,11 @@ pub fn try_place_liquid(
     is_sneaking: bool,
     player: Option<&Player>,
 ) -> Option<BlockPos> {
-    if item.id == Item::SULFUR_CUBE_BUCKET.id {
+    if item.works_like(&Item::SULFUR_CUBE_BUCKET) {
         let place_pos = pos.offset(direction.to_offset());
         return allow_player_bucket_empty(world, player, place_pos, item).then_some(place_pos);
     }
-    if item.id == Item::POWDER_SNOW_BUCKET.id {
+    if item.works_like(&Item::POWDER_SNOW_BUCKET) {
         return try_place_powder_snow(world, item, pos, direction, player);
     }
 
@@ -537,7 +537,7 @@ pub fn try_place_liquid(
     }
     world.set_block_state(
         &place_pos,
-        if item.id == Item::LAVA_BUCKET.id {
+        if item.works_like(&Item::LAVA_BUCKET) {
             Block::LAVA.default_state.id
         } else {
             Block::WATER.default_state.id
@@ -555,13 +555,13 @@ fn finish_empty_filled_bucket(
 ) {
     let item = bucket_stack.item;
     let evaporated = bucket_evaporates(item, world, &place_pos);
-    if item.id == Item::SULFUR_CUBE_BUCKET.id {
+    if item.works_like(&Item::SULFUR_CUBE_BUCKET) {
         world.play_sound(
             get_empty_sound(item),
             SoundCategory::Neutral,
             &place_pos.to_f64(),
         );
-    } else if item.id != Item::POWDER_SNOW_BUCKET.id && !evaporated {
+    } else if !item.works_like(&Item::POWDER_SNOW_BUCKET) && !evaporated {
         let sound_category = if get_mob_for_bucket(item).is_some() {
             SoundCategory::Neutral
         } else {
@@ -826,7 +826,7 @@ impl ItemBehaviour for FilledBucketItem {
         {
             return false;
         }
-        if item.item.id == Item::WATER_BUCKET.id {
+        if item.item.works_like(&Item::WATER_BUCKET) {
             let entity_type = entity.get_entity().entity_type;
             let result_item = (entity_type == &EntityType::AXOLOTL)
                 .then_some((&Item::AXOLOTL_BUCKET, Sound::ItemBucketFillAxolotl));

@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU64, Ordering};
 pub use crate::entity::projectile::ProjectileHit;
 use crate::entity::projectile::abstract_arrow::{self, AbstractArrow, ArrowFlight};
 use crate::entity::projectile_deflection::{ProjectileDeflection, deflect};
+use crate::world::loot::LootContextParameters;
 use crate::{
     entity::{Entity, EntityBase, living::LivingEntity, player::Player},
     server::Server,
@@ -174,7 +175,11 @@ impl ArrowEntity {
         let arrow = Self::new_shot(entity, shooter, item_stack, pickup);
         if !weapon.is_empty() {
             let clean_weapon = weapon.copy_with_count(1);
-            let pierce = EnchantmentHelper::process_projectile_piercing(&clean_weapon, 0);
+            let world = shooter.world.load();
+            let params = LootContextParameters::for_item(&world, item_stack);
+            let pierce = EnchantmentHelper::modify_value(&clean_weapon, 0.0, &params, |effects| {
+                effects.projectile_piercing
+            }) as u8;
             if pierce > 0 {
                 arrow.set_pierce_level(pierce);
             }
@@ -213,7 +218,7 @@ impl ArrowEntity {
 
     #[must_use]
     pub const fn entity_type_for_item(item: &'static Item) -> &'static EntityType {
-        if item.id == Item::SPECTRAL_ARROW.id {
+        if item.works_like(&Item::SPECTRAL_ARROW) {
             &EntityType::SPECTRAL_ARROW
         } else {
             &EntityType::ARROW
@@ -883,8 +888,24 @@ impl ArrowEntity {
         let pow = f64::from(velocity.length() as f32);
         let mut arrow_damage = self.get_base_damage();
         let weapon = self.get_weapon_item();
+        let owner = self.owner.get(&world);
+        // An ownerless arrow is its own cause.
+        let cause: &dyn EntityBase = owner.as_deref().unwrap_or(self);
+        let params = LootContextParameters::for_damage(
+            &world,
+            target.as_ref(),
+            DamageType::ARROW,
+            Some(self),
+            Some(cause),
+        );
         if let Some(weapon) = weapon.as_ref() {
-            arrow_damage = EnchantmentHelper::modify_damage(weapon, arrow_damage);
+            let damage = arrow_damage as f32;
+            arrow_damage = f64::from(EnchantmentHelper::modify_value(
+                weapon,
+                damage,
+                &params,
+                |effects| effects.damage,
+            ));
         }
         let mut damage = (pow * arrow_damage).clamp(0.0, f64::from(i32::MAX)).ceil() as i32;
 
@@ -900,7 +921,6 @@ impl ArrowEntity {
             damage = damage.saturating_add(bonus);
         }
 
-        let owner = self.owner.get(&world);
         if let Some(living_owner) = owner.as_deref().and_then(EntityBase::get_living_entity) {
             living_owner.set_last_hurt_mob(target.as_ref());
         }
@@ -923,8 +943,7 @@ impl ArrowEntity {
             DamageType::ARROW,
             Some(hit_pos),
             Some(self),
-            // An ownerless arrow is its own cause.
-            Some(owner.as_deref().unwrap_or(self)),
+            Some(cause),
         );
 
         if hurt {
@@ -932,11 +951,11 @@ impl ArrowEntity {
                 if pierce == 0 {
                     living.set_arrow_count(living.get_arrow_count() + 1);
                 }
-                self.do_knockback(target.as_ref(), living);
+                self.do_knockback(target.as_ref(), living, weapon.as_ref(), &params);
                 EnchantmentHelper::on_post_attack_with_item_source(
                     target.as_ref(),
                     weapon.as_ref(),
-                    Some(owner.as_deref().unwrap_or(self)),
+                    Some(cause),
                     Some(self),
                     DamageType::ARROW,
                 );
@@ -993,9 +1012,15 @@ impl ArrowEntity {
     }
 
     /// Knockback from the firing weapon (e.g. Punch), reduced by target knockback resistance.
-    fn do_knockback(&self, target: &dyn EntityBase, living: &LivingEntity) {
-        let knockback = f64::from(self.get_weapon_item().map_or(0.0, |weapon| {
-            EnchantmentHelper::modify_knockback(&weapon, 0.0)
+    fn do_knockback(
+        &self,
+        target: &dyn EntityBase,
+        living: &LivingEntity,
+        weapon: Option<&ItemStack>,
+        params: &LootContextParameters<'_>,
+    ) {
+        let knockback = f64::from(weapon.map_or(0.0, |weapon| {
+            EnchantmentHelper::modify_value(weapon, 0.0, params, |effects| effects.knockback)
         }));
         if knockback <= 0.0 {
             return;

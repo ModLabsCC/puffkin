@@ -69,6 +69,21 @@ fn needs_relighting(chunk: &crate::chunk::ChunkData, config: LightingEngineConfi
     !has_complex_light
 }
 
+fn log_unreadable(pos: ChunkPos, error: &dyn std::error::Error) {
+    error!("Failed to load chunk {pos:?} from disk; leaving the stored chunk untouched: {error}");
+}
+
+fn fit_to_world(
+    mut chunk: Arc<crate::chunk::ChunkData>,
+    level: &Level,
+) -> Result<Arc<crate::chunk::ChunkData>, ChunkParsingError> {
+    // Nothing else has a chunk that was just loaded.
+    if let Some(chunk) = Arc::get_mut(&mut chunk) {
+        chunk.fit_to(level.world_gen.load().dimension())?;
+    }
+    Ok(chunk)
+}
+
 fn load_proto_chunk(chunk: &crate::chunk::ChunkData, level: &Level) -> ProtoChunk {
     ProtoChunk::from_chunk_data(chunk, &level.world_gen.load())
 }
@@ -189,12 +204,18 @@ pub async fn io_read_work(
                 Loaded(chunk) => {
                     let pos = ChunkPos::new(chunk.x, chunk.z);
                     let level = level.clone();
-                    let result = run_cpu(move || process_loaded_chunk(chunk, &level)).await;
+                    let result = run_cpu(move || {
+                        fit_to_world(chunk, &level).map_or_else(
+                            |err| {
+                                log_unreadable(pos, &err);
+                                (empty_proto_chunk(pos, &level), true)
+                            },
+                            |chunk| (process_loaded_chunk(chunk, &level), false),
+                        )
+                    })
+                    .await;
                     let received = match result {
-                        Ok(processed) => RecvChunk::IO {
-                            chunk: processed,
-                            read_failed: false,
-                        },
+                        Ok((chunk, read_failed)) => RecvChunk::IO { chunk, read_failed },
                         Err(err) => RecvChunk::GenerationFailure {
                             pos,
                             stage: StagedChunkEnum::Empty,
@@ -245,9 +266,7 @@ pub async fn io_read_work(
                     }
                 }
                 LoadedData::Error((pos, err)) => {
-                    error!(
-                        "Failed to load chunk {pos:?} from disk; leaving the stored chunk untouched: {err}"
-                    );
+                    log_unreadable(pos, &err);
                     if send
                         .send((
                             pos,
@@ -475,7 +494,7 @@ mod tests {
             .heightmap
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            crate::chunk::ChunkHeightmaps::default();
+            crate::chunk::ChunkHeightmaps::new(chunk.section.height());
         chunk
     }
 

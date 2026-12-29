@@ -1,7 +1,7 @@
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Weak};
 
-use super::{Controls, Goal, GoalReach, to_goal_ticks};
+use super::{Controls, Goal, GoalReach, IdleReach, MobState, to_goal_ticks};
 use crate::entity::ai::target_match::{SearchArea, TargetMatch};
 use crate::entity::{EntityBase, ai::pathfinder::NavigatorGoal, mob::Mob};
 
@@ -46,14 +46,24 @@ impl FollowParentGoal {
     }
 }
 
+fn is_child(mob: &dyn Mob) -> bool {
+    mob.get_entity().age.load(Relaxed) < 0
+}
+
 impl Goal for FollowParentGoal {
     fn tick_reach(&self, mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
-        let baby = mob.get_mob_entity().living_entity.entity.age.load(Relaxed) < 0;
         Some(GoalReach {
             // Adults bail out before searching.
-            entities: if baby { SEARCH_RADIUS } else { 0.0 },
-            speed: if baby { self.speed } else { 0.0 },
-            links: self
+            searches: if is_child(mob) {
+                vec![(
+                    SEARCH_RADIUS,
+                    TargetMatch::Type(mob.get_entity().entity_type),
+                )]
+            } else {
+                Vec::new()
+            },
+            speed: if is_child(mob) { self.speed } else { 0.0 },
+            watched: self
                 .parent
                 .as_ref()
                 .and_then(Weak::upgrade)
@@ -64,9 +74,17 @@ impl Goal for FollowParentGoal {
         })
     }
 
+    fn idle_reach(&self) -> Option<IdleReach> {
+        // Adults bail out before searching.
+        Some(IdleReach::unless(is_child, GoalReach::default()))
+    }
+
+    fn start_condition(&self) -> Option<MobState> {
+        Some(is_child)
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
-        let age = mob.get_mob_entity().living_entity.entity.age.load(Relaxed);
-        if age >= 0 {
+        if !is_child(mob) {
             return false;
         }
         self.parent = Self::find_parent(mob).as_ref().map(Arc::downgrade);
@@ -74,8 +92,7 @@ impl Goal for FollowParentGoal {
     }
 
     fn should_continue(&mut self, mob: &dyn Mob) -> bool {
-        let age = mob.get_mob_entity().living_entity.entity.age.load(Relaxed);
-        if age >= 0 {
+        if !is_child(mob) {
             return false;
         }
         let Some(parent) = self.parent.as_ref().and_then(Weak::upgrade) else {

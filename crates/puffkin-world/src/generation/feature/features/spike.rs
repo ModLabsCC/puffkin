@@ -8,6 +8,7 @@ use crate::generation::block_predicate::BlockPredicate;
 use crate::generation::proto_chunk::GenerationCache;
 use crate::world::WorldPortalExt;
 
+#[derive(Debug)]
 pub struct SpikeFeature {
     pub state: &'static BlockState,
     pub can_place_on: BlockPredicate,

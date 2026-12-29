@@ -1,8 +1,11 @@
+use std::borrow::Cow;
 use std::io::{Error, ErrorKind, Read, Write};
 use std::num::NonZero;
 
+use puffkin_data::data_component::DataComponent;
 use puffkin_data::data_component_impl::{
-    CustomNameImpl, EnchantmentsImpl, LoreImpl, PotionContentsImpl, StoredEnchantmentsImpl,
+    CustomNameImpl, DyedColorImpl, EnchantmentGlintOverrideImpl, EnchantmentsImpl, ItemNameImpl,
+    LoreImpl, PotionContentsImpl, StoredEnchantmentsImpl, TrimImpl, get,
 };
 use puffkin_data::item::{BedrockItem, Item, JavaToBedrockItemMapping};
 use puffkin_data::item_stack::ItemStack;
@@ -300,38 +303,75 @@ pub fn bedrock_enchantment_id(name: &str) -> Option<i16> {
         .map(|id| id as i16)
 }
 
-/// Converts the item's name, lore and enchantments to Bedrock item NBT.
+const OPAQUE: i32 = 0xFF << 24;
+/// The client writes names of stacks in italics, which Java only does for custom names.
+const NAME_PREFIX: &str = "§r";
+
+/// The name of an item that isn't the one of its base, which the client uses otherwise.
+fn own_item_name(stack: &ItemStack) -> Option<&ItemNameImpl> {
+    let name = stack.get_data_component::<ItemNameImpl>()?;
+    let mut base = stack.item.base().components.iter();
+    let (_, base_name) = base.find(|(id, _)| *id == DataComponent::ItemName)?;
+    (name != get::<ItemNameImpl>(*base_name)).then_some(name)
+}
+
+/// Converts the item's name, lore, enchantments, dye and trim to Bedrock item NBT.
 fn bedrock_item_nbt(stack: &ItemStack) -> Nbt {
-    let legacy_text = |text: &TextComponent| text.0.to_bedrock_legacy(Locale::EnUs);
+    // Strings of this NBT cannot be longer. All texts share it, as an item can have 256 lines.
+    let mut room = usize::from(u16::MAX) - NAME_PREFIX.len();
+    let mut legacy_text = |text: &TextComponent| {
+        if room == 0 {
+            return String::new();
+        }
+        let mut text = text.0.to_bedrock_legacy(Locale::EnUs);
+        if text.len() > room {
+            text.truncate(text.floor_char_boundary(room));
+            room = 0;
+        }
+        room -= text.len().min(room);
+        text
+    };
     let mut root = NbtCompound::new();
 
     let mut display = NbtCompound::new();
     if let Some(custom_name) = stack.get_data_component::<CustomNameImpl>() {
         display.put_string("Name", legacy_text(&custom_name.name));
+    } else if let Some(name) = own_item_name(stack) {
+        display.put_string(
+            "Name",
+            format!("{NAME_PREFIX}{}", legacy_text(&name.text())),
+        );
     }
-    if let Some(lore) = stack.get_data_component::<LoreImpl>()
-        && !lore.lines.is_empty()
-    {
-        let lines = lore
-            .lines
-            .iter()
-            .map(|line| NbtTag::String(legacy_text(line).into()));
-        display.put_list("Lore", lines.collect());
-    }
-    if !display.is_empty() {
-        root.put_compound("display", display);
-    }
-
     let enchantments = stack
         .get_data_component::<EnchantmentsImpl>()
         .map(|component| &component.enchantment);
     let stored_enchantments = stack
         .get_data_component::<StoredEnchantmentsImpl>()
         .map(|component| &component.enchantment);
-    let enchantments: Vec<_> = enchantments
+    let enchantments = enchantments
         .into_iter()
         .chain(stored_enchantments)
-        .flat_map(|enchantments| enchantments.iter())
+        .flat_map(|enchantments| enchantments.iter());
+
+    // Bedrock has no enchantments of data packs and plugins, so their names go above the lore.
+    let added = enchantments
+        .clone()
+        .filter(|(enchantment, _)| !enchantment.is_built_in())
+        .map(|(enchantment, level)| Cow::Owned(enchantment.get_fullname(*level)));
+    let lore = stack.get_data_component::<LoreImpl>();
+    let lore = lore.iter().flat_map(|lore| &lore.lines).map(Cow::Borrowed);
+    let lines: Vec<_> = added
+        .chain(lore)
+        .map(|line| NbtTag::String(legacy_text(&line).into()))
+        .collect();
+    if !lines.is_empty() {
+        display.put_list("Lore", lines);
+    }
+    if !display.is_empty() {
+        root.put_compound("display", display);
+    }
+
+    let enchantments: Vec<_> = enchantments
         .filter_map(|(enchantment, level)| {
             let mut entry = NbtCompound::new();
             entry.put_short("id", bedrock_enchantment_id(enchantment.name)?);
@@ -339,8 +379,27 @@ fn bedrock_item_nbt(stack: &ItemStack) -> Nbt {
             Some(NbtTag::Compound(entry))
         })
         .collect();
-    if !enchantments.is_empty() {
+    let glints = stack
+        .get_data_component::<EnchantmentGlintOverrideImpl>()
+        .is_some_and(|component| component.glint);
+    // An empty list glints without an enchantment in the description
+    if glints || !enchantments.is_empty() {
         root.put_list("ench", enchantments);
+    }
+    if let Some(color) = stack.get_data_component::<DyedColorImpl>() {
+        root.put_int("customColor", color.rgb | OPAQUE);
+    }
+    if let Some(trim) = stack.get_data_component::<TrimImpl>()
+        && let (Some(material), Some(pattern)) = (
+            trim.material.extract_string(),
+            trim.pattern.extract_string(),
+        )
+    {
+        let path = |id: &str| id.rsplit(':').next().unwrap_or(id).to_owned();
+        let mut entry = NbtCompound::new();
+        entry.put_string("Material", path(material));
+        entry.put_string("Pattern", path(pattern));
+        root.put_compound("Trim", entry);
     }
 
     Nbt::from(root)
@@ -351,7 +410,7 @@ impl From<&ItemStack> for NetworkItemDescriptor {
         if stack.is_empty() {
             Self::default()
         } else {
-            JavaToBedrockItemMapping::from_java_item_id(stack.get_item().id).map_or(
+            JavaToBedrockItemMapping::from_java_item_id(stack.get_item().base().id).map_or(
                 Self::default(),
                 |mapping| Self {
                     id: VarInt::from(mapping.bedrock_item.id),
@@ -464,7 +523,7 @@ impl From<&ItemStack> for ItemStackWrapper {
         if stack.is_empty() {
             Self::default()
         } else {
-            JavaToBedrockItemMapping::from_java_item_id(stack.get_item().id).map_or(
+            JavaToBedrockItemMapping::from_java_item_id(stack.get_item().base().id).map_or(
                 Self::default(),
                 |mapping| Self {
                     id: mapping.bedrock_item.id,
@@ -558,9 +617,8 @@ impl PacketRead for NetworkItemStackDescriptor {
     }
 }
 
-impl From<&ItemStack> for NetworkItemStackDescriptor {
-    fn from(stack: &ItemStack) -> Self {
-        let descriptor = NetworkItemDescriptor::from(stack);
+impl From<NetworkItemDescriptor> for NetworkItemStackDescriptor {
+    fn from(descriptor: NetworkItemDescriptor) -> Self {
         if descriptor.id.0 == 0 {
             return Self::default();
         }
@@ -570,8 +628,16 @@ impl From<&ItemStack> for NetworkItemStackDescriptor {
             aux_value: descriptor.aux_value,
             block_runtime_id: VarUInt(descriptor.block_runtime_id.0 as u32),
             extra_data: descriptor.user_data().unwrap_or_default(),
-            net_id: Some(stack.uid),
+            net_id: None,
         }
+    }
+}
+
+impl From<&ItemStack> for NetworkItemStackDescriptor {
+    fn from(stack: &ItemStack) -> Self {
+        let mut descriptor = Self::from(NetworkItemDescriptor::from(stack));
+        descriptor.net_id = (descriptor.id != 0).then_some(stack.uid);
+        descriptor
     }
 }
 
@@ -879,7 +945,7 @@ fn read_user_data(
 
 #[cfg(test)]
 mod tests {
-    use puffkin_data::Enchantment;
+    use puffkin_data::{Enchantment, custom_item};
 
     use super::*;
 
@@ -926,6 +992,59 @@ mod tests {
         ] {
             assert!(extra_data.windows(tag.len()).any(|bytes| bytes == tag));
         }
+        assert!(read_user_data(extra_data, false).is_ok());
+    }
+
+    #[test]
+    fn armor_keeps_its_glint_dye_and_trim() {
+        let mut stack = ItemStack::new(1, &Item::LEATHER_CHESTPLATE);
+        assert!(NetworkItemDescriptor::from(&stack).nbt_data.is_empty());
+        stack.set_data_component(EnchantmentGlintOverrideImpl { glint: true });
+        stack.set_data_component(DyedColorImpl { rgb: 0x0012_3456 });
+        stack.set_data_component(TrimImpl {
+            material: NbtTag::String("minecraft:gold".into()),
+            pattern: NbtTag::String("minecraft:coast".into()),
+        });
+        let nbt = NetworkItemDescriptor::from(&stack).nbt_data.root_tag;
+        assert_eq!(nbt.get_list("ench"), Some(&[][..]));
+        assert_eq!(nbt.get_int("customColor"), Some(0xFF12_3456u32 as i32));
+        let trim = nbt.get_compound("Trim").unwrap();
+        assert_eq!(trim.get_string("Material"), Some("gold"));
+        assert_eq!(trim.get_string("Pattern"), Some("coast"));
+    }
+
+    #[test]
+    fn items_show_a_name_that_their_base_does_not_have() {
+        let name = |stack: &ItemStack| {
+            let nbt = NetworkItemDescriptor::from(stack).nbt_data.root_tag;
+            let display = nbt.get_compound("display")?;
+            Some(display.get_string("Name")?.to_owned())
+        };
+        let ruby = || ItemNameImpl::Text(TextComponent::text("Ruby"));
+        let patch: custom_item::ComponentPatch =
+            vec![(DataComponent::ItemName, Some(Box::new(ruby())))];
+        let item = custom_item::add("network_item:ruby", &Item::EMERALD, patch, None).unwrap();
+        assert_eq!(name(&ItemStack::new(1, item)).as_deref(), Some("§rRuby"));
+
+        let mut stack = ItemStack::new(1, &Item::EMERALD);
+        assert_eq!(name(&stack), None);
+        stack.set_data_component(ruby());
+        assert_eq!(name(&stack).as_deref(), Some("§rRuby"));
+        stack.set_custom_name("Mine".to_owned());
+        assert_eq!(name(&stack).as_deref(), Some("Mine"));
+    }
+
+    #[test]
+    fn long_item_texts_fit_into_bedrocks_nbt() {
+        let mut stack = ItemStack::new(1, &Item::GOLDEN_APPLE);
+        let long = TextComponent::text("§".repeat(40_000));
+        stack.set_data_component(ItemNameImpl::Text(long.clone()));
+        stack.set_data_component(LoreImpl {
+            lines: vec![long; 256],
+        });
+        let extra_data = NetworkItemStackDescriptor::from(&stack).extra_data;
+
+        assert!(extra_data.len() < 70_000);
         assert!(read_user_data(extra_data, false).is_ok());
     }
 

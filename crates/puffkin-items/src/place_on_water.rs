@@ -80,7 +80,7 @@ impl ItemBehaviour for PlaceOnWaterBlockItem {
         let hit_block = world.get_block(&hit_pos);
         let hit_fluid = world.get_fluid(&hit_pos);
         // LilyPadBlock / FrogspawnBlock.mayPlaceOn
-        let can_support = if item.id == Item::LILY_PAD.id {
+        let can_support = if item.works_like(&Item::LILY_PAD) {
             hit_fluid.has_tag(&tag::Fluid::MINECRAFT_SUPPORTS_LILY_PAD)
                 || hit_block.has_tag(&tag::Block::MINECRAFT_SUPPORTS_LILY_PAD)
         } else {
@@ -91,7 +91,7 @@ impl ItemBehaviour for PlaceOnWaterBlockItem {
             return BlockActionResult::Fail;
         }
 
-        let (placed_block, sound) = if item.id == Item::LILY_PAD.id {
+        let (placed_block, sound) = if item.works_like(&Item::LILY_PAD) {
             (&Block::LILY_PAD, Sound::BlockLilyPadPlace)
         } else {
             (&Block::FROGSPAWN, Sound::BlockFrogspawnPlace)

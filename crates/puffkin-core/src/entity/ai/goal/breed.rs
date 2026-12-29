@@ -12,9 +12,14 @@ use crate::entity::passive::animal::Animal;
 use crate::entity::player::advancement::trigger::AdvancementTrigger;
 use crate::entity::{EntityBase, ai::pathfinder::NavigatorGoal, mob::Mob, r#type::from_type};
 
-use super::{Controls, Goal, GoalReach};
+use super::{Controls, Goal, GoalReach, IdleReach, MobState};
 
 const PARTNER_RANGE: f64 = 8.0;
+
+fn looks_for_partner(mob: &dyn Mob) -> bool {
+    let mob_entity = mob.get_mob_entity();
+    mob_entity.is_breeding_ready() && mob_entity.is_in_love()
+}
 
 pub struct BreedGoal {
     speed: f64,
@@ -50,6 +55,11 @@ impl BreedGoal {
         self.mate.as_ref().and_then(Weak::upgrade)
     }
 
+    fn partners(&self, mob: &dyn Mob) -> TargetMatch {
+        self.partners
+            .unwrap_or(TargetMatch::Type(mob.get_entity().entity_type))
+    }
+
     fn find_mate(&self, mob: &dyn Mob) -> Option<Arc<dyn EntityBase>> {
         let mob_entity = mob.get_mob_entity();
         if !mob_entity.is_in_love() {
@@ -65,10 +75,7 @@ impl BreedGoal {
         let area = SearchArea::from_feet(entity, PARTNER_RANGE, PARTNER_RANGE);
 
         let animal = mob.as_animal();
-        let partners = self
-            .partners
-            .unwrap_or(TargetMatch::Type(entity.entity_type));
-        partners.find_nearest(&world, &area, |candidate| {
+        self.partners(mob).find_nearest(&world, &area, |candidate| {
             animal.is_none_or(|animal| animal.can_mate(candidate))
                 && candidate.is_in_love()
                 && candidate.is_breeding_ready()
@@ -202,9 +209,13 @@ impl Goal for BreedGoal {
                 }
             }
         }
-        let searching = !running && mob_entity.is_breeding_ready() && mob_entity.is_in_love();
+        let searching = !running && looks_for_partner(mob);
         Some(GoalReach {
-            entities: if searching { PARTNER_RANGE } else { 0.0 },
+            searches: if searching {
+                vec![(PARTNER_RANGE, self.partners(mob))]
+            } else {
+                Vec::new()
+            },
             speed: if running || searching {
                 self.speed
             } else {
@@ -215,9 +226,16 @@ impl Goal for BreedGoal {
         })
     }
 
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::unless(looks_for_partner, GoalReach::default()))
+    }
+
+    fn start_condition(&self) -> Option<MobState> {
+        Some(looks_for_partner)
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
-        let mob_entity = mob.get_mob_entity();
-        if !mob_entity.is_breeding_ready() || !mob_entity.is_in_love() {
+        if !looks_for_partner(mob) {
             return false;
         }
 

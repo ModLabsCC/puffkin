@@ -1,4 +1,33 @@
-//! Custom chunk generation
+//! Worlds, biomes and custom chunk generation
+//!
+//! # Your own worlds and biomes
+//!
+//! A plugin adds them with the data pack in its plugin file, see
+//! [`data_pack!`](crate::data_pack). The files are those of vanilla, below `data/my_plugin/`:
+//!
+//! - `dimension_type/tall.json` has the height, light and rules of a world
+//! - `dimension/quarry.json` is a world that opens with the server
+//! - `worldgen/biome/pit.json` is a biome with its climate, colours, mobs, features, music and
+//!   sounds
+//! - `worldgen/feature/`, `worldgen/placed_feature/` and `worldgen/carver/` have what the biome
+//!   names
+//!
+//! A plugin can also open worlds itself, as many as it wants with the same type:
+//!
+//! ```rust,ignore
+//! let server = context.get_server();
+//! let world = server
+//!     .create_world_with_dimension_type("quarry_2".into(), "my_plugin:tall".into(), None)
+//!     .await?;
+//! ```
+//!
+//! Music and sounds of a resource pack are written as `{"sound_id": "my_plugin:music.pit"}`. A
+//! name alone has to be a sound of vanilla.
+//!
+//! Changed files take a restart of the server, and a world keeps the height it started with. All
+//! packs and plugins together can add 188 biomes.
+//!
+//! # Chunk generation
 //!
 //! Register a [`ChunkGenerator`] to get an id, point a world at it, and the host calls
 //! `handle-generate-phase` once per phase and chunk

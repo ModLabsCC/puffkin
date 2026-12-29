@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use crate::text::color::Color;
 use crate::text::{TextComponent, TextContent};
-use crate::translation::{Locale, get_translation_text};
+use crate::translation::{Locale, get_translation_text, is_full};
 
 impl TextComponent {
     /// Parses a legacy Minecraft formatted string (using section signs '§' by default) into a text component.
@@ -274,15 +274,25 @@ impl TextComponent {
                 text.push_str(&get_translation_text(
                     format!("minecraft:{translate}"),
                     locale,
-                    with.clone(),
+                    with,
                 ));
             }
             TextContent::EntityNames { selector, .. } => text.push_str(selector),
             TextContent::Score { .. } | TextContent::Nbt { .. } => {}
             TextContent::Keybind { keybind } => text.push_str(keybind),
             TextContent::Custom { key, with, .. } => {
-                text.push_str(&get_translation_text(key.clone(), locale, with.clone()));
+                text.push_str(&get_translation_text(key.clone(), locale, with));
             }
+            TextContent::AtlasSprite {
+                sprite,
+                atlas,
+                fallback,
+            } => text.push_str(&super::sprite_text(
+                atlas,
+                sprite,
+                fallback.as_deref(),
+                locale,
+            )),
             TextContent::PlayerSprite { profile, .. } => {
                 if let Some(name) = profile.0.get_string("name") {
                     text.push_str(name);
@@ -298,6 +308,9 @@ impl TextComponent {
                 locale,
             ));
             let _ = write!(text, "{code_symbol}r");
+            if is_full(&mut text) {
+                break;
+            }
         }
 
         text

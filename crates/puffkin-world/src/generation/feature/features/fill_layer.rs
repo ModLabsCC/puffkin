@@ -3,6 +3,7 @@ use puffkin_util::math::position::BlockPos;
 
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct FillLayerFeature {
     pub height: i32,
     pub state: &'static BlockState,

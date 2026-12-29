@@ -309,6 +309,11 @@ pub struct BasicConfiguration {
     /// The server's ticks per second.
     #[toml(default = Self::default().tps)]
     pub tps: f32,
+    /// How many milliseconds a tick can take (vanilla `max-tick-time`). After a quarter of it, the
+    /// server reports what it is doing. After all of it, the server counts as crashed: it saves and
+    /// restarts itself on Linux, and stops on other systems. Set to -1 to turn this off.
+    #[toml(default = Self::default().max_tick_time)]
+    pub max_tick_time: i64,
     /// The default gamemode for players.
     #[toml(default = Self::default().default_gamemode, with = crate::toml_adapters::serde_value)]
     pub default_gamemode: GameMode,
@@ -373,6 +378,7 @@ impl Default for BasicConfiguration {
             allow_end: true,
             hardcore: false,
             tps: 20.0,
+            max_tick_time: 60_000,
             default_gamemode: GameMode::Survival,
             force_gamemode: false,
             scrub_ips: true,

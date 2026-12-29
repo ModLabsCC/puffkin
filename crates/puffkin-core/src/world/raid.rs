@@ -824,10 +824,11 @@ impl Raid {
                         self.bossbar.title = TextComponent::translate("event.minecraft.raid", []);
                     }
                 } else {
-                    let search = self.wave_spawn_pos.map_or_else(
-                        || self.raid_cooldown_ticks % 5 == 0,
-                        |pos| !Self::is_entity_ticking(world, &pos),
-                    );
+                    let search = self
+                        .wave_spawn_pos
+                        .map_or(self.raid_cooldown_ticks % 5 == 0, |pos| {
+                            !Self::is_entity_ticking(world, &pos)
+                        });
                     if search {
                         self.wave_spawn_pos = self.find_random_spawn_pos(world, 8);
                     }

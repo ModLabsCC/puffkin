@@ -280,8 +280,8 @@ mod tests {
         CSetPlayerInventory, CSetSelectedSlot,
     };
     use puffkin_protocol::java::server::play::SlotActionType;
+    use puffkin_util::published_mutex::PublishedMutex;
     use std::borrow::Cow;
-    use std::sync::Mutex;
 
     struct TestPlayer {
         inventory: Arc<PlayerInventory>,
@@ -324,7 +324,7 @@ mod tests {
 
     fn make_handler(creative: bool) -> (PlayerScreenHandler, TestPlayer) {
         let inv = Arc::new(PlayerInventory::new(
-            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::new(PublishedMutex::new(EntityEquipment::new())),
             Arc::new(crate::build_equipment_slots()),
         ));
         let handler = PlayerScreenHandler::new(&inv, None, 0, None);

@@ -188,21 +188,10 @@ impl Player {
         predicate_matcher: impl Fn(&CriterionConditions) -> bool,
     ) {
         let to_finish = {
-            let Some(listeners) = adv.active_listeners.get(trigger_type) else {
-                return;
-            };
-
-            if listeners.is_empty() {
-                return;
-            }
-
-            let mut matched = Vec::new();
-            for listener in listeners {
-                if predicate_matcher(&listener.conditions) {
-                    matched.push((listener.advancement, listener.criterion));
-                }
-            }
-
+            let matched: Vec<_> = adv
+                .active_listeners(trigger_type)
+                .filter(|listener| predicate_matcher(&listener.conditions))
+                .collect();
             if matched.is_empty() {
                 return;
             }
@@ -212,10 +201,10 @@ impl Player {
             };
 
             let mut awards = Vec::with_capacity(matched.len());
-            for (advancement, criterion) in matched {
-                let award = adv.award(advancement, criterion);
+            for listener in matched {
+                let award = adv.award(listener.advancement, listener.criterion);
                 if award.completed {
-                    awards.push((player.clone(), advancement, award));
+                    awards.push((player.clone(), listener.advancement, award));
                 }
             }
             awards

@@ -1,0 +1,223 @@
+use crate::test_support;
+use puffkin_core::command::CommandSender;
+use puffkin_core::entity::EntityBase;
+use puffkin_core::item::ItemBehaviour;
+use puffkin_data::data_component_impl::RecipesImpl;
+use puffkin_data::item::Item;
+use puffkin_data::item_stack::ItemStack;
+use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_data::packet::clientbound::play::{RECIPE_BOOK_ADD, RECIPE_BOOK_REMOVE};
+use puffkin_data::recipes::RecipeCategoryTypes;
+use puffkin_data::{Block, BlockDirection};
+use puffkin_inventory::Inventory;
+use puffkin_items::knowledge_book::KnowledgeBookItem;
+use puffkin_protocol::ClientPacket;
+use puffkin_protocol::codec::recipe::{
+    DynamicRecipe, OwnedCookingRecipe, OwnedCookingRecipeType, OwnedCraftingRecipe,
+    OwnedRecipeIngredient, OwnedRecipeResult, OwnedStonecutterRecipe,
+};
+use puffkin_protocol::codec::var_int::VarInt;
+use puffkin_protocol::java::client::play::{CKeepAlive, CRecipeBookAdd, CRecipeBookRemove};
+use puffkin_protocol::java::packet_decoder::TCPNetworkDecoder;
+use puffkin_protocol::java::server::play::{SPlaceRecipe, SUseItemOn};
+use puffkin_protocol::ser::{NetworkReadExt, WritingError};
+use puffkin_util::Hand;
+use puffkin_util::math::position::BlockPos;
+use puffkin_util::math::vector3::Vector3;
+use puffkin_world::chunk::ChunkData;
+use puffkin_world::world::BlockFlags;
+
+/// Clients name a recipe by its number in the recipe book, which leaves out stonecutting.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn added_recipes_fill_the_furnace_and_the_grid() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
+    let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Cook")?;
+    let pos = BlockPos::new(8, 64, 8);
+    world
+        .level
+        .loaded_chunks
+        .insert(pos.chunk_position(), ChunkData::empty_sync(0, 0));
+    world.set_block_state(
+        &pos,
+        Block::FURNACE.default_state.id,
+        BlockFlags::NOTIFY_ALL,
+    );
+    player.set_client_loaded(true);
+    player.get_entity().set_pos(Vector3::new(8.5, 64.0, 10.5));
+
+    let ingredient = |id: &str| OwnedRecipeIngredient::Simple(id.to_owned());
+    let result = || OwnedRecipeResult {
+        item_id: "minecraft:emerald".to_owned(),
+        count: 1,
+        stack: None,
+    };
+    let cooking = |ingredient| OwnedCookingRecipe {
+        recipe_id: "test:cooking".to_owned(),
+        category: RecipeCategoryTypes::Misc,
+        group: None,
+        ingredient,
+        cooking_time: 100,
+        experience: 0.0,
+        result: result(),
+    };
+    server.recipe_manager.add_recipes([
+        DynamicRecipe::Stonecutting(OwnedStonecutterRecipe {
+            recipe_id: "test:cut".to_owned(),
+            group: None,
+            ingredient: ingredient("minecraft:dirt"),
+            result: result(),
+        }),
+        DynamicRecipe::Cooking(OwnedCookingRecipeType::Blasting(cooking(ingredient(
+            "minecraft:stick",
+        )))),
+        DynamicRecipe::Cooking(OwnedCookingRecipeType::Smelting(cooking(ingredient(
+            "minecraft:stick",
+        )))),
+        DynamicRecipe::Crafting(OwnedCraftingRecipe::Shapeless {
+            recipe_id: Some("test:craft".to_owned()),
+            category: RecipeCategoryTypes::Misc,
+            group: None,
+            ingredients: vec![ingredient("minecraft:apple")],
+            result: result(),
+        }),
+    ]);
+    let mut book = Vec::new();
+    CRecipeBookAdd::new(true, &[]).write_packet_data(&mut book, &CURRENT_MC_VERSION)?;
+    let first_added = book.as_slice().get_var_int()?.0;
+
+    let client = player.client.java().ok_or("missing Java client")?;
+    let click = |added: i32| {
+        let packet = SPlaceRecipe {
+            container_id: 0,
+            recipe_display_id: VarInt(first_added + added),
+            use_max_items: false,
+        };
+        client.handle_place_recipe(&server, &player, &packet);
+    };
+    let input = |slot: usize| {
+        let screen = player.current_screen_handler.lock().unwrap().clone();
+        let inventory = screen.lock().unwrap().get_behaviour().slots[slot].get_inventory();
+        inventory.get_stack(0)
+    };
+
+    player
+        .inventory()
+        .set_stack(9, ItemStack::new(3, &Item::APPLE));
+    player
+        .inventory()
+        .set_stack(10, ItemStack::new(3, &Item::STICK));
+    click(2);
+    assert_eq!(input(1).item, &Item::APPLE);
+
+    client.handle_use_item_on(
+        &player,
+        &SUseItemOn {
+            hand: VarInt(0),
+            position: pos,
+            face: VarInt(BlockDirection::Up.to_index().into()),
+            cursor_pos: Vector3::new(0.5, 1.0, 0.5),
+            inside_block: false,
+            is_against_world_border: false,
+            sequence: VarInt(1),
+        },
+        &server,
+    )?;
+    // Only for blast furnaces
+    click(0);
+    assert!(input(0).is_empty());
+    click(1);
+    click(1);
+    let smelted = input(0);
+    assert_eq!((smelted.item, smelted.item_count), (&Item::STICK, 2));
+    assert_eq!(player.inventory().get_stack(10).item_count, 1);
+    Ok(())
+}
+
+/// Giving or taking a recipe has to name it by the number that it got on join.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn given_and_taken_recipes_keep_their_number() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
+    let (player, peer) = test_support::java_sound_recipient(&server, &world, "Reader")?;
+    let client = player.client.java().ok_or("missing Java client")?;
+    let mut decoder = TCPNetworkDecoder::new(tokio::io::BufReader::new(peer));
+
+    let crafting = |id: &str, ingredient: &str| {
+        DynamicRecipe::Crafting(OwnedCraftingRecipe::Shapeless {
+            recipe_id: Some(id.to_owned()),
+            category: RecipeCategoryTypes::Misc,
+            group: Some(id.to_owned()),
+            ingredients: vec![OwnedRecipeIngredient::Simple(ingredient.to_owned())],
+            result: OwnedRecipeResult {
+                item_id: "minecraft:emerald".to_owned(),
+                count: 1,
+                stack: None,
+            },
+        })
+    };
+    let first = crafting("test:first", "minecraft:apple");
+    let second = crafting("test:second", "minecraft:stick");
+    server
+        .recipe_manager
+        .add_recipes([first.clone(), second.clone()]);
+    let on_join = |added: &[DynamicRecipe]| {
+        let mut payload = Vec::new();
+        CRecipeBookAdd::new(true, added).write_packet_data(&mut payload, &CURRENT_MC_VERSION)?;
+        Ok::<_, WritingError>(payload)
+    };
+    let without_second = on_join(std::slice::from_ref(&first))?;
+    let with_second = on_join(&[first, second])?;
+    let number = without_second.as_slice().get_var_int()?;
+    // Without the flags of the recipe and of the packet
+    let second_on_join = &with_second[without_second.len() - 1..with_second.len() - 2];
+
+    let mut book = ItemStack::new(1, &Item::KNOWLEDGE_BOOK);
+    book.set_data_component(RecipesImpl {
+        recipes: vec!["test:second".into()].into(),
+    });
+    player.inventory().set_stack_in_hand(Hand::Right, book);
+
+    let run = |command: &str| {
+        let source = CommandSender::Console.into_source(&server);
+        let dispatcher = server.command_dispatcher.load();
+        dispatcher.execute_input(command, &source)
+    };
+    assert!(run("recipe give Reader test:second").is_ok_and(|given| given == 1));
+    KnowledgeBookItem.normal_use_with_hand(&Item::KNOWLEDGE_BOOK, &player, 0.0, 0.0, Hand::Right);
+    assert!(run("recipe take Reader test:second").is_ok_and(|taken| taken == 1));
+    assert!(client.try_send_packet(&CKeepAlive::new(1)));
+    let packets =
+        test_support::read_java_packets_through_marker(&mut decoder, CURRENT_MC_VERSION, 1).await?;
+    let sent = |id: i32| {
+        packets
+            .iter()
+            .filter(move |packet| packet.id == id)
+            .map(|packet| packet.payload.as_ref())
+            .collect::<Vec<_>>()
+    };
+
+    // One recipe with a notification and a highlight, added to the others
+    let given = [&[1], second_on_join, &[3, 0]].concat();
+    assert_eq!(sent(RECIPE_BOOK_ADD.0), [&given[..], &given[..]]);
+    let mut taken = Vec::new();
+    CRecipeBookRemove::new(&[number]).write_packet_data(&mut taken, &CURRENT_MC_VERSION)?;
+    assert_eq!(sent(RECIPE_BOOK_REMOVE.0), [&taken[..]]);
+
+    player
+        .inventory()
+        .set_stack(9, ItemStack::new(1, &Item::STICK));
+    client.handle_place_recipe(
+        &server,
+        &player,
+        &SPlaceRecipe {
+            container_id: 0,
+            recipe_display_id: number,
+            use_max_items: false,
+        },
+    );
+    assert!(player.inventory().get_stack(9).is_empty());
+    Ok(())
+}

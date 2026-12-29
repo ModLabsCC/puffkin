@@ -4,6 +4,7 @@ use puffkin_util::{math::position::BlockPos, random::RandomImpl};
 use super::{FoliageAttachment, GrowingTree};
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct ForkingTrunkPlacer;
 
 impl ForkingTrunkPlacer {

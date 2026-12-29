@@ -84,7 +84,7 @@ impl ItemBehaviour for GlassBottleItem {
             puffkin_util::Hand::Right => player.inventory().held_item(),
             puffkin_util::Hand::Left => player.inventory().off_hand_item(),
         };
-        if held.is_empty() || held.item.id != Item::GLASS_BOTTLE.id {
+        if held.is_empty() || !held.item.works_like(&Item::GLASS_BOTTLE) {
             return BlockActionResult::Pass;
         }
 

@@ -40,7 +40,7 @@ impl ItemBehaviour for EggItem {
             puffkin_util::Hand::Right => player.inventory.held_item(),
             puffkin_util::Hand::Left => player.inventory.off_hand_item(),
         };
-        if stack.is_empty() || !Self::ids().contains(&stack.item.id) {
+        if stack.is_empty() || !Self::ids().contains(&stack.item.base().id) {
             return BlockActionResult::Pass;
         }
 

@@ -11,18 +11,18 @@ use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_core::item::{ItemBehaviour, ItemMetadata};
 use puffkin_core::server::Server;
 use puffkin_core::world::World;
+use puffkin_core::world::loot::LootContextParameters;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component_impl::{
-    AttackRangeImpl, EnchantmentsImpl, EquipmentSlot, KineticWeaponImpl, PiercingWeaponImpl,
-    WeaponImpl,
+    AttackRangeImpl, EquipmentSlot, KineticWeaponImpl, PiercingWeaponImpl, WeaponImpl,
 };
 use puffkin_data::entity::{EntityStatus, EntityType};
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::SoundCategory;
+use puffkin_data::tag;
 use puffkin_data::tag::Taggable;
-use puffkin_data::{Enchantment, tag};
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
@@ -187,8 +187,18 @@ impl SpearItem {
         effects: StabEffects,
     ) -> bool {
         let target_entity = target.get_entity();
+        let world = player.world();
+        let params = LootContextParameters::for_damage(
+            &world,
+            target.as_ref(),
+            DamageType::SPEAR,
+            Some(player),
+            Some(player),
+        );
+        let mut magic_boost =
+            EnchantmentHelper::modify_value(stack, base_damage, &params, |effects| effects.damage)
+                - base_damage;
         let mut base_damage = base_damage;
-        let mut magic_boost = Self::enchantment_damage(stack, target_entity) as f32;
         if !Self::is_using_hand(player, hand) {
             let charge = player.get_attack_strength_scale(server.basic_config.tps, 0.5);
             magic_boost *= charge;
@@ -220,12 +230,13 @@ impl SpearItem {
             // Vanilla syncs after the first knockback, so a hit player's own client
             // doesn't get the enchantment knockback.
             combat::sync_hit_player_velocity(target.as_ref(), old_movement);
-            let knockback_level = Self::knockback_level(stack);
-            if config.knockback && knockback_level > 0 {
+            let knockback =
+                EnchantmentHelper::modify_value(stack, 0.0, &params, |effects| effects.knockback);
+            if config.knockback && knockback > 0.0 {
                 combat::handle_knockback(
                     attacker,
                     target.as_ref(),
-                    f64::from(knockback_level),
+                    f64::from(knockback),
                     total_damage,
                 );
             }
@@ -375,7 +386,16 @@ impl SpearItem {
         };
         let attacker = user.get_entity();
         let target_entity = target.get_entity();
-        let damage = base_damage + Self::enchantment_damage(stack, target_entity) as f32;
+        let world = attacker.world.load();
+        let params = LootContextParameters::for_damage(
+            &world,
+            target.as_ref(),
+            DamageType::SPEAR,
+            Some(user),
+            Some(user),
+        );
+        let damage =
+            EnchantmentHelper::modify_value(stack, base_damage, &params, |effects| effects.damage);
         let dealt_damage = effects.damage
             && target.damage_with_context(
                 target.as_ref(),
@@ -388,8 +408,13 @@ impl SpearItem {
         let mut affected = effects.knockback || dealt_damage;
         if effects.knockback && target.get_living_entity().is_some() {
             combat::handle_knockback(attacker, target.as_ref(), 0.8, damage);
-            let knockback = f64::from(Self::knockback_level(stack))
-                + living.get_attribute_value(&Attributes::ATTACK_KNOCKBACK);
+            let knockback = living.get_attribute_value(&Attributes::ATTACK_KNOCKBACK) as f32;
+            let knockback = f64::from(EnchantmentHelper::modify_value(
+                stack,
+                knockback,
+                &params,
+                |effects| effects.knockback,
+            ));
             if knockback > 0.0 {
                 combat::handle_knockback(attacker, target.as_ref(), knockback, damage);
             }
@@ -439,47 +464,6 @@ impl SpearItem {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 == Some(hand)
-    }
-
-    fn enchantment_damage(stack: &ItemStack, target: &Entity) -> f64 {
-        let Some(enchantments) = stack.get_data_component::<EnchantmentsImpl>() else {
-            return 0.0;
-        };
-        enchantments
-            .enchantment
-            .iter()
-            .map(|(enchantment, level)| {
-                let level = f64::from(*level);
-                let smite = **enchantment == Enchantment::SMITE
-                    && target
-                        .entity_type
-                        .has_tag(&tag::EntityType::MINECRAFT_SENSITIVE_TO_SMITE);
-                let bane = **enchantment == Enchantment::BANE_OF_ARTHROPODS
-                    && target
-                        .entity_type
-                        .has_tag(&tag::EntityType::MINECRAFT_SENSITIVE_TO_BANE_OF_ARTHROPODS);
-                if **enchantment == Enchantment::SHARPNESS {
-                    0.5 * level + 0.5
-                } else if smite || bane {
-                    2.5 * level
-                } else {
-                    0.0
-                }
-            })
-            .sum()
-    }
-
-    fn knockback_level(stack: &ItemStack) -> u32 {
-        stack
-            .get_data_component::<EnchantmentsImpl>()
-            .and_then(|enchantments| {
-                enchantments
-                    .enchantment
-                    .iter()
-                    .find(|(enchantment, _)| **enchantment == Enchantment::KNOCKBACK)
-                    .map(|(_, level)| u32::try_from(*level).unwrap_or(0))
-            })
-            .unwrap_or(0)
     }
 
     fn targets_in_range(

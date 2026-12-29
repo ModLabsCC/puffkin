@@ -1,4 +1,5 @@
 use puffkin_data::attributes::Attributes;
+use puffkin_data::entity::EntityType;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag::Taggable;
 use std::sync::Arc;
@@ -22,6 +23,12 @@ use puffkin_core::entity::{
     projectile::arrow::ArrowEntity,
 };
 
+const WITHER_SKELETON_PREY: TargetMatch = TargetMatch::AnyOf(&[
+    &EntityType::PIGLIN,
+    &EntityType::PIGLIN_BRUTE,
+    &EntityType::IRON_GOLEM,
+    &EntityType::TURTLE,
+]);
 const WITHER_SKELETON_HUNTS: &[Hunt] = &[Hunt::new(3, TargetMatch::PIGLIN_LIKE, true)];
 const LAVA_MALUS: f32 = 8.0;
 /// Vanilla sets this in `finalizeSpawn` only, so loaded and converted mobs keep their saved base.
@@ -46,6 +53,10 @@ impl WitherSkeletonEntity {
 }
 
 impl Mob for WitherSkeletonEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(WITHER_SKELETON_PREY)
+    }
+
     fn get_ambient_sound(&self) -> Option<Sound> {
         self.get_entity().entity_type.ambient_sound
     }

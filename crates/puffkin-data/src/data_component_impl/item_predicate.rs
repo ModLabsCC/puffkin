@@ -17,6 +17,44 @@ use puffkin_nbt::{
     compound::NbtCompound,
     tag::{NbtTag, compare_compound},
 };
+use serde_json::Value;
+
+/// `ItemPredicate.matches` for a predicate of a data pack.
+#[must_use]
+pub fn matches_json(test: &Value, stack: &ItemStack) -> bool {
+    json_to_nbt(test).is_some_and(|test| {
+        test.extract_compound()
+            .is_some_and(|test| matches(test, stack))
+    })
+}
+
+#[must_use]
+pub fn json_to_nbt(value: &Value) -> Option<NbtTag> {
+    Some(match value {
+        Value::Null => return None,
+        Value::Bool(value) => NbtTag::Byte(i8::from(*value)),
+        Value::String(value) => NbtTag::String(value.clone().into()),
+        Value::Number(value) => {
+            if let Some(value) = value.as_i64() {
+                i32::try_from(value).map_or_else(|_| NbtTag::Long(value), NbtTag::Int)
+            } else if value.is_f64() {
+                NbtTag::Double(value.as_f64()?)
+            } else {
+                return None;
+            }
+        }
+        Value::Array(values) => {
+            NbtTag::List(values.iter().map(json_to_nbt).collect::<Option<_>>()?)
+        }
+        Value::Object(values) => {
+            let mut compound = NbtCompound::new();
+            for (key, value) in values {
+                compound.put(key, json_to_nbt(value)?);
+            }
+            NbtTag::Compound(compound)
+        }
+    })
+}
 
 pub(super) fn matches(test: &NbtCompound, stack: &ItemStack) -> bool {
     if let Some(items) = test.get("items")

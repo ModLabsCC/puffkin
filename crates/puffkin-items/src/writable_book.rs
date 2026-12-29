@@ -33,7 +33,7 @@ impl ItemBehaviour for WritableBookItem {
         // again and it lands in the read-only view, where nothing can be
         // written. A signed book is not opened by the client, so the server has
         // to send the packet for that one.
-        if item.id == Item::WRITTEN_BOOK.id {
+        if item.works_like(&Item::WRITTEN_BOOK) {
             player.open_book(hand);
         }
         player.increment_stat(StatisticCategory::Used, i32::from(item.id), 1);

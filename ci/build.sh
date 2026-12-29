@@ -19,6 +19,8 @@ flock --nonblock 9 || { echo 'Waiting for another Puffkin build'; flock 9; }
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --no-self-update --profile minimal \
     --component clippy,rustfmt --target wasm32-wasip3
 cargo install --locked cargo-nextest@0.9.154
+cargo install --locked cargo-deny@0.22.3
+cargo install --locked typos-cli@1.53.0
 
 # Cargo goes by timestamps. The checkout stays in the cache and git only writes files that differ
 # from the previous build, so crates without changes are not compiled again.
@@ -33,10 +35,17 @@ git checkout --quiet --force --detach FETCH_HEAD
 git clean --quiet -ffdx --exclude=/assets/datapack
 
 cargo fmt --check
+typos
+# Not the advisories, because a new one would stop every build until somebody looks at it.
+cargo deny check bans licenses sources
+# The license texts of all libraries have to come with the program.
+export PUFFKIN_LICENSES=/tmp/licenses.gz
+python3 ci/licenses.py "$PUFFKIN_LICENSES"
 
 # What puffcube.net/puffkin shows. First, because a table it cannot read should not cost an hour.
 python3 -m unittest discover -s ci
-python3 ci/status.py > /out/status.json
+# This checkout has only one commit, and the page about contributors needs all of them.
+python3 ci/status.py /src > /out/status.json
 
 # The puffkin-data build script only downloads the vanilla datapack when it runs and finds none,
 # so start over when the Minecraft version or the bundled tags change, or a download was cut short.
@@ -56,6 +65,7 @@ release=$!
 cargo clippy --locked --workspace --all-targets --all-features --keep-going
 cargo nextest run --locked --workspace --profile ci --no-run
 cargo test --locked --workspace --doc
+ci/worldgen_header_parity.sh
 built=yes
 wait "$release" || built=no
 cat /tmp/release.log
@@ -66,8 +76,25 @@ cat /tmp/release.log
 tests=passed
 cargo nextest run --locked --workspace --profile ci || tests=failed
 cp target/nextest/ci/junit.xml /out/
+cargo run --locked -p puffkin-headless-client-bot || tests=failed
+
+# All GameTests, with the program that Puffcube gets. The server writes its files to this folder.
+mkdir /tmp/gametests
+cd /tmp/gametests
+"$CARGO_TARGET_DIR/release/puffkin" --tests --report --packs /cache/src/assets/tests/worldgen-datapacks > /tmp/gametests.log 2>&1 || {
+    tests=failed
+    cat /tmp/gametests.log
+}
+cp report.xml /out/gametests.xml
 [ "$tests" = passed ]
 
+# Fails if they are missing.
+"$CARGO_TARGET_DIR/release/puffkin" --licenses | grep '^wasmtime '
 install -m 755 "$CARGO_TARGET_DIR/release/puffkin" /out/puffkin-X64-Linux
 cd /out
-sha256sum puffkin-X64-Linux > puffkin-X64-Linux.sha256
+# The download for everybody else. Zstandard would be a third smaller, but small systems and the
+# installer of our Pelican egg can only unpack gzip.
+tar --owner=0 --group=0 --transform='s/.*/puffkin/' -czf puffkin-X64-Linux.tar.gz puffkin-X64-Linux
+for file in puffkin-X64-Linux puffkin-X64-Linux.tar.gz; do
+    sha256sum "$file" > "$file.sha256"
+done

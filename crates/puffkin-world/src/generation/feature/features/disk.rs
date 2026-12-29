@@ -7,6 +7,7 @@ use crate::generation::{
 };
 use crate::world::WorldPortalExt;
 
+#[derive(Debug)]
 pub struct DiskFeature {
     pub state_provider: BlockStateProvider,
     pub target: BlockPredicate,
@@ -20,7 +21,7 @@ impl DiskFeature {
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,

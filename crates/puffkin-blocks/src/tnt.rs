@@ -124,7 +124,7 @@ impl TNTBlock {
 
 impl BlockBehaviour for TNTBlock {
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {
-        let item_id = args.item_stack.item.id;
+        let item_id = args.item_stack.item.base().id;
         if item_id != Item::FLINT_AND_STEEL.id && item_id != Item::FIRE_CHARGE.id {
             return BlockActionResult::PassToDefaultBlockAction;
         }

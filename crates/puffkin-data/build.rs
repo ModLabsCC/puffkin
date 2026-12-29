@@ -1,6 +1,7 @@
 use std::fs::{self, File};
 use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 const MC_VERSION: &str = "26.4.1";
 const MANIFEST_URL: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
@@ -18,10 +19,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mc_data_dir = datapack_dir.join("data").join("minecraft");
 
     // Creating the datapack must not invalidate the build that generated it.
-    println!(
-        "cargo:rerun-if-changed={}",
-        assets_dir.join("conventional_tags").display()
-    );
+    // A relative path, so that the output stays valid when tools/build-cache copies it.
+    println!("cargo:rerun-if-changed=../../assets/conventional_tags");
 
     if mc_data_dir.is_dir() {
         copy_conventional_tags(&assets_dir, &datapack_dir);
@@ -96,13 +95,8 @@ fn ensure_datapack(assets_dir: &Path, version: &str) -> Result<(), Box<dyn std::
 }
 
 fn download_server_jar(version: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let client = reqwest::blocking::Client::builder()
-        .user_agent("Puffkin-Build/0.1.0")
-        .build()?;
-
     println!("cargo:warning=Fetching version manifest from {MANIFEST_URL}...");
-    let manifest: serde_json::Value = client.get(MANIFEST_URL).send()?.json()?;
+    let manifest: serde_json::Value = serde_json::from_slice(&download(MANIFEST_URL)?)?;
 
     let version_entry = manifest["versions"]
         .as_array()
@@ -114,20 +108,29 @@ fn download_server_jar(version: &str) -> Result<Vec<u8>, Box<dyn std::error::Err
         .ok_or("Version entry missing package url")?;
 
     println!("cargo:warning=Fetching version package metadata from {package_url}...");
-    let pkg: serde_json::Value = client.get(package_url).send()?.json()?;
+    let pkg: serde_json::Value = serde_json::from_slice(&download(package_url)?)?;
 
     let server_url = pkg["downloads"]["server"]["url"]
         .as_str()
         .ok_or("Package metadata missing server download url")?;
 
     println!("cargo:warning=Downloading server jar from {server_url}...");
-    let resp = client.get(server_url).send()?;
-    if !resp.status().is_success() {
-        return Err(format!("Server jar download failed with status {}", resp.status()).into());
-    }
+    download(server_url)
+}
 
-    let bytes = resp.bytes()?.to_vec();
-    Ok(bytes)
+/// Uses the system's `curl`, because every other crate waits for this script and an HTTPS client
+/// takes over a minute to compile.
+fn download(url: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let output = Command::new("curl")
+        .args(["--fail", "--silent", "--show-error", "--location"])
+        .args(["--retry", "3", url])
+        .output()
+        .map_err(|error| format!("Failed to run curl: {error}"))?;
+    if !output.status.success() {
+        let error = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("Failed to download {url}: {}", error.trim()).into());
+    }
+    Ok(output.stdout)
 }
 
 fn extract_datapack(

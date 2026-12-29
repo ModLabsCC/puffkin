@@ -8,7 +8,10 @@ use tokio::sync::oneshot;
 use wasmtime::component::{Accessor, ComponentNamedList, Func, Lift, Lower, TypedFunc};
 
 use super::native_export::{NativeExportJob, NativeExportPool};
-use crate::chain::{ReentryContext, ReentryState, RootAdmissionGuard, sync_scope};
+use crate::{
+    activity::Activity,
+    chain::{ReentryContext, ReentryState, RootAdmissionGuard, sync_scope},
+};
 
 /// Capability available while one synchronous legacy guest call is active.
 ///
@@ -21,6 +24,7 @@ pub struct LegacyGuestScope<'a, T: 'static> {
     /// The chain of this call, which every guest task it starts is bound to.
     pub(super) context: ReentryContext,
     pub(super) reentry: Arc<ReentryState>,
+    pub(super) activity: Arc<Activity>,
 }
 
 #[cfg(test)]
@@ -60,7 +64,9 @@ where
         let result = match call {
             Ok(call) => {
                 // Imports of this call and of the subtasks it leaves running resolve to its chain.
-                self.reentry.bind_group(call.group(), self.context);
+                self.reentry
+                    .bind_group(call.group(), self.context, &self.activity);
+                let _awaited = self.activity.await_guest();
                 function.finish_call_concurrent(self.accessor, call).await
             }
             Err(error) => Err(error),
@@ -106,7 +112,7 @@ where
             let context = self.context;
             // The export keeps running if this call is dropped, so it stays an active call of
             // this chain and keeps the admission until it returns.
-            let active_context = self.reentry.enter_active_context(context);
+            let active_context = self.reentry.enter_active_context(context, &self.activity);
             let lease = self.admission.clone();
             let (tx, rx) = oneshot::channel();
             let job: NativeExportJob = Box::new(move || {

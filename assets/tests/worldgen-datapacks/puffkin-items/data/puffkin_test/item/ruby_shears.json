@@ -1,0 +1,10 @@
+{
+  "base": "minecraft:shears",
+  "components": {
+    "minecraft:item_name": "Ruby Shears",
+    "minecraft:max_damage": 500,
+    "minecraft:repairable": {
+      "items": "puffkin_test:ruby"
+    }
+  }
+}

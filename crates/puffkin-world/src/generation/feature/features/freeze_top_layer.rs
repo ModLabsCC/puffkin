@@ -12,12 +12,13 @@ use puffkin_util::random::RandomGenerator;
 /// Block light at which snow and ice no longer form.
 const MELTING_LIGHT: u8 = 10;
 
+#[derive(Debug)]
 pub struct FreezeTopLayerFeature;
 
 impl FreezeTopLayerFeature {
     pub fn generate<T: GenerationCache>(
         chunk: &mut T,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature_name: puffkin_data::placed_feature::PlacedFeature,
         _random: &mut RandomGenerator,

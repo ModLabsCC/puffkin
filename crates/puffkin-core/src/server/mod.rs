@@ -1,14 +1,14 @@
 use crate::block::registry::BlockRegistry;
 use crate::content::{Content, MobConstructor};
 use crate::data::VanillaData;
-use crate::data::datapack::DatapackManager;
+use crate::data::datapack::{self, DatapackManager, dynamic_registry_manager::RegisterEntryError};
 use crate::data::player_server::ServerPlayerData;
 use crate::entity::NBTStorage;
 use crate::entity::player::CustomScoreboard;
 use crate::entity::player::simulated_player::SimulatedPlayer;
 use crate::item::registry::ItemRegistry;
 use crate::net::authentication::fetch_mojang_public_keys;
-use crate::net::java::JavaClient;
+use crate::net::java::{JavaClient, resource_packs::ResourcePackFolder};
 use crate::net::{ClientPlatform, DisconnectReason, EncryptionError, GameProfile, PlayerConfig};
 use crate::plugin::PluginManager;
 use crate::plugin::loader::PluginLoader;
@@ -35,6 +35,7 @@ use puffkin_world::generation::generator::{GeneratorInit, WorldGenerator};
 use puffkin_world::level::{Level, LevelFolder};
 use puffkin_world::world::WorldPortalExt;
 use puffkin_world::world_info::data_files::read_world_gen_settings;
+use puffkin_world::world_info::saved_height;
 use tracing::{debug, error, info, warn};
 
 use puffkin_protocol::codec::synced_registries::SyncedRegistries;
@@ -64,8 +65,12 @@ use std::fs;
 use std::net::IpAddr;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32};
-use std::sync::{Arc, TryLockError};
-use std::{future::Future, sync::atomic::Ordering, time::Duration};
+use std::sync::{Arc, OnceLock, TryLockError};
+use std::{
+    future::Future,
+    sync::atomic::Ordering,
+    time::{Duration, Instant},
+};
 use tokio::sync::OnceCell;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -73,7 +78,6 @@ use tokio_util::task::TaskTracker;
 
 mod connection_cache;
 pub mod debug_profiler;
-pub mod enchantment;
 mod key_store;
 pub mod perf_profiler;
 pub mod profiler;
@@ -118,6 +122,8 @@ pub struct DefaultGamemode {
 
 /// Vanilla `PlayerList.SEND_PLAYER_INFO_INTERVAL`.
 const SEND_PLAYER_INFO_INTERVAL: i32 = 600;
+/// How long tasks can go on after [`Server::abandon_tick`]. The one that ticks never ends.
+const ABANDONED_TASK_LIMIT: Duration = Duration::from_secs(3);
 
 /// Represents a Minecraft server instance.
 #[repr(C)]
@@ -166,7 +172,6 @@ pub struct Server {
     datapack_load_pending: AtomicBool,
     game_test_state: server_test_manager::GameTestServerState,
     game_test_driver: server_test_manager::GameTestDriver,
-    pub enchantment_manager: Arc<enchantment::EnchantmentManager>,
     /// Mojang's public keys, used for chat session signing
     /// Pulled from Mojang API on startup
     pub mojang_public_keys: ArcSwap<Vec<RsaPublicKey>>,
@@ -211,6 +216,8 @@ pub struct Server {
     pub perf_profiler: perf_profiler::PerfProfiler,
     /// Tick history, captures and live monitors behind `/profiler` and `/tps`.
     pub profiler: profiler::Profiler,
+    /// Gets the ID of every packet that a Bedrock client rejects and what the client says about it.
+    pub rejected_packet_listener: OnceLock<fn(i32, &str)>,
     /// Random unique Server ID used by Bedrock Edition
     pub server_guid: u64,
     /// Player idle timeout in minutes (0 = disabled)
@@ -230,7 +237,9 @@ pub struct Server {
     /// process.
     pub stop_token: CancellationToken,
     /// Cancelled after the last tick.
-    pub(crate) ticker_stopped: CancellationToken,
+    pub ticker_stopped: CancellationToken,
+    /// See [`Self::abandon_tick`].
+    tick_abandoned: CancellationToken,
     /// Set once shutdown closes admission, so the shutdown kick pass sees every admitted player.
     admission_closed: std::sync::RwLock<bool>,
     /// Name of every connected player, from before their data is loaded until it is saved again.
@@ -238,6 +247,8 @@ pub struct Server {
     sessions: std::sync::Mutex<FxHashMap<uuid::Uuid, String>>,
     /// Set while voice chat is running.
     pub voice_chat: std::sync::OnceLock<Arc<crate::net::voice_chat::VoiceChat>>,
+    /// Set on a standalone server, which Java clients can reach over HTTP.
+    pub resource_packs: std::sync::OnceLock<ResourcePackFolder>,
 
     // world stuff which maybe should be put into a struct
     pub level_info: Arc<ArcSwap<LevelData>>,
@@ -418,7 +429,6 @@ impl Server {
             datapack_load_pending: AtomicBool::new(true),
             game_test_state: server_test_manager::GameTestServerState::default(),
             game_test_driver: server_test_manager::GameTestDriver::default(),
-            enchantment_manager: Arc::new(enchantment::EnchantmentManager::new()),
             worlds: ArcSwap::from_pointee(vec![]),
             world_creation: std::sync::Mutex::default(),
             metadata_save: std::sync::Mutex::default(),
@@ -455,9 +465,11 @@ impl Server {
             debug_profiler: debug_profiler::DebugProfiler::new(),
             perf_profiler: perf_profiler::PerfProfiler::default(),
             profiler: profiler::Profiler::default(),
+            rejected_packet_listener: OnceLock::new(),
             tasks: TaskTracker::new(),
             stop_token: crate::STOP_INTERRUPT.child_token(),
             ticker_stopped: CancellationToken::new(),
+            tick_abandoned: CancellationToken::new(),
             admission_closed: std::sync::RwLock::new(false),
             sessions: std::sync::Mutex::default(),
             runtime: tokio::runtime::Handle::current(),
@@ -471,6 +483,7 @@ impl Server {
             level_info,
             management_hub,
             voice_chat: std::sync::OnceLock::new(),
+            resource_packs: std::sync::OnceLock::new(),
         };
         let server = Arc::new(server);
 
@@ -527,21 +540,31 @@ impl Server {
         }
 
         let level_data = server.level_info.load_full();
-        let mut dimension_definitions = std::collections::HashMap::new();
-        server.datapack_manager.load_all_with_dimensions(
+        if server.advanced_config.plugins.enabled
+            && let Err(error) = server
+                .plugin_manager
+                .prepare_plugins(
+                    Path::new(crate::plugin::PLUGIN_DIR),
+                    &server.advanced_config.plugins,
+                    &server.datapack_manager,
+                )
+                .await
+        {
+            error!("Failed to read the plugins: {error}");
+        }
+        let definitions = server.datapack_manager.load_all_with_dimensions(
             &world_path,
             &level_data.data_packs.enabled,
             &server.recipe_manager,
-            Some(&mut dimension_definitions),
         );
-        let dimensions = DatapackManager::resolve_dimensions(
+        let dimensions = datapack::dimensions::resolve(
             level_data.world_gen_settings.dimensions.clone(),
-            dimension_definitions,
+            definitions,
             &server.dimensions,
         )?;
 
         let mut worlds_vec = Vec::new();
-        for dim in &server.dimensions {
+        for dim in server.dimensions_to_open(&world_path, &dimensions)? {
             info!(
                 "Loading {}",
                 TextComponent::text(dim.minecraft_name.to_string())
@@ -549,9 +572,6 @@ impl Server {
                     .to_pretty_console()
             );
             let config = Arc::new(server.advanced_config.world.clone());
-            let dim = server
-                .datapack_manager
-                .with_dimension_type_attributes(dim.clone());
             let generator = dimensions
                 .get(dim.minecraft_name)
                 .map(|definition| &definition.generator);
@@ -573,6 +593,7 @@ impl Server {
                 }
                 other => WorldInfoError::DeserializationError(other.to_string()),
             })?;
+            remember_height(&level);
             let world = Arc::new(World::load(
                 level.clone(),
                 server.level_info.clone(),
@@ -732,9 +753,7 @@ impl Server {
                 Arc::new(ArcSwap::from_pointee(info))
             };
             let seed = info.load().world_gen_settings.seed;
-            let dimension = self
-                .datapack_manager
-                .with_dimension_type_attributes(dimension);
+            let dimension = self.with_saved_height(&path, self.with_pack_type(dimension))?;
             let level =
                 Level::from_root_folder(&self.advanced_config.world, path, seed, dimension.clone())
                     .map_err(|err| format!("failed to open world storage: {err}"))?;
@@ -762,9 +781,7 @@ impl Server {
             if self.find_world(&path, &dimension).is_some() {
                 return Err(format!("world '{}' is already loaded", name.display()));
             }
-            let dimension = self
-                .datapack_manager
-                .with_dimension_type_attributes(dimension);
+            let dimension = self.with_saved_height(&path, self.with_pack_type(dimension))?;
             let existing = self.level_info_for_root(&path)?;
             let saved = existing.as_ref().map(|info| info.load_full());
             let seed = seed_override
@@ -833,6 +850,77 @@ impl Server {
         };
         self.fire_world_init(&world);
         Ok(world)
+    }
+
+    /// The enabled vanilla dimensions and those that only data packs have.
+    fn dimensions_to_open(
+        &self,
+        world_path: &Path,
+        definitions: &puffkin_world::world_info::Dimensions,
+    ) -> Result<Vec<Dimension>, WorldInfoError> {
+        let resolve = |name: &str, type_name: &str| {
+            self.datapack_manager
+                .dimension(name, type_name)
+                .ok_or_else(|| format!("unknown dimension type {type_name}"))
+                .and_then(|dimension| self.with_saved_height(world_path, dimension))
+        };
+        let mut dimensions = Vec::new();
+        for dimension in &self.dimensions {
+            let name = dimension.minecraft_name;
+            let type_name = definitions
+                .get(name)
+                .map_or(name, |definition| &definition.dimension_type);
+            dimensions.push(resolve(name, type_name).map_err(|error| {
+                WorldInfoError::DeserializationError(format!("Dimension {name}: {error}"))
+            })?);
+        }
+        let mut custom: Vec<_> = definitions
+            .iter()
+            .filter(|(name, _)| Dimension::built_in(name).is_none())
+            .map(|(name, definition)| (name, &definition.dimension_type))
+            .collect();
+        custom.sort_unstable();
+        for (name, type_name) in custom {
+            match resolve(name, type_name) {
+                Ok(dimension) => dimensions.push(dimension),
+                Err(reason) => error!("Can't open the dimension {name}: {reason}"),
+            }
+        }
+        Ok(dimensions)
+    }
+
+    /// `dimension` with what data packs change about its type.
+    fn with_pack_type(&self, dimension: Dimension) -> Dimension {
+        self.datapack_manager
+            .dimension(dimension.minecraft_name, dimension.type_name)
+            .unwrap_or(dimension)
+    }
+
+    /// `dimension` with the height that its chunks in the world at `path` have been saved with.
+    fn with_saved_height(&self, path: &Path, dimension: Dimension) -> Result<Dimension, String> {
+        let folder = Level::dimension_folder(path, &dimension);
+        let Some(saved) = saved_height::read(&folder) else {
+            return Ok(dimension);
+        };
+        let wanted = dimension.min_y..dimension.min_y + dimension.height;
+        if saved == wanted {
+            return Ok(dimension);
+        }
+        warn!(
+            "{} keeps its height of {saved:?}. The dimension type {} has {wanted:?} now",
+            folder.display(),
+            dimension.type_name
+        );
+        self.datapack_manager
+            .dimension_with_height(&dimension, saved.start, saved.end - saved.start)
+            .map_err(|error| match error {
+                RegisterEntryError::SentToClient => format!(
+                    "its chunks have a height of {saved:?} instead of {wanted:?}. Players that \
+                     are online can't get this height, so it has to be opened while the server \
+                     starts"
+                ),
+                error => format!("its height of {saved:?} is not possible: {error:?}"),
+            })
     }
 
     fn lock_world_creation(&self) -> std::sync::MutexGuard<'_, ()> {
@@ -931,6 +1019,7 @@ impl Server {
         dimension: Dimension,
         l_info: Arc<ArcSwap<LevelData>>,
     ) -> Arc<World> {
+        remember_height(&level);
         let registry = self.block_registry.clone();
         let weak = Arc::downgrade(self);
         let mut world = World::load(
@@ -1374,7 +1463,7 @@ impl Server {
         Some((respawn_world, Some(data)))
     }
 
-    pub fn add_player(
+    pub async fn add_player(
         self: &Arc<Self>,
         client: Arc<ClientPlatform>,
         profile: GameProfile,
@@ -1385,7 +1474,7 @@ impl Server {
             return None;
         }
         let id = profile.id;
-        let joined = self.load_and_admit_player(client, profile, config);
+        let joined = self.load_and_admit_player(client, profile, config).await;
         if joined.is_none() {
             self.close_session(id);
         }
@@ -1456,7 +1545,7 @@ impl Server {
             .contains_key(&id)
     }
 
-    fn load_and_admit_player(
+    async fn load_and_admit_player(
         self: &Arc<Self>,
         client: Arc<ClientPlatform>,
         profile: GameProfile,
@@ -1491,18 +1580,6 @@ impl Server {
         let player = Arc::new(player);
         // Joining already sends play packets, which must reach `PacketSentEvent` for translation.
         player.client.set_player(player.clone());
-        let player_clone = player.clone();
-        self.spawn_task(async move {
-            let properties = player_clone.gameprofile.properties.load().clone();
-            if let Some(mut skin) = Player::fetch_skin(&properties).await {
-                if skin.skin_id == "Standard_Custom" {
-                    let skin_id = format!("puffkin:{}", player_clone.gameprofile.id);
-                    skin.skin_id.clone_from(&skin_id);
-                    skin.full_id = skin_id;
-                }
-                player_clone.bedrock_skin.store(Arc::new(skin));
-            }
-        });
         {
             let mut advancements = player
                 .advancements
@@ -1514,16 +1591,17 @@ impl Server {
             advancements.player = Arc::downgrade(&player);
         };
 
-        self.admit_new_player(player, world, config)
+        self.admit_new_player(player, world, config).await
     }
 
-    fn admit_new_player(
+    /// Only the joining player waits for the plugins here, so they can take the time they need.
+    async fn admit_new_player(
         self: &Arc<Self>,
         player: Arc<Player>,
         world: Arc<World>,
         config: Option<PlayerConfig>,
     ) -> Option<(Arc<Player>, Arc<World>)> {
-        send_cancellable_blocking! {{
+        send_cancellable! {{
             self;
             &mut PlayerLoginEvent::new(player.clone(), TextComponent::text("You have been kicked from the server"));
             'after: {
@@ -1533,6 +1611,8 @@ impl Server {
                     player.client.clear_player();
                     return None;
                 }
+                let player_clone = player.clone();
+                self.spawn_task(async move { player_clone.refresh_bedrock_skin().await });
                 Some({
                     if player.client.should_persist_player_data() {
                         let mut user_cache = self
@@ -1688,8 +1768,8 @@ impl Server {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .player = Arc::downgrade(&player);
 
-        let Some((player, world)) = self.admit_new_player(player, world.clone(), Some(config))
-        else {
+        let admitted = self.admit_new_player(player, world.clone(), Some(config));
+        let Some((player, world)) = admitted.await else {
             return Err("Simulated player login was cancelled".to_string());
         };
         world.announce_player_join(&player, self, true).await;
@@ -1800,6 +1880,12 @@ impl Server {
         self.stop_token.cancel();
     }
 
+    /// Lets the server stop although the current tick never ends.
+    pub fn abandon_tick(&self) {
+        self.ticker_stopped.cancel();
+        self.tick_abandoned.cancel();
+    }
+
     pub async fn shutdown(&self) {
         self.stop();
         self.management_hub.broadcast_server_stopping();
@@ -1809,8 +1895,14 @@ impl Server {
 
         self.tasks.close();
         debug!("Awaiting tasks for server");
-        self.tasks.wait().await;
-        debug!("Done awaiting tasks for server");
+        let abandoned = async {
+            self.tick_abandoned.cancelled().await;
+            tokio::time::sleep(ABANDONED_TASK_LIMIT).await;
+        };
+        tokio::select! {
+            () = self.tasks.wait() => debug!("Done awaiting tasks for server"),
+            () = abandoned => warn!("Stopping without the tick that hangs"),
+        }
 
         info!("Starting worlds");
         for world in self.worlds.load().iter() {
@@ -2388,7 +2480,12 @@ impl Server {
 
     /// Ticks the game logic for all worlds. This is the part that is affected by `/tick freeze`.
     pub fn tick_worlds(self: &Arc<Self>) {
-        let start = std::time::Instant::now();
+        self.tick_worlds_since(Instant::now());
+    }
+
+    /// [`Self::tick_worlds`] for a tick that began at `start`. Extra redstone steps only get the
+    /// time that is left of it.
+    pub fn tick_worlds_since(self: &Arc<Self>, start: Instant) {
         let phase = scope::time(WorldId::NONE, Phase::Server);
         let source = crate::command::CommandSender::Console
             .into_source(self)
@@ -2555,6 +2652,14 @@ impl Server {
     }
 }
 
+/// The world keeps this height from now on.
+fn remember_height(level: &Level) {
+    let folder = &level.level_folder.dim_folder;
+    if let Err(error) = saved_height::write(folder, level.world_gen.load().dimension()) {
+        error!("Failed to save the height of {}: {error}", folder.display());
+    }
+}
+
 fn same_folder(a: &Path, b: &Path) -> bool {
     a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
@@ -2673,7 +2778,7 @@ mod worldgen_tests {
                     None,
                     |generator| {
                         let noise = generator.vanilla().ok_or("missing saved noise generator")?;
-                        assert_eq!(noise.settings, &NoiseSettings::FLOATING_ISLANDS);
+                        assert_eq!(noise.settings, NoiseSettings::FLOATING_ISLANDS);
                         assert_eq!(generator.seed(), seed.0);
                         Ok(Arc::new(
                             puffkin_world::generation::generator::WorldGenerator::Noise(

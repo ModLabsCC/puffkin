@@ -3,6 +3,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU8, Ordering},
 };
 
+use puffkin_core::entity::mob::species_data::{PetData, SpeciesData};
 use puffkin_data::block_properties::WhiteBedLikeProperties;
 use puffkin_data::cat_sound_variant::CatSoundVariant;
 use puffkin_data::cat_variant::{CatSpawnCondition, CatVariant};
@@ -369,6 +370,22 @@ impl TamableAnimal for CatEntity {
 }
 
 impl Mob for CatEntity {
+    fn species_data(&self) -> Option<SpeciesData> {
+        Some(SpeciesData::Cat(PetData::new(
+            self,
+            self.get_collar_color(),
+        )))
+    }
+
+    fn set_species_data(&self, data: &SpeciesData) -> bool {
+        let SpeciesData::Cat(pet) = *data else {
+            return false;
+        };
+        pet.apply_to(self);
+        self.set_collar_color(pet.collar_color);
+        true
+    }
+
     fn finalize_spawn(
         &self,
         level: &dyn SpawnRuleLevel,

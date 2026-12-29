@@ -2,11 +2,15 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
+use puffkin_data::custom_item;
 use puffkin_data::registry::RegistryEntryData;
 use puffkin_nbt::Nbt;
 use puffkin_nbt::compound::NbtCompound;
+use puffkin_nbt::deserializer::{NbtReadHelperJava, NbtStreamReader};
 use puffkin_nbt::tag::NbtTag;
 use serde_json::Value;
+
+use super::{biome_loader, dimension_type, enchantment_loader};
 
 pub const DYNAMIC_REGISTRIES: &[(&str, &[&str])] = &[
     ("minecraft:wolf_variant", &["wolf_variant", "wolf_variants"]),
@@ -224,6 +228,36 @@ pub const DYNAMIC_REGISTRIES: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// The registries whose entries the server itself uses, besides handing them to clients.
+const DEFINED_REGISTRIES: [&str; 8] = [
+    "minecraft:dimension",
+    dimension_type::REGISTRY,
+    enchantment_loader::REGISTRY,
+    biome_loader::REGISTRY,
+    biome_loader::FEATURE_REGISTRY,
+    biome_loader::PLACED_FEATURE_REGISTRY,
+    biome_loader::BLOCK_STATE_PROVIDER_REGISTRY,
+    biome_loader::CARVER_REGISTRY,
+];
+
+/// The JSON of the entries of these registries.
+#[derive(Default)]
+pub(crate) struct Definitions([HashMap<String, Value>; DEFINED_REGISTRIES.len()]);
+
+impl Definitions {
+    pub(super) fn get_mut(&mut self, registry: &str) -> Option<&mut HashMap<String, Value>> {
+        let index = DEFINED_REGISTRIES.iter().position(|id| *id == registry)?;
+        self.0.get_mut(index)
+    }
+
+    /// Hands out the entries of `registry`, one of these registries.
+    pub(crate) fn take(&mut self, registry: &str) -> HashMap<String, Value> {
+        self.get_mut(registry)
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+}
+
 /// Converts a JSON `serde_json::Value` into an `NbtTag`.
 #[must_use]
 pub fn json_to_nbt_tag(v: &Value) -> NbtTag {
@@ -270,6 +304,18 @@ pub fn json_to_registry_nbt_bytes(val: &Value) -> Box<[u8]> {
     }
 }
 
+/// The `data` of an entry with items that clients know.
+pub(super) fn for_clients(data: Box<[u8]>) -> Box<[u8]> {
+    let mut cursor = std::io::Cursor::new(&data[..]);
+    let mut reader = NbtReadHelperJava::new(NbtStreamReader(&mut cursor));
+    if let Ok(mut nbt) = Nbt::read_unnamed(&mut reader)
+        && custom_item::show_items(&mut nbt.root_tag)
+    {
+        return nbt.write_unnamed().to_vec().into_boxed_slice();
+    }
+    data
+}
+
 /// Recursively reads registry entries and hands their JSON to the caller.
 fn load_registry_dir_recursive(
     namespace: &str,
@@ -309,12 +355,12 @@ fn load_registry_dir<S: std::hash::BuildHasher>(
     namespace: &str,
     dir: &Path,
     registry: &mut HashMap<String, RegistryEntryData, S>,
-    mut dimension_definitions: Option<&mut HashMap<String, Value>>,
+    mut definitions: Option<&mut HashMap<String, Value>>,
 ) -> usize {
     let before = registry.len();
     load_registry_dir_recursive(namespace, dir, dir, &mut |entry_id, json| {
         let data = json_to_registry_nbt_bytes(&json);
-        if let Some(definitions) = dimension_definitions.as_deref_mut() {
+        if let Some(definitions) = definitions.as_deref_mut() {
             definitions.insert(entry_id.clone(), json);
         }
         registry.insert(
@@ -329,6 +375,7 @@ fn load_registry_dir<S: std::hash::BuildHasher>(
 }
 
 const EXCLUDED_REGISTRY_DIRS: &[&str] = &[
+    "item",
     "recipe",
     "recipes",
     "function",
@@ -363,7 +410,7 @@ pub(crate) fn load_dynamic_registries_from_ns<
     namespace: &str,
     ns_path: &Path,
     registries: &mut HashMap<String, HashMap<String, RegistryEntryData, S1>, S2>,
-    mut dimension_definitions: Option<&mut HashMap<String, Value>>,
+    definitions: &mut Definitions,
 ) -> usize {
     let mut total_loaded = 0;
     let mut visited_paths = HashSet::new();
@@ -374,13 +421,8 @@ pub(crate) fn load_dynamic_registries_from_ns<
             let reg_dir = ns_path.join(dir_name);
             if reg_dir.is_dir() {
                 visited_paths.insert(reg_dir.clone());
-                let dimension_definitions = if registry_id == "minecraft:dimension" {
-                    dimension_definitions.as_deref_mut()
-                } else {
-                    None
-                };
-                total_loaded +=
-                    load_registry_dir(namespace, &reg_dir, registry_map, dimension_definitions);
+                let definitions = definitions.get_mut(registry_id);
+                total_loaded += load_registry_dir(namespace, &reg_dir, registry_map, definitions);
             }
         }
     }
@@ -515,6 +557,24 @@ mod tests {
         assert_eq!(nbt.get_string("asset_id"), Some("custom:entity/cat/fluffy"));
         assert_eq!(nbt.get_int("number"), Some(42));
         assert_eq!(nbt.get_byte("flag"), Some(1));
+    }
+
+    #[test]
+    fn items_are_no_registry_for_clients() {
+        let pack = tempfile::tempdir().unwrap();
+        for folder in ["item", "spell"] {
+            fs::create_dir(pack.path().join(folder)).unwrap();
+            fs::write(pack.path().join(folder).join("ruby.json"), "{}").unwrap();
+        }
+        let mut registries = HashMap::<String, HashMap<_, _>>::new();
+        load_dynamic_registries_from_ns(
+            "test",
+            pack.path(),
+            &mut registries,
+            &mut Definitions::default(),
+        );
+        assert!(registries.contains_key("test:spell"));
+        assert!(!registries.contains_key("test:item"));
     }
 
     #[test]

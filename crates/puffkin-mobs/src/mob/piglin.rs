@@ -180,8 +180,8 @@ impl PiglinEntity {
 
     #[must_use]
     pub fn is_holding_crossbow(&self) -> bool {
-        self.main_hand_item().item.id == Item::CROSSBOW.id
-            || self.off_hand_item().item.id == Item::CROSSBOW.id
+        self.main_hand_item().item.works_like(&Item::CROSSBOW)
+            || self.off_hand_item().item.works_like(&Item::CROSSBOW)
     }
 
     pub fn hold_in_main_hand(&self, item: ItemStack) {
@@ -614,7 +614,7 @@ impl Mob for PiglinEntity {
     }
 
     fn can_use_non_melee_weapon(&self, stack: &ItemStack) -> bool {
-        stack.item.id == Item::CROSSBOW.id
+        stack.item.works_like(&Item::CROSSBOW)
             || stack.get_data_component::<KineticWeaponImpl>().is_some()
     }
 

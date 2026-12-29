@@ -80,7 +80,10 @@ fn client_has_item(item: &Item, version: JavaMinecraftVersion) -> bool {
             .iter()
             .find(|(id, _)| *id == DataComponent::ItemName)
             .and_then(|(_, name)| name.as_any().downcast_ref::<ItemNameImpl>())
-            .is_some_and(|key| client_has_translation(&key.name, version))
+            .is_some_and(|name| match name {
+                ItemNameImpl::Key(key) => client_has_translation(key, version),
+                ItemNameImpl::Text(_) => false,
+            })
 }
 
 /// The names, lore and enchantments of an item.

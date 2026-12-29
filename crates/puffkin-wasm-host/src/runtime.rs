@@ -1,6 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::{any::Any, fs, net::SocketAddr, path::Path, sync::Arc};
+use std::{
+    any::Any,
+    fs,
+    net::SocketAddr,
+    path::Path,
+    sync::{Arc, Mutex, OnceLock},
+};
 use wasmtime::{Cache, CacheConfig, Engine, component::Component, component::Linker};
 use wasmtime_wasi::{FsPerms, WasiCtxBuilder, sockets::SocketAddrUse};
 
@@ -154,11 +160,13 @@ impl PluginRuntime {
         .await
         .map_err(PluginInitError::InstantiationFailed)?;
         let wasm_plugin = Arc::new(WasmPlugin {
+            name: OnceLock::new(),
             plugin_instance,
             api_version,
             binding_language,
             store,
             task_scheduler: Arc::clone(&self.task_scheduler),
+            left_behind: Mutex::default(),
         });
         let weak_plugin = Arc::downgrade(&wasm_plugin);
         wasm_plugin
@@ -240,11 +248,13 @@ pub async fn init_native_plugin<P: AsRef<Path>>(
         plugin.attach_concurrent_store(Arc::new(StoreHandleConcurrentRunner(store.handle())));
 
         let wasm_plugin = Arc::new(WasmPlugin {
+            name: OnceLock::new(),
             plugin_instance: Arc::clone(&plugin) as Arc<dyn Any + Send + Sync>,
             api_version,
             binding_language: Some("native-wit".to_string()),
             store,
             task_scheduler,
+            left_behind: Mutex::default(),
         });
         let weak_plugin = Arc::downgrade(&wasm_plugin);
         wasm_plugin
@@ -405,6 +415,7 @@ pub async fn on_load(
     builder.inherit_stderr();
 
     let metadata = context.get_metadata();
+    let _ = wasm_plugin.name.set(metadata.name.clone());
     let plugin_config = &context.server.advanced_config.plugins;
     let plugin_override = plugin_config.overrides.get(&metadata.name);
 

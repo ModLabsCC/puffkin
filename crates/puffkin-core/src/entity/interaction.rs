@@ -12,6 +12,7 @@ use puffkin_util::math::{boundingbox::EntityDimensions, vector3::Vector3};
 use crate::{
     entity::{Entity, EntityBase, living::LivingEntity, player::Player},
     server::Server,
+    world::entity_islands::AuditedReach,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,6 +217,10 @@ impl EntityBase for InteractionEntity {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         }
+    }
+
+    fn audited_reach(&self) -> Option<AuditedReach> {
+        AuditedReach::at_rest(self)
     }
 
     fn tick(&self, _caller: &dyn EntityBase, _server: &Server) {}

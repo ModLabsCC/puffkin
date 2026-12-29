@@ -7,6 +7,8 @@ use super::memory::{MemoryModuleId, types};
 use super::{BrainTick, VisibilityContext};
 
 pub const DEFAULT_SCAN_RATE: i32 = 20;
+/// How far away brains look for items, no matter how far the mob follows somebody.
+pub const ITEM_SEARCH_RANGE: f64 = 32.0;
 
 pub trait Sensor: Send + Sync {
     fn requires(&self) -> &'static [MemoryModuleId];

@@ -24,7 +24,7 @@ pub struct FoodImpl {
 impl FoodImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
         let compound = data.extract_compound()?;
-        let nutrition = compound.get_int("nutrition")?;
+        let nutrition = compound.get_numeric_int("nutrition")?;
         let saturation = compound
             .get_numeric_float("saturation")
             .filter(|value| value.is_finite())?;
@@ -64,10 +64,17 @@ pub struct StatusEffectInstance {
     pub show_icon: bool,
 }
 
+/// The full ID of the effect, which can be saved without its namespace.
+fn effect_id(compound: &NbtCompound) -> Option<Cow<'static, str>> {
+    let id = compound.get_string("id")?;
+    let effect = StatusEffect::from_name(id.strip_prefix("minecraft:").unwrap_or(id))?;
+    Some(Cow::Borrowed(effect.minecraft_name))
+}
+
 impl StatusEffectInstance {
     pub fn read_data(nbt: &NbtTag) -> Option<Self> {
         let compound = nbt.extract_compound()?;
-        let effect_id = Cow::Owned(compound.get_string("id")?.to_string());
+        let effect_id = effect_id(compound)?;
         let amplifier = compound
             .get("amplifier")
             .map_or(Some(0), NbtTag::extract_int)?;
@@ -549,7 +556,7 @@ impl VillagerFoodImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
         let nutrition = match data {
             NbtTag::Int(n) => *n,
-            NbtTag::Compound(c) => c.get_int("nutrition")?,
+            NbtTag::Compound(c) => c.get_numeric_int("nutrition")?,
             _ => return None,
         };
         Some(Self { nutrition })
@@ -581,7 +588,7 @@ impl UseCooldownImpl {
     }
     pub fn read_data(data: &NbtTag) -> Option<Self> {
         let compound = data.extract_compound()?;
-        let seconds = compound.get_float("seconds")?;
+        let seconds = compound.get_numeric_float("seconds")?;
         let cooldown_group = compound.get_string("cooldown_group").map(|s| s.to_string());
         Some(Self {
             seconds,
@@ -641,9 +648,9 @@ impl PotionContentsImpl {
         let compound = tag.extract_compound()?;
         // Puffkin used to save the number of the potion.
         let potion_id = compound
-            .get_int("potion")
+            .get_numeric_int("potion")
             .or_else(|| compound.get_string("potion").and_then(potion_id));
-        let custom_color = compound.get_int("custom_color");
+        let custom_color = compound.get_numeric_int("custom_color");
         let custom_name = compound.get_string("custom_name").map(|s| s.to_string());
         let custom_effects = compound
             .get_list("custom_effects")
@@ -651,21 +658,13 @@ impl PotionContentsImpl {
                 list.iter()
                     .filter_map(|item| {
                         let effect_tag = item.extract_compound()?;
-                        let id: Cow<'static, str> =
-                            Cow::Owned(effect_tag.get_string("id")?.to_string());
-                        let amplifier = effect_tag
-                            .get_int("amplifier")
-                            .or_else(|| effect_tag.get_byte("amplifier").map(i32::from))
-                            .unwrap_or(0);
-                        let duration = effect_tag
-                            .get_int("duration")
-                            .or_else(|| effect_tag.get_byte("duration").map(i32::from))
-                            .unwrap_or(0);
+                        let amplifier = effect_tag.get_numeric_int("amplifier").unwrap_or(0);
+                        let duration = effect_tag.get_numeric_int("duration").unwrap_or(0);
                         let ambient = effect_tag.get_bool("ambient").unwrap_or(false);
                         let show_particles = effect_tag.get_bool("show_particles").unwrap_or(true);
                         let show_icon = effect_tag.get_bool("show_icon").unwrap_or(true);
                         Some(StatusEffectInstance {
-                            effect_id: id,
+                            effect_id: effect_id(effect_tag)?,
                             amplifier,
                             duration,
                             ambient,
@@ -746,7 +745,7 @@ pub struct PotionDurationScaleImpl {
 }
 impl PotionDurationScaleImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        data.extract_float().map(|scale| Self { scale })
+        data.as_numeric_float().map(|scale| Self { scale })
     }
 }
 impl DataComponentImpl for PotionDurationScaleImpl {
@@ -766,7 +765,9 @@ impl Hash for PotionDurationScaleImpl {
 
 #[cfg(test)]
 mod tests {
-    use super::{DataComponentImpl, PotionContentsImpl, PotionDurationScaleImpl};
+    use super::{
+        DataComponentImpl, PotionContentsImpl, PotionDurationScaleImpl, StatusEffectInstance,
+    };
     use crate::item::Item;
     use crate::potion::Potion;
     use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
@@ -786,6 +787,19 @@ mod tests {
         let short = NbtTag::String("weakness".into());
         let contents = PotionContentsImpl::read_data(&short).expect("only the name");
         assert_eq!(contents.potion_id, Some(weakness));
+    }
+
+    #[test]
+    fn effects_can_be_named_without_their_namespace() {
+        let mut effect = NbtCompound::new();
+        effect.put_string("id", "levitation".to_owned());
+        let instance = StatusEffectInstance::read_data(&effect.clone().into()).expect("effect");
+        assert_eq!(instance.effect_id, "minecraft:levitation");
+
+        let mut potion = NbtCompound::new();
+        potion.put_list("custom_effects", vec![effect.into()]);
+        let contents = PotionContentsImpl::read_data(&potion.into()).expect("potion");
+        assert_eq!(contents.custom_effects[0].effect_id, "minecraft:levitation");
     }
 
     #[test]

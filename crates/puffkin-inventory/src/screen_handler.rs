@@ -1490,6 +1490,8 @@ pub struct ScreenHandlerBehaviour {
     pub allow_grab_items: bool,
     /// Whether players can put items into the inventory from their own.
     pub allow_put_items: bool,
+    /// Container slots that players may use even if the two settings above don't allow it.
+    pub free_slots: Vec<usize>,
     /// Number of slots that belong to the container (not the player inventory).
     pub container_slots: usize,
 }
@@ -1528,16 +1530,18 @@ impl ScreenHandlerBehaviour {
             drag_slots: Vec::new(),
             allow_grab_items: true,
             allow_put_items: true,
+            free_slots: Vec::new(),
             container_slots: 0,
         }
     }
 
-    const fn can_put_in_slot(&self, index: usize) -> bool {
-        index >= self.container_slots || self.allow_put_items
+    fn can_put_in_slot(&self, index: usize) -> bool {
+        index >= self.container_slots || self.allow_put_items || self.free_slots.contains(&index)
     }
 
-    const fn can_grab_from_slot(&self, index: usize) -> bool {
-        index >= self.container_slots || self.allow_grab_items
+    #[must_use]
+    pub fn can_grab_from_slot(&self, index: usize) -> bool {
+        index >= self.container_slots || self.allow_grab_items || self.free_slots.contains(&index)
     }
 
     pub fn next_revision(&self) -> u32 {
@@ -1551,6 +1555,7 @@ mod tests {
     use super::*;
     use crate::entity_equipment::EntityEquipment;
     use puffkin_data::item::Item;
+    use puffkin_util::published_mutex::PublishedMutex;
     use std::sync::atomic::AtomicI32;
 
     #[test]
@@ -1586,7 +1591,7 @@ mod tests {
     impl TestPlayer {
         fn new() -> Self {
             Self(Arc::new(PlayerInventory::new(
-                Arc::new(Mutex::new(EntityEquipment::new())),
+                Arc::new(PublishedMutex::new(EntityEquipment::new())),
                 Arc::new(rustc_hash::FxHashMap::default()),
             )))
         }

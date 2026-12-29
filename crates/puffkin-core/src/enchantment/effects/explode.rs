@@ -1,5 +1,6 @@
 use puffkin_data::damage::DamageType;
 use puffkin_data::enchantment::LevelBasedValue;
+use puffkin_data::loaded_tags::HolderSet;
 use puffkin_data::particle::Particle;
 use puffkin_data::sound::Sound;
 use puffkin_util::math::vector3::Vector3;
@@ -12,7 +13,7 @@ pub struct ExplodeEffect {
     pub attribute_to_user: bool,
     pub damage_type: Option<&'static DamageType>,
     pub knockback_multiplier: Option<LevelBasedValue>,
-    pub immune_blocks: Option<&'static str>,
+    pub immune_blocks: Option<HolderSet>,
     pub offset: Vector3<f64>,
     pub radius: LevelBasedValue,
     pub create_fire: bool,
@@ -29,7 +30,7 @@ impl ExplodeEffect {
         attribute_to_user: bool,
         damage_type: Option<&'static DamageType>,
         knockback_multiplier: Option<LevelBasedValue>,
-        immune_blocks: Option<&'static str>,
+        immune_blocks: Option<HolderSet>,
         offset: Vector3<f64>,
         radius: LevelBasedValue,
         create_fire: bool,
@@ -77,16 +78,11 @@ impl super::EnchantmentEntityEffectExt for ExplodeEffect {
     ) {
         let r = self.calculate_radius(enchantment_level);
         let center = position + self.offset;
-        let immune_blocks = self.immune_blocks.and_then(|tag| {
-            puffkin_data::tag::get_latest_map(puffkin_data::tag::RegistryKey::Block)
-                .get(tag.strip_prefix('#').unwrap_or(tag))
-                .copied()
-        });
         let calculator = std::sync::Arc::new(crate::world::SimpleExplosionDamageCalculator::new(
             self.block_interaction != ExplosionInteraction::None,
             self.damage_type.is_some(),
             self.calculate_knockback(enchantment_level),
-            immune_blocks,
+            self.immune_blocks,
         ));
         // The user is credited only with `attribute_to_user`; the owner stands in when the effect has no entity.
         let source = if self.attribute_to_user {
@@ -102,6 +98,7 @@ impl super::EnchantmentEntityEffectExt for ExplodeEffect {
             center,
             world.get_block_interaction(self.block_interaction),
         )
+        .with_fire(self.create_fire)
         .with_damage_calculator(calculator)
         .with_particles_and_sound(
             self.small_particle.unwrap_or(Particle::Explosion),

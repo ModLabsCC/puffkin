@@ -176,6 +176,10 @@ impl Shearable for SnowGolemEntity {
 }
 
 impl Mob for SnowGolemEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn as_shearable(&self) -> Option<&dyn Shearable> {
         Some(self)
     }
@@ -284,7 +288,7 @@ impl Mob for SnowGolemEntity {
         item_stack: &mut ItemStack,
         hand: Hand,
     ) -> Option<bool> {
-        if item_stack.get_item() == &Item::SHEARS && self.ready_for_shearing() {
+        if item_stack.get_item().works_like(&Item::SHEARS) && self.ready_for_shearing() {
             return Some(shear_by_player_in_hand(self, player, item_stack, hand));
         }
         None

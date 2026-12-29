@@ -3,6 +3,7 @@ use puffkin_core::entity::ai::goal::{Controls, Goal, to_goal_ticks};
 use puffkin_core::entity::ai::pathfinder::NavigatorGoal;
 use puffkin_core::entity::{ai::goal::ParentHandle, mob::Mob};
 use puffkin_core::world::World;
+use puffkin_data::Block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 
@@ -55,6 +56,20 @@ impl<M: MoveToTargetPos> MoveToTargetPosGoal<M> {
 
     pub fn get_interval(mob: &dyn Mob) -> i32 {
         to_goal_ticks(INTERVAL_TICKS + mob.get_random().next_bounded_i32(INTERVAL_TICKS))
+    }
+
+    /// Whether `block` is anywhere near the blocks that [`Self::find_target_pos`] looks at.
+    #[must_use]
+    pub fn may_find(&self, mob: &dyn Mob, block: &Block) -> bool {
+        let entity = mob.get_entity();
+        let height = self.max_y_difference + 1;
+        let distance = Vector3::new(self.range, height, self.range);
+        let pos = entity.block_pos.load().0;
+        entity.world.load().is_in_sections(
+            block,
+            BlockPos(pos - distance),
+            BlockPos(pos + distance),
+        )
     }
 
     pub fn find_target_pos(&mut self, mob: &dyn Mob) -> bool {

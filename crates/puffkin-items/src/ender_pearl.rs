@@ -42,7 +42,7 @@ impl ItemBehaviour for EnderPearlItem {
             puffkin_util::Hand::Right => player.inventory.held_item(),
             puffkin_util::Hand::Left => player.inventory.off_hand_item(),
         };
-        if stack.is_empty() || stack.item.id != Item::ENDER_PEARL.id {
+        if stack.is_empty() || !stack.item.works_like(&Item::ENDER_PEARL) {
             return BlockActionResult::Pass;
         }
 

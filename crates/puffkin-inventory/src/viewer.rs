@@ -29,6 +29,12 @@ impl ViewerCountTracker {
         self.current.fetch_sub(1, Ordering::Relaxed);
     }
 
+    /// Whether players opened or closed the container since its last tick.
+    #[must_use]
+    pub fn has_changed(&self) -> bool {
+        self.current.load(Ordering::Relaxed) != self.old.load(Ordering::Relaxed)
+    }
+
     /// Returns the current number of players viewing this container
     pub fn get_viewer_count(&self) -> u16 {
         self.current.load(Ordering::Relaxed)

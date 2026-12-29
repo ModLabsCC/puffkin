@@ -94,7 +94,7 @@ libloading.workspace = true
 rustc-hash.workspace = true
 
 # Task handling
-tokio-util = { workspace = true, features = ["rt"] }
+tokio-util = { workspace = true, features = ["io", "rt"] }
 
 # System details & Rustc version
 sysinfo.workspace = true
@@ -102,6 +102,9 @@ sysinfo.workspace = true
 flate2.workspace = true
 
 axum = { workspace = true, features = ["ws"] }
+hyper = { workspace = true, features = ["http1", "server"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+zip.workspace = true
 subtle.workspace = true
 webrtc.workspace = true
 async-trait.workspace = true

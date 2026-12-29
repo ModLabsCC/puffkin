@@ -1,3 +1,4 @@
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use std::sync::{
     Arc, Weak,
@@ -169,6 +170,10 @@ impl Animal for CowEntity {
 }
 
 impl Mob for CowEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn mob_play_step_sound(&self, _pos: &BlockPos, _state: &BlockState) {
         self.play_entity_sound(self.sound_variant().step_sound(self.is_baby()), 0.15, 1.0);
     }
@@ -282,7 +287,7 @@ impl Mob for CowEntity {
     }
 
     fn mob_interact(&self, player: &Arc<Player>, item_stack: &mut ItemStack) -> bool {
-        if item_stack.get_item() == &Item::BUCKET && !self.is_baby() {
+        if item_stack.get_item().works_like(&Item::BUCKET) && !self.is_baby() {
             self.get_entity().world.load().play_sound_expect(
                 player,
                 Sound::EntityCowMilk,

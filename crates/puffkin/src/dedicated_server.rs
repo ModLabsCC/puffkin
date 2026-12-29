@@ -27,6 +27,7 @@ pub async fn run(options: DedicatedServerOptions) {
     let exec_dir = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
 
     crate::former_names::rename_settings(&exec_dir);
+    let had_settings = exec_dir.join(PuffkinConfig::get_path()).exists();
     let mut config = PuffkinConfig::load(&exec_dir);
     config.advanced.world.redstone.hide_tick_rate = options.hide_redstone_tick_rate;
     crate::error_reporting::enable(&config.advanced.sentry);
@@ -38,6 +39,11 @@ pub async fn run(options: DedicatedServerOptions) {
     let vanilla_data = VanillaData::load();
 
     puffkin_core::init_logger(&config.advanced);
+
+    // `--init-settings` can write the settings before the first start.
+    if !had_settings || !exec_dir.join(config.basic.get_world_path()).exists() {
+        crate::error_reporting::announce();
+    }
 
     crate::former_names::update(exec_dir.clone(), &config).await;
 
@@ -166,8 +172,14 @@ pub async fn run(options: DedicatedServerOptions) {
         exit(1);
     });
     crate::error_reporting::watch(&puffkin_server.server);
+    crate::watchdog::start(&puffkin_server.server);
     if puffkin_server.server.advanced_config.axiom.enabled {
         puffkin_axiom::register(&puffkin_server.server);
+    }
+    puffkin_schematics::register(&puffkin_server.server);
+    let bedrock_config = &puffkin_server.server.advanced_config.networking.bedrock;
+    if bedrock_config.enabled && bedrock_config.skins.enabled {
+        puffkin_bedrock_skins::register(&puffkin_server.server);
     }
     let plugin_wait_time = puffkin_server.init_plugins().await;
 
@@ -221,7 +233,7 @@ pub async fn run(options: DedicatedServerOptions) {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     tokio::select! {
         () = puffkin_server.start() => {}
-        () = crate::idle_trim::run(&puffkin_server) => unreachable!(),
+        never = crate::idle_trim::run(&puffkin_server) => never,
     }
     #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
     puffkin_server.start().await;

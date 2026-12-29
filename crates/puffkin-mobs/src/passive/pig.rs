@@ -19,6 +19,7 @@ use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
 
 use puffkin_core::entity::EntityBase;
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::custom_sound::CustomSound;
 use puffkin_core::entity::item_steerable::{ItemBasedSteering, ItemSteerable};
 use puffkin_core::entity::lightning::LightningBoltEntity;
@@ -180,6 +181,10 @@ impl Animal for PigEntity {
 }
 
 impl Mob for PigEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn can_dispenser_equip_into_slot(&self, slot: &EquipmentSlot) -> bool {
         *slot == EquipmentSlot::SADDLE || self.mob_entity.can_pick_up_loot()
     }

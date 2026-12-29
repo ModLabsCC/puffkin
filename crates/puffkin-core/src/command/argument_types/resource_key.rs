@@ -7,6 +7,7 @@ use crate::command::errors::command_syntax_error::CommandSyntaxError;
 use crate::command::errors::error_types::CommandErrorType;
 use crate::command::string_reader::StringReader;
 use crate::command::suggestion::suggestions::{Suggestions, SuggestionsBuilder};
+use puffkin_data::biome::Biome;
 use puffkin_data::{Advancement, translation};
 use puffkin_util::identifier::Identifier;
 use puffkin_util::resource::ResourceKey;
@@ -56,9 +57,7 @@ impl ArgumentType<CommandSource> for ResourceKeyArgument {
                 .filter_and_suggest_iter(advancements.iter().map(ToString::to_string))
                 .build()
         } else if self.0 == BIOME_REGISTRY {
-            let biomes = puffkin_data::biome::Biome::ALL
-                .iter()
-                .map(|biome| format!("minecraft:{}", biome.registry_id));
+            let biomes = Biome::all().map(Biome::full_name);
             suggestions_builder.filter_and_suggest_iter(biomes).build()
         } else {
             Suggestions::empty()
@@ -102,13 +101,13 @@ impl ResourceKeyArgument {
             .ok_or_else(|| Self::unknown_resource(resource_key))
     }
 
-    /// Returns a [`CommandContext`]'s parsed resource key argument as a [`Biome`](puffkin_data::biome::Biome).
+    /// Returns a [`CommandContext`]'s parsed resource key argument as a [`Biome`].
     pub fn get_biome(
         context: &CommandContext,
         name: &str,
-    ) -> Result<&'static puffkin_data::biome::Biome, CommandSyntaxError> {
+    ) -> Result<&'static Biome, CommandSyntaxError> {
         let resource_key = context.get_argument::<ResourceKey>(name)?;
-        puffkin_data::biome::Biome::from_name(resource_key.identifier.path())
+        Biome::from_name(&resource_key.identifier.to_string())
             .ok_or_else(|| Self::unknown_resource(resource_key))
     }
 

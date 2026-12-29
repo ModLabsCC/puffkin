@@ -9,7 +9,7 @@ Read `AGENTS.md` (the Mob AI and entity islands section applies directly), the M
 
 ## 1. Tracker
 
-For a tracked port, look for a private issue titled `[TRACKER] Mob Vanilla Parity: <Mob>`.
+For a tracked port, look for an issue titled `[TRACKER] Mob Vanilla Parity: <Mob>`.
 
 ```sh
 gh issue list --repo ModLabsCC/puffkin --search "[TRACKER] Mob Vanilla Parity in:title <Mob>" --state all

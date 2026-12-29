@@ -462,7 +462,7 @@ impl PandaEntity {
         let entity = self.get_entity();
         let mut drop_event = EntityDropItemEvent::new(
             entity.entity_id,
-            format!("minecraft:{}", stack.item.registry_key),
+            stack.item.full_name().into_owned(),
             stack.item_count,
         );
         if let Some(server) = entity.world.load().server.upgrade() {

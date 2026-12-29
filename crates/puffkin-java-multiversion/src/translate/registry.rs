@@ -1,6 +1,10 @@
 //! Synced registries of older clients. Core only knows 26.4's.
 
+use std::borrow::Cow;
+
+use super::dimension_type::{self, Root};
 use crate::legacy::LegacyRegistryNbt;
+use puffkin_data::{custom_dimension, dimension::Dimension};
 use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadSliceExt, NetworkWriteExt},
@@ -87,6 +91,19 @@ fn synced_for(version: JavaMinecraftVersion) -> Option<Synced> {
     })
 }
 
+/// The entries of a registry that the client gets in a packet of its own.
+#[cfg(test)]
+pub(super) fn synced_entries(
+    registry: &str,
+    version: JavaMinecraftVersion,
+) -> Option<&'static [(&'static str, &'static [u8])]> {
+    let Some(Synced::Registries(registries)) = synced_for(version) else {
+        return None;
+    };
+    let registry = registries.iter().find(|entry| entry.id == registry)?;
+    Some(registry.entries)
+}
+
 /// The login packet's registry codec, as named NBT. `None` outside 1.16 - 1.20.1.
 #[must_use]
 pub fn login_codec(version: JavaMinecraftVersion) -> Option<&'static [u8]> {
@@ -107,17 +124,30 @@ pub fn login_codec(version: JavaMinecraftVersion) -> Option<&'static [u8]> {
 
 /// The registry NBT that older login and respawn packets embed for `dimension`.
 #[must_use]
-pub fn legacy_nbt(version: JavaMinecraftVersion, dimension: &str) -> LegacyRegistryNbt<'static> {
+pub fn legacy_nbt(
+    version: JavaMinecraftVersion,
+    dimension: &Dimension,
+) -> LegacyRegistryNbt<'static> {
+    let login_codec = login_codec(version).map(|codec| {
+        // Older clients get the type itself.
+        if version < JavaMinecraftVersion::V_1_19 {
+            return codec.into();
+        }
+        dimension_type::codec(codec, Root::Named, &custom_dimension::types(), version)
+    });
     LegacyRegistryNbt {
-        login_codec: login_codec(version),
+        login_codec,
         dimension_type: dimension_type_nbt(version, dimension),
     }
 }
 
 /// The dimension type of `dimension` as named NBT, for the login and respawn packets of
-/// 1.16.2 - 1.18.2. Dimensions the client lacks use the overworld's.
+/// 1.16.2 - 1.18.2.
 #[must_use]
-pub fn dimension_type_nbt(version: JavaMinecraftVersion, dimension: &str) -> Option<&'static [u8]> {
+pub fn dimension_type_nbt(
+    version: JavaMinecraftVersion,
+    dimension: &Dimension,
+) -> Option<Cow<'static, [u8]>> {
     use DatapackVersion as D;
     let types = match DatapackVersion::of(version) {
         D::V1_16_2 => DIMENSION_TYPES_1_16_2,
@@ -126,9 +156,15 @@ pub fn dimension_type_nbt(version: JavaMinecraftVersion, dimension: &str) -> Opt
         D::V1_18_2 => DIMENSION_TYPES_1_18_2,
         _ => return None,
     };
-    let name = dimension.strip_prefix("minecraft:").unwrap_or(dimension);
-    let find = |name: &str| types.iter().find(|(n, _)| *n == name).map(|(_, nbt)| *nbt);
-    find(name).or_else(|| find("overworld"))
+    let name = dimension_type::closest_vanilla(dimension).type_name;
+    let name = name.strip_prefix("minecraft:").unwrap_or(name);
+    let (_, nbt) = types.iter().find(|(entry, _)| *entry == name)?;
+    Some(dimension_type::patched(
+        nbt,
+        Root::Named,
+        dimension,
+        version,
+    ))
 }
 
 type Names = &'static [(&'static str, &'static [&'static str])];
@@ -292,17 +328,29 @@ pub fn registry_data_from_current(
     match synced_for(version) {
         None => Some(payload.to_vec()),
         // Core sends the biome registry first; the rest are already in the codec.
-        Some(Synced::Codec(codec)) => (name == "worldgen/biome").then(|| codec.to_vec()),
+        Some(Synced::Codec(codec)) => (name == "worldgen/biome").then(|| {
+            let types = custom_dimension::types();
+            dimension_type::codec(codec, Root::Unnamed, &types, version).into_owned()
+        }),
         Some(Synced::Registries(registries)) => {
             let registry = registries.iter().find(|r| r.id == name)?;
+            let types = if name == "dimension_type" {
+                custom_dimension::types()
+            } else {
+                Vec::new()
+            };
+            let entries = dimension_type::entries(registry.entries, &types, version);
             let mut out = Vec::new();
             out.write_string(registry_id).ok()?;
-            out.write_var_int(&VarInt(registry.entries.len() as i32))
-                .ok()?;
-            for (entry, data) in registry.entries {
-                out.write_string(&format!("minecraft:{entry}")).ok()?;
+            out.write_var_int(&VarInt(entries.len() as i32)).ok()?;
+            for (entry, data) in entries {
+                if entry.contains(':') {
+                    out.write_string(entry).ok()?;
+                } else {
+                    out.write_string(&format!("minecraft:{entry}")).ok()?;
+                }
                 out.write_bool(true).ok()?;
-                out.extend_from_slice(data);
+                out.extend_from_slice(&data);
             }
             Some(out)
         }
@@ -485,7 +533,7 @@ mod tests {
                 "#minecraft:infiniburn_overworld",
             ),
         ] {
-            let nbt = read_named(dimension_type_nbt(version, "minecraft:overworld").unwrap());
+            let nbt = read_named(&dimension_type_nbt(version, &Dimension::OVERWORLD).unwrap());
             assert_eq!(nbt.get_string("infiniburn"), Some(expected), "{version:?}");
         }
     }
@@ -501,17 +549,11 @@ mod tests {
     #[test]
     fn dimension_type_only_from_1_16_2_to_1_18_2() {
         let nether = read_named(
-            dimension_type_nbt(JavaMinecraftVersion::V_1_16_2, "minecraft:the_nether").unwrap(),
+            &dimension_type_nbt(JavaMinecraftVersion::V_1_16_2, &Dimension::THE_NETHER).unwrap(),
         );
         assert_eq!(nether.get_bool("ultrawarm"), Some(true));
-        let custom = dimension_type_nbt(JavaMinecraftVersion::V_1_17, "plugin:custom");
-        assert_eq!(
-            custom,
-            dimension_type_nbt(JavaMinecraftVersion::V_1_17, "minecraft:overworld")
-        );
-        assert!(
-            dimension_type_nbt(JavaMinecraftVersion::V_1_16_1, "minecraft:overworld").is_none()
-        );
-        assert!(dimension_type_nbt(JavaMinecraftVersion::V_1_19, "minecraft:overworld").is_none());
+        for version in [JavaMinecraftVersion::V_1_16_1, JavaMinecraftVersion::V_1_19] {
+            assert!(dimension_type_nbt(version, &Dimension::OVERWORLD).is_none());
+        }
     }
 }

@@ -1,4 +1,5 @@
 mod shoulder;
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::common::parrot;
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use std::sync::{Arc, Weak, atomic::Ordering};
@@ -180,6 +181,14 @@ impl puffkin_core::entity::custom_sound::CustomSound for ParrotEntity {
 }
 
 impl Mob for ParrotEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
+    fn may_teleport(&self) -> bool {
+        true
+    }
+
     fn can_fly_to_owner(&self) -> bool {
         true
     }

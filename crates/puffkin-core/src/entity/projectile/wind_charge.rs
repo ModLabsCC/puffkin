@@ -1,6 +1,7 @@
 use crate::entity::projectile::owner::ProjectileOwner;
 use puffkin_data::damage::DamageType;
 use puffkin_data::entity::EntityType;
+use puffkin_data::loaded_tags::HolderSet;
 use puffkin_data::tag;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::VarInt;
@@ -47,7 +48,9 @@ pub static WIND_CHARGE_EXPLOSION_DAMAGE_CALCULATOR: LazyLock<Arc<SimpleExplosion
             true,
             false,
             Some(1.22),
-            Some(&tag::Block::MINECRAFT_BLOCKS_WIND_CHARGE_EXPLOSIONS),
+            Some(HolderSet::Tag(
+                &tag::Block::MINECRAFT_BLOCKS_WIND_CHARGE_EXPLOSIONS,
+            )),
         ))
     });
 
@@ -58,7 +61,9 @@ pub static BREEZE_WIND_CHARGE_EXPLOSION_DAMAGE_CALCULATOR: LazyLock<
         true,
         false,
         None,
-        Some(&tag::Block::MINECRAFT_BLOCKS_WIND_CHARGE_EXPLOSIONS),
+        Some(HolderSet::Tag(
+            &tag::Block::MINECRAFT_BLOCKS_WIND_CHARGE_EXPLOSIONS,
+        )),
     ))
 });
 

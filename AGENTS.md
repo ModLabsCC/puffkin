@@ -4,7 +4,7 @@ Puffkin is developed entirely with AI. Follow [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Project
 
-Puffkin is ModLabsCC's private Rust Minecraft server derived from Pumpkin. Keep the native and Wasm APIs, world formats and upstream attribution. It is a hard fork, so nothing is merged from upstream any more. [UPSTREAM.md](UPSTREAM.md) says where it left off and lists the former names. Name new crates `puffkin-*`. `crates/puffkin/src/former_names.rs` moves servers from before the renaming over and will be removed. Don't read former names anywhere else. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. `crates/puffkin-jar` converts the simple ones to Wasm instead. Fabric mods require another runtime.
+Puffkin is ModLabsCC's Rust Minecraft server, derived from Pumpkin. Keep the native and Wasm APIs, world formats and upstream attribution. It is a hard fork, so nothing is merged from upstream any more. [UPSTREAM.md](UPSTREAM.md) says where it left off and lists the former names. Name new crates `puffkin-*`. `crates/puffkin/src/former_names.rs` moves servers from before the renaming over and will be removed. Don't read former names anywhere else. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. `crates/puffkin-jar` converts the simple ones to Wasm instead. Fabric mods require another runtime.
 
 Things worth knowing before you start:
 
@@ -13,9 +13,19 @@ Things worth knowing before you start:
 - Chunk loading, world generation, lighting and saves live in `puffkin-world`.
 - Puffkin deliberately differs from vanilla in a few places. The most important one is that the player's own movement is client authoritative. A change that is correct against the Java code can still break an assumption like that, so check how Puffkin already handles the thing you're touching.
 
+### Goal
+
+Puffkin is to become the ultimate Minecraft server for server hosts and network owners. We are both ourselves and use it for our own servers and networks: by creators, for creators. The [README](README.md#goal) lists what sets it apart: speed, next to no resources, scalability, integrations, custom content and tools for map makers. Let that decide what you build and how:
+
+- **Build in what most hosts and networks need,** so that it works without a plugin, a second program or setup. The rest belongs into a plugin.
+- **What nobody uses costs nothing.** Start threads, load data and download files only once something needs them. Java, for example, only starts when there is a plugin that needs it.
+- **Think of many servers on one machine and of one full server.** A change that helps one of them should not make the other one worse. Measure both if it could.
+- **Vanilla's behaviour is the default.** A faster way that players could notice is an option, like optimized redstone.
+- **Players join with the normal game.** Whatever a server adds has to reach unmodified clients, also older Java versions and Bedrock as far as they can show it.
+
 ## Layout
 
-Crates live in `crates/` and are named after what they do (`puffkin-world` for chunks and generation, `puffkin-protocol` for packets, and so on). `crates/puffkin-core` is the server itself and `crates/puffkin` is the binary. `crates/puffkin-wasm-host` is the Wasm plugin host. The bindings it implements are generated in `crates/puffkin-plugin-bindings`, which builds next to the server instead of after it. The `crates/puffkin-wasm-link-*` crates add the largest interfaces to the linker, so that their code compiles at the same time as the host. `crates/puffkin-axiom` is the server side of the Axiom mod. `assets/` holds the extracted vanilla data and `tools/puffkin-codegen` turns it into `puffkin-data`. The server is GPL-3.0; the plugin crates have their own licenses (see Plugin API below).
+Crates live in `crates/` and are named after what they do (`puffkin-world` for chunks and generation, `puffkin-protocol` for packets, and so on). `crates/puffkin-core` is the server itself and `crates/puffkin` is the binary. `crates/puffkin-wasm-host` is the Wasm plugin host. The bindings it implements are generated in `crates/puffkin-plugin-bindings`, which builds next to the server instead of after it. The `crates/puffkin-wasm-link-*` crates add the largest interfaces to the linker, so that their code compiles at the same time as the host. `crates/puffkin-axiom` is the server side of the Axiom mod. `crates/puffkin-bedrock-skins` shows the skins of Bedrock players to Java players, in 3D to those with the mod Customizable Player Models. `crates/puffkin-schematics` reads schematic files and is `/schematic`. `assets/` holds the extracted vanilla data and `tools/puffkin-codegen` turns it into `puffkin-data`. The server is GPL-3.0; the plugin crates have their own licenses (see Plugin API below).
 
 The game's content is in crates on top of `puffkin-core`, so that a change to one block doesn't rebuild the server. Each may use the ones above it:
 
@@ -119,12 +129,12 @@ Things that aren't obvious from the code:
 
 ## Mob AI and entity islands
 
-Read [Mob AI in CONTRIBUTING.md](CONTRIBUTING.md#mob-ai) before changing goals, Brain behavior, navigation, controls or a mob's custom tick. Entity islands use reach reports to decide which entities can tick in parallel. An incomplete report can change interaction order.
+Read [Mob AI in CONTRIBUTING.md](CONTRIBUTING.md#mob-ai) before changing goals, Brain behavior, navigation, controls or a mob's custom tick. Entities tick in parallel: reach reports decide who has to wait for whom, so that the result is the same as in list order. An incomplete report can change interaction order.
 
 - Trace the target vanilla version's full behavior, including superclass and navigation/control overrides. Preserve goal priorities, control flags, interruption, lifecycle callbacks, tick cadence, cooldowns, target ordering and random decisions. Do not add a separate AI scheduler or movement loop.
 - Keep gameplay changes in the synchronous tick. Respect navigator lock ownership and use the supplied `BrainTick` state in Brain callbacks rather than relocking the brain. Do not launch background tasks that mutate AI state after its turn.
-- When implementing `Goal::tick_reach`, cover every callback path possible in the upcoming tick, including an inactive goal starting and an active one stopping. Entity/player searches and reads count as dependencies. Report entity and player ranges, maximum navigation speed, possible block changes and retained remote references through `GoalReach`.
-- Reach reporting must not consume randomness, select targets, update timers, invoke gameplay callbacks or mutate the world. An unaudited goal must return `None`. An empty report means no additional access, not unknown access.
+- When implementing `Goal::tick_reach`, cover every callback path possible in the upcoming tick, including an inactive goal starting and an active one stopping. Entity/player searches and reads count as dependencies, but report them as reads (`searches`, `players`, `watched`), because only changes make others wait for each other. Report entity and player ranges, maximum navigation speed, possible block changes and retained remote references through `GoalReach`.
+- Reach reporting must not consume randomness, select targets, update timers, invoke gameplay callbacks or mutate the world. An unaudited goal must return `None`. An empty report means no additional access, not unknown access. If the goal has an `idle_reach`, it must cover `tick_reach` while the goal does not run.
 - Set `Mob::has_audited_tick()` to true only after auditing the species' own tick, custom AI and Brain behavior against `MobEntity::audited_reach`. Include movement, block access, spawns and remote effects. Revisit the audit when any of those change. A stopped goal may leave a faster route active; do not cancel it to simplify the bound unless vanilla does so.
 - Neither narrow reach nor the finite conservative margins cover arbitrary new effects automatically. Extend the whole-mob model or use explicit dependency/global reach handling for effects outside those bounds. `changes_blocks` alone does not cover arbitrary distant writes.
 - Preserve entity-query filtering, player inclusion and order. Use existing position, pose, size and index-aware bounds APIs so the spatial index stays current.
@@ -135,7 +145,7 @@ Read [Mob AI in CONTRIBUTING.md](CONTRIBUTING.md#mob-ai) before changing goals, 
 This section covers changes to the plugin API inside this repo. How to write a plugin is documented in `puffkin-plugin-api`, not here.
 
 - **Mind the licenses.** The server is GPL-3.0, but `puffkin-plugin-api` and `puffkin-plugin-wit` are MIT OR Apache-2.0. Don't move or copy server code into those crates. Plugin authors depend on them under the permissive license.
-- Treat WIT as a compatibility boundary. Prefer additive changes and document the impact on existing bindings. Keep the private interfaces in this repository.
+- Treat WIT as a compatibility boundary. Prefer additive changes and document the impact on existing bindings. Keep Puffkin's own interfaces in this repository.
 - **Change the layers together.** A WIT change also needs the host implementation for that API version (`crates/puffkin-wasm-host/`, with the bindings and the list of async imports in `crates/puffkin-plugin-bindings/`, and a new interface also in a `link_interfaces!` list), the SDK (`puffkin-plugin-api`) and sometimes the runtime (`puffkin-plugin-runtime`). Run `cargo run --locked -p puffkin-codegen -- wit` afterwards, because WIT data and packet mappings are generated. Breaking changes to the native plugin API bump `PLUGIN_API_VERSION` in `plugin/mod.rs`.
 - **Converted Bukkit plugins use the WIT too.** `crates/puffkin-jar/java` is a Java library on top of it. When its test `whole_library_fits_the_interface` fails after a WIT change, adapt the library and run `crates/puffkin-jar/tools/build.sh`. Leave out what cannot behave as on Paper: a plugin that uses it then runs on Java.
 - **Keep events working.** When you port gameplay that a plugin could want to observe or cancel, check whether an event for it already exists in `plugin/api/events/`. If it does, keep its contract: fire it at the same point existing callers do, fill in the same payload, and if it's cancellable, skip the effect when `cancelled()` returns true. Look at how the event is fired elsewhere before wiring it up. A port that skips an existing event silently breaks every plugin that relied on it.
@@ -191,6 +201,8 @@ Preserve unrelated work. Keep changes focused and avoid incidental lockfile or g
 
 ## Checking your work
 
+In a new clone or worktree, run `python tools/build-cache/build_cache.py` before the first build. It copies the results of earlier builds, so that only your changes are compiled, and turns on multi-threaded checking. [Its README](tools/build-cache/README.md) has the details.
+
 For Rust changes, check the affected crates and their dependents locally. For documentation or metadata, validate links, examples and file formats as applicable.
 
 ```bash
@@ -215,7 +227,7 @@ Passing clippy and tests doesn't show that a gameplay change works. Run the serv
   ```
 
 - **Bots.** Log a headless client in for anything that needs a player: movement, chunk loading, combat, inventories, packets. [Mineflayer](https://github.com/PrismarineJS/mineflayer) is scriptable and good for "walk here, use this item, check the block". [rust-mc-bot](https://github.com/Eoghanmc22/rust-mc-bot) is good for load tests with many players. Bot libraries often lag behind the newest protocol, so check which version the bot supports first. If no bot supports it, don't turn that into a side project: do the checks you can and identify remaining real-client checks.
-- **Load and memory.** Follow [the hosting benchmark guide](benchmarks/README.md). The website shows [Puffkin next to other servers](benchmarks/servers.md): run that again for Puffkin after a change that makes it clearly faster or slower. Compare the starting commit and candidate under matching conditions. Record server CPU, memory, tick health and delivered views. Repeat close results.
+- **Load and memory.** Compare two builds with [`puffkin-perf`](PROFILING.md#automated-runs). The website shows [Puffkin next to other servers](benchmarks/servers.md): run that again for Puffkin after a change that makes it clearly faster or slower. Compare the starting commit and candidate under matching conditions. Record server CPU, memory, tick health and delivered views. Repeat close results.
 - **Counters over guesses.** When you're chasing a bug, add temporary counters or `tracing` output to prove the cause before changing code. Take the instrumentation out before committing.
 - **Keep investigation tools out of the repo.** Bot scripts, one-off benchmark scripts and debug patches you used while working live outside the repository and don't go into the PR. A benchmark or test worth keeping goes into the existing benches or test suite instead, sized like its neighbours.
 
@@ -249,7 +261,7 @@ Size new tests like the ones next to them: usually one focused test per behaviou
 
 ### GameTests before a push
 
-Before you push a change to `main` that can affect the running server, build it and run the GameTests that cover it. This includes Rust code, assets, generated data and dependencies. Jenkins doesn't run GameTests, and Puffcube starts using every passing `main` build by itself. Skip them for changes that only touch docs, CI or development tools.
+Before you push a change to `main` that can affect the running server, build it and run the GameTests that cover it. This includes Rust code, assets, generated data and dependencies. Jenkins runs all of them once in every build, but a failure there costs you a whole build, and Puffcube starts using every passing `main` build by itself. Skip them for changes that only touch docs, CI or development tools.
 
 Pick the tests from your diff:
 
@@ -282,6 +294,6 @@ Find the cause and prove the gain with `puffkin-perf`. [PROFILING.md](PROFILING.
 
 ## GitHub workflow
 
-Work in the private `ModLabsCC/puffkin` repository. Treat upstream as a read-only reference. Agents can implement, review, commit, push, manage issues and open PRs within the authorization given for the task. Respect branch protection and preserve commit signing.
+Work in the `ModLabsCC/puffkin` repository. Treat upstream as a read-only reference. Agents can implement, review, commit, push, manage issues and open PRs within the authorization given for the task. Respect branch protection and preserve commit signing.
 
 Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) when opening a PR. Report what changed, checks performed, limitations and any compatibility impact. Do not claim a review, play test or recording that did not happen.

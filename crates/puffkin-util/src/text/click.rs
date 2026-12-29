@@ -1,6 +1,12 @@
 use std::borrow::Cow;
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
+
+/// Turns the items in a dialog that no client knows into ones that they do, and tells if there
+/// were any.
+pub static DIALOG_FOR_CLIENTS: OnceLock<fn(&mut puffkin_nbt::compound::NbtCompound) -> bool> =
+    OnceLock::new();
 
 /// A JSON payload kept verbatim for `show_dialog` and custom click actions.
 ///
@@ -25,6 +31,18 @@ impl ClickPayload {
     #[must_use]
     pub fn to_nbt(&self) -> puffkin_nbt::tag::NbtTag {
         super::hover::json_to_nbt(&self.0)
+    }
+
+    /// The dialog with items that clients know.
+    pub(super) fn dialog_for_client(&self) -> Cow<'_, Self> {
+        if let Some(dialog_for_clients) = DIALOG_FOR_CLIENTS.get()
+            && let puffkin_nbt::tag::NbtTag::Compound(mut dialog) = self.to_nbt()
+            && dialog_for_clients(&mut dialog)
+        {
+            let dialog = super::hover::nbt_to_json(&dialog.into());
+            return Cow::Owned(Self(Box::new(dialog)));
+        }
+        Cow::Borrowed(self)
     }
 }
 

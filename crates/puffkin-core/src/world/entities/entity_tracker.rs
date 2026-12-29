@@ -1,7 +1,7 @@
 use std::cell::OnceCell;
 use std::sync::atomic::{
-    AtomicBool, AtomicU32,
-    Ordering::{self, Relaxed},
+    AtomicBool, AtomicU32, AtomicU64,
+    Ordering::{self, Acquire, Relaxed, Release},
 };
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
@@ -11,18 +11,18 @@ use dashmap::DashMap;
 use puffkin_data::entity::EntityType;
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_profiler::scope::Tag;
-use puffkin_protocol::bedrock::client::CSetActorMotion;
 use puffkin_protocol::bedrock::client::level_event::CVibrationSignal;
 use puffkin_protocol::bedrock::client::move_actor_delta::{
-    CMoveActorDelta, MOVE_ACTOR_DELTA_FLAG_HAS_HEAD_YAW, MOVE_ACTOR_DELTA_FLAG_HAS_PITCH,
-    MOVE_ACTOR_DELTA_FLAG_HAS_X, MOVE_ACTOR_DELTA_FLAG_HAS_Y, MOVE_ACTOR_DELTA_FLAG_HAS_YAW,
-    MOVE_ACTOR_DELTA_FLAG_HAS_Z, MOVE_ACTOR_DELTA_FLAG_ON_GROUND,
+    CMoveActorDelta, MOVE_ACTOR_DELTA_FLAG_FORCE_MOVE, MOVE_ACTOR_DELTA_FLAG_HAS_HEAD_YAW,
+    MOVE_ACTOR_DELTA_FLAG_HAS_PITCH, MOVE_ACTOR_DELTA_FLAG_HAS_X, MOVE_ACTOR_DELTA_FLAG_HAS_Y,
+    MOVE_ACTOR_DELTA_FLAG_HAS_YAW, MOVE_ACTOR_DELTA_FLAG_HAS_Z, MOVE_ACTOR_DELTA_FLAG_ON_GROUND,
 };
 use puffkin_protocol::bedrock::client::player_list::CPlayerList;
 use puffkin_protocol::bedrock::client::remove_actor::CRemoveActor;
 use puffkin_protocol::bedrock::client::set_actor_data::{
     CSetActorData, PropertySyncData, SyncedActorDataList,
 };
+use puffkin_protocol::bedrock::client::{CPrimitiveShapes, CSetActorMotion, PrimitiveShape};
 use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::codec::var_long::VarLong;
@@ -39,6 +39,7 @@ use puffkin_util::GameMode;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::{pack_degrees, position::chunk_section_from_pos};
+use puffkin_util::published_mutex::Lock;
 use puffkin_world::cylindrical_chunk_iterator::Cylindrical;
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -48,12 +49,16 @@ use crate::entity::decoration::item_frame::ItemFrameEntity;
 use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase};
 use crate::net::ClientPlatform;
+use crate::net::bedrock::{BedrockClient, custom_items::KnownItems};
 use crate::net::java::JavaClient;
+use crate::net::java::tracked_batch::{MAX_BATCHED_PLAYERS, TrackedBatch};
 use crate::world::World;
 use crate::world::chunker::get_view_distance;
 
 /// Vanilla `ServerEntity.sendChanges`: framed maps are synced every 10 tracker ticks.
 const ITEM_FRAME_MAP_UPDATE_INTERVAL: u32 = 10;
+/// Entities whose changes one thread sends at once.
+const SENT_TOGETHER: usize = 64;
 
 /// Vanilla `VecDeltaCodec.encode`: Java `Math.round` on the 1/4096
 fn encode_pos(value: f64) -> i64 {
@@ -306,6 +311,7 @@ impl TrackedEntity {
             pack_degrees(base.yaw.load()),
             pack_degrees(base.head_yaw.load()),
         ];
+        let [pitch, yaw, head_yaw, _] = entity.bedrock_rotation();
         // Vanilla `ServerEntity` ctor: sync state starts at the current values.
         base.last_sent_pos.store(pos);
         base.last_sent_velocity.store(base.velocity.load());
@@ -329,7 +335,7 @@ impl TrackedEntity {
             was_on_ground: AtomicBool::new(on_ground),
             was_riding: AtomicBool::new(false),
             bedrock_pos: AtomicCell::new(bedrock_pos),
-            bedrock_rot: AtomicCell::new(rot),
+            bedrock_rot: AtomicCell::new([pitch, yaw, head_yaw].map(pack_degrees)),
         }
     }
 
@@ -358,7 +364,11 @@ impl TrackedEntity {
     /// Vanilla `ServerEntity.sendChanges`. Non-player entities only.
     pub fn send_changes(&self, world: &World) {
         let entity = self.entity.get_entity();
+        if let Some(display) = self.entity.get_display() {
+            display.tick_bedrock_place(self.has_bedrock_watchers());
+        }
         self.send_bedrock_move(entity, world);
+        self.entity.send_bedrock_changes(self);
         let tick = self.tick_count.fetch_add(1, Relaxed);
         if tick.is_multiple_of(ITEM_FRAME_MAP_UPDATE_INTERVAL)
             && let Some(frame) = self.entity.cast_any().downcast_ref::<ItemFrameEntity>()
@@ -615,17 +625,16 @@ impl TrackedEntity {
 
     /// Bedrock -> every tick, only changed fields.
     fn send_bedrock_move(&self, entity: &Entity, world: &World) {
+        let display = self.entity.get_display();
         let pos = self.entity.bedrock_pos();
-        let rot = [
-            pack_degrees(entity.pitch.load()),
-            pack_degrees(entity.yaw.load()),
-            pack_degrees(entity.head_yaw.load()),
-        ];
+        let [pitch, yaw, head_yaw, _] = self.entity.bedrock_rotation();
+        let rot = [pitch, yaw, head_yaw].map(pack_degrees);
         let last_pos = self.bedrock_pos.load();
         let last_rot = self.bedrock_rot.load();
 
         let mut flags = 0;
-        if !self.entity.is_passenger() {
+        // Bedrock has no seat for a display
+        if display.is_some() || !self.entity.is_passenger() {
             for (now, last, flag) in [
                 (pos.x, last_pos.x, MOVE_ACTOR_DELTA_FLAG_HAS_X),
                 (pos.y, last_pos.y, MOVE_ACTOR_DELTA_FLAG_HAS_Y),
@@ -666,6 +675,9 @@ impl TrackedEntity {
         }
         if entity.on_ground.load(Relaxed) {
             flags |= MOVE_ACTOR_DELTA_FLAG_ON_GROUND;
+        }
+        if display.is_some_and(|display| display.get_teleport_duration() == 0) {
+            flags |= MOVE_ACTOR_DELTA_FLAG_FORCE_MOVE;
         }
         self.send_to_tracking_players_bedrock(
             &CMoveActorDelta::new(
@@ -1289,13 +1301,13 @@ impl TrackedEntity {
         Some(packet.into())
     }
 
-    fn enqueue_bedrock_update<T>(
+    fn enqueue_bedrock_update<L: Lock>(
         &self,
         viewer: &Arc<TrackingViewer>,
         client: &crate::net::bedrock::BedrockClient,
         data: Bytes,
-        state: &Mutex<T>,
-        stale_update: impl FnOnce(&T, Option<&mut Bytes>) -> Option<BedrockUpdate>,
+        state: &L,
+        stale_update: impl FnOnce(&L::Value, Option<&mut Bytes>) -> Option<BedrockUpdate>,
     ) {
         if self.lock_current_viewer(viewer).is_none() {
             return;
@@ -1349,7 +1361,7 @@ impl TrackedEntity {
                 viewer,
                 client,
                 data,
-                &living.entity_equipment,
+                living.entity_equipment.as_ref(),
                 |current, _| {
                     slots
                         .iter()
@@ -1368,8 +1380,11 @@ impl TrackedEntity {
         ] {
             let stack = gear.equipment.get(&slot).unwrap_or(ItemStack::EMPTY);
             if !stack.is_empty()
-                && let Ok(data) =
-                    client.serialize_packet(&living.bedrock_hand_packet(stack, container_id))
+                && let Ok(data) = client.serialize_packet(&living.bedrock_hand_packet(
+                    stack,
+                    container_id,
+                    client.known_items(),
+                ))
             {
                 send(data, BedrockUpdate::Hand(container_id), &[slot]);
             }
@@ -1385,9 +1400,11 @@ impl TrackedEntity {
             gear.equipment
                 .get(slot)
                 .is_some_and(|stack| !stack.is_empty())
-        }) && let Ok(data) =
-            client.serialize_packet(&living.bedrock_armor_from_equipment(&gear, &[]))
-        {
+        }) && let Ok(data) = client.serialize_packet(&living.bedrock_armor_from_equipment(
+            &gear,
+            &[],
+            client.known_items(),
+        )) {
             send(data, BedrockUpdate::Armor, &armor);
         }
     }
@@ -1559,6 +1576,11 @@ impl TrackedEntity {
         if id == CAddActor::PACKET_ID || id == CAddItemActor::PACKET_ID {
             return VarLong::read(&mut payload).is_ok_and(|id| id.0 == i64::from(self.entity_id));
         }
+        if id == CPrimitiveShapes::PACKET_ID {
+            // The only shapes are those of text displays, one for each packet
+            return VarUInt::read(&mut payload).is_ok_and(|count| count.0 == 1)
+                && VarULong::read(&mut payload).is_ok_and(|id| id.0 == self.entity_id as u64);
+        }
         if id == CVibrationSignal::PACKET_ID {
             return CVibrationSignal::actor_target(payload) == Some(i64::from(self.entity_id));
         }
@@ -1610,6 +1632,11 @@ impl TrackedEntity {
         let Some(client) = player.client.bedrock() else {
             return;
         };
+        if self.entity.get_entity().entity_type == &EntityType::TEXT_DISPLAY {
+            client.try_enqueue_client_packet(&CPrimitiveShapes {
+                shapes: vec![PrimitiveShape::removal(self.entity_id as u64)],
+            });
+        }
         // A synchronous observer may re-pair this viewer, even on a replacement tracker.
         client.try_enqueue_client_packet(&CRemoveActor::new(VarLong(i64::from(self.entity_id))));
         let transition = self.lock_pairing_transitions();
@@ -1768,6 +1795,30 @@ impl TrackedEntity {
             .values()
             .filter_map(|viewer| viewer.player.client.bedrock());
         World::broadcast_bedrock_grouped(packet, recipients);
+    }
+
+    /// Like [`Self::send_to_tracking_players_bedrock`] for items, which not all clients know.
+    pub fn send_items_to_tracking_players_bedrock<P: BClientPacket + Sync>(
+        &self,
+        packet: impl Fn(KnownItems) -> P,
+    ) {
+        let waits_for_spawn = self.entity.get_entity().entity_type == &EntityType::WARDEN;
+        for viewer in self.bedrock_viewers() {
+            if waits_for_spawn && !viewer.bedrock_spawn_queued.load(Ordering::Acquire) {
+                continue;
+            }
+            if let Some(client) = viewer.player.client.bedrock() {
+                self.send_bedrock_viewer(&viewer, &packet(client.known_items()), || Some(()));
+            }
+        }
+    }
+
+    pub fn for_each_bedrock_client(&self, mut action: impl FnMut(&BedrockClient)) {
+        for viewer in self.bedrock_viewers() {
+            if let Some(client) = viewer.player.client.bedrock() {
+                action(client);
+            }
+        }
     }
 
     fn bedrock_viewers(&self) -> Vec<Arc<TrackingViewer>> {
@@ -1966,7 +2017,11 @@ impl TrackedEntity {
 }
 
 pub struct EntityTracker {
-    pub entity_map: DashMap<i32, Arc<TrackedEntity>>,
+    entity_map: DashMap<i32, Arc<TrackedEntity>>,
+    /// Counts the changes of `entity_map`.
+    version: AtomicU64,
+    /// What `entity_map` had at a version, so that a tick without changes doesn't walk it.
+    listed: Mutex<(u64, Arc<[Arc<TrackedEntity>]>)>,
 }
 
 impl Default for EntityTracker {
@@ -1980,6 +2035,8 @@ impl EntityTracker {
     pub fn new() -> Self {
         Self {
             entity_map: DashMap::new(),
+            version: AtomicU64::new(0),
+            listed: Mutex::default(),
         }
     }
 
@@ -2003,6 +2060,21 @@ impl EntityTracker {
             .filter(|entry| filter(entry.value()))
             .map(|entry| entry.value().clone())
             .collect()
+    }
+
+    fn all_tracked(&self) -> Arc<[Arc<TrackedEntity>]> {
+        let mut listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
+        let version = self.version.load(Acquire);
+        if listed.0 != version {
+            *listed = (version, self.tracking_snapshot(|_| true).into());
+        }
+        listed.1.clone()
+    }
+
+    fn untrack(&self, entity_id: i32) -> Option<Arc<TrackedEntity>> {
+        let (_, tracked) = self.entity_map.remove(&entity_id)?;
+        self.version.fetch_add(1, Release);
+        Some(tracked)
     }
 
     #[must_use]
@@ -2041,6 +2113,7 @@ impl EntityTracker {
             track_deltas,
         ));
         self.entity_map.insert(entity_id, tracked.clone());
+        self.version.fetch_add(1, Release);
 
         let players = world.players.load();
         tracked.update_players(players.as_ref(), world);
@@ -2056,7 +2129,7 @@ impl EntityTracker {
 
     /// Vanilla `PlayerList.respawn` -> viewers drop the dead entity, then spawn it fresh.
     pub fn respawn_entity(&self, entity: &Arc<dyn EntityBase>, world: &World) {
-        if let Some((_, tracked)) = self.entity_map.remove(&entity.get_entity().entity_id) {
+        if let Some(tracked) = self.untrack(entity.get_entity().entity_id) {
             tracked.broadcast_removed(world);
         }
         self.add_entity(entity, world);
@@ -2101,7 +2174,7 @@ impl EntityTracker {
             }
         }
 
-        if let Some((_, tracked)) = self.entity_map.remove(&entity_id) {
+        if let Some(tracked) = self.untrack(entity_id) {
             tracked.broadcast_removed(world);
         }
     }
@@ -2145,7 +2218,7 @@ impl EntityTracker {
             })
             .collect();
 
-        let tracked_entities = self.tracking_snapshot(|_| true);
+        let tracked_entities = self.all_tracked();
 
         let tag = Tag::current();
         let mut entity_moved = vec![false; tracked_entities.len()];
@@ -2189,14 +2262,20 @@ impl EntityTracker {
                 });
         }
 
-        tracked_entities.par_iter().for_each(|tracked| {
-            let _scope = tag.enter();
-            if tracked.entity.get_player().is_none() {
-                tracked.send_changes(world);
-            } else if tracked.entity.get_entity().synched_data.is_dirty() {
-                tracked.entity.get_entity().send_dirty_entity_data();
-            }
-        });
+        let collects = players.len() <= MAX_BATCHED_PLAYERS;
+        tracked_entities
+            .par_chunks(SENT_TOGETHER)
+            .for_each(|together| {
+                let _scope = tag.enter();
+                let _batch = collects.then(TrackedBatch::start);
+                for tracked in together {
+                    if tracked.entity.get_player().is_none() {
+                        tracked.send_changes(world);
+                    } else if tracked.entity.get_entity().synched_data.is_dirty() {
+                        tracked.entity.get_entity().send_dirty_entity_data();
+                    }
+                }
+            });
     }
 }
 
@@ -2365,7 +2444,7 @@ mod tests {
         BedrockClient::write_raw_packet(
             &target
                 .living_entity
-                .bedrock_hand_packet(ItemStack::EMPTY, 0),
+                .bedrock_hand_packet(ItemStack::EMPTY, 0, KnownItems::default()),
             &mut hand,
         )?;
         let mut extras = translated.clone();

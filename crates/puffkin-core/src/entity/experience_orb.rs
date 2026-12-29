@@ -15,7 +15,7 @@ use puffkin_util::random::RandomSource;
 use crate::block::common::bubble_column::SURFACE_UPWARD_ACCELERATION;
 use crate::server::Server;
 use crate::world::World;
-use crate::world::entity_islands::{self, AuditedReach};
+use crate::world::entity_islands::AuditedReach;
 
 use super::{Entity, EntityBase, living::LivingEntity, player::Player, weak_slot::WeakSlot};
 
@@ -289,18 +289,11 @@ impl EntityBase for ExperienceOrbEntity {
         let vertical =
             velocity.y.abs() + self.get_gravity() + SURFACE_UPWARD_ACCELERATION + fluid_push;
         let mut reach = AuditedReach {
-            bounding_box: entity.bounding_box.load(),
             motion: (
                 horizontal.max(bounce * std::f64::consts::SQRT_2) + super::MAX_PUSH_OUT_SPEED,
                 vertical.max(bounce) + super::MAX_PUSH_OUT_SPEED,
             ),
-            entities: 0.0,
-            players: 0.0,
-            block_reads: 1.0,
-            route: None,
-            changes_blocks: false,
-            global: false,
-            links: entity_islands::links_of(self),
+            ..AuditedReach::at_rest(self)?
         };
         reach.scan_contact_blocks(&world);
         Some(reach)

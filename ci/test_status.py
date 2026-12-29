@@ -1,6 +1,5 @@
 """Checks what the website gets to see. Run: python3 -m unittest discover -s ci"""
 
-import json
 import unittest
 
 import status
@@ -40,14 +39,6 @@ STATUS = """# Status
 | Group | What | State | Details |
 | :-- | :-- | :-- | :-- |
 | Mods | [Axiom](https://axiom.moulberry.com) | Works | Built in. |
-
-## Memory
-
-| Situation | Puffkin | BlazeFolia |
-| :-- | --: | --: |
-| 5 players | 197 | 635 |
-
-Measured on 2026-12-22. One short run each.
 """
 
 SERVERS = {
@@ -101,21 +92,17 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(got["compatibility"], [
             {"group": "Mods", "name": "Axiom", "link": "https://axiom.moulberry.com", "state": "works", "details": "Built in."},
         ])
-        self.assertEqual(got["memory"], {
-            "rows": [{"name": "5 players", "puffkin": 197, "blazefolia": 635}],
-            "note": "Measured on 2026-12-22. One short run each.",
-        })
 
     def test_refuses_what_it_does_not_understand(self):
         for old, new in [("As of 2026-12-26", "Today"), ("| Loot | 25% |", "| Loot | many |"), ("## World generation", "## Worlds")]:
             with self.subTest(new), self.assertRaises(ValueError):
                 status.read(PARITY.replace(old, new), STATUS)
-        for old, new in [("| Works |", "| Maybe |"), ("com) |", "com) 6 |"), ("Built in.", "`Built` in."), ("| Situation | Puffkin | BlazeFolia |", "| Situation | BlazeFolia | Puffkin |")]:
+        for old, new in [("| Works |", "| Maybe |"), ("com) |", "com) 6 |"), ("Built in.", "`Built` in.")]:
             with self.subTest(new), self.assertRaises(ValueError):
                 status.read(PARITY, STATUS.replace(old, new))
 
     def test_understands_the_real_files(self):
-        got = json.loads(status.main())
+        got = status.files()
         self.assertGreater(got["parity"]["scenarios"]["matches"], 0)
         self.assertGreater(len(got["parity"]["categories"]), 10)
         self.assertIn("puffkin", [server["id"] for server in got["benchmarks"]["servers"]])

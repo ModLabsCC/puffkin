@@ -178,13 +178,9 @@ pub struct StructureTemplate {
     pub author: String,
     pub name: Option<String>,
 
-    // Backward-compatible fields
-    // TODO: make these fields private with accessors. They are public now, so a
-    // caller can change them after the jigsaw cache is filled. The cache then
-    // goes stale. `load()` resets the cache, but a direct mutation does not.
-    pub palette: Vec<PaletteEntry>,
-    pub blocks: Vec<TemplateBlock>,
-    pub entities: Vec<TemplateEntity>,
+    /// The first palette, computed lazily because most templates are only considered and never
+    /// placed.
+    indexed_blocks: OnceLock<IndexedBlocks>,
 
     /// Jigsaw blocks parsed from the flat `blocks`/`palette` view, computed lazily
     /// on first use so placement never rescans the template's block list.
@@ -505,7 +501,11 @@ impl PaletteBlocks {
             .map(PaletteEntry::from_static)
             .collect();
         Self::decode_indexed(source).map(move |block| {
-            StructureBlockInfo::new(block.pos, entries[block.state as usize].clone(), block.nbt)
+            StructureBlockInfo::new(
+                block.pos,
+                entries[block.state as usize].clone(),
+                block.nbt.map(|nbt| *nbt),
+            )
         })
     }
 
@@ -533,7 +533,9 @@ impl PaletteBlocks {
                 TemplateBlock {
                     pos,
                     state: u32::from(state),
-                    nbt: block_entities_map.remove(&[pos.x, pos.y, pos.z]),
+                    nbt: block_entities_map
+                        .remove(&[pos.x, pos.y, pos.z])
+                        .map(Box::new),
                 }
             })
     }
@@ -620,20 +622,49 @@ impl SimplePalette {
     }
 }
 
-/// A single block placement in the template (legacy format).
+/// The blocks of a palette in the order they are placed, and the states they refer to.
+#[derive(Debug, Clone, Default)]
+struct IndexedBlocks {
+    palette: Vec<PaletteEntry>,
+    blocks: Vec<TemplateBlock>,
+}
+
+impl IndexedBlocks {
+    fn of(palette: &Palette) -> Self {
+        match &palette.blocks {
+            PaletteBlocks::Packed { source, index, .. } => Self {
+                palette: source.palettes[*index]
+                    .iter()
+                    .map(PaletteEntry::from_static)
+                    .collect(),
+                blocks: PaletteBlocks::decode_indexed(source).collect(),
+            },
+            PaletteBlocks::Owned(blocks) => {
+                let mut palette = SimplePalette::new();
+                let blocks = blocks
+                    .iter()
+                    .map(|block| TemplateBlock {
+                        pos: block.pos,
+                        state: palette.id_for(block.state.clone()),
+                        nbt: block.nbt.clone().map(Box::new),
+                    })
+                    .collect();
+                Self {
+                    palette: palette.entries,
+                    blocks,
+                }
+            }
+        }
+    }
+}
+
+/// A single block placement in the template.
 #[derive(Debug, Clone)]
 pub struct TemplateBlock {
     pub pos: Vector3<i32>,
     pub state: u32,
-    pub nbt: Option<NbtCompound>,
-}
-
-/// An entity to spawn when placing the template (legacy format).
-#[derive(Debug, Clone)]
-pub struct TemplateEntity {
-    pub pos: Vector3<f64>,
-    pub block_pos: Vector3<i32>,
-    pub nbt: NbtCompound,
+    /// Few blocks have any, so it is not stored inline.
+    pub nbt: Option<Box<NbtCompound>>,
 }
 
 impl StructureTemplate {
@@ -672,6 +703,26 @@ impl StructureTemplate {
         &mut self.palettes
     }
 
+    fn indexed_blocks(&self) -> &IndexedBlocks {
+        self.indexed_blocks.get_or_init(|| {
+            self.palettes
+                .first()
+                .map(IndexedBlocks::of)
+                .unwrap_or_default()
+        })
+    }
+
+    /// The blocks of the first palette. Their states are indices into [`Self::palette`].
+    #[must_use]
+    pub fn blocks(&self) -> &[TemplateBlock] {
+        &self.indexed_blocks().blocks
+    }
+
+    #[must_use]
+    pub fn palette(&self) -> &[PaletteEntry] {
+        &self.indexed_blocks().palette
+    }
+
     /// Returns the template's jigsaw blocks in template-local coordinates.
     ///
     /// Parsed once from the flat `blocks`/`palette` view and cached, rather than
@@ -689,12 +740,12 @@ impl StructureTemplate {
                 }
 
                 JigsawBlockCache(
-                    self.blocks
+                    self.blocks()
                         .iter()
                         .filter_map(|block| {
                             JigsawBlock::from_template_block(
                                 block,
-                                &self.palette[block.state as usize],
+                                &self.palette()[block.state as usize],
                             )
                         })
                         .collect(),
@@ -927,15 +978,15 @@ impl StructureTemplate {
         settings: &StructurePlaceSettings,
         name: &str,
     ) -> Vec<(Vector3<i32>, &'a NbtCompound)> {
-        self.blocks
+        self.blocks()
             .iter()
-            .filter(|block| self.palette[block.state as usize].name == name)
+            .filter(|block| self.palette()[block.state as usize].name == name)
             .filter_map(|block| {
                 let pos = Self::calculate_relative_position(settings, block.pos) + position;
                 settings
                     .bounding_box
                     .is_none_or(|bounds| bounds.contains_pos(&pos))
-                    .then_some((pos, block.nbt.as_ref()?))
+                    .then_some((pos, block.nbt.as_deref()?))
             })
             .collect()
     }
@@ -1017,26 +1068,22 @@ impl StructureTemplate {
             })
             .collect();
 
-        let mut template = Self {
+        Ok(Self {
             palettes,
             entity_info_list,
             size,
             author,
             name: None,
-            palette: Vec::new(),
-            blocks: Vec::new(),
-            entities: Vec::new(),
+            indexed_blocks: OnceLock::new(),
             jigsaw_blocks_cache: OnceLock::new(),
-        };
-
-        template.sync_legacy_fields();
-        Ok(template)
+        })
     }
 
     /// Loads the structure template from an NBT compound matching vanilla 1:1.
     pub fn load(&mut self, compound: &NbtCompound) -> Result<(), TemplateError> {
         self.palettes.clear();
         self.entity_info_list.clear();
+        self.indexed_blocks = OnceLock::new();
         self.jigsaw_blocks_cache = OnceLock::new();
 
         // 1. size
@@ -1106,8 +1153,6 @@ impl StructureTemplate {
                 ));
             }
         }
-
-        self.sync_legacy_fields();
 
         Ok(())
     }
@@ -1219,43 +1264,6 @@ impl StructureTemplate {
         result
     }
 
-    fn sync_legacy_fields(&mut self) {
-        (self.palette, self.blocks) = match self.palettes.first().map(|palette| &palette.blocks) {
-            Some(PaletteBlocks::Packed { source, index, .. }) => (
-                source.palettes[*index]
-                    .iter()
-                    .map(PaletteEntry::from_static)
-                    .collect(),
-                PaletteBlocks::decode_indexed(source).collect(),
-            ),
-            Some(PaletteBlocks::Owned(blocks)) => Self::index_blocks(blocks),
-            None => (Vec::new(), Vec::new()),
-        };
-
-        self.entities = self
-            .entity_info_list
-            .iter()
-            .map(|e| TemplateEntity {
-                pos: e.pos,
-                block_pos: e.block_pos,
-                nbt: e.nbt.clone(),
-            })
-            .collect();
-    }
-
-    fn index_blocks(blocks: &[StructureBlockInfo]) -> (Vec<PaletteEntry>, Vec<TemplateBlock>) {
-        let mut palette = SimplePalette::new();
-        let blocks = blocks
-            .iter()
-            .map(|block| TemplateBlock {
-                pos: block.pos,
-                state: palette.id_for(block.state.clone()),
-                nbt: block.nbt.clone(),
-            })
-            .collect();
-        (palette.entries, blocks)
-    }
-
     /// The blocks of a palette in the order they are placed, and the states they refer to.
     pub(super) fn palette_blocks(
         &self,
@@ -1272,17 +1280,17 @@ impl StructureTemplate {
         };
         match &self.palettes[index].blocks {
             PaletteBlocks::Packed { source, index, .. } => (
-                Cow::Borrowed(&self.blocks),
+                Cow::Borrowed(self.blocks()),
                 source.palettes[*index]
                     .iter()
                     .map(|entry| entry.state_id)
                     .collect(),
             ),
             PaletteBlocks::Owned(_) if index == 0 => {
-                (Cow::Borrowed(&self.blocks), resolve(&self.palette))
+                (Cow::Borrowed(self.blocks()), resolve(self.palette()))
             }
-            PaletteBlocks::Owned(blocks) => {
-                let (palette, blocks) = Self::index_blocks(blocks);
+            PaletteBlocks::Owned(_) => {
+                let IndexedBlocks { palette, blocks } = IndexedBlocks::of(&self.palettes[index]);
                 (Cow::Owned(blocks), resolve(&palette))
             }
         }
@@ -1430,18 +1438,25 @@ impl StructureTemplate {
     }
 
     #[must_use]
-    pub const fn block_count(&self) -> usize {
-        self.blocks.len()
+    pub fn block_count(&self) -> usize {
+        self.palettes
+            .first()
+            .map_or(0, |palette| match &palette.blocks {
+                PaletteBlocks::Packed { source, .. } => {
+                    source.packed_blocks.as_chunks::<4>().0.len()
+                }
+                PaletteBlocks::Owned(blocks) => blocks.len(),
+            })
     }
 
     #[must_use]
     pub fn has_block_entities(&self) -> bool {
-        self.blocks.iter().any(|b| b.nbt.is_some())
+        self.blocks().iter().any(|b| b.nbt.is_some())
     }
 
     #[must_use]
     pub const fn has_entities(&self) -> bool {
-        !self.entities.is_empty()
+        !self.entity_info_list.is_empty()
     }
 }
 
@@ -1474,9 +1489,10 @@ mod tests {
                 );
             }
         }
-        for (flat, expanded) in template.blocks.iter().zip(template.palettes[0].blocks()) {
-            assert_eq!(template.palette[flat.state as usize], expanded.state);
-            assert_eq!(flat.nbt, expanded.nbt);
+        assert_eq!(template.blocks().len(), template.block_count());
+        for (flat, expanded) in template.blocks().iter().zip(template.palettes[0].blocks()) {
+            assert_eq!(template.palette()[flat.state as usize], expanded.state);
+            assert_eq!(flat.nbt.as_deref(), expanded.nbt.as_ref());
         }
         Ok(())
     }
@@ -1506,7 +1522,7 @@ mod tests {
         );
         let template = StructureTemplate::from_nbt_bytes(bytes).expect("failed to load template");
 
-        let palette = &template.palette;
+        let palette = template.palette();
         assert!(!palette.is_empty(), "the palette must not be empty");
         assert!(
             palette.iter().any(|entry| entry.name == "minecraft:ice"),

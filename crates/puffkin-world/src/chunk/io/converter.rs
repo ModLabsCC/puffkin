@@ -730,8 +730,8 @@ mod tests {
         sections.set_block_absolute_y(7, 64, 9, Block::OAK_LOG.default_state.id);
 
         let chunk = ChunkData {
+            heightmap: Mutex::new(ChunkHeightmaps::new(sections.height())),
             section: sections,
-            heightmap: Mutex::new(ChunkHeightmaps::default()),
             x: chunk_pos.x,
             z: chunk_pos.y,
             block_ticks: ChunkTickScheduler::default(),

@@ -234,6 +234,10 @@ impl EntityBase for CushionEntity {
         true
     }
 
+    fn may_be_collidable(&self) -> bool {
+        true
+    }
+
     fn write_custom_nbt(&self, nbt: &mut NbtCompound) {
         super::write_block_pos(nbt, self.entity.block_pos.load());
         if let Some(color) = DyeColor::ALL.get(usize::from(self.color())) {

@@ -2,6 +2,7 @@
 //! rounding.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::ops::Mul;
 
 use super::vector3::Vector3;
 
@@ -53,15 +54,82 @@ pub fn rotate_axis(vector: Vector3<f32>, angle: f32, axis: Vector3<f32>) -> Vect
 }
 
 /// JOML's `Quaternionf`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quaternion {
-    x: f32,
-    y: f32,
-    z: f32,
-    w: f32,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub w: f32,
 }
 
 impl Quaternion {
+    pub const IDENTITY: Self = Self::new(0.0, 0.0, 0.0, 1.0);
+
+    #[must_use]
+    pub const fn new(x: f32, y: f32, z: f32, w: f32) -> Self {
+        Self { x, y, z, w }
+    }
+
+    /// `Quaternionf(AxisAngle4f)`. `AxisAngle4f` wraps the angle, but neither normalizes the axis.
+    #[must_use]
+    pub fn from_axis_angle(angle: f32, axis: Vector3<f32>) -> Self {
+        let angle = if angle < 0.0 {
+            TAU + angle % TAU
+        } else {
+            angle
+        } % TAU;
+        let (sin, cos) = sin_cos(angle * 0.5);
+        Self::new(axis.x * sin, axis.y * sin, axis.z * sin, cos)
+    }
+
+    #[must_use]
+    pub fn normalize(self) -> Self {
+        let Self { x, y, z, w } = self;
+        let inverse_norm = 1.0 / (x * x + (y * y + (z * z + w * w))).sqrt();
+        Self::new(
+            x * inverse_norm,
+            y * inverse_norm,
+            z * inverse_norm,
+            w * inverse_norm,
+        )
+    }
+
+    /// `lengthSquared`
+    #[must_use]
+    pub fn length_squared(self) -> f32 {
+        let Self { x, y, z, w } = self;
+        x * x + (y * y + (z * z + w * w))
+    }
+
+    #[must_use]
+    pub fn slerp(self, target: Self, alpha: f32) -> Self {
+        let cos = self.x * target.x + (self.y * target.y + (self.z * target.z + self.w * target.w));
+        let (from, to) = if 1.0 - cos.abs() > 1.0e-6 {
+            let sin_squared = 1.0 - cos * cos;
+            let inverse_sin = 1.0 / sin_squared.sqrt();
+            let omega = (sin_squared * inverse_sin).atan2(cos.abs());
+            (
+                (((1.0 - f64::from(alpha)) * f64::from(omega)).sin() * f64::from(inverse_sin))
+                    as f32,
+                f64::from(alpha * omega).sin() as f32 * inverse_sin,
+            )
+        } else {
+            (1.0 - alpha, alpha)
+        };
+        let to = if cos >= 0.0 { to } else { -to };
+        Self::new(
+            from * self.x + to * target.x,
+            from * self.y + to * target.y,
+            from * self.z + to * target.z,
+            from * self.w + to * target.w,
+        )
+    }
+
+    #[must_use]
+    pub fn conjugate(self) -> Self {
+        Self::new(-self.x, -self.y, -self.z, self.w)
+    }
+
     /// `setAngleAxis` with an angle of at most half a turn.
     #[must_use]
     pub fn from_angle_axis(angle: f32, axis: Vector3<f64>) -> Self {
@@ -133,6 +201,20 @@ impl Quaternion {
     }
 }
 
+impl Mul for Quaternion {
+    type Output = Self;
+
+    fn mul(self, q: Self) -> Self {
+        let Self { x, y, z, w } = self;
+        Self::new(
+            w * q.x + (x * q.w + (y * q.z + -z * q.y)),
+            w * q.y + (-x * q.z + (y * q.w + z * q.x)),
+            w * q.z + (x * q.y + (-y * q.x + z * q.w)),
+            w * q.w + (-x * q.x + (-y * q.y + -z * q.z)),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,5 +239,26 @@ mod tests {
             rotate_axis(view, 10.0f32.to_radians(), axis),
             Vector3::new(0.402_740_6, 0.529_195_13, 0.744_127_7)
         );
+
+        let from = Quaternion::new(0.125_988_17, 0.881_917_1, -0.377_964_5, 0.251_976_34);
+        let to = Quaternion::new(-0.555_555_5, -0.222_222_21, 0.666_666_6, -0.444_444_42);
+        for (to, alpha, expected) in [
+            (
+                to,
+                0.3,
+                Quaternion::new(0.283_180_06, 0.737_561, -0.510_076_64, 0.340_051_1),
+            ),
+            (from, 0.25, from),
+        ] {
+            let turned = from.slerp(to, alpha);
+            for (turned, expected) in [
+                (turned.x, expected.x),
+                (turned.y, expected.y),
+                (turned.z, expected.z),
+                (turned.w, expected.w),
+            ] {
+                assert!((turned - expected).abs() < 1.0e-6, "{turned} {expected}");
+            }
+        }
     }
 }

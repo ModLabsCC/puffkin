@@ -58,7 +58,8 @@ impl fmt::Display for TagEntry {
     }
 }
 
-fn full_id(id: &str) -> String {
+/// `id` with `minecraft:` if it has no namespace.
+pub(super) fn full_id(id: &str) -> String {
     if id.contains(':') {
         id.to_owned()
     } else {
@@ -156,6 +157,27 @@ impl PackTags {
             .into_iter()
             .map(|(tag, members)| (tag, members.into_iter().map(|(id, ())| id).collect()))
             .collect()
+    }
+
+    /// Like [`Self::resolve`], but only for what no pack can add elements to. Takes the files.
+    pub fn resolve_built_in_elements(
+        &mut self,
+        registries: &DynamicRegistryManager,
+    ) -> HashMap<RegistryKey, BTreeMap<String, ResolvedTag>> {
+        let files = [
+            RegistryKey::Block,
+            RegistryKey::EntityType,
+            RegistryKey::Fluid,
+            RegistryKey::Item,
+        ]
+        .into_iter()
+        .filter_map(|registry| self.files.remove_entry(&registry))
+        .collect();
+        let packs = Self {
+            files,
+            functions: Vec::new(),
+        };
+        packs.resolve(registries)
     }
 
     /// Resolves the tags of every registry some pack has tag files for, starting from the
@@ -424,7 +446,7 @@ fn element_id(registry: RegistryKey, id: &str, registries: &DynamicRegistryManag
     let vanilla = || id.strip_prefix("minecraft:");
     match registry {
         RegistryKey::Block => Block::from_name(vanilla()?).map(|block| block.id.as_u16()),
-        RegistryKey::Item => Item::from_registry_key(vanilla()?).map(|item| item.id),
+        RegistryKey::Item => Item::from_registry_key(vanilla().unwrap_or(id)).map(|item| item.id),
         RegistryKey::Fluid => Fluid::from_registry_key(vanilla()?).map(|fluid| fluid.id),
         RegistryKey::EntityType => EntityType::from_name(vanilla()?).map(|entity| entity.id),
         RegistryKey::GameEvent => GameEvent::from_name(vanilla()?).map(|event| event as u16),

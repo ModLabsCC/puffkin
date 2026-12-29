@@ -1,6 +1,6 @@
 use std::sync::{Arc, Weak};
 
-use super::{Controls, Goal};
+use super::{Controls, Goal, GoalReach, IdleReach, MobState};
 use crate::entity::EntityBase;
 use crate::plugin::api::events::entity::entity_target::TargetReason;
 
@@ -133,9 +133,42 @@ impl RevengeGoal {
             );
         }
     }
+
+    /// While nobody hurts the mob.
+    fn calm_reach(&self) -> GoalReach {
+        GoalReach {
+            strikes_back: true,
+            alerts_others: self.alert_others || self.alarm_when.is_some(),
+            ..GoalReach::default()
+        }
+    }
+}
+
+fn remembers_attacker(mob: &dyn Mob) -> bool {
+    let living = &mob.get_mob_entity().living_entity;
+    living.get_last_hurt_by_mob().is_some()
 }
 
 impl Goal for RevengeGoal {
+    fn tick_reach(&self, mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        let living = &mob.get_mob_entity().living_entity;
+        // It is about to go after a new attacker and may call others.
+        if living.get_last_hurt_by_mob_timestamp() != self.timestamp
+            && living.get_last_hurt_by_mob().is_some()
+        {
+            return None;
+        }
+        Some(self.calm_reach())
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::unless(remembers_attacker, self.calm_reach()))
+    }
+
+    fn start_condition(&self) -> Option<MobState> {
+        Some(remembers_attacker)
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         let mob_entity = mob.get_mob_entity();
         let living = &mob_entity.living_entity;

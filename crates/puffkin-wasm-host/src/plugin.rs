@@ -1,7 +1,23 @@
-use std::{any::Any, sync::Arc};
+use std::{
+    any::Any,
+    collections::HashMap,
+    fmt,
+    sync::{Arc, Mutex, OnceLock, PoisonError},
+    time::Duration,
+};
 use thiserror::Error;
 
-use crate::{concurrent_store::LegacyStore, scheduler::TaskScheduler};
+use crate::{
+    concurrent_store::{CallProgress, LegacyCall, LegacyStore},
+    scheduler::TaskScheduler,
+};
+
+/// How long the server stands still for a callback that only waits for something outside it.
+const OUTSIDE_WAIT_LIMIT: Duration = Duration::from_secs(1);
+
+/// The same for a handler that cannot change its event. It only has to be longer than the short
+/// waits inside the server, such as for a lock.
+const NOTIFICATION_WAIT_LIMIT: Duration = Duration::from_millis(50);
 
 #[derive(Error, Debug)]
 pub enum PluginInitError {
@@ -86,6 +102,24 @@ pub fn scan_component_names(wasm_bytes: &[u8]) -> Result<ComponentNames, PluginI
     }
     names.binding_language = language_detector.finish();
     Ok(names)
+}
+
+/// The custom section that holds a plugin's data pack as a ZIP file.
+const DATA_PACK_SECTION: &str = "puffkin:datapack";
+
+/// The zipped data pack in a plugin component, wherever a toolchain placed the section.
+#[must_use]
+pub fn data_pack(wasm_bytes: &[u8]) -> Option<&[u8]> {
+    wasmparser::Parser::new(0)
+        .parse_all(wasm_bytes)
+        .find_map(|payload| match payload {
+            Ok(wasmparser::Payload::CustomSection(section))
+                if section.name() == DATA_PACK_SECTION =>
+            {
+                Some(section.data())
+            }
+            _ => None,
+        })
 }
 
 #[derive(Default)]
@@ -199,16 +233,89 @@ impl LanguageDetector {
     }
 }
 
+/// A callback of a plugin that server code waits for, with its handler id.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Callback {
+    Event(u32, &'static str),
+    /// An event handler that cannot change the event.
+    Notification(u32, &'static str),
+    Command(u32),
+    CommandSuggestion(u32),
+    MobGoal(u32),
+}
+
+impl fmt::Display for Callback {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Event(_, event) | Self::Notification(_, event) => {
+                write!(f, "its handler of {event}")
+            }
+            Self::Command(_) => f.write_str("a command"),
+            Self::CommandSuggestion(_) => f.write_str("a command suggestion"),
+            Self::MobGoal(_) => f.write_str("a mob goal"),
+        }
+    }
+}
+
 pub struct WasmPlugin {
+    /// Set when the plugin loads.
+    pub name: OnceLock<String>,
     /// The guest exports of the plugin, as generated for `api_version`.
     pub plugin_instance: Arc<dyn Any + Send + Sync>,
     pub api_version: String,
     pub binding_language: Option<String>,
     pub store: LegacyStore,
     pub task_scheduler: Arc<TaskScheduler>,
+    /// The latest call of each callback that the server went on without.
+    pub left_behind: Mutex<HashMap<Callback, CallProgress>>,
 }
 
 impl WasmPlugin {
+    /// Waits for `call`, but not for long if it only waits for something outside the server.
+    /// Returns nothing if the server has to go on without it. Its result then goes to `late`.
+    ///
+    /// A callback whose last call still waits gets no more time, so one that always waits does
+    /// not hold up the server again and again.
+    pub async fn finish_in_time<R: Send + 'static>(
+        &self,
+        callback: Callback,
+        call: LegacyCall<R>,
+        late: impl FnOnce(wasmtime::Result<R>) + Send + 'static,
+    ) -> Option<wasmtime::Result<R>> {
+        let still_waits = self
+            .left_behind()
+            .get(&callback)
+            .is_some_and(|earlier| !earlier.has_ended());
+        let is_notification = matches!(callback, Callback::Notification(..));
+        let limit = if still_waits {
+            Duration::ZERO
+        } else if is_notification {
+            NOTIFICATION_WAIT_LIMIT
+        } else {
+            OUTSIDE_WAIT_LIMIT
+        };
+        let progress = call.progress();
+        let call = match call.result_within(limit).await {
+            Ok(result) => return Some(result),
+            Err(call) => call,
+        };
+        self.left_behind().insert(callback, progress);
+        if !still_waits && !is_notification {
+            let name = self.name.get().map_or("unknown", String::as_str);
+            tracing::warn!(
+                "Plugin {name} waits for something outside the server in {callback}, going on without it"
+            );
+        }
+        drop(tokio::spawn(async move { late(call.result().await) }));
+        None
+    }
+
+    fn left_behind(&self) -> std::sync::MutexGuard<'_, HashMap<Callback, CallProgress>> {
+        self.left_behind
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The guest exports of this plugin.
     ///
     /// # Panics
@@ -229,9 +336,127 @@ impl Drop for WasmPlugin {
 
 #[cfg(test)]
 mod tests {
-    use wasm_encoder::{ComponentBuilder, Module, ProducersField, ProducersSection};
+    use std::{
+        collections::HashMap,
+        sync::{Arc, Mutex, OnceLock},
+    };
 
-    use super::scan_component_names;
+    use tokio::{
+        sync::{Semaphore, mpsc},
+        time::Instant,
+    };
+    use wasm_encoder::{ComponentBuilder, CustomSection, Module, ProducersField, ProducersSection};
+    use wasmtime::{
+        Config, Engine, Store,
+        component::{Component, Linker, TypedFunc},
+    };
+
+    use super::{
+        Callback, NOTIFICATION_WAIT_LIMIT, OUTSIDE_WAIT_LIMIT, WasmPlugin, data_pack,
+        scan_component_names,
+    };
+    use crate::{
+        concurrent_store::{LegacyCall, LegacySyncReentry, TokioSpawner, start_legacy_store},
+        scheduler::TaskScheduler,
+        state::PluginHostState,
+    };
+
+    /// A plugin whose `run` waits for one permit of `answers`.
+    async fn waiting_plugin(answers: Arc<Semaphore>) -> (WasmPlugin, TypedFunc<(), ()>) {
+        const GUEST: &str = r#"
+            (component
+                (import "host" (func $host async))
+                (core func $lowered (canon lower (func $host)))
+                (core module $guest
+                    (import "" "host" (func $host))
+                    (func (export "run") call $host))
+                (core instance $instance (instantiate $guest
+                    (with "" (instance (export "host" (func $lowered))))))
+                (func (export "run") async (canon lift (core func $instance "run"))))
+        "#;
+        let mut config = Config::new();
+        config.wasm_component_model_async(true);
+        config.concurrency_support(true);
+        let engine = Engine::new(&config).unwrap();
+        let mut linker = Linker::<PluginHostState>::new(&engine);
+        linker
+            .root()
+            .func_wrap_concurrent("host", move |_, ()| {
+                let answers = Arc::clone(&answers);
+                Box::pin(async move {
+                    answers.acquire().await?.forget();
+                    Ok(())
+                })
+            })
+            .unwrap();
+        let mut store = Store::new(&engine, PluginHostState::new());
+        let instance = linker
+            .instantiate_async(&mut store, &Component::new(&engine, GUEST).unwrap())
+            .await
+            .unwrap();
+        let run = instance.get_typed_func(&mut store, "run").unwrap();
+        let spawner = Arc::new(TokioSpawner::new(tokio::runtime::Handle::current()));
+        let store = start_legacy_store(store, LegacySyncReentry::new(), spawner)
+            .await
+            .unwrap();
+        let plugin = WasmPlugin {
+            name: OnceLock::new(),
+            plugin_instance: Arc::new(()),
+            api_version: String::new(),
+            binding_language: None,
+            store,
+            task_scheduler: Arc::new(TaskScheduler::new()),
+            left_behind: Mutex::new(HashMap::new()),
+        };
+        (plugin, run)
+    }
+
+    async fn call(plugin: &WasmPlugin, run: TypedFunc<(), ()>) -> LegacyCall<()> {
+        plugin
+            .store
+            .start_guest_call(None, move |mut guest| {
+                Box::pin(async move { guest.call(run, ()).await })
+            })
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_callback_that_still_waits_holds_up_the_server_only_once() {
+        let answers = Arc::new(Semaphore::new(0));
+        let (plugin, run) = waiting_plugin(Arc::clone(&answers)).await;
+        let (late_sender, mut late) = mpsc::unbounded_channel();
+        let finish = async |callback| {
+            let late_sender = late_sender.clone();
+            let started = Instant::now();
+            let result = plugin
+                .finish_in_time(callback, call(&plugin, run).await, move |result| {
+                    let _ = late_sender.send(result);
+                })
+                .await;
+            (result.map(|result| result.is_ok()), started.elapsed())
+        };
+
+        let (result, waited) = finish(Callback::Command(1)).await;
+        assert_eq!(result, None);
+        assert!(waited >= OUTSIDE_WAIT_LIMIT);
+        let (result, waited) = finish(Callback::Command(1)).await;
+        assert_eq!(result, None);
+        assert!(waited < NOTIFICATION_WAIT_LIMIT);
+        let (result, waited) = finish(Callback::Command(2)).await;
+        assert_eq!(result, None);
+        assert!(waited >= OUTSIDE_WAIT_LIMIT);
+        let (result, waited) = finish(Callback::Notification(3, "")).await;
+        assert_eq!(result, None);
+        assert!(waited >= NOTIFICATION_WAIT_LIMIT && waited < OUTSIDE_WAIT_LIMIT);
+
+        answers.add_permits(4);
+        for _ in 0..4 {
+            assert!(late.recv().await.unwrap().is_ok());
+        }
+        answers.add_permits(1);
+        assert_eq!(finish(Callback::Command(1)).await.0, Some(true));
+    }
 
     fn module_with_producers(languages: &[&str], tools: &[&str]) -> Module {
         let mut producers = ProducersSection::new();
@@ -260,6 +485,21 @@ mod tests {
             component.core_module(None, module);
         }
         component.finish()
+    }
+
+    #[test]
+    fn data_pack_is_found_in_a_nested_module() {
+        let mut module = module_with_producers(&["Rust"], &[]);
+        assert_eq!(
+            data_pack(&component_with_modules(std::slice::from_ref(&module))),
+            None
+        );
+        module.section(&CustomSection {
+            name: "puffkin:datapack".into(),
+            data: b"zip".as_slice().into(),
+        });
+        let component = component_with_modules(&[Module::new(), module]);
+        assert_eq!(data_pack(&component), Some(b"zip".as_slice()));
     }
 
     #[test]

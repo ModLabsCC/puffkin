@@ -1,5 +1,5 @@
 use crate::{
-    entity::{NBTStorage, player::Player},
+    entity::{EntityBase, player::Player},
     server::Server,
 };
 use crossbeam::atomic::AtomicCell;
@@ -70,7 +70,7 @@ impl ServerPlayerData {
     fn snapshot(player: &Player) -> NbtCompound {
         let has_position = player.has_played_before.load(Ordering::Acquire);
         let mut nbt = NbtCompound::new();
-        player.write_nbt(&mut nbt);
+        player.write_nbt_without_id(&mut nbt);
         // A player who leaves before the join placed them starts at the world spawn next time.
         if !has_position {
             nbt.child_tags.remove("Pos");
@@ -239,6 +239,7 @@ mod test {
     use crate::data::player_server::ServerPlayerData;
     use puffkin_data::dimension::Dimension;
     use puffkin_nbt::compound::NbtCompound;
+    use puffkin_util::{GameMode, math::vector3::Vector3};
     use puffkin_world::data::player_data::{PlayerDataError, PlayerDataStorage};
     use std::time::Duration;
     use std::time::Instant;
@@ -268,6 +269,33 @@ mod test {
         assert_eq!(world.dimension, Dimension::OVERWORLD);
         assert!(!data.has("Pos"));
         assert_eq!(data.get_int("XpLevel"), Some(17));
+        server.shutdown().await;
+        Ok(())
+    }
+
+    /// Vanilla `PlayerDataStorage.save` calls `Entity.saveWithoutId`.
+    #[tokio::test]
+    async fn player_files_have_no_entity_id() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempdir()?;
+        let server = crate::test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let player = server
+            .spawn_simulated_player_with_persistence(
+                &world,
+                "Saved",
+                Vector3::new(0.5, 64.0, 0.5),
+                GameMode::Survival,
+                true,
+            )
+            .await?;
+        let player = player.player();
+        let players = &server.player_data_storage;
+        players.extract_data_and_save_player(player)?;
+
+        let uuid = player.gameprofile.id;
+        let saved = players.load_data(&uuid)?.ok_or("missing player data")?;
+        assert_eq!(saved.get_uuid("UUID"), Some(uuid));
+        assert_eq!(saved.get_string("id"), None);
         server.shutdown().await;
         Ok(())
     }

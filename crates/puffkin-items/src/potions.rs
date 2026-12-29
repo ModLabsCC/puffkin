@@ -162,7 +162,7 @@ impl ItemBehaviour for SplashPotionItem {
             puffkin_util::Hand::Right => player.inventory.held_item(),
             puffkin_util::Hand::Left => player.inventory.off_hand_item(),
         };
-        if stack.is_empty() || stack.item.id != Item::SPLASH_POTION.id {
+        if stack.is_empty() || !stack.item.works_like(&Item::SPLASH_POTION) {
             return BlockActionResult::Pass;
         }
 
@@ -233,7 +233,7 @@ impl ItemBehaviour for LingeringPotionItem {
             puffkin_util::Hand::Right => player.inventory.held_item(),
             puffkin_util::Hand::Left => player.inventory.off_hand_item(),
         };
-        if stack.is_empty() || stack.item.id != Item::LINGERING_POTION.id {
+        if stack.is_empty() || !stack.item.works_like(&Item::LINGERING_POTION) {
             return BlockActionResult::Pass;
         }
 

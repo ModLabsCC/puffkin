@@ -207,8 +207,11 @@ impl World {
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let mut hoppers = Self::active_block_entities(&self.ticking_block_entities, &active_chunks);
-        hoppers.retain(|block_entity| block_entity.as_any().is::<HopperBlockEntity>());
+        let mut hoppers = Self::active_block_entities(
+            &self.ticking_block_entities,
+            &active_chunks,
+            |block_entity| block_entity.as_any().is::<HopperBlockEntity>(),
+        );
         self.retain_tickable(&mut hoppers);
         hoppers
     }

@@ -22,6 +22,7 @@ pub mod redstone_ore;
 pub mod redstone_torch;
 pub mod redstone_wire;
 pub mod repeater;
+mod repeater_row;
 pub mod sculk_sensor;
 pub mod target_block;
 pub mod tripwire;

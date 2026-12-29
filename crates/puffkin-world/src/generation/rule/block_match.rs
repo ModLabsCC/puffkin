@@ -1,5 +1,6 @@
 use puffkin_data::{BlockId, BlockStateId};
 
+#[derive(Debug)]
 pub struct BlockMatchRuleTest {
     pub block: BlockId,
 }

@@ -446,6 +446,71 @@ async fn bedrock_login_skips_a_departed_player_from_its_snapshot()
     Ok(())
 }
 
+/// A packet that can't be written is left out, and players then miss a whole feature.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn joining_bedrock_players_learn_our_actor_and_items()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::{
+        entity::{decoration::display::DisplayEntity, player::Player},
+        net::{ClientPlatform, GameProfile, PlayerConfig, bedrock::built_in_pack::built_in_pack},
+        test_support::{self, bedrock_client, bedrock_packets},
+    };
+    use puffkin_data::{custom_item, dimension::Dimension, item::Item};
+    use puffkin_protocol::{
+        bedrock::client::{CActorPropertySchema, CAvailableActorIdentifiers, CItemRegistry},
+        codec::var_uint::VarUInt,
+        packet::Packet,
+        serial::PacketRead,
+    };
+
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+    let picture = Some(Box::from(&b"png"[..]));
+    custom_item::add("join_test:ruby", &Item::EMERALD, Vec::new(), picture)?;
+    let client = bedrock_client(&server).await?;
+    client.built_in_pack.store(built_in_pack());
+    let player = Arc::new(Player::new(
+        Arc::new(ClientPlatform::Bedrock(client.clone())),
+        GameProfile {
+            id: Uuid::new_v4(),
+            name: "Joining".into(),
+            properties: arc_swap::ArcSwap::default(),
+            profile_actions: None,
+        },
+        PlayerConfig::default(),
+        &world,
+        puffkin_util::GameMode::Survival,
+    ));
+    assert!(server.admit_player(&world, &player));
+    let mut packets = Vec::new();
+    // The queue doesn't hold all of them at once
+    tokio::select! {
+        () = world.spawn_bedrock_player(&server.basic_config, player, &server) => {}
+        () = async {
+            loop {
+                packets.extend(bedrock_packets(&client).await);
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        } => {}
+    }
+    packets.extend(bedrock_packets(&client).await);
+    let tells = |id: i32, name: &str| {
+        packets.iter().any(|packet| {
+            let mut payload = packet.as_ref();
+            let is_packet = VarUInt::read(&mut payload).is_ok_and(|read| read.0 as i32 == id);
+            let is_name = |part: &[u8]| part == name.as_bytes();
+            is_packet && payload.windows(name.len()).any(is_name)
+        })
+    };
+    let actor = DisplayEntity::BEDROCK_IDENTIFIER;
+    assert!(tells(CActorPropertySchema::PACKET_ID, actor));
+    assert!(tells(CAvailableActorIdentifiers::PACKET_ID, actor));
+    assert!(tells(CItemRegistry::PACKET_ID, "join_test:ruby"));
+    server.shutdown().await;
+    Ok(())
+}
+
 fn force_test_chunk(world: &super::World) {
     let chunk = Vector2::new(0, 0);
     world.level.loaded_chunks.insert(
@@ -625,6 +690,7 @@ async fn comparator_callback_updates_and_saves_a_second_chest_in_the_same_flush(
     world.flush_block_entities();
 
     assert_eq!(second.get_stack(0).item_count, 5);
+    world.refresh_saved_block_entities(&chunk);
     let saved = chunk
         .pending_block_entities
         .lock()
@@ -694,10 +760,11 @@ async fn comparator_callbacks_revisit_chests_and_cycles_end()
         .first()
         .cloned()
         .ok_or("missing overworld")?;
+    let chunk = ChunkData::empty_sync(0, 0);
     world
         .level
         .loaded_chunks
-        .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        .insert(Vector2::new(0, 0), chunk.clone());
     let chests = [3, 10].map(|x| Arc::new(ChestBlockEntity::new(BlockPos::new(x, 64, 3))));
     let comparators = [4, 11].map(|x| BlockPos::new(x, 64, 3));
     let flags = BlockFlags::UPDATE_KNOWN_SHAPE | BlockFlags::SKIP_BLOCK_ADDED_CALLBACK;
@@ -724,6 +791,7 @@ async fn comparator_callbacks_revisit_chests_and_cycles_end()
     handler.changes_left.store(usize::MAX, Relaxed);
     chests[0].mark_dirty();
     world.flush_block_entities();
+    world.refresh_saved_block_entities(&chunk);
     assert!(
         chests.iter().all(|chest| !chest.is_dirty()),
         "a cycle still saves"
@@ -1692,7 +1760,7 @@ async fn player_disconnect_releases_tickets_and_persists_chest_on_unload()
 /// Vanilla `LevelChunk.isTicking`: block entities outside the world border do not tick.
 #[tokio::test]
 async fn block_entities_rest_outside_the_world_border() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::block::entities::ender_chest::EnderChestBlockEntity;
+    use crate::block::entities::hopper::HopperBlockEntity;
     use puffkin_world::chunk::ChunkData;
     use rustc_hash::FxHashSet;
 
@@ -1704,7 +1772,7 @@ async fn block_entities_rest_outside_the_world_border() -> Result<(), Box<dyn st
         .insert_loaded_chunk(chunk_pos, ChunkData::empty_sync(0, 0));
     let inside = BlockPos::new(1, 64, 1);
     for pos in [inside, BlockPos::new(8, 64, 1)] {
-        world.add_block_entity(Arc::new(EnderChestBlockEntity::new(pos)));
+        world.add_block_entity(Arc::new(HopperBlockEntity::new(pos)));
     }
     world
         .worldborder
@@ -1718,6 +1786,37 @@ async fn block_entities_rest_outside_the_world_border() -> Result<(), Box<dyn st
         .map(|entity| entity.get_position())
         .collect();
     assert_eq!(ticking, [inside]);
+    world.level.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn blocks_are_found_in_every_section_an_area_touches()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::world::BlockFlags;
+    use puffkin_data::Block;
+    use puffkin_world::chunk::ChunkData;
+
+    let folder = tempfile::tempdir()?;
+    let world = crate::test_support::world(&folder);
+    for (x, z) in [(-1, -1), (0, 0)] {
+        world
+            .level
+            .insert_loaded_chunk(Vector2::new(x, z), ChunkData::empty_sync(x, z));
+    }
+    // In the lowest section of its chunk.
+    let egg = BlockPos::new(-16, -64, -1);
+    let flags = BlockFlags::SKIP_BLOCK_ADDED_CALLBACK | BlockFlags::UPDATE_KNOWN_SHAPE;
+    world.set_block_state(&egg, Block::TURTLE_EGG.default_state.id, flags);
+    let finds = |min: (i32, i32, i32), max: (i32, i32, i32)| {
+        let [min, max] = [min, max].map(|(x, y, z)| BlockPos::new(x, y, z));
+        world.is_in_sections(&Block::TURTLE_EGG, min, max)
+    };
+    assert!(finds((-1, -49, -16), (20, 0, 20)));
+    assert!(finds((-16, -100, -1), (-16, -64, -1)));
+    assert!(!finds((-1, -48, -16), (20, 0, 20)), "the section above");
+    assert!(!finds((-1, -100, -16), (20, -65, 20)), "below the world");
+    assert!(!finds((0, -64, 0), (40, -49, 40)), "another chunk");
     world.level.shutdown().await;
     Ok(())
 }

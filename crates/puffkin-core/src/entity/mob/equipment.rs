@@ -16,7 +16,6 @@ use std::sync::Arc;
 use std::sync::LazyLock;
 
 use puffkin_data::AttributeModifierSlot;
-use puffkin_data::Enchantment;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::data_component_impl::{
     AttributeModifiersImpl, CustomNameImpl, EnchantmentsImpl, EquipmentSlot, EquipmentType,
@@ -32,6 +31,7 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_util::random::RandomSource;
 
 use crate::entity::EntityBase;
+use crate::entity::living::prevents_armor_change;
 use crate::entity::mob::{Mob, MobEntity};
 use crate::entity::player::Player;
 
@@ -90,7 +90,7 @@ impl RegionalDifficulty {
     pub fn at(world: &Arc<crate::world::World>, pos: Vector3<f64>) -> Self {
         let level_info = world.level_info.load();
         let difficulty = level_info.difficulty;
-        let time_of_day = world.level_time.try_lock().map_or(0, |t| t.time_of_day);
+        let time_of_day = world.get_time_of_day();
         let inhabited_time = {
             let chunk_x = (pos.x / 16.0).floor() as i32;
             let chunk_z = (pos.z / 16.0).floor() as i32;
@@ -331,7 +331,7 @@ fn compare_armor(
     current_item: &ItemStack,
     slot: &EquipmentSlot,
 ) -> bool {
-    if current_item.get_enchantment_level(&Enchantment::BINDING_CURSE) > 0 {
+    if prevents_armor_change(current_item) {
         return false;
     }
     let new_defense = approximate_attribute_with(mob, new_item, &Attributes::ARMOR, slot);

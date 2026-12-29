@@ -2,9 +2,22 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use puffkin_data::biome::Biome;
+use puffkin_data::custom_biome;
+use puffkin_data::custom_dimension;
+use puffkin_data::dimension::Dimension;
+use puffkin_data::enchantment::Enchantment;
+use puffkin_data::loaded_tags;
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_data::registry::{Registry, RegistryEntryData};
+use puffkin_data::tag::RegistryKey;
+use puffkin_nbt::Nbt;
+use puffkin_nbt::deserializer::{NbtReadHelperJava, NbtStreamReader};
 use puffkin_util::version::JavaMinecraftVersion;
+
+use super::biome_loader::{Worldgen, WorldgenDefinitions};
+use super::dynamic_registry_loader::{for_clients, json_to_registry_nbt_bytes};
+use super::{biome_loader, dimension_type, enchantment_loader};
 
 /// Represents a single dynamic registry holding all its entries in canonical network order.
 #[derive(Clone, Debug, Default)]
@@ -93,13 +106,43 @@ impl DynamicRegistry {
     }
 }
 
+/// What the server itself uses of the entries.
+#[derive(Default)]
+pub(super) struct RegistryContents {
+    pub enchantments: HashMap<String, serde_json::Value>,
+    pub dimension_types: Vec<Dimension>,
+    pub worldgen: WorldgenDefinitions,
+}
+
+#[derive(Debug, Default)]
+struct DimensionTypes {
+    /// Those of data packs, also in place of vanilla ones.
+    by_name: HashMap<&'static str, Dimension>,
+    /// Set once a world has one. The ids stay the same from then on.
+    in_use: bool,
+}
+
+impl DimensionTypes {
+    fn get(&self, name: &str) -> Option<&Dimension> {
+        let known = self.by_name.get(name);
+        known.or_else(|| Dimension::built_in(name))
+    }
+
+    /// Lets everything else find the types by their id.
+    fn publish(&self, registry: &DynamicRegistry) {
+        let names = registry.entries.iter().map(|entry| &entry.entry_id);
+        custom_dimension::set_types(names.filter_map(|name| self.get(name).cloned()));
+    }
+}
+
 /// Manages all dynamic registries (vanilla base registries and datapack additions/overrides).
 /// Provides fast bidirectional lookup between resource IDs and raw network IDs.
 #[derive(Debug)]
 pub struct DynamicRegistryManager {
-    // Lock order: `registries`, then `synced_order`.
+    // Lock order: `registries`, then `synced_order`, then `dimension_types`.
     registries: RwLock<HashMap<String, DynamicRegistry>>,
     synced_order: RwLock<Vec<String>>,
+    dimension_types: RwLock<DimensionTypes>,
     /// Set on the first runtime registration, under the registry write lock.
     has_runtime_entries: AtomicBool,
     /// Set once any client received the registries. A client only gets them during
@@ -116,6 +159,8 @@ pub enum RegisterEntryError {
     SentToClient,
     /// A new entry would get a raw ID above the limit.
     RawIdLimit,
+    /// The entry can't be read, for this reason.
+    InvalidEntry(String),
 }
 
 impl Default for DynamicRegistryManager {
@@ -147,6 +192,7 @@ impl DynamicRegistryManager {
             base_synced_order: synced_order.clone(),
             registries: RwLock::new(registries),
             synced_order: RwLock::new(synced_order),
+            dimension_types: RwLock::default(),
             has_runtime_entries: AtomicBool::new(false),
             sent_to_client: AtomicBool::new(false),
         }
@@ -155,9 +201,13 @@ impl DynamicRegistryManager {
     /// Merges custom datapack entries into the dynamic registries.
     /// Existing entries update in-place preserving their network ID;
     /// new entries are appended sequentially; new registries are registered.
+    ///
+    /// `publish` puts the damage types in use, which the enchantments refer to.
     pub(super) fn apply_custom_registries(
         &self,
         custom_registries: HashMap<String, HashMap<String, RegistryEntryData>>,
+        contents: RegistryContents,
+        tag_exists: impl Fn(RegistryKey, &str) -> bool,
         publish: impl FnOnce(HashMap<String, HashMap<String, RegistryEntryData>>),
     ) -> Result<(), RegisterEntryError> {
         let mut reg_guard = self
@@ -179,6 +229,10 @@ impl DynamicRegistryManager {
         let mut order = self.base_synced_order.clone();
 
         for (raw_reg_id, custom_entries) in &custom_registries {
+            let mut custom_entries = custom_entries.clone();
+            for entry in custom_entries.values_mut() {
+                entry.data = entry.data.take().map(for_clients);
+            }
             let reg_id = if raw_reg_id.contains(':') {
                 raw_reg_id.clone()
             } else {
@@ -188,17 +242,11 @@ impl DynamicRegistryManager {
             if let Some(existing) = merged_registries.get_mut(&reg_id) {
                 let merged = super::dynamic_registry_loader::merge_dynamic_registry_entries(
                     &existing.entries,
-                    custom_entries,
+                    &custom_entries,
                 );
                 *existing = DynamicRegistry::new(reg_id.clone(), merged);
             } else {
-                let mut entries: Vec<RegistryEntryData> = custom_entries
-                    .values()
-                    .map(|e| RegistryEntryData {
-                        entry_id: e.entry_id.clone(),
-                        data: e.data.clone(),
-                    })
-                    .collect();
+                let mut entries: Vec<_> = custom_entries.into_values().collect();
                 entries.sort_by(|a, b| a.entry_id.cmp(&b.entry_id));
                 let dyn_reg = DynamicRegistry::new(reg_id.clone(), entries);
                 merged_registries.insert(reg_id.clone(), dyn_reg);
@@ -206,23 +254,142 @@ impl DynamicRegistryManager {
             }
         }
 
-        if let Some(biomes) = merged_registries.get("minecraft:worldgen/biome") {
-            if biomes.len() > usize::from(u8::MAX) + 1 {
-                return Err(RegisterEntryError::RawIdLimit);
-            }
-            puffkin_world::biome::custom::replace(biomes.entries.iter().enumerate().filter_map(
-                |(index, entry)| {
-                    let id = u8::try_from(index).ok()?;
-                    puffkin_data::biome::Biome::from_id(id)
-                        .is_none()
-                        .then_some((id, entry.entry_id.as_str()))
-                },
-            ));
+        // The chunks of open worlds keep biomes by their raw id, and vanilla doesn't reload them.
+        let biomes = if self.has_open_worlds() {
+            reg_guard.get(biome_loader::REGISTRY).cloned()
+        } else {
+            self.base_registries
+                .get(biome_loader::REGISTRY)
+                .map(|vanilla| Worldgen::read(vanilla, contents.worldgen).map(Worldgen::install))
+                .transpose()?
+        };
+        if let Some(biomes) = biomes {
+            merged_registries.insert(biome_loader::REGISTRY.to_owned(), biomes);
+        }
+        self.use_dimension_types(&reg_guard, &mut merged_registries, contents.dimension_types);
+        publish(custom_registries);
+        if let Some(vanilla) = self.base_registries.get(enchantment_loader::REGISTRY) {
+            let (registry, enchantments) =
+                enchantment_loader::resolve(vanilla, contents.enchantments, tag_exists);
+            Enchantment::load(enchantments);
+            merged_registries.insert(registry.registry_id.clone(), registry);
         }
         *reg_guard = merged_registries;
         *order_guard = order;
-        publish(custom_registries);
         Ok(())
+    }
+
+    fn has_open_worlds(&self) -> bool {
+        self.dimension_types
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .in_use
+    }
+
+    /// Gives the types of data packs their ids. Vanilla does not reload types either, so the
+    /// first ones stay once a world has one.
+    fn use_dimension_types(
+        &self,
+        current: &HashMap<String, DynamicRegistry>,
+        merged: &mut HashMap<String, DynamicRegistry>,
+        types: Vec<Dimension>,
+    ) {
+        let mut in_place = self
+            .dimension_types
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if in_place.in_use {
+            if let Some(registry) = current.get(dimension_type::REGISTRY) {
+                merged.insert(dimension_type::REGISTRY.to_owned(), registry.clone());
+            }
+            return;
+        }
+        let Some(registry) = merged.get(dimension_type::REGISTRY) else {
+            return;
+        };
+        let with_id = types.into_iter().filter_map(|mut dimension_type| {
+            let id = registry.get_raw_id(dimension_type.type_name)?;
+            dimension_type.type_id = u16::try_from(id).ok()?;
+            Some((dimension_type.type_name, dimension_type))
+        });
+        in_place.by_name = with_id.collect();
+        in_place.publish(registry);
+    }
+
+    /// The dimension `name` with a type of vanilla or a data pack. None if there is no such type.
+    pub fn dimension(&self, name: &str, type_name: &str) -> Option<Dimension> {
+        let mut types = self
+            .dimension_types
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        types.in_use = true;
+        let dimension_type = types.get(type_name)?;
+        Some(custom_dimension::define(name, dimension_type))
+    }
+
+    /// `dimension` with another height, for a world that has been saved with it. Clients only
+    /// know the height of a type, so they get a copy of the type with this height.
+    pub fn dimension_with_height(
+        &self,
+        dimension: &Dimension,
+        min_y: i32,
+        height: i32,
+    ) -> Result<Dimension, RegisterEntryError> {
+        let mut registries = self
+            .registries
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut order = self
+            .synced_order
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut types = self
+            .dimension_types
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        types.in_use = true;
+
+        let type_name = format!("{}/{min_y}/{height}", dimension.type_name);
+        if let Some(known) = types.get(&type_name) {
+            return Ok(custom_dimension::define(dimension.minecraft_name, known));
+        }
+        // Checked under the write lock, see `get_synced_registries_for_client`.
+        if self.sent_to_client.load(Ordering::SeqCst) {
+            return Err(RegisterEntryError::SentToClient);
+        }
+        let logical_height = dimension.logical_height.min(height);
+        let data = registries
+            .get(dimension_type::REGISTRY)
+            .and_then(|registry| registry.get_entry_data(dimension.type_name))
+            .and_then(|data| dimension_type::with_height(data, min_y, height, logical_height))
+            .ok_or_else(|| {
+                RegisterEntryError::InvalidEntry(format!("can't read {}", dimension.type_name))
+            })?;
+        let id = Self::insert_entry(
+            &mut registries,
+            &mut order,
+            dimension_type::REGISTRY,
+            &type_name,
+            data,
+            u16::MAX.into(),
+        )
+        .ok_or(RegisterEntryError::RawIdLimit)?;
+        let type_name: &'static str = Box::leak(type_name.into());
+        let with_height = Dimension {
+            type_id: id as u16,
+            type_name,
+            minecraft_name: type_name,
+            min_y,
+            height,
+            logical_height,
+            ..dimension.clone()
+        };
+        let dimension = custom_dimension::define(dimension.minecraft_name, &with_height);
+        types.by_name.insert(type_name, with_height);
+        if let Some(registry) = registries.get(dimension_type::REGISTRY) {
+            types.publish(registry);
+        }
+        Ok(dimension)
     }
 
     /// Registers or updates a single entry in a synced dynamic registry (e.g.
@@ -271,13 +438,110 @@ impl DynamicRegistryManager {
         )
         .ok_or(RegisterEntryError::RawIdLimit)?;
 
-        if reg_id == "minecraft:worldgen/biome"
+        if reg_id == biome_loader::REGISTRY
             && let Ok(id) = u8::try_from(raw_id)
+            && Biome::from_id(id).is_none()
         {
-            puffkin_world::biome::custom::register(id, &normalized_entry);
+            custom_biome::add(biome_loader::without_content(id, &normalized_entry));
         }
         self.has_runtime_entries.store(true, Ordering::Relaxed);
         Ok(raw_id)
+    }
+
+    /// Adds the biome `name` to those of the data packs, or changes the one with this name.
+    pub fn register_biome(
+        &self,
+        name: &str,
+        definition: &serde_json::Value,
+    ) -> Result<u8, RegisterEntryError> {
+        let mut registries = self
+            .registries
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut order = self
+            .synced_order
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Checked under the write lock, see `get_synced_registries_for_client`.
+        if self.sent_to_client.load(Ordering::SeqCst) {
+            return Err(RegisterEntryError::SentToClient);
+        }
+
+        let registry = registries
+            .get(biome_loader::REGISTRY)
+            .ok_or_else(|| RegisterEntryError::InvalidEntry("there are no biomes".to_owned()))?;
+        let id = registry
+            .get_raw_id(name)
+            .unwrap_or(registry.len() as u32)
+            .try_into()
+            .map_err(|_| RegisterEntryError::RawIdLimit)?;
+        let biome = biome_loader::read(id, name, definition, registry)
+            .map_err(RegisterEntryError::InvalidEntry)?;
+        Self::insert_entry(
+            &mut registries,
+            &mut order,
+            biome_loader::REGISTRY,
+            name,
+            for_clients(json_to_registry_nbt_bytes(definition)),
+            u8::MAX.into(),
+        )
+        .ok_or(RegisterEntryError::RawIdLimit)?;
+        custom_biome::add(biome);
+        self.has_runtime_entries.store(true, Ordering::Relaxed);
+        Ok(id)
+    }
+
+    /// Adds the enchantment `name` to those of the data packs, with the next free id.
+    pub fn register_enchantment(
+        &self,
+        name: &str,
+        definition: &serde_json::Value,
+    ) -> Result<(), String> {
+        let mut registries = self
+            .registries
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let registry = registries
+            .get_mut(enchantment_loader::REGISTRY)
+            .ok_or("this server has no enchantments")?;
+
+        let entry = enchantment_loader::client_entry(name, definition);
+        if registry.contains(name) {
+            // The order of the fields changes from one encoding to the next.
+            let decode = |data: &[u8]| {
+                let mut cursor = std::io::Cursor::new(data);
+                let mut reader = NbtReadHelperJava::new(NbtStreamReader(&mut cursor));
+                Nbt::read_unnamed(&mut reader).ok()
+            };
+            let registered = registry.get_entry_data(name).and_then(decode);
+            // A plugin that is loaded again brings the same one.
+            return if registered == entry.data.as_deref().and_then(decode) {
+                Ok(())
+            } else {
+                Err(format!("there already is another enchantment {name}"))
+            };
+        }
+        // Checked under the write lock, see `get_synced_registries_for_client`.
+        if self.sent_to_client.load(Ordering::SeqCst) {
+            return Err(
+                "a player has joined already. Register enchantments while the server starts"
+                    .to_owned(),
+            );
+        }
+
+        let enchantment = enchantment_loader::read(
+            registry.len(),
+            name,
+            definition,
+            registry,
+            &|registry, tag| loaded_tags::ids(registry, tag).is_some(),
+        )?;
+        let mut entries = std::mem::take(&mut registry.entries);
+        entries.push(entry);
+        *registry = DynamicRegistry::new(enchantment_loader::REGISTRY.to_owned(), entries);
+        self.has_runtime_entries.store(true, Ordering::Relaxed);
+        Enchantment::load(Enchantment::all().copied().chain([enchantment]).collect());
+        Ok(())
     }
 
     fn insert_entry(
@@ -428,6 +692,9 @@ impl DynamicRegistryManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::datapack::dynamic_registry_loader::json_to_registry_nbt_bytes;
+    use puffkin_data::custom_item;
+    use puffkin_data::item::Item;
 
     #[test]
     fn dynamic_registry_manager_initializes_with_vanilla() {
@@ -490,23 +757,22 @@ mod tests {
         let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
         let registry = "minecraft:worldgen/biome";
         let initial = manager.get_registry_entries(registry).len();
-        let entries = (initial..=256)
-            .map(|i| {
-                let entry_id = format!("test:biome_{i}");
-                (
-                    entry_id.clone(),
-                    RegistryEntryData {
-                        entry_id,
-                        data: None,
-                    },
-                )
-            })
+        let biomes = (initial..=256)
+            .map(|i| (format!("test:biome_{i}"), biome()))
             .collect();
+        let contents = RegistryContents {
+            worldgen: WorldgenDefinitions::of_biomes(biomes),
+            ..Default::default()
+        };
         let mut published = false;
-        let result =
-            manager.apply_custom_registries(HashMap::from([(registry.into(), entries)]), |_| {
+        let result = manager.apply_custom_registries(
+            HashMap::new(),
+            contents,
+            |_, _| false,
+            |_| {
                 published = true;
-            });
+            },
+        );
         assert_eq!(result, Err(RegisterEntryError::RawIdLimit));
         assert!(!published);
         assert_eq!(manager.get_registry_entries(registry).len(), initial);
@@ -519,18 +785,18 @@ mod tests {
         let id = manager.register_entry(registry, "test:kept".into(), Box::new([1]), u32::MAX);
 
         let mut published = false;
-        let custom = HashMap::from([(
-            registry.to_string(),
-            HashMap::from([(
-                "test:datapack".to_string(),
-                RegistryEntryData {
-                    entry_id: "test:datapack".to_string(),
-                    data: None,
-                },
-            )]),
-        )]);
+        let biomes = HashMap::from([("test:datapack".to_owned(), biome())]);
+        let contents = RegistryContents {
+            worldgen: WorldgenDefinitions::of_biomes(biomes),
+            ..Default::default()
+        };
         assert_eq!(
-            manager.apply_custom_registries(custom, |_| published = true),
+            manager.apply_custom_registries(
+                HashMap::new(),
+                contents,
+                |_, _| false,
+                |_| published = true
+            ),
             Ok(())
         );
 
@@ -554,6 +820,104 @@ mod tests {
         assert_eq!(result, Err(RegisterEntryError::SentToClient));
     }
 
+    fn biome() -> serde_json::Value {
+        serde_json::json!({
+            "has_precipitation": true,
+            "temperature": 0.5,
+            "downfall": 0.5,
+            "effects": {"water_color": "#3f76e4"},
+            "carvers": [],
+            "features": []
+        })
+    }
+
+    /// Chunks in memory keep biomes by their raw id.
+    #[test]
+    fn biomes_keep_their_ids_once_a_world_is_open() {
+        let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
+        let load = |names: &[&str]| {
+            let biomes = names.iter().map(|name| ((*name).to_owned(), biome()));
+            let contents = RegistryContents {
+                worldgen: WorldgenDefinitions::of_biomes(biomes.collect()),
+                ..Default::default()
+            };
+            manager
+                .apply_custom_registries(HashMap::new(), contents, |_, _| false, |_| {})
+                .unwrap();
+        };
+        load(&["test:b"]);
+        let id = manager.get_raw_id(biome_loader::REGISTRY, "test:b");
+        load(&["test:b", "test:c"]);
+        assert!(manager.contains_entry(biome_loader::REGISTRY, "test:c"));
+        manager
+            .dimension("minecraft:overworld", "minecraft:overworld")
+            .unwrap();
+
+        load(&["test:a", "test:b"]);
+
+        assert!(!manager.contains_entry(biome_loader::REGISTRY, "test:a"));
+        assert!(manager.contains_entry(biome_loader::REGISTRY, "test:c"));
+        assert_eq!(manager.get_raw_id(biome_loader::REGISTRY, "test:b"), id);
+    }
+
+    #[test]
+    fn registered_biomes_are_checked() {
+        let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
+        let count = manager.get_registry_entries(biome_loader::REGISTRY).len();
+
+        let refused = manager.register_biome("test:broken", &serde_json::json!({}));
+        assert!(matches!(refused, Err(RegisterEntryError::InvalidEntry(_))));
+        // Loaded twice, as when its plugin is loaded again.
+        for _ in 0..2 {
+            let id = manager.register_biome("test:added", &biome());
+            assert_eq!(id.map(usize::from), Ok(count));
+        }
+
+        let entries = manager.get_registry_entries(biome_loader::REGISTRY);
+        assert_eq!(entries.len(), count + 1);
+        assert_eq!(entries[count].entry_id, "test:added");
+    }
+
+    #[test]
+    fn registered_enchantments_get_the_next_id() {
+        let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
+        let registry = enchantment_loader::REGISTRY;
+        let count = manager.get_registry_entries(registry).len();
+        let mut definition = serde_json::json!({
+            "description": "Life Steal",
+            "supported_items": ["minecraft:diamond_sword"],
+            "weight": 2,
+            "max_level": 3,
+            "min_cost": {"base": 1, "per_level_above_first": 10},
+            "max_cost": {"base": 51, "per_level_above_first": 10},
+            "anvil_cost": 4,
+            "slots": ["mainhand"],
+            "exclusive_set": ["minecraft:sharpness"]
+        });
+        let register = |name: &str, definition: &serde_json::Value| {
+            manager.register_enchantment(name, definition)
+        };
+
+        assert!(register("test:broken", &serde_json::json!({})).is_err());
+        assert_eq!(manager.get_registry_entries(registry).len(), count);
+        // Loaded twice, as when its plugin is loaded again.
+        for _ in 0..2 {
+            assert_eq!(register("test:lifesteal", &definition), Ok(()));
+        }
+        assert_eq!(manager.get_registry_entries(registry).len(), count + 1);
+        Enchantment::load(Enchantment::BUILT_IN.to_vec());
+        assert_eq!(
+            manager.get_raw_id(registry, "test:lifesteal"),
+            u32::try_from(count).ok()
+        );
+
+        let _ = manager.get_synced_registries_for_client();
+        assert_eq!(register("test:lifesteal", &definition), Ok(()));
+        assert!(register("test:late", &definition).is_err());
+        definition["max_level"] = 4.into();
+        assert!(register("test:lifesteal", &definition).is_err());
+    }
+
     #[test]
     fn dynamic_registry_manager_applies_custom_entries() {
         let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
@@ -572,7 +936,15 @@ mod tests {
         );
         custom.insert("minecraft:painting_variant".to_string(), custom_paintings);
 
-        assert_eq!(manager.apply_custom_registries(custom, |_| {}), Ok(()));
+        assert_eq!(
+            manager.apply_custom_registries(
+                custom,
+                RegistryContents::default(),
+                |_, _| false,
+                |_| {}
+            ),
+            Ok(())
+        );
 
         let new_entries = manager.get_registry_entries("minecraft:painting_variant");
         assert_eq!(new_entries.len(), base_count + 1);
@@ -585,6 +957,47 @@ mod tests {
 
         let custom_data = manager.get_entry_data("minecraft:painting_variant", "custom:mona_lisa");
         assert_eq!(custom_data, Some(vec![1, 2, 3].into_boxed_slice()));
+    }
+
+    #[test]
+    fn clients_get_entries_with_items_they_know() {
+        custom_item::add("registry_test:ruby", &Item::EMERALD, Vec::new(), None).unwrap();
+        let dialog = serde_json::json!({"body": [{"item": {"id": "registry_test:ruby"}}]});
+        let dialog = RegistryEntryData {
+            entry_id: "test:shop".to_owned(),
+            data: Some(json_to_registry_nbt_bytes(&dialog)),
+        };
+        let dialogs = HashMap::from([(dialog.entry_id.clone(), dialog)]);
+        let enchantment = serde_json::json!({
+            "description": "Shine",
+            "supported_items": "registry_test:ruby",
+            "weight": 1,
+            "max_level": 1,
+            "min_cost": {"base": 1, "per_level_above_first": 0},
+            "max_cost": {"base": 1, "per_level_above_first": 0},
+            "anvil_cost": 1,
+            "slots": ["any"],
+        });
+        let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
+        manager
+            .apply_custom_registries(
+                HashMap::from([("minecraft:dialog".to_owned(), dialogs)]),
+                RegistryContents {
+                    enchantments: HashMap::from([("test:shine".to_owned(), enchantment)]),
+                    ..RegistryContents::default()
+                },
+                |_, _| true,
+                |_| {},
+            )
+            .unwrap();
+        for (registry, entry) in [
+            ("minecraft:dialog", "test:shop"),
+            (enchantment_loader::REGISTRY, "test:shine"),
+        ] {
+            let data = manager.get_entry_data(registry, entry).unwrap();
+            let text = String::from_utf8_lossy(&data);
+            assert!(text.contains("minecraft:emerald"), "{entry}");
+        }
     }
 
     #[test]
@@ -602,7 +1015,15 @@ mod tests {
         );
         custom.insert("custom:spells".to_string(), custom_magic);
 
-        assert_eq!(manager.apply_custom_registries(custom, |_| {}), Ok(()));
+        assert_eq!(
+            manager.apply_custom_registries(
+                custom,
+                RegistryContents::default(),
+                |_, _| false,
+                |_| {}
+            ),
+            Ok(())
+        );
 
         let spell_id = manager.get_raw_id("custom:spells", "custom:fire_spell");
         assert_eq!(spell_id, Some(0));

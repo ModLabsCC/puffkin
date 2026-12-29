@@ -4,10 +4,11 @@ Writes the Java Edition data in `assets/*.json` from Mojang's official 26.4.1
 server jar. A small Java program starts the game's registries, loads the
 built-in data pack and reads every value from there. It doesn't start a server
 and needs no mod loader. The files have the shape that `tools/puffkin-codegen`
-reads.
+reads. `item_poses.json` comes from the models in the client jar, because the
+server has none.
 
-You need Python 3.11 or newer and a JDK 25. The first run downloads the server
-jar and checks its SHA-1. Nothing from the jar is stored in the repository.
+You need Python 3.11 or newer and a JDK 25. The first run downloads both jars
+and checks their SHA-1. Nothing from the jars is stored in the repository.
 
 ```bash
 # Compare assets/ with vanilla
@@ -22,6 +23,7 @@ python tools/extractor/extract.py --out extracted
 | Option | Meaning |
 | :-- | :-- |
 | `--jar PATH` | Use this server jar and don't download it. |
+| `--client-jar PATH` | The same for the client jar. |
 | `--java-home PATH` | Folder of the JDK. Without it, `JAVA_HOME` and the usual install folders are searched. |
 | `--work DIR` | Cache for the jar, the classes and the output. The default is `target/extractor`. |
 | `--assets DIR` | Folder that `check` compares. The default is `assets`. |
@@ -53,5 +55,5 @@ A file with `differences_total` 0 can still lack entries. Look at `missing` and
 - Values that the files have no field for. Examples are the dash and saddle
   sounds of nautiluses and the experience of creaking hearts and spawners.
 
-For a new Minecraft version, change `VERSION` and `JAR_SHA1` in `extract.py`.
+For a new Minecraft version, change `VERSION`, `JAR_SHA1` and `CLIENT_SHA1` in `extract.py`.
 The compiler and the extractor's own checks then show what has moved.

@@ -1,10 +1,10 @@
 use super::BlockEntity;
+use crate::server::recipe::Cooking;
 use crate::world::World;
 use puffkin_data::Block;
 use puffkin_data::block_properties::CampfireLikeProperties;
-use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
-use puffkin_data::recipes::{CookingRecipeKind, get_cooking_recipe_with_ingredient};
+use puffkin_data::recipes::CookingRecipeKind;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::math::position::BlockPos;
@@ -109,7 +109,7 @@ impl BlockEntity for CampfireBlockEntity {
             }
 
             let Some(recipe) =
-                get_cooking_recipe_with_ingredient(stack.item, CookingRecipeKind::CampfireCooking)
+                Cooking::find(Some(world), stack.item, CookingRecipeKind::CampfireCooking)
             else {
                 continue;
             };
@@ -119,7 +119,7 @@ impl BlockEntity for CampfireBlockEntity {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 if *total <= 0 {
-                    let mut cooking_time = recipe.cookingtime;
+                    let mut cooking_time = recipe.time();
                     if let Some(server) = world.server.upgrade() {
                         let mut event = crate::plugin::api::events::block::campfire_start::CampfireStartEvent::new(
                             self.position,
@@ -152,16 +152,15 @@ impl BlockEntity for CampfireBlockEntity {
                 continue;
             }
 
-            let Some(result_item) = Item::from_registry_key(recipe.result.id) else {
+            let mut result = recipe.result();
+            if result.is_empty() {
                 continue;
-            };
-
-            let mut result = ItemStack::new(recipe.result.count, result_item);
+            }
             if let Some(server) = world.server.upgrade() {
                 let mut event = crate::plugin::api::events::block::block_cook::BlockCookEvent::new(
                     self.position,
                     world.clone(),
-                    stack.clone(),
+                    stack,
                     result.clone(),
                 );
                 event = server.plugin_manager.fire_blocking(&server, event);
@@ -328,7 +327,7 @@ pub fn build_campfire_actor(position: BlockPos, items: &[ItemStack; 4]) -> NbtCo
             let mut item_comp = NbtCompound::new();
             item_comp.put_string(
                 "Name",
-                super::bedrock::bedrock_item_name(item.item.registry_key),
+                super::bedrock::bedrock_item_name(item.item.base().registry_key),
             );
             item_comp.put_byte("Count", item.item_count as i8);
             item_comp.put_short("Damage", 0);
@@ -348,6 +347,7 @@ pub fn build_campfire_actor(position: BlockPos, items: &[ItemStack; 4]) -> NbtCo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use puffkin_data::item::Item;
 
     #[test]
     fn campfire_actor_builder() {

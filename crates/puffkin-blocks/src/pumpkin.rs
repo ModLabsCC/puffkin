@@ -17,7 +17,7 @@ pub struct PumpkinBlock;
 
 impl puffkin_core::block::BlockBehaviour for PumpkinBlock {
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {
-        if args.item_stack.item != &Item::SHEARS {
+        if !args.item_stack.item.works_like(&Item::SHEARS) {
             return BlockActionResult::PassToDefaultBlockAction;
         }
         let mut props = WallTorchLikeProperties::default(&Block::CARVED_PUMPKIN);

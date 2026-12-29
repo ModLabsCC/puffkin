@@ -15,10 +15,9 @@ use puffkin_world::world::BlockFlags;
 pub fn has_glow_berries(block: &Block, state_id: BlockStateId) -> bool {
     if block == &Block::CAVE_VINES {
         CaveVinesLikeProperties::from_state_id(state_id).berries
-    } else if block == &Block::CAVE_VINES_PLANT {
-        CaveVinesPlantLikeProperties::from_state_id(state_id).berries
     } else {
-        false
+        block == &Block::CAVE_VINES_PLANT
+            && CaveVinesPlantLikeProperties::from_state_id(state_id).berries
     }
 }
 

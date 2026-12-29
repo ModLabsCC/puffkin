@@ -28,6 +28,9 @@ pub mod item;
 #[cfg(feature = "item")]
 pub mod item_stack;
 
+#[cfg(feature = "item")]
+pub mod custom_item;
+
 #[cfg(feature = "packet")]
 #[rustfmt::skip]
 #[path = "generated/packet.rs"]
@@ -129,6 +132,10 @@ pub mod noise_parameter;
 #[path = "generated/biome.rs"]
 pub mod biome;
 
+#[cfg(feature = "biome")]
+pub mod added_feature;
+pub mod custom_biome;
+
 #[cfg(feature = "chunk_status")]
 #[rustfmt::skip]
 #[path = "generated/chunk_status.rs"]
@@ -179,6 +186,9 @@ mod spawn_egg;
 #[path = "generated/dimension.rs"]
 pub mod dimension;
 
+#[cfg(feature = "dimension")]
+pub mod custom_dimension;
+
 #[cfg(feature = "environment_attribute")]
 #[rustfmt::skip]
 #[path = "generated/environment_attribute.rs"]
@@ -194,6 +204,9 @@ pub mod enchantment;
 
 #[cfg(feature = "enchantment")]
 pub use enchantment::*;
+
+#[cfg(feature = "enchantment")]
+pub(crate) mod enchantment_definition;
 
 #[cfg(feature = "enchantment")]
 mod enchantment_selection;
@@ -254,6 +267,9 @@ pub mod scoreboard;
 #[rustfmt::skip]
 #[path = "generated/damage_type.rs"]
 pub mod damage;
+
+#[cfg(feature = "damage")]
+pub mod damage_types;
 
 #[cfg(feature = "fluid")]
 pub mod fluid;
@@ -411,6 +427,11 @@ pub mod cat_variant;
 #[rustfmt::skip]
 #[path = "generated/frog_variant.rs"]
 pub mod frog_variant;
+
+#[cfg(feature = "item")]
+#[rustfmt::skip]
+#[path = "generated/item_pose.rs"]
+pub mod item_pose;
 
 #[cfg(feature = "sulfur_cube_archetype")]
 #[rustfmt::skip]

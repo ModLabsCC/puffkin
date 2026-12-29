@@ -7,15 +7,9 @@ use std::sync::{
 };
 
 use puffkin_data::{
-    Block, BlockState, BlockStateId,
-    attributes::Attributes,
-    damage::DamageType,
-    entity::EntityType,
-    fluid::Fluid,
-    item_stack::ItemStack,
-    particle::Particle,
-    sound::Sound,
-    tag::{Tag, Taggable},
+    Block, BlockState, BlockStateId, attributes::Attributes, damage::DamageType,
+    entity::EntityType, fluid::Fluid, item_stack::ItemStack, loaded_tags::HolderSet,
+    particle::Particle, sound::Sound,
 };
 use puffkin_protocol::java::client::play::CAddEntityMotion;
 use puffkin_util::math::{
@@ -129,7 +123,7 @@ pub struct SimpleExplosionDamageCalculator {
     pub explodes_blocks: bool,
     pub damages_entities: bool,
     pub knockback_multiplier: Option<f32>,
-    pub immune_blocks: Option<&'static Tag>,
+    pub immune_blocks: Option<HolderSet>,
 }
 
 impl SimpleExplosionDamageCalculator {
@@ -138,7 +132,7 @@ impl SimpleExplosionDamageCalculator {
         explodes_blocks: bool,
         damages_entities: bool,
         knockback_multiplier: Option<f32>,
-        immune_blocks: Option<&'static Tag>,
+        immune_blocks: Option<HolderSet>,
     ) -> Self {
         Self {
             explodes_blocks,
@@ -158,8 +152,8 @@ impl ExplosionDamageCalculator for SimpleExplosionDamageCalculator {
         block: &Block,
         fluid: &puffkin_data::fluid::FluidState,
     ) -> Option<f32> {
-        if let Some(immune_tag) = self.immune_blocks {
-            return block.has_tag(immune_tag).then_some(3_600_000.0);
+        if let Some(immune) = self.immune_blocks {
+            return immune.contains(block.id.as_u16()).then_some(3_600_000.0);
         }
         if block.default_state.is_air() && fluid.is_empty {
             None
@@ -1505,7 +1499,9 @@ mod tests {
             true,
             false,
             Some(1.2),
-            Some(&tag::Block::MINECRAFT_BLOCKS_WIND_CHARGE_EXPLOSIONS),
+            Some(puffkin_data::loaded_tags::HolderSet::Tag(
+                &tag::Block::MINECRAFT_BLOCKS_WIND_CHARGE_EXPLOSIONS,
+            )),
         );
         let pos = BlockPos::new(0, 64, 0);
         let empty_fluid = &Fluid::EMPTY.states[0];

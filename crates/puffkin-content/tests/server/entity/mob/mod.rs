@@ -3,6 +3,7 @@ mod lifecycle_tests;
 mod piglin_ai;
 mod raider;
 mod shulker;
+mod species_data;
 mod warden;
 
 use crate::test_support::{server, world};

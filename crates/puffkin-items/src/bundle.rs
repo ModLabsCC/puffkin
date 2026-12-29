@@ -37,7 +37,7 @@ impl ItemBehaviour for BundleItem {
         hand: Hand,
     ) -> BlockActionResult {
         let stack = player.inventory.get_stack_in_hand(hand);
-        if stack.is_empty() || !Self::ids().contains(&stack.item.id) {
+        if stack.is_empty() || !Self::ids().contains(&stack.item.base().id) {
             return BlockActionResult::Fail;
         }
         player

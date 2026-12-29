@@ -19,6 +19,7 @@ LegalCopyright = "Copyright © 2026 Aleksander Medvedev"
 [dependencies]
 puffkin-auth.workspace = true
 puffkin-axiom.workspace = true
+puffkin-bedrock-skins.workspace = true
 puffkin-bukkit.workspace = true
 puffkin-content.workspace = true
 puffkin-core.workspace = true
@@ -30,6 +31,7 @@ puffkin-config.workspace = true
 puffkin-data = { workspace = true, features = ["default"] }
 puffkin-gametest.workspace = true
 puffkin-profiler.workspace = true
+puffkin-schematics.workspace = true
 puffkin-util.workspace = true
 puffkin-world.workspace = true
 

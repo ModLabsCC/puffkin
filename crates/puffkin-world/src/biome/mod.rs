@@ -1,13 +1,30 @@
+#![expect(
+    clippy::inline_always,
+    reason = "`with_avx2!` only compiles code that is inlined for AVX2"
+)]
+
 use rustc_hash::FxHashSet;
 use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 use std::sync::LazyLock;
 
 use puffkin_data::chunk::{Biome, BiomeTree, NETHER_BIOME_SOURCE, OVERWORLD_BIOME_SOURCE};
+use puffkin_util::with_avx2;
 
 use crate::generation::noise::router::multi_noise_sampler::MultiNoiseSampler;
+use crate::world_info::BiomeSource;
+
+/// Adds a biome with the content of the plains.
+#[cfg(test)]
+pub(crate) fn add_biome(id: u8, registry_id: &'static str) {
+    puffkin_data::custom_biome::add(Biome {
+        id,
+        registry_id,
+        ..Biome::PLAINS
+    });
+}
+
 pub mod cached_chunk_resolver;
-pub mod custom;
 pub mod end;
 pub mod multi_noise;
 pub mod position_finder;
@@ -20,31 +37,36 @@ pub use puffkin_data::chunk::{
     Parameter, ParameterPoint, ParameterRange, TargetPoint, quantize_coord, unquantize_coord,
 };
 
+/// The bounds of a node. The last lane is empty, so that the others fill a vector register.
 #[repr(C, align(64))]
 #[derive(Clone, Copy, Default)]
-struct FlatNode {
-    min: [i32; 7],
-    max: [i32; 7],
+struct FlatBounds {
+    min: [i32; 8],
+    max: [i32; 8],
+}
+
+impl FlatBounds {
+    #[inline(always)]
+    fn squared_distance(&self, p: &[i32; 8]) -> i64 {
+        let mut distance = 0;
+        for i in 0..8 {
+            let d = (p[i] - self.max[i] + 1).max(self.min[i] - p[i]).max(0);
+            distance += i64::from(d) * i64::from(d);
+        }
+        distance
+    }
+}
+
+/// The children of a branch, or a leaf.
+#[derive(Clone, Copy, Default)]
+struct FlatLink {
     child_or_leaf: i32,
     len: u32,
 }
 
-impl FlatNode {
-    #[inline]
-    fn squared_distance(&self, p: &[i32; 7]) -> i64 {
-        let d0 = (p[0] - self.max[0] + 1).max(self.min[0] - p[0]).max(0) as i64;
-        let d1 = (p[1] - self.max[1] + 1).max(self.min[1] - p[1]).max(0) as i64;
-        let d2 = (p[2] - self.max[2] + 1).max(self.min[2] - p[2]).max(0) as i64;
-        let d3 = (p[3] - self.max[3] + 1).max(self.min[3] - p[3]).max(0) as i64;
-        let d4 = (p[4] - self.max[4] + 1).max(self.min[4] - p[4]).max(0) as i64;
-        let d5 = (p[5] - self.max[5] + 1).max(self.min[5] - p[5]).max(0) as i64;
-        let d6 = (p[6] - self.max[6] + 1).max(self.min[6] - p[6]).max(0) as i64;
-        d0 * d0 + d1 * d1 + d2 * d2 + d3 * d3 + d4 * d4 + d5 * d5 + d6 * d6
-    }
-}
-
 struct FlatBiomeTree {
-    nodes: Box<[FlatNode]>,
+    bounds: Box<[FlatBounds]>,
+    links: Box<[FlatLink]>,
     leaves: Box<[&'static Biome]>,
     root_len: usize,
 }
@@ -53,7 +75,7 @@ struct FlatBiomeTree {
 struct CachedFlatLeaf {
     kind: FlatTreeKind,
     node_idx: usize,
-    point: [i32; 7],
+    point: [i32; 8],
     biome: &'static Biome,
 }
 
@@ -61,41 +83,45 @@ impl FlatBiomeTree {
     fn from_tree(root: &'static BiomeTree) -> Self {
         fn build_children(
             children: &'static [BiomeTree],
-            nodes: &mut Vec<FlatNode>,
+            nodes: &mut Vec<(FlatBounds, FlatLink)>,
             leaves: &mut Vec<&'static Biome>,
         ) -> usize {
             let start = nodes.len();
-            nodes.resize(start + children.len(), FlatNode::default());
+            nodes.resize(
+                start + children.len(),
+                (FlatBounds::default(), FlatLink::default()),
+            );
             for (i, child) in children.iter().enumerate() {
                 let params = match child {
                     BiomeTree::Leaf { parameters, .. } | BiomeTree::Branch { parameters, .. } => {
                         parameters
                     }
                 };
-                let min = std::array::from_fn(|d| params[d].min as i32);
-                let max = std::array::from_fn(|d| params[d].max as i32);
+                let lane = |d: usize| params.get(d);
+                let bounds = FlatBounds {
+                    min: std::array::from_fn(|d| lane(d).map_or(0, |param| param.min as i32)),
+                    max: std::array::from_fn(|d| lane(d).map_or(1, |param| param.max as i32)),
+                };
                 match child {
                     BiomeTree::Leaf { biome, .. } => {
                         let leaf_idx = leaves.len();
                         leaves.push(biome);
-                        nodes[start + i] = FlatNode {
-                            min,
-                            max,
+                        let link = FlatLink {
                             child_or_leaf: !(leaf_idx as i32),
                             len: 0,
                         };
+                        nodes[start + i] = (bounds, link);
                     }
                     BiomeTree::Branch {
                         nodes: grand_children,
                         ..
                     } => {
                         let child_start = build_children(grand_children, nodes, leaves);
-                        nodes[start + i] = FlatNode {
-                            min,
-                            max,
+                        let link = FlatLink {
                             child_or_leaf: child_start as i32,
                             len: grand_children.len() as u32,
                         };
+                        nodes[start + i] = (bounds, link);
                     }
                 }
             }
@@ -112,8 +138,10 @@ impl FlatBiomeTree {
         let mut nodes = Vec::with_capacity(8192);
         let mut leaves = Vec::with_capacity(8192);
         build_children(root_children, &mut nodes, &mut leaves);
+        let (bounds, links): (Vec<_>, Vec<_>) = nodes.into_iter().unzip();
         Self {
-            nodes: nodes.into_boxed_slice(),
+            bounds: bounds.into_boxed_slice(),
+            links: links.into_boxed_slice(),
             leaves: leaves.into_boxed_slice(),
             root_len: root_children.len(),
         }
@@ -126,14 +154,16 @@ impl FlatBiomeTree {
         p64: &[i64; 7],
         cache: &mut Option<CachedFlatLeaf>,
     ) -> &'static Biome {
-        let p: [i32; 7] = [
-            p64[0].clamp(-1_000_000_000, 1_000_000_000) as i32,
-            p64[1].clamp(-1_000_000_000, 1_000_000_000) as i32,
-            p64[2].clamp(-1_000_000_000, 1_000_000_000) as i32,
-            p64[3].clamp(-1_000_000_000, 1_000_000_000) as i32,
-            p64[4].clamp(-1_000_000_000, 1_000_000_000) as i32,
-            p64[5].clamp(-1_000_000_000, 1_000_000_000) as i32,
-            p64[6].clamp(-1_000_000_000, 1_000_000_000) as i32,
+        let coordinate = |i: usize| p64[i].clamp(-1_000_000_000, 1_000_000_000) as i32;
+        let p: [i32; 8] = [
+            coordinate(0),
+            coordinate(1),
+            coordinate(2),
+            coordinate(3),
+            coordinate(4),
+            coordinate(5),
+            coordinate(6),
+            0,
         ];
         if let Some(prev) = cache
             && prev.kind == kind
@@ -144,8 +174,7 @@ impl FlatBiomeTree {
         let (mut best_dist, mut best_idx) = if let Some(prev) = *cache
             && prev.kind == kind
         {
-            let node = &self.nodes[prev.node_idx];
-            let dist = node.squared_distance(&p);
+            let dist = self.bounds[prev.node_idx].squared_distance(&p);
             if dist == 0 {
                 if let Some(c) = cache {
                     c.point = p;
@@ -156,8 +185,8 @@ impl FlatBiomeTree {
         } else {
             (i64::MAX, 0)
         };
-        self.search(0, self.root_len, &p, &mut best_dist, &mut best_idx);
-        let leaf_idx = (!self.nodes[best_idx].child_or_leaf) as usize;
+        search(self, &p, &mut best_dist, &mut best_idx);
+        let leaf_idx = (!self.links[best_idx].child_or_leaf) as usize;
         let biome = self.leaves[leaf_idx];
         *cache = Some(CachedFlatLeaf {
             kind,
@@ -168,40 +197,48 @@ impl FlatBiomeTree {
         biome
     }
 
-    #[inline]
-    fn search(
-        &self,
-        start: usize,
-        len: usize,
-        p: &[i32; 7],
-        best_dist: &mut i64,
-        best_node: &mut usize,
-    ) {
-        let children = &self.nodes[start..start + len];
-        for (i, node) in children.iter().enumerate() {
-            let dist = node.squared_distance(p);
-            if dist >= *best_dist {
-                continue;
-            }
-            if node.child_or_leaf < 0 {
-                *best_dist = dist;
-                *best_node = start + i;
-                if dist == 0 {
-                    return;
+    #[inline(always)]
+    fn search(&self, p: &[i32; 8], best_dist: &mut i64, best_node: &mut usize) {
+        let mut stack = [(0, 0); MAX_TREE_DEPTH];
+        let mut depth = 0;
+        let (mut node, mut end) = (0, self.root_len);
+        loop {
+            while node < end {
+                let index = node;
+                node += 1;
+                let dist = self.bounds[index].squared_distance(p);
+                if dist >= *best_dist {
+                    continue;
                 }
-            } else {
-                self.search(
-                    node.child_or_leaf as usize,
-                    node.len as usize,
-                    p,
-                    best_dist,
-                    best_node,
-                );
-                if *best_dist == 0 {
-                    return;
+                let link = self.links[index];
+                if link.child_or_leaf < 0 {
+                    *best_dist = dist;
+                    *best_node = index;
+                    if dist == 0 {
+                        return;
+                    }
+                } else {
+                    stack[depth] = (node, end);
+                    depth += 1;
+                    node = link.child_or_leaf as usize;
+                    end = node + link.len as usize;
                 }
             }
+            if depth == 0 {
+                return;
+            }
+            depth -= 1;
+            (node, end) = stack[depth];
         }
+    }
+}
+
+/// Vanilla's trees have up to 6 children in every node.
+const MAX_TREE_DEPTH: usize = 16;
+
+with_avx2! {
+    fn search(tree: &FlatBiomeTree, p: &[i32; 8], best_dist: &mut i64, best_node: &mut usize) {
+        tree.search(p, best_dist, best_node);
     }
 }
 
@@ -344,19 +381,33 @@ impl ActiveBiomeSupplier {
         }
     }
 
+    /// Whether this server knows the biomes of `source`.
+    pub fn check(source: &BiomeSource) -> Result<(), String> {
+        let unsupported = match source {
+            BiomeSource::Fixed { biome, .. } => {
+                (Biome::from_name(biome).is_none()).then(|| format!("there is no biome {biome}"))
+            }
+            BiomeSource::WithPreset { preset, .. } => MultiNoiseBiomeSupplier::from_preset(preset)
+                .is_none()
+                .then(|| format!("the biome preset {preset} is not supported")),
+            BiomeSource::Simple { biome_type } => (biome_type != "minecraft:the_end")
+                .then(|| format!("the biome source {biome_type} is not supported")),
+        };
+        unsupported.map_or(Ok(()), Err)
+    }
+
     #[must_use]
     pub fn from_biome_source(
-        source: Option<&crate::world_info::BiomeSource>,
+        source: Option<&BiomeSource>,
         dimension: &puffkin_data::dimension::Dimension,
     ) -> Self {
         match source {
-            Some(crate::world_info::BiomeSource::Fixed { biome, .. }) => {
-                let clean = biome.strip_prefix("minecraft:").unwrap_or(biome);
-                let resolved = puffkin_data::biome::Biome::from_name(clean)
+            Some(BiomeSource::Fixed { biome, .. }) => {
+                let resolved = puffkin_data::biome::Biome::from_name(biome)
                     .unwrap_or(&puffkin_data::biome::Biome::PLAINS);
                 Self::Fixed(FixedBiomeSupplier::new(resolved))
             }
-            Some(crate::world_info::BiomeSource::WithPreset { preset, .. }) => {
+            Some(BiomeSource::WithPreset { preset, .. }) => {
                 let clean = preset.strip_prefix("minecraft:").unwrap_or(preset);
                 if clean == "nether" {
                     Self::MultiNoise(MultiNoiseBiomeSupplier::NETHER)
@@ -364,7 +415,7 @@ impl ActiveBiomeSupplier {
                     Self::MultiNoise(MultiNoiseBiomeSupplier::OVERWORLD)
                 }
             }
-            Some(crate::world_info::BiomeSource::Simple { biome_type }) => {
+            Some(BiomeSource::Simple { biome_type }) => {
                 let clean = biome_type.strip_prefix("minecraft:").unwrap_or(biome_type);
                 if clean == "the_end" {
                     Self::End(end::TheEndBiomeSupplier)

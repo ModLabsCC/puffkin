@@ -84,8 +84,8 @@ fn clear_recent_toggles(world: &World, pos: BlockPos) {
     clear_recent_toggles_raw(world_id, pos);
 }
 
-type RWallTorchProps = puffkin_data::block_properties::FurnaceLikeProperties;
-type RTorchProps = puffkin_data::block_properties::RedstoneOreLikeProperties;
+pub(super) type RWallTorchProps = puffkin_data::block_properties::FurnaceLikeProperties;
+pub(super) type RTorchProps = puffkin_data::block_properties::RedstoneOreLikeProperties;
 
 use puffkin_core::block::{BlockBehaviour, BlockMetadata, can_support_center, is_face_sturdy};
 use puffkin_core::world::World;

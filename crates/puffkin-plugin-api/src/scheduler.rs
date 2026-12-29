@@ -6,6 +6,7 @@
 //!
 //! # Where to look
 //!
+//! * [`spawn`] runs a task right now, without anything waiting for it
 //! * [`schedule_delayed_task`] runs a task once
 //! * [`schedule_repeating_task`] runs it on a period
 //! * [`cancel_task`] stops future runs
@@ -87,6 +88,24 @@ pub(crate) async fn dispatch(handler_id: u32, server: Server) {
     if let Some(future) = future {
         future.await;
     }
+}
+
+/// Starts a task that runs next to the callback it is started in
+///
+/// The callback can end before it does. That way a command or an event is over at once, even if
+/// the task waits for the web or for what a player answers. The server stops the task when the
+/// plugin unloads, at the latest after a few seconds
+///
+/// # Examples
+///
+/// ```rust,ignore
+/// scheduler::spawn(async move {
+///     let news = fetch_news().await;
+///     player.send_system_message(news, false);
+/// });
+/// ```
+pub fn spawn(task: impl Future<Output = ()> + 'static) {
+    drop(wit_bindgen::spawn_local(task));
 }
 
 /// Schedules a task to run once after `delay_ticks` and returns the host's task id

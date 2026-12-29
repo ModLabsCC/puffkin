@@ -12,7 +12,6 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag::Taggable;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::client::CAddItemActor;
-use puffkin_protocol::bedrock::network_item::ItemStackWrapper;
 use puffkin_protocol::bedrock::server::actor_event::{ActorEventID, SActorEvent};
 use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use puffkin_protocol::codec::var_int::VarInt;
@@ -34,8 +33,7 @@ use std::sync::{
 };
 
 use super::{Entity, EntityBase, Teleported, living::LivingEntity, player::Player};
-use crate::block::common::bubble_column::SURFACE_UPWARD_ACCELERATION;
-use crate::world::entity_islands::{self, AuditedReach};
+use crate::world::entity_islands::AuditedReach;
 
 /// Vanilla `Entity.getAirDrag`.
 const AIR_DRAG: f32 = 0.98;
@@ -664,33 +662,10 @@ impl EntityBase for ItemEntity {
     }
 
     fn audited_reach(&self) -> Option<AuditedReach> {
-        let entity = &self.entity;
-        let world = entity.world.load();
-        let pushes =
-            super::MAX_PUSH_OUT_SPEED + super::max_fluid_push_speed(world.dimension.fast_lava);
-        let velocity = entity.velocity.load();
-        let horizontal = velocity.x.hypot(velocity.z) + pushes;
-        let vertical = velocity.y.abs() + pushes + self.get_gravity() + SURFACE_UPWARD_ACCELERATION;
-        let mut links = entity_islands::links_of(self);
-        // Entering water splashes, wherever the item ends up.
-        let moved = entity
-            .bounding_box
-            .load()
-            .expand(horizontal, vertical, horizontal);
-        super::mob::game_event_listener_links(&world, false, &moved, &mut links);
-        let mut reach = AuditedReach {
-            bounding_box: entity.bounding_box.load(),
-            motion: (horizontal, vertical),
+        Some(AuditedReach {
             entities: MERGE_DISTANCE,
-            players: 0.0,
-            block_reads: 1.0,
-            route: None,
-            changes_blocks: false,
-            global: false,
-            links,
-        };
-        reach.scan_contact_blocks(&world);
-        Some(reach)
+            ..AuditedReach::drifting(self, super::MAX_PUSH_OUT_SPEED)?
+        })
     }
 
     fn tick(&self, caller: &dyn EntityBase, server: &Server) {
@@ -1036,7 +1011,7 @@ impl EntityBase for ItemEntity {
             let packet = CAddItemActor {
                 target_actor_id: VarLong(runtime_id as i64),
                 target_runtime_id: VarULong(runtime_id),
-                item: ItemStackWrapper::from(&*item_stack),
+                item: client.known_items().wrapped_stack(&item_stack),
                 position: self.bedrock_pos().to_f32_lossy(),
                 velocity: entity.velocity.load().to_f32_lossy(),
                 entity_data: entity.bedrock_metadata(),

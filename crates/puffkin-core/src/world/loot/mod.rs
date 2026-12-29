@@ -1,10 +1,10 @@
-use crate::{entity::EntityBase, world::World};
+use crate::{entity::EntityBase, server::recipe::Cooking, world::World};
 use puffkin_data::BlockState;
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component_impl::EnchantmentsImpl;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
-use puffkin_data::recipes::{CookingRecipeKind, get_cooking_recipe_with_ingredient};
+use puffkin_data::recipes::CookingRecipeKind;
 use puffkin_data::tag::Taggable;
 use puffkin_util::identifier::Identifier;
 pub use puffkin_util::loot_table::{
@@ -43,6 +43,46 @@ pub struct LootContextParameters<'a> {
     pub direct_attacker_weapon: Option<ItemStack>,
     pub enchantment_level: Option<i32>,
     pub enchantment_active: Option<bool>,
+}
+
+impl<'a> LootContextParameters<'a> {
+    /// Vanilla `Enchantment.entityContext`.
+    #[must_use]
+    pub fn for_entity(world: &'a World, entity: &'a dyn EntityBase) -> Self {
+        Self {
+            world: Some(world),
+            this_entity: Some(entity),
+            position: Some(entity.get_entity().pos.load()),
+            ..Default::default()
+        }
+    }
+
+    /// Vanilla `Enchantment.damageContext`. `cause` is the attacker, `source` what it hit with.
+    #[must_use]
+    pub fn for_damage(
+        world: &'a World,
+        victim: &'a dyn EntityBase,
+        damage_type: DamageType,
+        source: Option<&'a dyn EntityBase>,
+        cause: Option<&'a dyn EntityBase>,
+    ) -> Self {
+        Self {
+            damage_type: Some(damage_type),
+            direct_killer_entity: source,
+            killer_entity: cause,
+            ..Self::for_entity(world, victim)
+        }
+    }
+
+    /// Vanilla `Enchantment.itemContext`.
+    #[must_use]
+    pub fn for_item(world: &'a World, item: &ItemStack) -> Self {
+        Self {
+            world: Some(world),
+            tool: Some(item.clone()),
+            ..Default::default()
+        }
+    }
 }
 
 fn enchantment_level_chance(
@@ -101,24 +141,17 @@ fn direct_attacker_weapon_has_enchantment(params: &LootContextParameters, tag: &
         })
 }
 
-fn smelt(item: &'static Item, count: i32) -> (&'static Item, i32) {
-    let result =
-        get_cooking_recipe_with_ingredient(item, CookingRecipeKind::Smelting).and_then(|recipe| {
-            let id = recipe
-                .result
-                .id
-                .strip_prefix("minecraft:")
-                .unwrap_or(recipe.result.id);
-            Item::from_registry_key(id).map(|item| (item, recipe.result.count))
-        });
-    let Some((result, multiplier)) = result else {
+fn smelt(item: &Item, world: Option<&World>) -> Option<ItemStack> {
+    let result = Cooking::find(world, item, CookingRecipeKind::Smelting)
+        .map(|recipe| recipe.result())
+        .filter(|result| !result.is_empty());
+    if result.is_none() {
         tracing::warn!(
             "Couldn't smelt {} because there is no smelting recipe",
             item.registry_key
         );
-        return (item, count);
-    };
-    (result, count.saturating_mul(i32::from(multiplier)))
+    }
+    result
 }
 
 fn weather_matches(
@@ -368,7 +401,7 @@ pub fn test_loot_condition(condition: LootCondition, params: &LootContextParamet
     )
 }
 
-fn level_random(params: &LootContextParameters<'_>) -> Arc<RandomSource> {
+pub(crate) fn level_random(params: &LootContextParameters<'_>) -> Arc<RandomSource> {
     params.world.map_or_else(
         || Arc::new(RandomSource::default()),
         |world| world.random().clone(),
@@ -579,11 +612,9 @@ fn evaluate_predicate_value_with(
     })
     .map_or_else(
         || {
-            if value.is_object() && params.this_entity.is_some() {
-                predicates::matches_entity(LootEntityTarget::This, value, params)
-            } else {
-                false
-            }
+            value.is_object()
+                && params.this_entity.is_some()
+                && predicates::matches_entity(LootEntityTarget::This, value, params)
         },
         |cond| {
             let has_silk_touch = params.tool.as_ref().is_some_and(|tool| {

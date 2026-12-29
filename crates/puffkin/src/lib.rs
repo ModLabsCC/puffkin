@@ -5,6 +5,8 @@ use clap::Parser;
 /// Selects the server startup path.
 #[derive(Debug, Eq, PartialEq)]
 pub enum StartupCommand {
+    /// Shows the licenses and starts nothing.
+    Licenses,
     DedicatedServer(DedicatedServerOptions),
     GameTestServer(GameTestOptions),
 }
@@ -18,6 +20,7 @@ pub struct GameTestOptions {
     pub verify: bool,
     pub repeat_count: i32,
     pub packs: Option<PathBuf>,
+    pub optimized_redstone: bool,
 }
 
 #[derive(Parser)]
@@ -45,6 +48,9 @@ struct GameTestArgs {
     /// A folder of datapacks to include in the world.
     #[arg(long)]
     packs: Option<PathBuf>,
+    /// Runs the tests with optimized redstone. `puffkin.toml` has no effect on them.
+    #[arg(long = "optimized-redstone")]
+    optimized_redstone: bool,
 }
 
 /// Holds the recognised options for dedicated startup.
@@ -99,6 +105,9 @@ pub fn parse_startup_command(
     warn_unknown: impl FnMut(&str),
 ) -> Result<StartupCommand, clap::Error> {
     let args: Vec<String> = args.into_iter().collect();
+    if args.iter().any(|arg| arg == "--licenses") {
+        return Ok(StartupCommand::Licenses);
+    }
     if !args.iter().any(|arg| {
         arg == "--tests" || arg.starts_with("--tests=") || matches!(arg.as_str(), "-h" | "--help")
     }) {
@@ -113,6 +122,7 @@ pub fn parse_startup_command(
         verify: options.verify,
         repeat_count: options.repeat_count,
         packs: options.packs,
+        optimized_redstone: options.optimized_redstone,
     }))
 }
 

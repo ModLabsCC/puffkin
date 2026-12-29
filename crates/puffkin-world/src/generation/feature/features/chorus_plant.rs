@@ -12,12 +12,13 @@ use puffkin_util::{
 
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct ChorusPlantFeature;
 
 impl ChorusPlantFeature {
     pub fn generate<T: GenerationCache>(
         chunk: &mut T,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,

@@ -50,6 +50,14 @@ const DROWNED_HUNTS: &[Hunt] = &[
     hunting::baby_turtles(5, true),
 ];
 
+const DROWNED_PREY: TargetMatch = TargetMatch::AnyOf(&[
+    &EntityType::VILLAGER,
+    &EntityType::WANDERING_TRADER,
+    &EntityType::IRON_GOLEM,
+    &EntityType::AXOLOTL,
+    &EntityType::TURTLE,
+]);
+
 pub const NAUTILUS_SHELL_CHANCE: f32 = 0.03;
 const ZOMBIE_NAUTILUS_JOCKEY_CHANCE: f32 = 0.5;
 const TRIDENT_ROLL: f32 = 0.9;
@@ -195,7 +203,7 @@ impl RangedAttackMob for DrownedEntity {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(&EquipmentSlot::MAIN_HAND);
-        let trident_stack = if main_hand.item == &Item::TRIDENT {
+        let trident_stack = if main_hand.item.works_like(&Item::TRIDENT) {
             main_hand
         } else {
             ItemStack::new(1, &Item::TRIDENT)
@@ -237,6 +245,10 @@ impl RangedAttackMob for DrownedEntity {
 }
 
 impl Mob for DrownedEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(DROWNED_PREY)
+    }
+
     crate::zombie_mob_hooks!(entity);
 
     fn wants_to_pick_up(
@@ -290,7 +302,10 @@ impl Mob for DrownedEntity {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             (
                 equipment.get(&EquipmentSlot::OFF_HAND).is_empty(),
-                equipment.get(&EquipmentSlot::MAIN_HAND).item == &Item::TRIDENT,
+                equipment
+                    .get(&EquipmentSlot::MAIN_HAND)
+                    .item
+                    .works_like(&Item::TRIDENT),
             )
         };
         if offhand_empty && level.random().next_f32() < NAUTILUS_SHELL_CHANCE {

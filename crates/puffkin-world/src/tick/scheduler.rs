@@ -32,11 +32,11 @@
 //! # Main parts
 //! - [`ChunkTickScheduler`]: the ticks of one chunk. Every chunk has two, one for blocks
 //!   and one for fluids. Inside one mutex it holds:
-//!   - `game` and `redstone`: the ticks of each clock, in a min-heap of [`OrderedTick`]s, so
-//!     the next due tick is always on top. Sorted by `(trigger_tick, priority,
-//!     sub_tick_order)`. Next to it `now`, the last tick of that clock this chunk has seen,
+//!   - `game` and `redstone`: the ticks of each clock, sorted by `(trigger_tick, priority,
+//!     sub_tick_order)`. Ticks with the same first two are in one bucket, where a new tick
+//!     goes to the end. Next to it `now`, the last tick of that clock this chunk has seen,
 //!     used to turn `trigger_tick` back into a delay when saving.
-//!   - `queued_ticks`: a set of `(position, type)`. Scheduling the same block twice
+//!   - `queued_ticks`: a [`TickSet`] of position and type. Scheduling the same block twice
 //!     keeps only the first tick, like vanilla.
 //!   - `pending`: ticks loaded from disk. They don't have a `trigger_tick` yet and wait
 //!     here until the chunk comes into block ticking range.
@@ -65,15 +65,15 @@
 //! 1. `now` goes up by one, for both clocks.
 //! 2. Every chunk in `scheduled_chunks` is visited, sorted by position so the result is
 //!    the same every run:
-//!    - Chunk is ticking: `due_head` first moves `pending` ticks into the heaps. They
+//!    - Chunk is ticking: `due_head` first moves `pending` ticks into the queues. They
 //!      get negative `sub_tick_order`s, so they run before ticks scheduled later. Then
 //!      it reports the first due tick without removing it.
 //!    - Chunk is in range, but its entities aren't live yet: `start_ticking` unpacks
 //!      `pending`, so the wait counts as delay, like vanilla `startTickingChunk`.
 //!    - Chunk is out of range: `advance_clock` only. Its ticks wait and become overdue.
 //! 3. `ChunkTickMerge` combines the ticks of all chunks like vanilla `drainContainers`.
-//!    Each chunk keeps its own order: of both heaps, the tick that is overdue for longer goes
-//!    first. As long as the clocks run at the same speed, that is the order of one heap. The
+//!    Each chunk keeps its own order: of both queues, the tick that is overdue for longer goes
+//!    first. As long as the clocks run at the same speed, that is the order of one queue. The
 //!    chunks take turns by
 //!    `(priority, sub_tick_order)` of their next tick. After 65,536 ticks the rest stay queued.
 //! 4. `World::tick_chunks` runs the block ticks one at a time (never in parallel; that
@@ -85,11 +85,11 @@
 //!      that scheduled it.
 //!    - `will_block_tick_this_tick` answers "is my tick still coming later in this
 //!      game tick?". Repeaters, comparators and torches use it.
-//!    - Ticks that run can schedule new ones. Those land in the heap and run in a later
+//!    - Ticks that run can schedule new ones. Those land in the queue and run in a later
 //!      game tick, never in the same one.
 //!
 //! # Saving and loading
-//! - Saving ([`ChunkTickScheduler::to_vec`]): `pending` ticks first, then the heap in
+//! - Saving ([`ChunkTickScheduler::to_vec`]): `pending` ticks first, then the queues in
 //!   `sub_tick_order` order, each with `t = trigger_tick - now`. `t` is negative for an
 //!   overdue tick, exactly like vanilla's saved `t`.
 //! - Loading: the ticks go to `pending` with their delay frozen. The chunk is registered
@@ -106,19 +106,20 @@
 //! # Locks
 //! - Always lock in this order: a `loaded_chunks` shard, then `scheduled_chunks`, then
 //!   a scheduler. Any other order can deadlock.
-//! - The heap and `now` share one mutex, so a save running on another thread sees both
+//! - The ticks and `now` share one mutex, so a save running on another thread sees both
 //!   from the same moment.
 
 use std::{
     cmp::Reverse,
-    collections::BinaryHeap,
+    collections::VecDeque,
     sync::{Mutex, MutexGuard},
 };
 
 use puffkin_util::math::position::BlockPos;
-use rustc_hash::FxHashSet;
 
-use crate::tick::{MAX_SCHEDULED_TICKS_PER_TICK, OrderedTick, ScheduledTick, TickPriority};
+use crate::tick::{
+    MAX_SCHEDULED_TICKS_PER_TICK, OrderedTick, ScheduledTick, TickPriority, set::TickSet,
+};
 
 /// What the delay of a tick counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,14 +146,30 @@ impl Clocks {
 }
 
 /// Scheduled ticks of one chunk, like vanilla `LevelChunkTicks`. See the module docs for the
-/// whole flow. Buffers keep their capacity when they drain.
+/// whole flow. Buffers keep their capacity until the chunk has no ticks left.
 pub struct ChunkTickScheduler<T> {
     inner: Mutex<ChunkTickSchedulerInner<T>>,
 }
 
+/// The ticks that run at the same tick with the same priority, in the order they run in.
+struct Bucket<T> {
+    trigger_tick: i64,
+    priority: TickPriority,
+    ticks: VecDeque<BucketTick<T>>,
+}
+
+struct BucketTick<T> {
+    sub_tick_order: i64,
+    position: BlockPos,
+    value: T,
+}
+
 /// The ticks that count on one clock.
 struct ClockQueue<T> {
-    ticks: BinaryHeap<Reverse<OrderedTick<T>>>,
+    /// Never empty ones. The next to run is the last.
+    buckets: Vec<Bucket<T>>,
+    /// The memory of buckets that ran.
+    spare: Vec<VecDeque<BucketTick<T>>>,
     /// Tick of the last schedule or step, used to save delays. Under the same lock as the
     /// ticks, so a save sees both from the same moment.
     now: i64,
@@ -161,39 +178,96 @@ struct ClockQueue<T> {
 impl<T> Default for ClockQueue<T> {
     fn default() -> Self {
         Self {
-            ticks: BinaryHeap::new(),
+            buckets: Vec::new(),
+            spare: Vec::new(),
             now: 0,
         }
     }
 }
 
-impl<T> ClockQueue<T> {
-    fn push(&mut self, tick: &ScheduledTick<T>, now: i64, sub_tick_order: i64)
-    where
-        T: Copy,
-    {
-        self.ticks.push(Reverse(OrderedTick {
-            trigger_tick: now + i64::from(tick.delay),
-            priority: tick.priority,
-            sub_tick_order,
+impl<T: Copy> ClockQueue<T> {
+    fn push(&mut self, tick: &ScheduledTick<T>, now: i64, sub_tick_order: i64) {
+        let trigger_tick = now + i64::from(tick.delay);
+        let index = match self
+            .buckets
+            .binary_search_by_key(&Reverse((trigger_tick, tick.priority)), |bucket| {
+                Reverse((bucket.trigger_tick, bucket.priority))
+            }) {
+            Ok(index) => index,
+            Err(index) => {
+                let bucket = Bucket {
+                    trigger_tick,
+                    priority: tick.priority,
+                    ticks: self.spare.pop().unwrap_or_default(),
+                };
+                self.buckets.insert(index, bucket);
+                index
+            }
+        };
+        let ticks = &mut self.buckets[index].ticks;
+        // Only loaded ticks and those of entities that tick in parallel come out of order.
+        let index = if ticks
+            .back()
+            .is_none_or(|last| last.sub_tick_order <= sub_tick_order)
+        {
+            ticks.len()
+        } else {
+            ticks.partition_point(|other| other.sub_tick_order <= sub_tick_order)
+        };
+        ticks.insert(
+            index,
+            BucketTick {
+                sub_tick_order,
+                position: tick.position,
+                value: tick.value,
+            },
+        );
+    }
+
+    fn pop(&mut self) -> Option<OrderedTick<T>> {
+        let bucket = self.buckets.last_mut()?;
+        let tick = bucket.ticks.pop_front()?;
+        let tick = OrderedTick {
+            trigger_tick: bucket.trigger_tick,
+            priority: bucket.priority,
+            sub_tick_order: tick.sub_tick_order,
             position: tick.position,
             value: tick.value,
-        }));
+        };
+        if bucket.ticks.is_empty() {
+            self.spare
+                .extend(self.buckets.pop().map(|bucket| bucket.ticks));
+        }
+        Some(tick)
     }
 
     /// Vanilla `DRAIN_ORDER` of the next tick if it is due. The first number says since when it
     /// is overdue, below 0.
     fn due(&self, now: Option<i64>) -> Option<(i64, TickPriority, i64)> {
-        let Reverse(head) = self.ticks.peek()?;
-        let overdue = head.trigger_tick - now?;
-        (overdue <= 0).then_some((overdue, head.priority, head.sub_tick_order))
+        let bucket = self.buckets.last()?;
+        let overdue = bucket.trigger_tick - now?;
+        if overdue > 0 {
+            return None;
+        }
+        Some((
+            overdue,
+            bucket.priority,
+            bucket.ticks.front()?.sub_tick_order,
+        ))
+    }
+
+    fn retain(&mut self, keep: impl Fn(&BlockPos) -> bool) {
+        for bucket in &mut self.buckets {
+            bucket.ticks.retain(|tick| keep(&tick.position));
+        }
+        self.buckets.retain(|bucket| !bucket.ticks.is_empty());
     }
 }
 
 struct ChunkTickSchedulerInner<T> {
     game: ClockQueue<T>,
     redstone: ClockQueue<T>,
-    queued_ticks: FxHashSet<(BlockPos, T)>,
+    queued_ticks: TickSet<T>,
     /// Loaded ticks waiting for the level tick, vanilla `LevelChunkTicks.pendingTicks`.
     pending: Vec<ScheduledTick<T>>,
 }
@@ -263,23 +337,8 @@ impl<'a, T: std::hash::Hash + Eq> ChunkTickScheduler<&'a T> {
     }
 
     /// Vanilla `drainFromCurrentContainer` leaves unselected ticks scheduled for deduplication.
-    pub(crate) fn drain_due(
-        &self,
-        clocks: Clocks,
-        next_best: Option<(TickPriority, i64)>,
-        out: &mut Vec<OrderedTick<&'a T>>,
-    ) -> Option<(TickPriority, i64)> {
-        let mut inner = self.lock();
-        while out.len() < MAX_SCHEDULED_TICKS_PER_TICK {
-            let (clock, key) = inner.next_due(clocks)?;
-            if next_best.is_some_and(|best| key > best) {
-                return Some(key);
-            }
-            let Reverse(tick) = inner.queue(clock).ticks.pop()?;
-            inner.queued_ticks.remove(&(tick.position, tick.value));
-            out.push(tick);
-        }
-        None
+    pub(crate) fn lock_ticks(&self) -> LockedTicks<'_, &'a T> {
+        LockedTicks(self.lock())
     }
 
     /// Vanilla `startTickingChunk` for a chunk that may not run its ticks yet: saved ticks
@@ -299,29 +358,37 @@ impl<'a, T: std::hash::Hash + Eq> ChunkTickScheduler<&'a T> {
         !inner.queued_ticks.is_empty()
     }
 
-    pub fn schedule_tick(&self, tick: &ScheduledTick<&'a T>, now: i64, sub_tick_order: i64) {
-        self.schedule_on(TickClock::Game, tick, now, sub_tick_order);
+    pub fn schedule_tick(
+        &self,
+        tick: &ScheduledTick<&'a T>,
+        now: i64,
+        sub_tick_order: i64,
+    ) -> bool {
+        self.schedule_on(TickClock::Game, tick, now, sub_tick_order)
     }
 
-    /// `now` is the tick that `clock` is at.
+    /// `now` is the tick that `clock` is at. Returns whether the level may not know yet that the
+    /// chunk has ticks.
     pub fn schedule_on(
         &self,
         clock: TickClock,
         tick: &ScheduledTick<&'a T>,
         now: i64,
         sub_tick_order: i64,
-    ) {
+    ) -> bool {
         let mut inner = self.lock();
-        let is_new = inner.queued_ticks.insert((tick.position, tick.value));
+        let is_unknown = inner.queued_ticks.is_empty() || !inner.pending.is_empty();
+        let is_new = inner.queued_ticks.insert(&tick.position, tick.value);
         let queue = inner.queue(clock);
         queue.now = queue.now.max(now);
         if is_new {
             queue.push(tick, now, sub_tick_order);
         }
+        is_unknown
     }
 
     pub fn is_scheduled(&self, pos: BlockPos, value: &T) -> bool {
-        self.lock().queued_ticks.contains(&(pos, value))
+        self.lock().queued_ticks.contains(&pos, value)
     }
 
     pub fn clear_area(&self, min: &BlockPos, max: &BlockPos) {
@@ -336,17 +403,40 @@ impl<'a, T: std::hash::Hash + Eq> ChunkTickScheduler<&'a T> {
 
         let mut inner = self.lock();
         for clock in [TickClock::Game, TickClock::Redstone] {
-            let ticks = &mut inner.queue(clock).ticks;
-            ticks.retain(|Reverse(tick)| !contains(&tick.position));
+            inner.queue(clock).retain(|position| !contains(position));
         }
         inner.pending.retain(|tick| !contains(&tick.position));
-        inner
-            .queued_ticks
-            .retain(|(position, _)| !contains(position));
+
+        let inner = &mut *inner;
+        inner.queued_ticks.clear();
+        for tick in &inner.pending {
+            inner.queued_ticks.insert(&tick.position, tick.value);
+        }
+        for bucket in [&inner.game, &inner.redstone]
+            .into_iter()
+            .flat_map(|queue| &queue.buckets)
+        {
+            for tick in &bucket.ticks {
+                inner.queued_ticks.insert(&tick.position, tick.value);
+            }
+        }
     }
 
     pub fn has_ticks(&self) -> bool {
         !self.lock().queued_ticks.is_empty()
+    }
+
+    /// Frees the buffers if there are no ticks.
+    pub fn shrink(&self) {
+        let mut inner = self.lock();
+        if inner.queued_ticks.is_empty() {
+            for clock in [TickClock::Game, TickClock::Redstone] {
+                let queue = inner.queue(clock);
+                queue.buckets = Vec::new();
+                queue.spare = Vec::new();
+            }
+            inner.queued_ticks = TickSet::default();
+        }
     }
 
     pub fn scheduled_count(&self) -> usize {
@@ -358,21 +448,54 @@ impl<'a, T: std::hash::Hash + Eq> ChunkTickScheduler<&'a T> {
     #[must_use]
     pub fn to_vec(&self) -> Vec<ScheduledTick<&'a T>> {
         let inner = self.lock();
-        let mut ticks: Vec<_> = [&inner.game, &inner.redstone]
-            .into_iter()
-            .flat_map(|queue| queue.ticks.iter().map(|Reverse(tick)| (tick, queue.now)))
-            .collect();
-        ticks.sort_unstable_by_key(|(tick, _)| tick.sub_tick_order);
+        let mut ticks = Vec::with_capacity(inner.queued_ticks.len());
+        for queue in [&inner.game, &inner.redstone] {
+            for bucket in &queue.buckets {
+                // Like vanilla `SavedTick`: negative when overdue, so the trigger order survives.
+                let delay = (bucket.trigger_tick - queue.now)
+                    .clamp(i64::from(i32::MIN), i64::from(i32::MAX))
+                    as i32;
+                ticks.extend(bucket.ticks.iter().map(|tick| {
+                    let saved = ScheduledTick {
+                        delay,
+                        priority: bucket.priority,
+                        position: tick.position,
+                        value: tick.value,
+                    };
+                    (tick.sub_tick_order, saved)
+                }));
+            }
+        }
+        ticks.sort_unstable_by_key(|(sub_tick_order, _)| *sub_tick_order);
 
         let mut res = inner.pending.clone();
-        res.extend(ticks.into_iter().map(|(tick, now)| ScheduledTick {
-            // Like vanilla `SavedTick`: negative when overdue, so the trigger order survives.
-            delay: (tick.trigger_tick - now).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
-            priority: tick.priority,
-            position: tick.position,
-            value: tick.value,
-        }));
+        res.extend(ticks.into_iter().map(|(_, tick)| tick));
         res
+    }
+}
+
+/// The ticks of a chunk that takes part in a [`ChunkTickMerge`](super::ChunkTickMerge).
+pub(crate) struct LockedTicks<'a, T>(MutexGuard<'a, ChunkTickSchedulerInner<T>>);
+
+impl<T: std::hash::Hash + Eq + Copy> LockedTicks<'_, T> {
+    /// Vanilla `drainFromCurrentContainer` leaves unselected ticks scheduled for deduplication.
+    pub(crate) fn drain_due(
+        &mut self,
+        clocks: Clocks,
+        next_best: Option<(TickPriority, i64)>,
+        out: &mut Vec<OrderedTick<T>>,
+    ) -> Option<(TickPriority, i64)> {
+        let inner = &mut *self.0;
+        while out.len() < MAX_SCHEDULED_TICKS_PER_TICK {
+            let (clock, key) = inner.next_due(clocks)?;
+            if next_best.is_some_and(|best| key > best) {
+                return Some(key);
+            }
+            let tick = inner.queue(clock).pop()?;
+            inner.queued_ticks.remove(&tick.position, tick.value);
+            out.push(tick);
+        }
+        None
     }
 }
 
@@ -385,7 +508,7 @@ impl<'a, T: std::hash::Hash + Eq + 'static> FromIterator<ScheduledTick<&'a T>>
         {
             let mut inner = scheduler.lock();
             for tick in iter {
-                if inner.queued_ticks.insert((tick.position, tick.value)) {
+                if inner.queued_ticks.insert(&tick.position, tick.value) {
                     inner.pending.push(tick);
                 }
             }
@@ -400,7 +523,7 @@ impl<T> Default for ChunkTickScheduler<T> {
             inner: Mutex::new(ChunkTickSchedulerInner {
                 game: ClockQueue::default(),
                 redstone: ClockQueue::default(),
-                queued_ticks: FxHashSet::default(),
+                queued_ticks: TickSet::default(),
                 pending: Vec::new(),
             }),
         }
@@ -431,7 +554,7 @@ mod tests {
         let mut out = Vec::new();
         let clocks = Clocks::game(now);
         scheduler.due_head(clocks, |_| TickClock::Game);
-        scheduler.drain_due(clocks, None, &mut out);
+        scheduler.lock_ticks().drain_due(clocks, None, &mut out);
         out.iter().map(|t| t.position.0.x).collect()
     }
 
@@ -445,6 +568,44 @@ mod tests {
         scheduler.schedule_tick(&high, 10, 9);
         assert!(step(&scheduler, 11).is_empty());
         assert_eq!(step(&scheduler, 12), vec![3, 2, 1]);
+        assert!(!scheduler.has_ticks());
+    }
+
+    /// Entities that tick in parallel schedule with orders that are handed out in advance.
+    #[test]
+    fn ticks_that_come_out_of_order_still_run_in_order() {
+        let scheduler = ChunkTickScheduler::default();
+        for (x, order) in [(1, 5), (2, 9), (3, 7), (4, 2), (5, 8)] {
+            scheduler.schedule_tick(&tick(x, 2, &A), 0, order);
+        }
+        assert_eq!(step(&scheduler, 2), vec![4, 1, 3, 5, 2]);
+        // The next ticks use the same memory again.
+        scheduler.schedule_tick(&tick(6, 1, &A), 2, 10);
+        assert_eq!(step(&scheduler, 3), vec![6]);
+        assert!(step(&scheduler, 4).is_empty());
+    }
+
+    #[test]
+    fn only_the_first_tick_makes_the_chunk_known() {
+        let scheduler = ChunkTickScheduler::default();
+        assert!(scheduler.schedule_tick(&tick(1, 2, &A), 0, 0));
+        assert!(!scheduler.schedule_tick(&tick(2, 2, &A), 0, 1));
+        step(&scheduler, 2);
+        assert!(scheduler.schedule_tick(&tick(1, 2, &A), 2, 2));
+        // Loaded ticks may not be known yet.
+        let loaded: ChunkTickScheduler<_> = scheduler.to_vec().into_iter().collect();
+        assert!(loaded.schedule_tick(&tick(3, 2, &A), 2, 3));
+    }
+
+    #[test]
+    fn a_cleared_area_keeps_the_other_ticks() {
+        let scheduler = ChunkTickScheduler::default();
+        for (order, x) in (0..4).zip(1..) {
+            scheduler.schedule_tick(&tick(x, x, &A), 0, order);
+        }
+        scheduler.clear_area(&BlockPos::new(1, 0, 0), &BlockPos::new(3, 1, 1));
+        assert!(!scheduler.is_scheduled(BlockPos::new(2, 0, 0), &A));
+        assert_eq!(step(&scheduler, 4), vec![3, 4]);
         assert!(!scheduler.has_ticks());
     }
 
@@ -545,7 +706,7 @@ mod tests {
         };
         let mut out = Vec::new();
         scheduler.due_head(clocks, clock_of);
-        scheduler.drain_due(clocks, None, &mut out);
+        scheduler.lock_ticks().drain_due(clocks, None, &mut out);
         out.iter().map(|t| t.position.0.x).collect()
     }
 

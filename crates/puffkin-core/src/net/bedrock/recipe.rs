@@ -1,5 +1,5 @@
 use puffkin_data::bedrock_recipe::{STONECUTTER_RECIPES, StonecutterRecipe};
-use puffkin_data::item::{Item, JavaToBedrockItemMapping};
+use puffkin_data::item::Item;
 use puffkin_data::loaded_tags;
 use puffkin_data::tag::RegistryKey;
 use puffkin_protocol::{
@@ -20,6 +20,8 @@ use puffkin_protocol::{
     },
 };
 use uuid::Uuid;
+
+use super::custom_items::KnownItems;
 
 // Item tags present natively in Bedrock 1.26.60. Java-only tags are expanded into item descriptors.
 const NATIVE_BEDROCK_TAGS: &[&str] = &[
@@ -50,7 +52,10 @@ const MAX_INGREDIENT_VARIANTS: usize = 4096;
 /// Builds dynamic Bedrock recipe entries registered at runtime via [`crate::server::RecipeManager`].
 ///
 /// Vanilla Bedrock recipes are pre-encoded in [`puffkin_data::bedrock_recipe`].
-pub fn crafting_data(recipe_manager: &crate::server::RecipeManager) -> Vec<BedrockRecipe> {
+pub fn crafting_data(
+    recipe_manager: &crate::server::RecipeManager,
+    known_items: KnownItems,
+) -> Vec<BedrockRecipe> {
     let dynamic = recipe_manager.get_dynamic_recipes_internal();
     if dynamic.is_empty() {
         return Vec::new();
@@ -61,13 +66,23 @@ pub fn crafting_data(recipe_manager: &crate::server::RecipeManager) -> Vec<Bedro
     for recipe in dynamic {
         match recipe {
             DynamicRecipe::Crafting(crafting) => {
-                append_dynamic_crafting_recipe(&mut recipes, &crafting, &mut network_id);
+                append_dynamic_crafting_recipe(
+                    &mut recipes,
+                    &crafting,
+                    known_items,
+                    &mut network_id,
+                );
             }
             DynamicRecipe::Stonecutting(stonecutting) => {
-                append_dynamic_stonecutter_recipe(&mut recipes, &stonecutting, &mut network_id);
+                append_dynamic_stonecutter_recipe(
+                    &mut recipes,
+                    &stonecutting,
+                    known_items,
+                    &mut network_id,
+                );
             }
             DynamicRecipe::Cooking(cooking) => {
-                append_dynamic_cooking_recipe(&mut recipes, &cooking, &mut network_id);
+                append_dynamic_cooking_recipe(&mut recipes, &cooking, known_items, &mut network_id);
             }
             DynamicRecipe::Brewing(_)
             | DynamicRecipe::SmithingTransform(_)
@@ -114,12 +129,11 @@ pub fn stonecutter_output_for_recipe_id(
         .map(|recipe| (recipe.output_item_id, recipe.output_aux_value))
 }
 
-fn item_descriptor(identifier: &str) -> Option<ItemDescriptorCount> {
-    let item = Item::from_registry_key(identifier)?;
-    let mapping = JavaToBedrockItemMapping::from_java_item_id(item.id)?;
+fn item_descriptor(identifier: &str, known_items: KnownItems) -> Option<ItemDescriptorCount> {
+    let item = known_items.name(Item::from_registry_key(identifier)?)?;
     Some(ItemDescriptorCount::item(
-        mapping.bedrock_item.registry_key.to_string(),
-        mapping.bedrock_data.cast_signed(),
+        item.name.to_string(),
+        item.data.cast_signed(),
     ))
 }
 
@@ -177,11 +191,14 @@ fn ingredient_variants(options: &[Vec<ItemDescriptorCount>]) -> Vec<Vec<ItemDesc
     variants
 }
 
-fn owned_ingredient_options(ingredient: &OwnedRecipeIngredient) -> Vec<ItemDescriptorCount> {
+fn owned_ingredient_options(
+    ingredient: &OwnedRecipeIngredient,
+    known_items: KnownItems,
+) -> Vec<ItemDescriptorCount> {
     match ingredient {
-        OwnedRecipeIngredient::Simple(identifier) => {
-            item_descriptor(identifier).into_iter().collect()
-        }
+        OwnedRecipeIngredient::Simple(identifier) => item_descriptor(identifier, known_items)
+            .into_iter()
+            .collect(),
         OwnedRecipeIngredient::Tagged(tag) => {
             let tag = tag.strip_prefix('#').unwrap_or(tag);
             // Bedrock's own tags do not follow a data pack.
@@ -195,24 +212,26 @@ fn owned_ingredient_options(ingredient: &OwnedRecipeIngredient) -> Vec<ItemDescr
                 .unwrap_or_default()
                 .iter()
                 .filter_map(|&id| Item::from_id(id))
-                .filter_map(|item| item_descriptor(item.registry_key))
+                .filter_map(|item| item_descriptor(item.registry_key, known_items))
                 .fold(Vec::new(), push_unique)
         }
         OwnedRecipeIngredient::OneOf(identifiers) => identifiers
             .iter()
-            .filter_map(|identifier| item_descriptor(identifier))
+            .filter_map(|identifier| item_descriptor(identifier, known_items))
             .fold(Vec::new(), push_unique),
     }
 }
 
-fn owned_output_descriptor(result: &OwnedRecipeResult) -> Option<NetworkItemDescriptor> {
-    let item = Item::from_registry_key(&result.item_id)?;
-    let mapping = JavaToBedrockItemMapping::from_java_item_id(item.id)?;
+fn owned_output_descriptor(
+    result: &OwnedRecipeResult,
+    known_items: KnownItems,
+) -> Option<NetworkItemDescriptor> {
+    let item = known_items.name(Item::from_registry_key(&result.item_id)?)?;
     Some(NetworkItemDescriptor {
-        id: VarInt::from(mapping.bedrock_item.id),
+        id: VarInt::from(item.id),
         stack_size: u16::from(result.count),
-        aux_value: VarUInt(mapping.bedrock_data),
-        block_runtime_id: VarInt::from(mapping.bedrock_block_state),
+        aux_value: VarUInt(item.data),
+        block_runtime_id: VarInt::from(item.block_state),
         nbt_data: puffkin_nbt::Nbt::default(),
         place_on_blocks: Vec::new(),
         destroy_blocks: Vec::new(),
@@ -223,6 +242,7 @@ fn owned_output_descriptor(result: &OwnedRecipeResult) -> Option<NetworkItemDesc
 fn append_dynamic_crafting_recipe(
     recipes: &mut Vec<BedrockRecipe>,
     recipe: &OwnedCraftingRecipe,
+    known_items: KnownItems,
     network_id: &mut u32,
 ) {
     match recipe {
@@ -253,13 +273,13 @@ fn append_dynamic_crafting_recipe(
                         key.iter()
                             .find(|(k, _)| *k == symbol)
                             .map_or_else(Vec::new, |(_, ingredient)| {
-                                owned_ingredient_options(ingredient)
+                                owned_ingredient_options(ingredient, known_items)
                             })
                     });
                 }
             }
 
-            let Some(output) = owned_output_descriptor(result) else {
+            let Some(output) = owned_output_descriptor(result, known_items) else {
                 return;
             };
             for input in ingredient_variants(&options) {
@@ -290,9 +310,9 @@ fn append_dynamic_crafting_recipe(
         } => {
             let options = ingredients
                 .iter()
-                .map(owned_ingredient_options)
+                .map(|ingredient| owned_ingredient_options(ingredient, known_items))
                 .collect::<Vec<_>>();
-            let Some(output) = owned_output_descriptor(result) else {
+            let Some(output) = owned_output_descriptor(result, known_items) else {
                 return;
             };
             for input in ingredient_variants(&options) {
@@ -318,10 +338,11 @@ fn append_dynamic_crafting_recipe(
 fn append_dynamic_stonecutter_recipe(
     recipes: &mut Vec<BedrockRecipe>,
     recipe: &OwnedStonecutterRecipe,
+    known_items: KnownItems,
     network_id: &mut u32,
 ) {
-    let options = owned_ingredient_options(&recipe.ingredient);
-    let Some(output) = owned_output_descriptor(&recipe.result) else {
+    let options = owned_ingredient_options(&recipe.ingredient, known_items);
+    let Some(output) = owned_output_descriptor(&recipe.result, known_items) else {
         return;
     };
     for input in ingredient_variants(&[options]) {
@@ -342,6 +363,7 @@ fn append_dynamic_stonecutter_recipe(
 fn append_dynamic_cooking_recipe(
     recipes: &mut Vec<BedrockRecipe>,
     recipe: &OwnedCookingRecipeType,
+    known_items: KnownItems,
     network_id: &mut u32,
 ) {
     let (inner, blocks): (&OwnedCookingRecipe, &[&str]) = match recipe {
@@ -350,8 +372,8 @@ fn append_dynamic_cooking_recipe(
         OwnedCookingRecipeType::Smoking(inner) => (inner, &["smoker"]),
         OwnedCookingRecipeType::CampfireCooking(inner) => (inner, &["campfire", "soul_campfire"]),
     };
-    let options = owned_ingredient_options(&inner.ingredient);
-    let Some(output) = owned_output_descriptor(&inner.result) else {
+    let options = owned_ingredient_options(&inner.ingredient, known_items);
+    let Some(output) = owned_output_descriptor(&inner.result, known_items) else {
         return;
     };
     let variants = ingredient_variants(&[options]);
@@ -385,7 +407,7 @@ mod tests {
         MAX_INGREDIENT_VARIANTS, STONECUTTER_RECIPES, crafting_data, ingredient_variants,
         owned_ingredient_options, stonecutter_output_for_recipe_id, stonecutter_recipes,
     };
-    use crate::server::RecipeManager;
+    use crate::{net::bedrock::custom_items::KnownItems, server::RecipeManager};
 
     fn item(identifier: &str) -> ItemDescriptorCount {
         ItemDescriptorCount::item(identifier.to_string(), 0)
@@ -403,8 +425,10 @@ mod tests {
 
     #[test]
     fn native_planks_tag_is_preserved() {
-        let options =
-            owned_ingredient_options(&OwnedRecipeIngredient::Tagged("#minecraft:planks".into()));
+        let options = owned_ingredient_options(
+            &OwnedRecipeIngredient::Tagged("#minecraft:planks".into()),
+            KnownItems::default(),
+        );
 
         assert_eq!(options.len(), 1);
         assert!(matches!(
@@ -415,8 +439,10 @@ mod tests {
 
     #[test]
     fn java_only_log_tag_is_expanded() {
-        let options =
-            owned_ingredient_options(&OwnedRecipeIngredient::Tagged("#minecraft:oak_logs".into()));
+        let options = owned_ingredient_options(
+            &OwnedRecipeIngredient::Tagged("#minecraft:oak_logs".into()),
+            KnownItems::default(),
+        );
         let identifiers = options
             .iter()
             .filter_map(|option| match &option.descriptor {
@@ -433,8 +459,10 @@ mod tests {
 
     #[test]
     fn repeated_wood_type_stays_aligned_across_variants() {
-        let options =
-            owned_ingredient_options(&OwnedRecipeIngredient::Tagged("#minecraft:oak_logs".into()));
+        let options = owned_ingredient_options(
+            &OwnedRecipeIngredient::Tagged("#minecraft:oak_logs".into()),
+            KnownItems::default(),
+        );
         let variants = ingredient_variants(&[options.clone(), options]);
 
         assert!(variants.len() > 1);
@@ -509,7 +537,7 @@ mod tests {
         let recipes = |first: &str| {
             let manager = RecipeManager::new();
             manager.set_recipes(vec![recipe(first, "stone"), recipe("dirt", "bricks")]);
-            stonecutter_recipes(&crafting_data(&manager))
+            stonecutter_recipes(&crafting_data(&manager, KnownItems::default()))
         };
 
         let sent = recipes("sand gravel");

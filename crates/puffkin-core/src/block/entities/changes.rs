@@ -5,7 +5,7 @@
 //! so it defers both until after the tick. A change queues its entity's position once, so the
 //! flush visits only the entities that changed instead of every block entity in the world.
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use crossbeam::queue::SegQueue;
@@ -31,6 +31,8 @@ pub(crate) struct PendingChanges {
 /// The change flags of one block entity, with one queue entry for all of them.
 pub struct BlockEntityChanges {
     bits: AtomicU8,
+    /// See [`Self::count`].
+    count: AtomicU32,
     /// The world's queue and the packed position (vanilla `BlockPos.asLong`), packed to keep
     /// this at 32 bytes per block entity.
     queue: OnceLock<(Arc<ChangeQueue>, i64)>,
@@ -47,6 +49,7 @@ impl BlockEntityChanges {
     pub const fn new() -> Self {
         Self {
             bits: AtomicU8::new(0),
+            count: AtomicU32::new(0),
             queue: OnceLock::new(),
         }
     }
@@ -56,11 +59,25 @@ impl BlockEntityChanges {
     pub const fn new_unsaved() -> Self {
         Self {
             bits: AtomicU8::new(UNSAVED),
+            count: AtomicU32::new(0),
             queue: OnceLock::new(),
         }
     }
 
+    /// Goes up with every change, for whoever waits for the next one. Read it before you look
+    /// at the block entity: a change that you miss then changes it afterwards.
+    #[must_use]
+    pub fn count(&self) -> u32 {
+        self.count.load(Ordering::Acquire)
+    }
+
+    /// Counts a change that needs no saving: of the block, or that the entity is gone.
+    pub(crate) fn count_change(&self) {
+        self.count.fetch_add(1, Ordering::Release);
+    }
+
     fn mark(&self, bits: u8) {
+        self.count_change();
         let previous = self.bits.fetch_or(bits | QUEUED, Ordering::AcqRel);
         if previous & QUEUED == 0
             && let Some((queue, pos)) = self.queue.get()
@@ -190,6 +207,24 @@ mod tests {
         let clean = BlockEntityChanges::new();
         clean.attach(&queue, pos);
         assert!(drain(&queue).is_empty());
+    }
+
+    #[test]
+    fn every_change_counts() {
+        let changes = BlockEntityChanges::new();
+        let mut last = changes.count();
+        for change in [
+            BlockEntityChanges::mark_unsaved,
+            BlockEntityChanges::mark_comparator,
+            BlockEntityChanges::mark_changed,
+            // Marked already, but the content is another one.
+            BlockEntityChanges::mark_changed,
+            BlockEntityChanges::count_change,
+        ] {
+            change(&changes);
+            assert_ne!(changes.count(), last);
+            last = changes.count();
+        }
     }
 
     #[test]

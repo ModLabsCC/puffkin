@@ -21,9 +21,10 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomSource;
 use uuid::Uuid;
 
-use crate::mob::zombie::ZombieEntityBase;
+use crate::mob::zombie::{ZOMBIE_PREY, ZombieEntityBase};
 use crate::passive::villager::breeding::villager_type_for_biome;
 use crate::passive::villager::{ReputationEventType, VillagerEntity};
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::custom_sound::CustomSound;
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::entity::mob::conversion::{ConversionParams, convert_to};
@@ -385,6 +386,10 @@ impl CustomSound for ZombieVillagerEntity {
 }
 
 impl Mob for ZombieVillagerEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(ZOMBIE_PREY)
+    }
+
     crate::zombie_mob_hooks!(mob_entity);
 
     fn wants_to_pick_up(

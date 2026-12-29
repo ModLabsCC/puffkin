@@ -108,6 +108,10 @@ impl BlockEntity for CrafterBlockEntity {
         true
     }
 
+    fn has_work(&self) -> bool {
+        self.crafting_ticks_remaining.load(Ordering::Relaxed) > 0
+    }
+
     fn tick(&self, world: &Arc<World>) {
         let remaining = self.crafting_ticks_remaining.load(Ordering::Relaxed);
         if remaining > 0 {
@@ -278,13 +282,11 @@ impl CrafterBlockEntity {
 
     #[must_use]
     pub fn is_slot_disabled(&self, slot: usize) -> bool {
-        if slot < Self::INVENTORY_SIZE {
-            self.disabled_slots
+        slot < Self::INVENTORY_SIZE
+            && self
+                .disabled_slots
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)[slot]
-        } else {
-            false
-        }
     }
 
     pub fn set_slot_state(&self, slot: usize, enabled: bool) {
@@ -371,6 +373,14 @@ impl Inventory for CrafterBlockEntity {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         items[slot].clone()
+    }
+
+    fn all_stacks(&self, test: &mut dyn FnMut(&ItemStack) -> bool) -> bool {
+        self.items
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .all(test)
     }
 
     // Vanilla `CrafterBlockEntity` overrides `isEmpty` and `getItem`, which don't unpack the loot.
@@ -464,6 +474,10 @@ impl Inventory for CrafterBlockEntity {
 
     fn mark_dirty(&self) {
         self.changes.mark_changed();
+    }
+
+    fn change_count(&self) -> Option<u32> {
+        Some(self.changes.count())
     }
 
     fn as_any(&self) -> &dyn Any {

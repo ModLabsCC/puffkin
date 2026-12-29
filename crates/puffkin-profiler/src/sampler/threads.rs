@@ -1,5 +1,6 @@
 use std::borrow::Cow;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use framehop::{CacheNative, FrameAddress, Module, UnwinderNative};
 use rustc_hash::FxHashMap;
@@ -12,6 +13,12 @@ use crate::scope::{self, Tag, ThreadSlot};
 #[cfg_attr(windows, path = "windows.rs")]
 mod platform;
 
+#[cfg(target_os = "linux")]
+#[path = "crash.rs"]
+mod crash;
+
+#[cfg(target_os = "linux")]
+pub use crash::watch as watch_crashes;
 use platform::StackCopier;
 
 pub const IS_SUPPORTED: bool = true;
@@ -23,6 +30,12 @@ const MAX_FRAMES: usize = 256;
 /// An idle thread that used less than this share of an interval is still idle. Being sampled
 /// costs the thread itself some time, which would otherwise get it sampled again and again.
 const IDLE_SHARE: u64 = 64;
+
+/// How long a dump watches which threads run.
+const DUMP_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Only one stack can be copied at a time, and a dump does not wait for a capture to end.
+static COPYING: Mutex<()> = Mutex::new(());
 
 /// Unwind information, borrowed from the executable or copied from a library that could unload.
 type Section = Cow<'static, [u8]>;
@@ -129,7 +142,19 @@ impl Sampler {
     }
 
     /// Reports the stack of every thread that is running or that is marked with a tag.
-    pub fn sample(&mut self, mut report: impl FnMut(ThreadRef<'_>, Stack<'_>)) {
+    pub fn sample(&mut self, report: impl FnMut(ThreadRef<'_>, Stack<'_>)) {
+        self.visit(false, report);
+    }
+
+    /// Reports the stack of every thread.
+    pub fn dump(&mut self, report: impl FnMut(ThreadRef<'_>, Stack<'_>)) {
+        // The first copy of a stack only finds out where it is.
+        self.visit(true, |_, _| {});
+        std::thread::sleep(DUMP_INTERVAL);
+        self.visit(true, report);
+    }
+
+    fn visit(&mut self, with_idle: bool, mut report: impl FnMut(ThreadRef<'_>, Stack<'_>)) {
         let mut targets = std::mem::take(&mut self.targets);
         for target in &mut targets {
             let tag = || {
@@ -146,15 +171,17 @@ impl Sampler {
             let elapsed = now.saturating_sub(target.read_at);
             target.read_at = now;
             let still_idle = used == 0 || target.idle && used < elapsed / IDLE_SHARE;
-            if still_idle && tag().is_none() {
+            if still_idle && tag().is_none() && !with_idle {
                 target.clock = clock;
                 continue;
             }
             // The tag read while the thread is stopped belongs to the copied stack.
             let mut stopped_tag = Tag::default();
+            let copying = COPYING.lock().unwrap_or_else(PoisonError::into_inner);
             let copied = self.copier.copy(&target.thread, &mut self.copy, || {
                 stopped_tag = tag();
             });
+            drop(copying);
             // The copy itself can cost the thread time, which must not count as progress.
             target.clock = target.thread.cpu_clock().unwrap_or(clock);
             if !copied {
@@ -163,7 +190,7 @@ impl Sampler {
             // Inside a system call the thread is either blocked or keeping the kernel busy.
             let waiting = used == 0 || self.copy.in_syscall && used < elapsed / 2;
             target.idle = waiting;
-            if waiting && stopped_tag.is_none() {
+            if waiting && stopped_tag.is_none() && !with_idle {
                 continue;
             }
             self.unwind();
@@ -192,11 +219,16 @@ impl Sampler {
         while self.frames.len() < MAX_FRAMES
             && let Ok(Some(frame)) = frames.next()
         {
-            self.frames.push(match frame {
-                FrameAddress::InstructionPointer(address) => address,
-                FrameAddress::ReturnAddress(address) => address.get() - 1,
-            });
+            self.frames.push(call_address(frame));
         }
+    }
+}
+
+/// An address inside of the frame's call instruction.
+const fn call_address(frame: FrameAddress) -> u64 {
+    match frame {
+        FrameAddress::InstructionPointer(address) => address,
+        FrameAddress::ReturnAddress(address) => address.get() - 1,
     }
 }
 

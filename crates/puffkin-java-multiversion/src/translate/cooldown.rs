@@ -16,7 +16,7 @@ pub fn cooldown_from_current(mut payload: &[u8], version: JavaMinecraftVersion) 
     if version >= JavaMinecraftVersion::V_1_21_2 {
         return Some(payload.to_vec());
     }
-    let item = Item::from_registry_key(payload.get_str_borrowed().ok()?)?;
+    let item = Item::from_registry_key(payload.get_str_borrowed().ok()?)?.base();
     let item = if version < JavaMinecraftVersion::V_1_13 {
         damaged_item_id(item.id, version)?.0
     } else {

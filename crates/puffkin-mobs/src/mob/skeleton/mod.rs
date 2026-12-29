@@ -1,3 +1,4 @@
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use puffkin_data::tag::Taggable;
 use std::sync::{Arc, Weak};
@@ -10,8 +11,7 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_util::random::RandomSource;
 
 use crate::ai::goal::{
-    bow_attack::BowAttackGoal, flee_sun::FleeSunGoal, melee_attack::MeleeAttackGoal,
-    restrict_sun::RestrictSunGoal,
+    bow_attack::BowAttackGoal, flee_sun::FleeSunGoal, restrict_sun::RestrictSunGoal,
 };
 use puffkin_core::entity::{
     Entity,
@@ -56,6 +56,9 @@ const SKELETON_HUNTS: &[Hunt] = &[
     Hunt::new(3, TargetMatch::Type(&EntityType::IRON_GOLEM), true),
     hunting::baby_turtles(3, true),
 ];
+
+const SKELETON_PREY: TargetMatch =
+    TargetMatch::AnyOf(&[&EntityType::IRON_GOLEM, &EntityType::TURTLE]);
 
 const HARD_ATTACK_INTERVAL: i32 = 20;
 const NORMAL_ATTACK_INTERVAL: i32 = 40;
@@ -184,7 +187,7 @@ pub fn arrow_with_effect(
 /// Vanilla `AbstractSkeleton.canUseNonMeleeWeapon`.
 #[must_use]
 pub const fn can_use_non_melee_weapon(stack: &ItemStack) -> bool {
-    stack.item.id == Item::BOW.id
+    stack.item.works_like(&Item::BOW)
 }
 
 pub fn wants_to_pick_up<M: Mob + ?Sized>(mob: &M, stack: &ItemStack) -> bool {

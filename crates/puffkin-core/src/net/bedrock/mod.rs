@@ -1,6 +1,7 @@
 pub mod nethernet;
 pub mod play;
 pub(crate) mod recipe;
+pub mod skin;
 use crossbeam::atomic::AtomicCell;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -42,8 +43,8 @@ use puffkin_protocol::{
             mob_equipment::SMobEquipment, modal_form_response::SModalFormResponse,
             packet_violation_warning::SPacketViolationWarning, player_action::SPlayerAction,
             player_auth_input::SPlayerAuthInput, player_hotbar::SPlayerHotbar,
-            register_audio_content::SRegisterAudioContent, request_ability::SRequestAbility,
-            request_chunk_radius::SRequestChunkRadius,
+            player_skin::SPlayerSkin, register_audio_content::SRegisterAudioContent,
+            request_ability::SRequestAbility, request_chunk_radius::SRequestChunkRadius,
             request_network_settings::SRequestNetworkSettings,
             resource_pack_chunk_request::SResourcePackChunkRequest,
             resource_pack_client_response::SResourcePackClientResponse, respawn::SRespawn,
@@ -68,6 +69,8 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub mod blob_cache;
+pub mod built_in_pack;
+pub mod custom_items;
 pub mod level_chunk;
 pub mod login;
 pub mod versions;
@@ -89,7 +92,7 @@ use crate::{
     },
     server::Server,
 };
-use arc_swap::ArcSwap;
+use arc_swap::{ArcSwap, ArcSwapOption};
 use puffkin_protocol::{bedrock::server::login::ClientData, codec::var_uint::VarUInt};
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::version::BedrockMinecraftVersion;
@@ -156,7 +159,7 @@ pub struct BedrockStreamingPack {
     pub chunk_size: u32,
     pub chunk_count: u32,
     pub total_size: u64,
-    pub data: Arc<Vec<u8>>,
+    pub data: Bytes,
 }
 
 type TranslatedPacket = (Option<Bytes>, Vec<Bytes>);
@@ -205,6 +208,11 @@ pub struct BedrockClient {
     pub protocol_version: AtomicU32,
     pub version: AtomicCell<BedrockMinecraftVersion>,
     pub client_data: ArcSwap<Option<Arc<ClientData>>>,
+    /// Only there if the skin may be converted for Java players.
+    pub skin_login: ArcSwapOption<skin::SkinLogin>,
+    /// The pack that the client got when it joined.
+    pub built_in_pack: ArcSwapOption<built_in_pack::BuiltInPack>,
+    skin_changes: std::sync::Mutex<skin::SkinChanges>,
     server: std::sync::Weak<Server>,
     /// All Bedrock clients
     /// This list is used to remove the client if the connection gets closed
@@ -289,6 +297,9 @@ impl BedrockClient {
             protocol_version: AtomicU32::new(0),
             version: AtomicCell::new(BedrockMinecraftVersion::Unknown),
             client_data: ArcSwap::new(Arc::new(None)),
+            built_in_pack: ArcSwapOption::empty(),
+            skin_login: ArcSwapOption::empty(),
+            skin_changes: std::sync::Mutex::default(),
             server,
             be_clients,
             network_writer: Arc::new(RwLock::new(BedrockBatchEncoder::new())),
@@ -356,6 +367,9 @@ impl BedrockClient {
             protocol_version: AtomicU32::new(self.protocol_version.load(Ordering::Relaxed)),
             version: AtomicCell::new(self.version.load()),
             client_data: ArcSwap::new(Arc::new(None)),
+            built_in_pack: ArcSwapOption::new(self.built_in_pack.load_full()),
+            skin_login: ArcSwapOption::empty(),
+            skin_changes: std::sync::Mutex::default(),
             server: self.server.clone(),
             be_clients: self.be_clients.clone(),
             network_writer: self.network_writer.clone(),
@@ -708,14 +722,7 @@ impl BedrockClient {
             .map(|chunk| Vector2::new(chunk.x, chunk.z))
             .collect();
 
-        let bedrock_dimension =
-            if player.world().dimension == puffkin_data::dimension::Dimension::THE_NETHER {
-                1
-            } else if player.world().dimension == puffkin_data::dimension::Dimension::THE_END {
-                2
-            } else {
-                0
-            };
+        let bedrock_dimension = player.world().dimension.bedrock_id();
 
         let cache_enabled = server.advanced_config.networking.bedrock.chunk_caching
             && self.client_cache_supported.load(Ordering::Relaxed);
@@ -839,6 +846,14 @@ impl BedrockClient {
         self.pending_actor_removals
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The custom items that the client can show.
+    pub fn known_items(&self) -> custom_items::KnownItems {
+        let pack = self.built_in_pack.load();
+        pack.as_ref().map_or_else(Default::default, |pack| {
+            custom_items::KnownItems::new(&pack.items)
+        })
     }
 
     pub(crate) fn is_current_protocol(&self) -> bool {
@@ -1620,11 +1635,13 @@ impl BedrockClient {
                         if self.is_closed() || !self.is_registered_in_parent() {
                             None
                         } else {
-                            server.add_player(
-                                Arc::new(ClientPlatform::Bedrock(self.clone())),
-                                profile,
-                                Some(config),
-                            )
+                            server
+                                .add_player(
+                                    Arc::new(ClientPlatform::Bedrock(self.clone())),
+                                    profile,
+                                    Some(config),
+                                )
+                                .await
                         }
                     }
                     Err(err) => {
@@ -1828,6 +1845,10 @@ impl BedrockClient {
                 let packet = SPlayerAuthInput::read(reader)?;
                 self.handle_player_auth_input(player, packet, server);
             }
+            SPlayerSkin::PACKET_ID => {
+                let packet = SPlayerSkin::read(reader)?;
+                self.handle_player_skin(player, packet);
+            }
             SRequestChunkRadius::PACKET_ID => {
                 let packet = SRequestChunkRadius::read(reader)?;
                 self.handle_request_chunk_radius(player, &packet);
@@ -1957,6 +1978,9 @@ impl BedrockClient {
                     violation_context = %warning.violation_context,
                     "Bedrock client rejected a server packet"
                 );
+                if let Some(listener) = server.rejected_packet_listener.get() {
+                    listener(warning.violation_packet_id.0, &warning.violation_context);
+                }
             }
             _ => {
                 warn!("Bedrock: Received Unknown Game packet: {}", packet.id);

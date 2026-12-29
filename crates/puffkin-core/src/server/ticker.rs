@@ -42,11 +42,13 @@ impl TickSchedule {
 pub struct Ticker;
 
 impl Ticker {
+    pub const THREAD_NAME: &str = "Server-Ticker";
+
     pub(crate) fn spawn(server: Arc<Server>) -> std::io::Result<()> {
         // Register before spawning so shutdown cannot miss the last tick.
         let token = server.tasks.token();
         std::thread::Builder::new()
-            .name("Server-Ticker".into())
+            .name(Self::THREAD_NAME.into())
             .spawn(move || {
                 let _token = token;
                 // Also cancelled if the ticker panics.

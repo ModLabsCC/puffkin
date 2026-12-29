@@ -10,7 +10,9 @@ use puffkin_inventory::{
     smithing_table_screen_handler::SmithingTableScreenHandler,
     stonecutter_screen_handler::StonecutterScreenHandler,
 };
-use puffkin_protocol::bedrock::server::item_stack_request::ItemStackRequestSlotInfo;
+use puffkin_protocol::bedrock::{
+    network_item::stack_from_bedrock, server::item_stack_request::ItemStackRequestSlotInfo,
+};
 
 /// First recipe network id of the enchanting options, above all crafting recipes.
 pub(crate) const ENCHANT_OPTION_NETWORK_ID: u32 = 100_000;
@@ -585,19 +587,17 @@ impl BedrockClient {
                                     )
                                     .and_then(|(out_id, out_aux)| {
                                         available.iter().position(|r| {
+                                            let Some(r) = r else {
+                                                return false;
+                                            };
                                             let item_id = r
                                                 .result_id
                                                 .strip_prefix("minecraft:")
                                                 .unwrap_or(&r.result_id);
                                             puffkin_data::item::Item::from_registry_key(item_id)
-                                                .and_then(|item| {
-                                                    puffkin_data::item::JavaToBedrockItemMapping::from_java_item_id(
-                                                        item.id,
-                                                    )
-                                                })
-                                                .is_some_and(|m| {
-                                                    m.bedrock_item.id == out_id
-                                                        && m.bedrock_data == out_aux
+                                                .and_then(|item| self.known_items().name(item))
+                                                .is_some_and(|item| {
+                                                    (item.id, item.data) == (out_id, out_aux)
                                                 })
                                         })
                                     })
@@ -971,13 +971,14 @@ impl BedrockClient {
 
         if inventory_updated {
             player.update_bedrock_shield_sneaking();
+            let known_items = self.known_items();
             let slots = player
                 .inventory()
                 .main_inventory
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .iter()
-                .map(NetworkItemStackDescriptor::from)
+                .map(|stack| known_items.stack(stack))
                 .collect();
             self.try_enqueue_client_packet(&CInventoryContent {
                 container_id: VarUInt(0),
@@ -1781,12 +1782,12 @@ mod tests {
         crafting::crafting_screen_handler::CraftingTableScreenHandler,
         entity_equipment::EntityEquipment,
     };
-    use std::sync::Mutex;
+    use puffkin_util::published_mutex::PublishedMutex;
 
     #[tokio::test]
     async fn crafting_table_maps_bedrock_player_inventory_after_its_ten_slots() {
         let inventory = Arc::new(PlayerInventory::new(
-            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::new(PublishedMutex::new(EntityEquipment::new())),
             Arc::new(build_equipment_slots()),
         ));
         let handler = CraftingTableScreenHandler::new(1, &inventory, None);
@@ -1824,7 +1825,7 @@ mod tests {
         use puffkin_util::math::position::BlockPos;
 
         let inventory = Arc::new(PlayerInventory::new(
-            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::new(PublishedMutex::new(EntityEquipment::new())),
             Arc::new(build_equipment_slots()),
         ));
         let beacon = Arc::new(BeaconBlockEntity::new(BlockPos::ZERO));
@@ -1862,7 +1863,7 @@ mod tests {
     #[tokio::test]
     async fn specialized_containers_map_output_slots_correctly() {
         let inventory = Arc::new(PlayerInventory::new(
-            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::new(PublishedMutex::new(EntityEquipment::new())),
             Arc::new(build_equipment_slots()),
         ));
 

@@ -1,4 +1,4 @@
-use puffkin_data::tag;
+use puffkin_data::loaded_tags::HolderSet;
 use puffkin_util::{
     math::{int_provider::IntProvider, position::BlockPos},
     random::{RandomGenerator, RandomImpl},
@@ -12,11 +12,12 @@ use crate::{
     world::WorldPortalExt,
 };
 
+#[derive(Debug)]
 pub struct SteppedColumnClusterFeature {
     pub block: BlockStateProvider,
     pub continue_through: BlockPredicate,
     pub can_replace: BlockPredicate,
-    pub cannot_place_on: tag::Tag,
+    pub cannot_place_on: HolderSet,
     pub cluster_reach: IntProvider,
     pub column_count: IntProvider,
     pub column_reach: IntProvider,
@@ -158,7 +159,10 @@ impl SteppedColumnClusterFeature {
         let below_pos = cursor.down();
         let block_state_id = GenerationCache::get_block_state(chunk, &below_pos.0);
         let block_state = block_state_id.to_state();
-        !block_state.is_air() && !block_state_id.to_block_id().has_tag(self.cannot_place_on)
+        !block_state.is_air()
+            && !self
+                .cannot_place_on
+                .contains(block_state_id.to_block_id().as_u16())
     }
 
     fn find_air<T: GenerationCache>(
@@ -172,7 +176,10 @@ impl SteppedColumnClusterFeature {
         while cursor.0.y <= max_y && limit > 0 {
             limit -= 1;
             let block_state_id = GenerationCache::get_block_state(chunk, &cursor.0);
-            if block_state_id.to_block_id().has_tag(self.cannot_place_on) {
+            if self
+                .cannot_place_on
+                .contains(block_state_id.to_block_id().as_u16())
+            {
                 return None;
             }
 

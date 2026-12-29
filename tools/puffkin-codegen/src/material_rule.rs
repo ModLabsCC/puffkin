@@ -38,8 +38,8 @@ impl ToTokens for BlockStateCodecStruct {
 #[serde(untagged)]
 pub enum YOffsetStruct {
     Absolute { absolute: i16 },
-    AboveBottom { above_bottom: i8 },
-    BelowTop { below_top: i8 },
+    AboveBottom { above_bottom: i16 },
+    BelowTop { below_top: i16 },
 }
 
 impl ToTokens for YOffsetStruct {
@@ -687,12 +687,12 @@ pub fn build() -> TokenStream {
 
             #[must_use]
             pub fn from_dimension(dimension: &Dimension) -> &'static Self {
-                if dimension == &Dimension::OVERWORLD {
-                    &OVERWORLD
-                } else if dimension == &Dimension::THE_NETHER {
+                if dimension == &Dimension::THE_NETHER {
                     &NETHER
-                } else {
+                } else if dimension == &Dimension::THE_END {
                     &END
+                } else {
+                    &OVERWORLD
                 }
             }
         }

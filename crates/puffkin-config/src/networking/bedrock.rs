@@ -73,25 +73,37 @@ impl Default for BedrockAuthenticationConfig {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::NetherNetConfig;
+/// Configuration for showing the skins of Bedrock players to Java players.
+#[derive(Deserialize, Serialize, Clone, toml_spanner::Toml)]
+#[serde(default)]
+#[toml(ignore_unknown_fields, recoverable)]
+pub struct BedrockSkinsConfig {
+    /// Whether Java players see the skins of Bedrock players. Java only accepts signed skins,
+    /// so `api_url` receives the login data of every Bedrock player who joins in online mode.
+    #[toml(default = Self::default().enabled)]
+    pub enabled: bool,
+    /// WebSocket URL of the API that converts and signs the skins. Use only one you trust.
+    /// Has to start with `wss://`, except on this machine.
+    #[toml(default = Self::default().api_url)]
+    pub api_url: String,
+    /// Whether Java players with the mod Customizable Player Models also see the 3D shape of
+    /// the skins. Turn this off when a plugin of that mod runs on the server.
+    #[toml(default = Self::default().cpm_models)]
+    pub cpm_models: bool,
+    /// Optional address of the 3D models of personas, which are skins from the character creator
+    /// (template parameter `{xuid}`), for servers that can't reach Mojang.
+    #[toml(default = Self::default().persona_url)]
+    pub persona_url: Option<String>,
+}
 
-    #[test]
-    fn empty_external_ip_uses_automatic_detection() {
-        let config: NetherNetConfig = toml::from_str("external_ip = \"\"").unwrap();
-        assert_eq!(config.external_ip, None);
-        assert!(
-            toml::to_string(&config)
-                .unwrap()
-                .contains("external_ip = \"\"")
-        );
-    }
-
-    #[test]
-    fn explicit_external_ip_is_preserved() {
-        let config: NetherNetConfig = toml::from_str("external_ip = \"203.0.113.7\"").unwrap();
-        assert_eq!(config.external_ip.unwrap().to_string(), "203.0.113.7");
+impl Default for BedrockSkinsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            api_url: "wss://api.modlabs.cc/ws".into(),
+            cpm_models: true,
+            persona_url: None,
+        }
     }
 }
 
@@ -136,6 +148,9 @@ pub struct BedrockConfig {
     /// Bedrock `NetherNet` transport settings.
     #[toml(default = Self::default().nethernet)]
     pub nethernet: NetherNetConfig,
+    /// How Java players see the skins of Bedrock players.
+    #[toml(default = Self::default().skins)]
+    pub skins: BedrockSkinsConfig,
     /// Whether Bedrock client chunk blob caching is enabled.
     #[toml(default = Self::default().chunk_caching)]
     pub chunk_caching: bool,
@@ -160,8 +175,31 @@ impl Default for BedrockConfig {
             replace_username_spaces: true,
             authentication: BedrockAuthenticationConfig::default(),
             nethernet: NetherNetConfig::default(),
+            skins: BedrockSkinsConfig::default(),
             chunk_caching: true,
             packet_limiter: PacketLimiterConfig::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NetherNetConfig;
+
+    #[test]
+    fn empty_external_ip_uses_automatic_detection() {
+        let config: NetherNetConfig = toml::from_str("external_ip = \"\"").unwrap();
+        assert_eq!(config.external_ip, None);
+        assert!(
+            toml::to_string(&config)
+                .unwrap()
+                .contains("external_ip = \"\"")
+        );
+    }
+
+    #[test]
+    fn explicit_external_ip_is_preserved() {
+        let config: NetherNetConfig = toml::from_str("external_ip = \"203.0.113.7\"").unwrap();
+        assert_eq!(config.external_ip.unwrap().to_string(), "203.0.113.7");
     }
 }

@@ -25,6 +25,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use uuid::Uuid;
 
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use puffkin_core::entity::{
     Entity, EntityBase,
@@ -320,6 +321,10 @@ impl Animal for MooshroomEntity {
 }
 
 impl Mob for MooshroomEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn mob_play_step_sound(&self, _pos: &BlockPos, _state: &BlockState) {
         self.play_entity_sound(
             CowSoundVariant::Classic.step_sound(self.is_baby()),
@@ -418,12 +423,12 @@ impl Mob for MooshroomEntity {
 
     fn mob_interact(&self, player: &Arc<Player>, item_stack: &mut ItemStack) -> bool {
         let item = item_stack.get_item();
-        if item == &Item::BOWL && !self.is_baby() {
+        if item.works_like(&Item::BOWL) && !self.is_baby() {
             self.milk_stew(player, item_stack);
             return true;
         }
 
-        if item == &Item::SHEARS && self.ready_for_shearing() {
+        if item.works_like(&Item::SHEARS) && self.ready_for_shearing() {
             return shear_by_player(self, player, item_stack);
         }
 
@@ -434,7 +439,7 @@ impl Mob for MooshroomEntity {
             return true;
         }
 
-        if item == &Item::BUCKET && !self.is_baby() {
+        if item.works_like(&Item::BUCKET) && !self.is_baby() {
             self.get_entity().world.load().play_sound_expect(
                 player,
                 Sound::EntityCowMilk,

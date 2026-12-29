@@ -10,6 +10,8 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 
+use puffkin_core::entity::ai::goal::GoalReach;
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::ai::target_predicate::TargetPredicate;
 use puffkin_core::entity::custom_sound::CustomSound;
 use puffkin_core::entity::mob::{Mob, MobEntity};
@@ -18,6 +20,9 @@ use puffkin_core::world::World;
 
 const ROOSTING_FLAG: i8 = 1;
 const CLOSE_PLAYER_DISTANCE: f64 = 4.0;
+/// Distance of the furthest block a flying bat picks as its next destination.
+const DESTINATION_RANGE: f64 = 7.0;
+const VERTICAL_SPEED: f64 = 0.7f32 as f64;
 
 pub struct BatEntity {
     pub mob_entity: MobEntity,
@@ -131,12 +136,11 @@ impl BatEntity {
 
         let velocity = entity.velocity.load();
         let acceleration = f64::from(0.1f32);
-        let vertical_speed = f64::from(0.7f32);
 
         let new_velocity = Vector3::new(
             velocity.x + (puffkin_util::math::signum(dx) * 0.5 - velocity.x) * acceleration,
             velocity.y
-                + (puffkin_util::math::signum(dy) * vertical_speed - velocity.y) * acceleration,
+                + (puffkin_util::math::signum(dy) * VERTICAL_SPEED - velocity.y) * acceleration,
             velocity.z + (puffkin_util::math::signum(dz) * 0.5 - velocity.z) * acceleration,
         );
         entity.velocity.store(new_velocity);
@@ -160,6 +164,28 @@ impl BatEntity {
 }
 
 impl Mob for BatEntity {
+    fn has_audited_tick(&self) -> bool {
+        true
+    }
+
+    fn custom_ai_reach(&self, reach: &mut GoalReach) -> Option<()> {
+        let goes_to = *self
+            .hanging_position
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let distance = goes_to.map_or(0.0, |target| {
+            (target.0.to_f64() - self.get_entity().pos.load()).length()
+        });
+        reach.blocks = reach.blocks.max(distance).max(DESTINATION_RANGE);
+        reach.players = reach.players.max(CLOSE_PLAYER_DISTANCE);
+        reach.leap = reach.leap.max(VERTICAL_SPEED);
+        Some(())
+    }
+
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn get_ambient_sound(&self) -> Option<Sound> {
         (!self.is_roosting() || self.get_random().next_bounded_i32(4) == 0)
             .then_some(Sound::EntityBatAmbient)

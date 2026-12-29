@@ -3385,6 +3385,7 @@ dependencies = [
  "libc",
  "puffkin-auth",
  "puffkin-axiom",
+ "puffkin-bedrock-skins",
  "puffkin-bukkit",
  "puffkin-config",
  "puffkin-content",
@@ -3392,6 +3393,7 @@ dependencies = [
  "puffkin-data",
  "puffkin-gametest",
  "puffkin-profiler",
+ "puffkin-schematics",
  "puffkin-util",
  "puffkin-wasm-host",
  "puffkin-wasm-link-events",
@@ -3463,6 +3465,32 @@ dependencies = [
  "tracing",
  "uuid",
  "zrip",
+]
+
+[[package]]
+name = "puffkin-bedrock-skins"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "base64 0.23.1",
+ "futures",
+ "png",
+ "puffkin-auth",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-test-support",
+ "puffkin-util",
+ "reqwest",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -3702,6 +3730,8 @@ dependencies = [
  "hex",
  "hkdf",
  "hmac 0.13.0",
+ "hyper",
+ "hyper-util",
  "indexmap",
  "libc",
  "libloading 0.9.1",
@@ -3749,6 +3779,7 @@ dependencies = [
  "webrtc",
  "x25519-dalek",
  "xxhash-rust",
+ "zip",
 ]
 
 [[package]]
@@ -3762,8 +3793,6 @@ dependencies = [
  "phf",
  "puffkin-nbt",
  "puffkin-util",
- "reqwest",
- "rustls",
  "serde",
  "serde_json",
  "tracing",
@@ -3989,8 +4018,11 @@ name = "puffkin-plugin-api"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "postcard",
+ "puffkin-plugin-macros",
+ "serde",
  "serde_json",
  "tokio",
+ "toml_edit",
  "tracing",
  "tracing-serde-structured",
  "wasmtime",
@@ -4003,6 +4035,16 @@ version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "puffkin-native-wit",
  "wasmtime",
+]
+
+[[package]]
+name = "puffkin-plugin-macros"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "zip",
 ]
 
 [[package]]
@@ -4064,6 +4106,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "puffkin-schematics"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "flate2",
+ "puffkin-command",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-datafix",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-util",
+ "puffkin-world",
+ "rustc-hash",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "puffkin-test-support"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
@@ -4119,7 +4181,6 @@ dependencies = [
  "puffkin-data",
  "puffkin-inventory",
  "puffkin-macros",
- "puffkin-mobs",
  "puffkin-native-wit",
  "puffkin-nbt",
  "puffkin-plugin-bindings",
@@ -4182,6 +4243,7 @@ dependencies = [
  "dashmap",
  "flate2",
  "futures",
+ "libc",
  "lz4-java-wrc",
  "md5",
  "once_cell",
@@ -4204,6 +4266,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "uuid",
+ "windows-sys 0.61.2",
  "xxhash-rust",
  "zrip",
 ]
@@ -5815,6 +5878,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "toml_edit"
+version = "0.25.22+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b9e2f174230a9e221833335599d494f42b5888d57ba05bad4ea1eea52708a79"
+dependencies = [
+ "indexmap",
+ "toml_datetime",
+ "toml_parser",
+ "toml_writer",
+ "winnow",
+]
+
+[[package]]
 name = "toml_parser"
 version = "1.1.7+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6943,6 +7019,9 @@ name = "winnow"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "wit-bindgen"
@@ -6956,6 +7035,7 @@ version = "0.64.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e39ee55f27363e394170791f507cfad3e6168c0ac7bd14a243c08f410855b46"
 dependencies = [
+ "futures",
  "wit-bindgen-rust-macro",
 ]
 

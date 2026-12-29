@@ -1,8 +1,10 @@
+#[derive(Debug)]
 pub struct FeatureSize {
     pub min_clipped_height: Option<u8>,
     pub r#type: FeatureSizeType,
 }
 
+#[derive(Debug)]
 pub enum FeatureSizeType {
     ThreeLayersFeatureSize(ThreeLayersFeatureSize),
     TwoLayersFeatureSize(TwoLayersFeatureSize),
@@ -17,6 +19,7 @@ impl FeatureSizeType {
     }
 }
 
+#[derive(Debug)]
 pub struct TwoLayersFeatureSize {
     pub limit: u8,
     pub lower_size: u8,
@@ -33,6 +36,7 @@ impl TwoLayersFeatureSize {
     }
 }
 
+#[derive(Debug)]
 pub struct ThreeLayersFeatureSize {
     pub limit: u8,
     pub upper_limit: u8,

@@ -10,6 +10,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomSource;
 
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::{
     Entity, EntityBase,
     ageable::AgeableData,
@@ -103,6 +104,10 @@ impl Animal for DonkeyEntity {
 }
 
 impl Mob for DonkeyEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     puffkin_core::abstract_horse_mob_hooks!();
 
     fn can_use_slot(&self, slot: &EquipmentSlot) -> bool {

@@ -1,6 +1,6 @@
 use puffkin_data::data_component_impl::EquipmentSlot;
 
-use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach};
 use puffkin_core::entity::ai::pathfinder::NavigatorGoal;
 use puffkin_core::entity::mob::Mob;
 use puffkin_util::math::position::BlockPos;
@@ -59,6 +59,13 @@ impl Goal for FleeSunGoal {
             speed: self.speed_modifier,
             ..GoalReach::default()
         })
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::always(GoalReach {
+            speed: self.speed_modifier,
+            ..GoalReach::default()
+        }))
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

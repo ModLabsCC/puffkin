@@ -1,8 +1,10 @@
 use crate::block::common::anvil;
 use crate::block::common::bed;
 use crate::block::registry::BlockActionResult;
+use crate::world::loot::LootContextParameters;
 use crate::world::portal::TeleportTransition;
 pub mod advancement;
+pub mod bedrock_skin;
 pub mod client_move;
 pub mod client_push;
 mod hand_over;
@@ -23,6 +25,7 @@ use std::sync::atomic::{
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use crate::enchantment::EnchantmentHelper;
 use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag};
 use crate::entity::block_effects::passes_through;
 use crate::entity::passive::abstract_horse::player_jump_pending_scale;
@@ -31,6 +34,7 @@ use crate::world::scoreboard::{BedrockScoreboard, Scoreboard};
 use crate::world::waypoints::ShownWaypoints;
 use advancement::PlayerAdvancement;
 use arc_swap::ArcSwap;
+use bedrock_skin::BedrockSkin;
 use crossbeam::atomic::AtomicCell;
 use crossbeam::channel::Receiver;
 use crossbeam::queue::SegQueue;
@@ -299,6 +303,7 @@ impl BedrockPlayer<'_> {
         self.client_data().map(|d| d.graphics_mode)
     }
 }
+use crate::net::bedrock::custom_items::KnownItems;
 use crate::net::bedrock::play::{
     bedrock_inventory_slot, bedrock_player_inventory_slot,
     item_stack_request::ENCHANT_OPTION_NETWORK_ID, send_bedrock_inventory_slot,
@@ -391,6 +396,7 @@ use crate::log_at_level;
 use crate::net::{ClientPlatform, GameProfile};
 use crate::net::{DeliveryFailure, DisconnectReason, PlayerConfig};
 use crate::plugin::api::events::entity::horse_jump::HorseJumpEvent;
+use crate::plugin::api::gui::menu_id;
 use crate::plugin::player::exp_change::PlayerExpChangeEvent;
 use crate::plugin::player::inventory_interact::InventoryClickEvent;
 use crate::plugin::player::item_held::PlayerItemHeldEvent;
@@ -886,7 +892,7 @@ pub struct Player {
     /// Ticks spent gliding, vanilla `fallFlyTicks`
     pub fall_fly_ticks: AtomicI32,
     pub fishing_bobber: AtomicI32,
-    pub bedrock_skin: arc_swap::ArcSwap<puffkin_protocol::bedrock::client::Skin>,
+    bedrock_skin: BedrockSkin,
     pub seen_credits: AtomicBool,
     /// Vanilla `wonGame`: the credits are rolling and the client's `PERFORM_RESPAWN`
     /// takes the player out of the End.
@@ -901,132 +907,11 @@ pub struct Player {
     shoulders: Mutex<shoulders::Shoulders>,
 }
 
-use base64::prelude::*;
-use puffkin_protocol::Property;
 use serde::{Deserialize, Serialize};
-
-// Bit masks for the Java skin pixels that Bedrock requires to be opaque.
-// Adapted from Geyser's SkinProvider under the MIT License.
-const SKIN_OPAQUE_MASK: &str = "AP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAADwD/D/D/8AAPAP8P8P/wAA8A/w/w//AADwD/D/D/8AAP///////w8A////////DwD///////8PAP///////w8A////////DwD///////8PAP///////w8A////////DwD///////8PAP///////w8A////////DwD///////8PAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwD/APAAAAAPAP8A8AAAAA8A/wDwAAAADwD/APAAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAA=";
-const LEGACY_SKIN_OPAQUE_MASK: &str = "AP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAADwD/D/D/APAPAP8P8P8A8A8A/w/w/wDwDwD/D/D/APAP////////8A/////////wD/////////AP////////8A/////////wD/////////AP////////8A/////////wD/////////AP////////8A/////////wD/////////AA==";
-
-#[derive(Deserialize)]
-struct TexturesProperty {
-    textures: Textures,
-}
-
-#[derive(Deserialize)]
-struct Textures {
-    #[serde(rename = "SKIN")]
-    skin: Option<SkinTexture>,
-}
-
-#[derive(Deserialize)]
-struct SkinTexture {
-    url: String,
-    #[serde(default)]
-    metadata: Option<SkinMetadata>,
-}
-
-#[derive(Deserialize)]
-struct SkinMetadata {
-    #[serde(default)]
-    model: Option<String>,
-}
-
-fn decode_skin_png(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    let mut reader = decoder.read_info().ok()?;
-    let width = reader.info().width;
-    let height = reader.info().height;
-    if width != 64 || (height != 32 && height != 64) {
-        return None;
-    }
-    let buf_size = reader.output_buffer_size()?;
-    let mut buf = vec![0u8; buf_size];
-    let output_info = reader.next_frame(&mut buf).ok()?;
-    buf.truncate(output_info.buffer_size());
-
-    let rgba = match output_info.color_type {
-        png::ColorType::Rgba => buf,
-        png::ColorType::Rgb => {
-            let mut rgba = Vec::with_capacity((width * height * 4) as usize);
-            for rgb in buf.as_chunks::<3>().0 {
-                rgba.extend_from_slice(&[rgb[0], rgb[1], rgb[2], u8::MAX]);
-            }
-            rgba
-        }
-        png::ColorType::Grayscale => {
-            let mut rgba = Vec::with_capacity((width * height * 4) as usize);
-            for &gray in &buf {
-                rgba.extend_from_slice(&[gray, gray, gray, u8::MAX]);
-            }
-            rgba
-        }
-        png::ColorType::GrayscaleAlpha => {
-            let mut rgba = Vec::with_capacity((width * height * 4) as usize);
-            for ga in buf.as_chunks::<2>().0 {
-                rgba.extend_from_slice(&[ga[0], ga[0], ga[0], ga[1]]);
-            }
-            rgba
-        }
-        png::ColorType::Indexed => return None,
-    };
-
-    if rgba.len() != (width * height * 4) as usize {
-        return None;
-    }
-
-    Some((width, height, rgba))
-}
 
 impl Player {
     pub const FULL_SLEEP_TICKS: u8 = 100;
     pub const SLEEP_TIMER_RESET_TICKS: u8 = 110;
-
-    pub async fn fetch_skin(
-        properties: &[Property],
-    ) -> Option<puffkin_protocol::bedrock::client::Skin> {
-        let textures_prop = properties.iter().find(|p| &*p.name == "textures")?;
-        let decoded = BASE64_STANDARD
-            .decode(textures_prop.value.as_bytes())
-            .ok()?;
-        let textures: TexturesProperty = serde_json::from_slice(&decoded).ok()?;
-        let skin_texture = textures.textures.skin?;
-        let url = skin_texture.url;
-        let is_slim = skin_texture
-            .metadata
-            .as_ref()
-            .and_then(|m| m.model.as_deref())
-            .is_some_and(|model| model == "slim");
-
-        let client = puffkin_auth::client();
-        let bytes = client.get(&url).send().await.ok()?.bytes().await.ok()?;
-        let (width, height, mut rgba) = decode_skin_png(&bytes)?;
-
-        let opaque_mask = BASE64_STANDARD
-            .decode(if height == 32 {
-                LEGACY_SKIN_OPAQUE_MASK
-            } else {
-                SKIN_OPAQUE_MASK
-            })
-            .ok()?;
-        for pixel_index in 0..(width * height) as usize {
-            if opaque_mask[pixel_index >> 3] & (1 << (pixel_index & 7)) != 0 {
-                rgba[pixel_index * 4 + 3] = u8::MAX;
-            }
-        }
-
-        let mut skin = puffkin_protocol::bedrock::client::Skin::steve();
-        skin.set_slim(is_slim);
-        skin.image_width = width;
-        skin.image_height = height;
-        skin.skin_data = rgba;
-        skin.skin_id.clone_from(&url);
-        skin.full_id = url;
-        Some(skin)
-    }
 
     #[expect(clippy::too_many_lines, clippy::items_after_statements)]
     pub fn new(
@@ -1110,15 +995,7 @@ impl Player {
         let mut abilities = Abilities::default();
         abilities.set_for_gamemode(gamemode);
 
-        let mut bedrock_skin = puffkin_protocol::bedrock::client::Skin::steve();
-
-        // Standard_Custom is a shared placeholder. Give fallback skins a stable,
-        // per-player identity so Bedrock never sees duplicate skin IDs.
-        if bedrock_skin.skin_id == "Standard_Custom" {
-            let skin_id = format!("puffkin:{player_uuid}");
-            bedrock_skin.skin_id.clone_from(&skin_id);
-            bedrock_skin.full_id = skin_id;
-        }
+        let bedrock_skin = BedrockSkin::new(player_uuid, client.bedrock());
 
         let initially_loaded = matches!(client.as_ref(), ClientPlatform::SimulatedPlayer(_));
 
@@ -1256,7 +1133,7 @@ impl Player {
             hidden_entities: Mutex::new(std::collections::HashSet::new()),
             hides_entities: AtomicBool::new(false),
             fishing_bobber: AtomicI32::new(-1),
-            bedrock_skin: ArcSwap::new(Arc::new(bedrock_skin)),
+            bedrock_skin,
             seen_credits: AtomicBool::new(false),
             won_game: AtomicBool::new(false),
             warden_spawn_tracker: std::sync::Mutex::new(WardenSpawnTracker::default()),
@@ -1587,7 +1464,7 @@ impl Player {
                 xuid: String::new(),
                 platform_chat_id: String::new(),
                 build_platform: BuildPlatform::Unknown,
-                skin: (**self.bedrock_skin.load()).clone(),
+                skin: self.bedrock_skin.shown(),
                 is_teacher: false,
                 is_host: false,
                 is_sub_client: self.client.bedrock().is_some_and(|c| c.is_sub_client()),
@@ -1614,7 +1491,7 @@ impl Player {
 
     /// Bedrock remote-player spawn -> the `PlayerList` entry must precede `AddPlayer`.
     #[must_use]
-    pub fn bedrock_spawn_packets(&self) -> (CPlayerList, CAddPlayer) {
+    pub fn bedrock_spawn_packets(&self, known_items: KnownItems) -> (CPlayerList, CAddPlayer) {
         let entity = self.get_entity();
         let entity_id = i64::from(self.entity_id());
         let profile = &self.gameprofile;
@@ -1633,7 +1510,7 @@ impl Player {
             velocity: entity.velocity.load().to_f32_lossy(),
             rotation: Vector2::new(entity.pitch.load(), entity.yaw.load()),
             y_head_rotation: entity.head_yaw.load(),
-            carried_item: (&self.inventory.held_item()).into(),
+            carried_item: known_items.stack(&self.inventory.held_item()),
             player_game_type: self.gamemode.load().into(),
             entity_data,
             synced_properties: PropertySyncData::default(),
@@ -1978,23 +1855,26 @@ impl Player {
                 .get_attribute_value(&Attributes::ATTACK_DAMAGE) as f32
         };
 
-        let mut extra_ench_damage = 0.0;
-        let mut knockback_level = 0u32;
-
-        {
-            let stack = &item_stack;
-            knockback_level +=
-                crate::enchantment::EnchantmentHelper::modify_melee_knockback(stack, 0.0) as u32;
-            if let Some(enchantments) = stack.get_data_component::<EnchantmentsImpl>() {
-                for (enchantment, level) in enchantments.enchantment.iter() {
-                    enchantment.modify_damage_against(
-                        *level,
-                        &mut extra_ench_damage,
-                        Some(victim_entity.entity_type),
-                    );
-                }
-            }
-        }
+        let is_mace_smash = item_stack.item.works_like(&puffkin_data::item::Item::MACE)
+            && can_smash_attack(&self.living_entity);
+        let damage_type = if is_mace_smash {
+            DamageType::MACE_SMASH
+        } else {
+            item_stack
+                .get_data_component::<puffkin_data::data_component_impl::DamageTypeImpl>()
+                .map_or(DamageType::PLAYER_ATTACK, |dt| dt.damage_type)
+        };
+        let params = LootContextParameters::for_damage(
+            &world,
+            victim.as_ref(),
+            damage_type,
+            Some(self),
+            Some(self),
+        );
+        let enchantment_damage =
+            EnchantmentHelper::modify_value(&item_stack, base_damage, &params, |effects| {
+                effects.damage
+            }) - base_damage;
 
         let is_bedrock = matches!(self.client.as_ref(), ClientPlatform::Bedrock(_));
         if !is_bedrock && self.cannot_attack_with_item(&item_stack, server.basic_config.tps) {
@@ -2017,19 +1897,15 @@ impl Player {
         let pos = victim_entity.pos.load();
         let attack_type = AttackType::new(self, victim.as_ref(), attack_strength_scale);
 
-        let is_mace_smash = item_stack.item.id == puffkin_data::item::Item::MACE.id
-            && can_smash_attack(&self.living_entity);
         // Vanilla adds the weapon's damage bonus before the critical hit multiplier.
         if is_mace_smash {
             let fall_distance = self.living_entity.entity.fall_distance.load();
-            let mut smash_bonus_per_block = 0.0f64;
-            if let Some(enchantments) = item_stack.get_data_component::<EnchantmentsImpl>() {
-                for (enchantment, level) in enchantments.enchantment.iter() {
-                    enchantment.modify_fall_based_damage(*level, &mut smash_bonus_per_block);
-                }
-            }
+            let bonus_per_block =
+                EnchantmentHelper::modify_value(&item_stack, 0.0, &params, |effects| {
+                    effects.smash_damage_per_fallen_block
+                });
             damage += (mace_smash_damage_bonus(fall_distance)
-                + smash_bonus_per_block * fall_distance) as f32;
+                + f64::from(bonus_per_block) * fall_distance) as f32;
         }
 
         if matches!(attack_type, AttackType::Critical) {
@@ -2037,17 +1913,10 @@ impl Player {
         }
 
         let base_damage = damage;
-        let magic_boost = attack_strength_scale * extra_ench_damage as f32;
+        let magic_boost = attack_strength_scale * enchantment_damage;
         damage = (damage + magic_boost).max(0.0);
 
         let old_movement = victim_entity.velocity.load();
-        let damage_type = if is_mace_smash {
-            DamageType::MACE_SMASH
-        } else {
-            item_stack
-                .get_data_component::<puffkin_data::data_component_impl::DamageTypeImpl>()
-                .map_or(DamageType::PLAYER_ATTACK, |dt| dt.damage_type)
-        };
         if !victim.damage_with_context(
             victim.as_ref(),
             damage,
@@ -2146,11 +2015,14 @@ impl Player {
         }
 
         // handle_knockback halves the strength, including the sprint bonus.
-        let knockback_strength = f64::from(knockback_level)
-            + self
-                .living_entity
-                .get_attribute_value(&Attributes::ATTACK_KNOCKBACK)
-            + f64::from(u8::from(matches!(attack_type, AttackType::Knockback)));
+        let knockback = self
+            .living_entity
+            .get_attribute_value(&Attributes::ATTACK_KNOCKBACK) as f32;
+        let knockback_strength = f64::from(
+            EnchantmentHelper::modify_value(&item_stack, knockback, &params, |effects| {
+                effects.knockback
+            }) + f32::from(u8::from(matches!(attack_type, AttackType::Knockback))),
+        );
         if config.knockback && knockback_strength > 0.0 {
             if victim.get_living_entity().is_some() {
                 combat::handle_knockback(
@@ -2608,11 +2480,6 @@ impl Player {
             }
         }
 
-        let bedrock_dimension = match dimension.minecraft_name {
-            "minecraft:the_nether" => 1,
-            "minecraft:the_end" => 2,
-            _ => 0,
-        };
         // The client compares this key with the one of its level: inside a created world that
         // is the world's own key, not the name of its dimension. The saved point keeps the
         // dimension.
@@ -2623,7 +2490,7 @@ impl Player {
                 spawn_position_type:
                     puffkin_protocol::bedrock::client::SpawnPositionType::PlayerRespawn,
                 block_position: final_block_pos,
-                dimension_type: bedrock_dimension.into(),
+                dimension_type: dimension.bedrock_id().into(),
                 spawn_block_pos: final_block_pos,
             },
         );
@@ -3412,8 +3279,8 @@ impl Player {
     pub fn hand_holding_item_angle(&self, item: &puffkin_data::item::Item) -> Vector3<f64> {
         const ARM_ANGLE: f32 = 80.0;
         const ARM_LENGTH: f64 = 0.5;
-        let only_in_off_hand = self.inventory.off_hand_item().item.id == item.id
-            && self.inventory.held_item().item.id != item.id;
+        let only_in_off_hand = self.inventory.off_hand_item().item.works_like(item)
+            && !self.inventory.held_item().item.works_like(item);
         let on_the_right = (self.config.load().main_hand == Hand::Right) != only_in_off_hand;
         let angle = if on_the_right { ARM_ANGLE } else { -ARM_ANGLE };
         let yaw = self.get_entity().yaw.load() + angle;
@@ -3537,8 +3404,9 @@ impl Player {
         let world = self.world();
         for pos in resync {
             if let Some(block_entity) = world.get_block_entity(&pos)
-                && let Some(nbt) = block_entity.update_packet_nbt()
+                && let Some(mut nbt) = block_entity.update_packet_nbt()
             {
+                puffkin_data::custom_item::show_block_entity(&mut nbt);
                 match puffkin_nbt::Nbt::from(nbt).try_write_unnamed() {
                     Ok(bytes) => {
                         client.try_send_packet(&CBlockEntityData::new(
@@ -3951,6 +3819,9 @@ impl Player {
                         }
                         _ => Vec::new(),
                     };
+                    for candidate in &batch.chunks {
+                        world.refresh_saved_block_entities(&candidate.chunk);
+                    }
                     let encoded = crate::net::ChunkSender::encode_batch_shared(
                         &batch,
                         &world.encoded_chunk_cache,
@@ -4895,6 +4766,9 @@ impl Player {
                 stats_guard
                     .stats
                     .iter()
+                    .filter(|((category, stat), _)| {
+                        statistics::custom_item(*category, *stat).is_none()
+                    })
                     .map(|((category, stat), value)| Statistic {
                         category_id: VarInt(*category),
                         statistic_id: VarInt(*stat),
@@ -5574,6 +5448,8 @@ impl Player {
         }
         let entity: Arc<dyn EntityBase> = self.clone();
         world.entity_tracker.respawn_entity(&entity, &world);
+        let player = self.clone();
+        server.spawn_task(async move { player.refresh_bedrock_skin().await });
     }
 
     /// Tells the player's own client everything about the player and its world again. With
@@ -6243,18 +6119,9 @@ impl Player {
                         }
                     }
                     ClientPlatform::Bedrock(bedrock) => {
-                        let bedrock_dimension = if new_world.dimension == Dimension::OVERWORLD {
-                            0
-                        } else if new_world.dimension == Dimension::THE_NETHER {
-                            1
-                        } else if new_world.dimension == Dimension::THE_END {
-                            2
-                        } else {
-                            0
-                        };
                         let pos_f32 = Vector3::new(position.x as f32, position.y as f32, position.z as f32);
                         let change_dim_packet = puffkin_protocol::bedrock::client::CChangeDimension {
-                            dimension_id: bedrock_dimension.into(),
+                            dimension_id: new_world.dimension.bedrock_id().into(),
                             position: pos_f32,
                             respawn: false,
                             loading_screen_id: None
@@ -8544,11 +8411,12 @@ impl Player {
                 .next_index(candidates.len());
             let (slot_index, equipment_slot, mut stack) = candidates.swap_remove(idx);
 
-            let to_repair =
-                crate::enchantment::EnchantmentHelper::modify_durability_to_repair_from_xp(
-                    &stack, xp as f32,
-                )
-                .max(0.0) as i32;
+            let world = self.world();
+            let params = LootContextParameters::for_item(&world, &stack);
+            let to_repair = EnchantmentHelper::modify_value(&stack, xp as f32, &params, |effects| {
+                effects.repair_with_xp
+            })
+            .max(0.0) as i32;
             let repair = to_repair.min(stack.get_damage());
             if repair <= 0 {
                 return 0;
@@ -8688,18 +8556,19 @@ impl Player {
             ),
         );
 
-        let (window_type, payment) = {
+        let (window_type, menu, payment) = {
             let mut handler = current_screen_handler
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let wt = handler.window_type();
+            let menu = menu_id(&*handler);
             handler.on_closed(self);
             let payment = handler
                 .as_any()
                 .downcast_ref::<BeaconScreenHandler>()
                 .map(BeaconScreenHandler::take_payment)
                 .filter(|stack| !stack.is_empty());
-            (wt, payment)
+            (wt, menu, payment)
         };
 
         let world = self.living_entity.entity.world.load();
@@ -8711,6 +8580,7 @@ impl Player {
                 crate::plugin::api::events::player::inventory_close::InventoryCloseEvent::new(
                     &player_arc,
                     window_type,
+                    menu,
                 );
             server.plugin_manager.fire_blocking(&server, event);
         }
@@ -9089,6 +8959,7 @@ impl Player {
             clicked_item,
             cursor_item,
             window_type,
+            menu,
             smithing_recipe,
         ) = {
             let screen_handler_arc = self
@@ -9117,6 +8988,7 @@ impl Player {
             );
 
             let window_type = screen_handler.window_type();
+            let menu = menu_id(&*screen_handler);
             let smithing_recipe = screen_handler
                 .as_any()
                 .downcast_ref::<SmithingTableScreenHandler>()
@@ -9130,6 +9002,7 @@ impl Player {
                 clicked_item,
                 cursor_item,
                 window_type,
+                menu,
                 smithing_recipe,
             )
         };
@@ -9192,6 +9065,7 @@ impl Player {
                     cursor_item,
                     i32::from(hotbar_button),
                     is_drag_step,
+                    None,
                 );
                 'after: {}
                 'cancelled: {}
@@ -9212,6 +9086,7 @@ impl Player {
                     cursor_item,
                     i32::from(hotbar_button),
                     is_drag_step,
+                    menu,
                 );
                 event.cancelled = true;
                 server.plugin_manager.fire_blocking(server, event);
@@ -9268,6 +9143,7 @@ impl Player {
                 cursor_item,
                 i32::from(hotbar_button),
                 is_drag_step,
+                menu,
             );
             'after: {}
             'cancelled: {
@@ -9388,6 +9264,7 @@ impl Player {
                 crate::plugin::api::events::inventory::inventory_drag::InventoryDragEvent::new(
                     self.clone(),
                     packet.button,
+                    menu,
                 );
             if let Some(server) = self.world().server.upgrade() {
                 drag_event = server.plugin_manager.fire_blocking(&server, drag_event);
@@ -10139,22 +10016,23 @@ impl EntityBase for Player {
         client: &crate::net::bedrock::BedrockClient,
         send: &mut dyn FnMut(bytes::Bytes),
     ) {
-        let (player_list, add_player) = self.bedrock_spawn_packets();
+        let known_items = client.known_items();
+        let (player_list, add_player) = self.bedrock_spawn_packets(known_items);
         let main_hand = puffkin_protocol::bedrock::client::CMobEquipment {
             target_runtime_id: (self.entity_id() as u64).into(),
-            item: (&self.inventory.held_item()).into(),
+            item: known_items.stack(&self.inventory.held_item()),
             slot: 0,
             selected_slot: 0,
             container_id: 0,
         };
         let off_hand = puffkin_protocol::bedrock::client::CMobEquipment {
             target_runtime_id: (self.entity_id() as u64).into(),
-            item: (&self.inventory.get_slot(PlayerInventory::OFF_HAND_SLOT)).into(),
+            item: known_items.stack(&self.inventory.get_slot(PlayerInventory::OFF_HAND_SLOT)),
             slot: 0,
             selected_slot: 0,
             container_id: 119,
         };
-        let armor = self.living_entity.bedrock_armor_packet(&[]);
+        let armor = self.living_entity.bedrock_armor_packet(&[], known_items);
         for data in [
             client.serialize_packet(&player_list),
             client.serialize_packet(&add_player),
@@ -10603,7 +10481,7 @@ impl EntityBase for Player {
             .read_nbt(nbt);
     }
 
-    fn get_experience_reward(&self, _killer: Option<&dyn EntityBase>) -> u32 {
+    fn get_base_experience_reward(&self) -> u32 {
         // vanilla: min(level * 7, 100)
         let level = self.experience_level.load(Ordering::Relaxed);
         level.saturating_mul(7).clamp(0, 100) as u32
@@ -10933,11 +10811,8 @@ impl LastSeenMessagesValidator {
         let mut last_seen_entries = Vec::new();
 
         for i in 0..self.last_seen_count {
-            let is_acknowledged = if i / 8 < acknowledged.len() {
-                (acknowledged[i / 8] & (1 << (i % 8))) != 0
-            } else {
-                false
-            };
+            let is_acknowledged =
+                i / 8 < acknowledged.len() && (acknowledged[i / 8] & (1 << (i % 8))) != 0;
 
             let message = self.tracked_messages.get(i).cloned().flatten();
             if is_acknowledged {
@@ -11096,6 +10971,7 @@ impl InventoryPlayer for Player {
                 };
                 use puffkin_protocol::codec::var_uint::VarUInt;
 
+                let known_items = bedrock.known_items();
                 let window_id = packet.window_id.0 as u32;
                 if window_id == 0 {
                     // Java's player screen also contains crafting, armor, and off-hand
@@ -11107,7 +10983,7 @@ impl InventoryPlayer for Player {
                         .read()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .iter()
-                        .map(NetworkItemStackDescriptor::from)
+                        .map(|stack| known_items.stack(stack))
                         .collect();
                     let inv_packet = CInventoryContent {
                         container_id: VarUInt(0),
@@ -11125,13 +11001,11 @@ impl InventoryPlayer for Player {
                     let armor_slots = if packet.slot_data.len() >= 9 {
                         packet.slot_data[5..9]
                             .iter()
-                            .map(|stack| NetworkItemStackDescriptor::from(&*stack.0))
+                            .map(|stack| known_items.stack(&stack.0))
                             .collect()
                     } else {
                         (0..4)
-                            .map(|i| {
-                                NetworkItemStackDescriptor::from(&self.inventory.get_slot(39 - i))
-                            })
+                            .map(|i| known_items.stack(&self.inventory.get_slot(39 - i)))
                             .collect()
                     };
                     let armor_packet = CInventoryContent {
@@ -11148,11 +11022,9 @@ impl InventoryPlayer for Player {
                     }
 
                     let offhand_desc = if packet.slot_data.len() > 45 {
-                        NetworkItemStackDescriptor::from(&*packet.slot_data[45].0)
+                        known_items.stack(&packet.slot_data[45].0)
                     } else {
-                        NetworkItemStackDescriptor::from(
-                            &self.inventory.get_slot(PlayerInventory::OFF_HAND_SLOT),
-                        )
+                        known_items.stack(&self.inventory.get_slot(PlayerInventory::OFF_HAND_SLOT))
                     };
                     let offhand_packet = CInventoryContent {
                         container_id: VarUInt(119),
@@ -11203,7 +11075,7 @@ impl InventoryPlayer for Player {
                         packet.slot_data.len().saturating_sub(trailing_slots);
                     let slots = packet.slot_data[..container_slot_count]
                         .iter()
-                        .map(|stack| NetworkItemStackDescriptor::from(&*stack.0))
+                        .map(|stack| known_items.stack(&stack.0))
                         .collect();
                     let bedrock_packet = CInventoryContent {
                         container_id: VarUInt(window_id),
@@ -11239,7 +11111,7 @@ impl InventoryPlayer for Player {
                                     dynamic_id: None,
                                 }),
                                 storage_item: None,
-                                item: NetworkItemStackDescriptor::from(&*stack.0),
+                                item: known_items.stack(&stack.0),
                             };
                             if let Ok(data) = bedrock.serialize_packet(&bedrock_packet) {
                                 bedrock.try_enqueue_packet(data);
@@ -11268,7 +11140,7 @@ impl InventoryPlayer for Player {
             ClientPlatform::Bedrock(bedrock) => {
                 use puffkin_protocol::bedrock::{
                     client::inventory_slot::CInventorySlot,
-                    network_item::{ContainerName, FullContainerName, NetworkItemStackDescriptor},
+                    network_item::{ContainerName, FullContainerName},
                 };
                 use puffkin_protocol::codec::var_uint::VarUInt;
 
@@ -11279,7 +11151,7 @@ impl InventoryPlayer for Player {
                     }
                 } else {
                     let slot_idx = packet.slot as usize;
-                    let item_desc = NetworkItemStackDescriptor::from(&*packet.slot_data.0);
+                    let item_desc = bedrock.known_items().stack(&packet.slot_data.0);
 
                     let trailing_slots = if window_type == Some(WindowType::Crafter3x3) {
                         PlayerInventory::MAIN_SIZE + 1
@@ -11347,7 +11219,7 @@ impl InventoryPlayer for Player {
                 };
                 use puffkin_protocol::codec::var_uint::VarUInt;
 
-                let item_desc = NetworkItemStackDescriptor::from(&*packet.stack.0);
+                let item_desc = bedrock.known_items().stack(&packet.stack.0);
                 let bedrock_packet = CInventoryContent {
                     container_id: VarUInt(59),
                     slots: vec![item_desc],
@@ -11651,7 +11523,7 @@ impl InventoryPlayer for Player {
     }
 
     fn on_recipe_crafted(&self, item: &puffkin_data::item_stack::ItemStack) {
-        self.on_recipe_crafted_by_id(&format!("minecraft:{}", item.item.registry_key));
+        self.on_recipe_crafted_by_id(&item.item.full_name());
     }
 
     fn on_recipe_crafted_by_id(&self, recipe_id: &str) {
@@ -12492,40 +12364,6 @@ mod tests {
         let java_block = 4.5f64;
         let bedrock_block = 5.0f64;
         assert!(bedrock_block > java_block);
-    }
-
-    #[test]
-    fn decode_skin_png_works() {
-        let mut png_bytes = Vec::new();
-        {
-            let mut encoder = png::Encoder::new(&mut png_bytes, 64, 64);
-            encoder.set_color(png::ColorType::Rgba);
-            encoder.set_depth(png::BitDepth::Eight);
-            let mut writer = encoder.write_header().unwrap();
-            let data = vec![128u8; 64 * 64 * 4];
-            writer.write_image_data(&data).unwrap();
-        };
-
-        let decoded = super::decode_skin_png(&png_bytes);
-        assert!(decoded.is_some());
-        let (width, height, rgba) = decoded.unwrap();
-        assert_eq!(width, 64);
-        assert_eq!(height, 64);
-        assert_eq!(rgba.len(), 64 * 64 * 4);
-        assert_eq!(rgba[0], 128);
-
-        // Test invalid dimensions
-        let mut invalid_bytes = Vec::new();
-        {
-            let mut encoder = png::Encoder::new(&mut invalid_bytes, 32, 32);
-            encoder.set_color(png::ColorType::Rgba);
-            encoder.set_depth(png::BitDepth::Eight);
-            let mut writer = encoder.write_header().unwrap();
-            let data = vec![0u8; 32 * 32 * 4];
-            writer.write_image_data(&data).unwrap();
-        };
-        assert!(super::decode_skin_png(&invalid_bytes).is_none());
-        assert!(super::decode_skin_png(&[]).is_none());
     }
 
     #[test]

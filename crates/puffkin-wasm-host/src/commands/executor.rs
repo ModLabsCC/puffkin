@@ -7,14 +7,16 @@ use puffkin_util::text::{
 
 use crate::puffkin::plugin::command::{CommandError as CommandErrorWit, SuggestionRequest};
 use crate::{
-    args::build_consumed_args_from_context, block_on_callback, plugin::WasmPlugin,
+    args::build_consumed_args_from_context,
+    block_on_callback,
+    plugin::{Callback, WasmPlugin},
     state::PluginHostState,
 };
 use puffkin_core::{
     command::{
         context::command_context::CommandContext,
         errors::error_types::DISPATCHER_PARSE_EXCEPTION,
-        node::{CommandExecutor, CommandExecutorResult},
+        node::{CommandExecutor, CommandExecutorResult, dispatcher::CommandDispatcher},
         suggestion::{
             provider::SuggestionProvider,
             suggestions::{Suggestions, SuggestionsBuilder},
@@ -46,6 +48,15 @@ fn map_command_result(
     }
 }
 
+fn command_result(result: wasmtime::Result<CommandExecutorResult>) -> CommandExecutorResult {
+    result.map_err(|error| {
+        DISPATCHER_PARSE_EXCEPTION.create_without_context(
+            TextComponent::text(format!("Wasm command failed with following error: {error}"))
+                .color(Color::Named(NamedColor::Red)),
+        )
+    })?
+}
+
 pub struct WasmCommandExecutor {
     pub handler_id: u32,
     pub plugin: Arc<WasmPlugin>,
@@ -61,9 +72,10 @@ impl CommandExecutor for WasmCommandExecutor {
         let plugin = Arc::clone(&self.plugin);
 
         block_on_callback(&self.server.runtime, async {
-            self.plugin
+            let started = self
+                .plugin
                 .store
-                .call_guest(move |mut guest| {
+                .start_guest_call(None, move |mut guest| {
                     Box::pin(async move {
                         let (sender_resource, server_resource, args_resource) =
                             guest.with(|mut store| {
@@ -106,15 +118,22 @@ impl CommandExecutor for WasmCommandExecutor {
                         })
                     })
                 })
+                .await;
+            let call = match started {
+                Ok(call) => call,
+                Err(error) => return command_result(Err(error)),
+            };
+            let source = Arc::clone(&context.source);
+            let input = context.input.clone();
+            let report_late = move |result| {
+                if let Err(error) = command_result(result) {
+                    CommandDispatcher::send_error_to_source(&*source, error, &input);
+                }
+            };
+            self.plugin
+                .finish_in_time(Callback::Command(handler_id), call, report_late)
                 .await
-                .map_err(|error| {
-                    DISPATCHER_PARSE_EXCEPTION.create_without_context(
-                        TextComponent::text(format!(
-                            "Wasm command failed with following error: {error}"
-                        ))
-                        .color(Color::Named(NamedColor::Red)),
-                    )
-                })?
+                .map_or(Ok(0), command_result)
         })
     }
 }
@@ -140,10 +159,10 @@ impl SuggestionProvider for WasmCommandSuggestionProvider {
         let plugin = Arc::clone(&self.plugin);
 
         block_on_callback(&self.server.runtime, async {
-            match self
+            let started = self
                 .plugin
                 .store
-                .call_guest(move |mut guest| {
+                .start_guest_call(None, move |mut guest| {
                     Box::pin(async move {
                         let (sender_resource, server_resource) = guest.with(|mut store| {
                             let sender_resource = store.data_mut().add(sender)?;
@@ -186,13 +205,23 @@ impl SuggestionProvider for WasmCommandSuggestionProvider {
                         })
                     })
                 })
-                .await
-            {
-                Ok(suggestions) => suggestions,
-                Err(error) => {
+                .await;
+            let suggestions = |result: wasmtime::Result<Suggestions>| {
+                result.unwrap_or_else(|error| {
                     tracing::error!("Wasm command suggestion failed: {error}");
                     Suggestions::empty()
+                })
+            };
+            match started {
+                Ok(call) => {
+                    let callback = Callback::CommandSuggestion(handler_id);
+                    let late = move |result| drop(suggestions(result));
+                    self.plugin
+                        .finish_in_time(callback, call, late)
+                        .await
+                        .map_or_else(Suggestions::empty, suggestions)
                 }
+                Err(error) => suggestions(Err(error)),
             }
         })
     }

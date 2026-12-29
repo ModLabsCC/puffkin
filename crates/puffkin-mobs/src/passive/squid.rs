@@ -15,7 +15,10 @@ use super::ageable_water_creature::AgeableWaterCreature;
 use puffkin_core::entity::{
     Entity, EntityBase,
     ageable::{AgeableData, AgeableMob},
-    ai::{goal::Goal, pathfinder::node::PathType},
+    ai::{
+        goal::{Goal, GoalReach},
+        pathfinder::node::PathType,
+    },
     mob::{Mob, MobEntity},
 };
 
@@ -227,6 +230,18 @@ struct SquidRandomMovementGoal {
 }
 
 impl Goal for SquidRandomMovementGoal {
+    fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        Some(GoalReach {
+            leap: self
+                .data
+                .movement_vector
+                .load()
+                .length()
+                .max(f64::from(MOVEMENT_SPEED)),
+            ..GoalReach::default()
+        })
+    }
+
     fn can_start(&mut self, _mob: &dyn Mob) -> bool {
         true
     }
@@ -261,6 +276,17 @@ struct SquidFleeGoal {
 }
 
 impl Goal for SquidFleeGoal {
+    fn tick_reach(&self, mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        if last_hurt_by_mob(mob).is_none() {
+            return Some(GoalReach::default());
+        }
+        Some(GoalReach {
+            leap: SQUID_FLEE_SPEED * SQUID_FLEE_MAX_DISTANCE / FLEE_VECTOR_DIVISOR,
+            blocks: SQUID_FLEE_MAX_DISTANCE,
+            ..GoalReach::default()
+        })
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         mob.get_entity().is_in_water()
             && last_hurt_by_mob(mob).is_some_and(|attacker| {
@@ -307,6 +333,10 @@ impl Goal for SquidFleeGoal {
 #[macro_export]
 macro_rules! squid_mob_hooks {
     () => {
+        fn has_audited_tick(&self) -> bool { true }
+        fn prey(&self) -> Option<puffkin_core::entity::ai::target_match::TargetMatch> {
+            Some(puffkin_core::entity::ai::target_match::TargetMatch::NOBODY)
+        }
         fn get_mob_entity(&self) -> &puffkin_core::entity::mob::MobEntity { &self.mob_entity }
         fn as_ageable(&self) -> Option<&dyn puffkin_core::entity::ageable::AgeableMob> { Some(self) }
         fn as_custom_sound(&self) -> Option<&dyn puffkin_core::entity::custom_sound::CustomSound> { Some(self) }

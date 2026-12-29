@@ -431,6 +431,7 @@ impl PluginManager {
         context.unregister_permissions();
         context.unregister_worldgen_overlays();
         self.pin_owner(&context, owner.as_deref());
+        self.release_data_pack(token, &context.server).await;
 
         // The loader keeps the library, so the record stays as an inactive copy until restart
         if !loader.can_unload() {

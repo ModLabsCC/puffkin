@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, Weak};
 
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::enchantment_provider::EnchantmentProvider;
 use puffkin_data::entity::EntityType;
@@ -14,9 +15,7 @@ use puffkin_util::random::RandomSource;
 use puffkin_util::text::TextComponent;
 
 use crate::ai::goal::break_door::BreakDoorGoal;
-use crate::ai::goal::{
-    melee_attack::MeleeAttackGoal, open_door::OpenDoorGoal, pathfind_to_raid::PathfindToRaidGoal,
-};
+use crate::ai::goal::{open_door::OpenDoorGoal, pathfind_to_raid::PathfindToRaidGoal};
 use puffkin_core::entity::ageable::AgeableMob;
 use puffkin_core::entity::ai::behavior::fleeing::{self, Flee};
 use puffkin_core::entity::ai::behavior::hunting::{self, Hunt};

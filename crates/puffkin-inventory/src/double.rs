@@ -56,6 +56,10 @@ impl Inventory for DoubleInventory {
         }
     }
 
+    fn all_stacks(&self, test: &mut dyn FnMut(&ItemStack) -> bool) -> bool {
+        self.first.all_stacks(test) && self.second.all_stacks(test)
+    }
+
     fn remove_stack(&self, slot: usize) -> ItemStack {
         if slot >= self.first.size() {
             self.second.remove_stack(slot - self.first.size())
@@ -106,6 +110,11 @@ impl Inventory for DoubleInventory {
     fn mark_dirty(&self) {
         self.first.mark_dirty();
         self.second.mark_dirty();
+    }
+
+    fn change_count(&self) -> Option<u32> {
+        let first = self.first.change_count()?;
+        Some(first.wrapping_add(self.second.change_count()?))
     }
 
     fn is_valid_slot_for(&self, slot: usize, stack: &ItemStack) -> bool {

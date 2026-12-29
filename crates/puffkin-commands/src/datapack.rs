@@ -417,7 +417,9 @@ impl CommandExecutor for DatapackDisableExecutor {
         }
 
         // TODO vanilla lets `vanilla` be disabled; Puffkin always loads its embedded packs.
-        if puffkin_core::data::datapack::DatapackManager::is_embedded_pack(&target_pack) {
+        if puffkin_core::data::datapack::DatapackManager::is_embedded_pack(&target_pack)
+            || puffkin_core::data::datapack::DatapackManager::is_plugin_pack(&target_pack)
+        {
             return Err(
                 ERROR_DISABLE_FAILED.create_without_context(TextComponent::text(target_pack))
             );

@@ -4,9 +4,10 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use std::sync::atomic::Ordering::Relaxed;
 
-use super::{Controls, Goal, GoalReach};
+use super::{Controls, Goal, GoalReach, IdleReach, MobState};
 use crate::entity::ai::goal::try_find_water::TryFindWaterGoal;
 use crate::entity::ai::util::default_random_pos;
+use crate::entity::living::LivingEntity;
 use crate::entity::passive::abstract_horse::AbstractHorse;
 use crate::entity::{ai::pathfinder::NavigatorGoal, mob::Mob};
 
@@ -26,6 +27,17 @@ pub type PanicCondition = fn(&dyn Mob) -> bool;
 
 fn panic_causes(_mob: &dyn Mob) -> &'static Tag {
     &tag::DamageType::MINECRAFT_PANIC_CAUSES
+}
+
+/// Whether something can hurt the mob in its own turn before the goals run. Hits from others
+/// already widen the reach.
+fn is_about_to_get_hurt(living: &LivingEntity) -> bool {
+    let entity = &living.entity;
+    entity.fire_ticks.load(Relaxed) > 0
+        || entity.frozen_ticks.load(Relaxed) > 0
+        || entity.touching_lava.load(Relaxed)
+        || living.has_effect(&StatusEffect::POISON)
+        || living.has_effect(&StatusEffect::WITHER)
 }
 
 pub struct EscapeDangerGoal {
@@ -159,20 +171,30 @@ impl EscapeDangerGoal {
 
 impl Goal for EscapeDangerGoal {
     fn tick_reach(&self, mob: &dyn Mob, running: bool) -> Option<GoalReach> {
-        // Fleeing is the only fast part. Self-inflicted panic before the goals run comes from
-        // fire, lava, freezing or effects; hits from others already widen the reach.
-        let living = &mob.get_mob_entity().living_entity;
-        let entity = &living.entity;
+        // Fleeing is the only fast part.
         let may_flee = running
             || self.should_panic(mob)
-            || entity.fire_ticks.load(Relaxed) > 0
-            || entity.frozen_ticks.load(Relaxed) > 0
-            || entity.touching_lava.load(Relaxed)
-            || living.has_effect(&StatusEffect::POISON)
-            || living.has_effect(&StatusEffect::WITHER);
+            || is_about_to_get_hurt(&mob.get_mob_entity().living_entity);
         Some(GoalReach {
             speed: if may_flee { self.speed } else { 0.0 },
             ..GoalReach::default()
+        })
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::unless(
+            |mob| {
+                let living = &mob.get_mob_entity().living_entity;
+                living.get_last_damage_type().is_some() || is_about_to_get_hurt(living)
+            },
+            GoalReach::default(),
+        ))
+    }
+
+    fn start_condition(&self) -> Option<MobState> {
+        Some(|mob| {
+            let living = &mob.get_mob_entity().living_entity;
+            living.get_last_damage_type().is_some()
         })
     }
 

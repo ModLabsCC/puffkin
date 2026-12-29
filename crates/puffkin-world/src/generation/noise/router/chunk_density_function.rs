@@ -1,4 +1,12 @@
-use puffkin_util::math::{block_box::BlockBox, vector3::Vector3};
+#![expect(
+    clippy::inline_always,
+    reason = "`with_avx2!` only compiles code that is inlined for AVX2"
+)]
+
+use puffkin_util::{
+    math::{block_box::BlockBox, vector3::Vector3},
+    with_avx2,
+};
 
 use super::{
     chunk_noise_router::{ChunkNoiseFunctionComponent, MutableChunkNoiseFunctionComponentImpl},
@@ -178,11 +186,32 @@ impl AxisPlan {
         ((output / self.cell_size) as usize, output % self.cell_size)
     }
 
+    /// `fill_column` for whole cells of a known size, which the compiler can vectorize.
+    #[inline(always)]
+    fn fill_cells<const SIZE: usize>(&self, samples: &[f32], cells: &mut [[f32; SIZE]]) {
+        let in_cell: [f32; SIZE] = std::array::from_fn(|y| y as f32);
+        for (sample, cell) in cells.iter_mut().enumerate() {
+            let value = samples[sample];
+            let step = (samples[self.next_sample(sample)] - value) * (1.0 / SIZE as f32);
+            for (output, y) in cell.iter_mut().zip(in_cell) {
+                *output = value + step * y;
+            }
+        }
+    }
+
     /// Vanilla `PolymorphicUpscaler.fillCellY` for all cells of a column.
+    #[inline(always)]
     fn fill_column(&self, samples: &[f32], column: &mut [f32]) {
         if self.exactly_aligned {
             column.copy_from_slice(samples);
             return;
+        }
+        if self.min_cell_output == 0 && column.len().is_multiple_of(8) {
+            match self.cell_size {
+                4 => return self.fill_cells(samples, column.as_chunks_mut::<4>().0),
+                8 => return self.fill_cells(samples, column.as_chunks_mut::<8>().0),
+                _ => {}
+            }
         }
         let cell_size_inv = 1.0 / self.cell_size as f32;
         let mut rest = column;
@@ -201,11 +230,12 @@ impl AxisPlan {
 }
 
 /// Vanilla `Upscaler.Coefficients.Linear`, which rounds differently from a `lerp`.
-#[inline]
+#[inline(always)]
 fn interpolate(alpha: f32, first: f32, second: f32) -> f32 {
     (1.0 - alpha) * first + alpha * second
 }
 
+#[inline(always)]
 fn interpolate_all(output: &mut [f32], alpha: f32, first: &[f32], second: &[f32]) {
     for ((output, first), second) in output.iter_mut().zip(first).zip(second) {
         *output = interpolate(alpha, *first, *second);
@@ -300,6 +330,20 @@ impl Interpolated {
         let mut corners = DensityBuffer::acquire(&samples);
         ChunkNoiseFunctionComponent::sample_volume_from_stack(input, &mut corners, &samples);
 
+        upscale(buffer, volume, &corners, &samples, plan);
+    }
+}
+
+with_avx2! {
+    /// Fills `buffer` from the `corners` of its cells.
+    fn upscale(
+        buffer: &mut [f32],
+        volume: &DensityVolume,
+        corners: &[f32],
+        samples: &DensityVolume,
+        plan: &[AxisPlan; 3],
+    ) {
+        let [x, y, z] = plan;
         let height = samples.size_y;
         let column = |x: usize, z: usize| &corners[samples.index_unchecked(x, 0, z)..][..height];
         let mut plane = DensityBuffer::with_len(height * samples.size_z);

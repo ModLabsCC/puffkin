@@ -1,5 +1,6 @@
 //! Charging and shooting crossbows, for players and mobs.
 
+use crate::enchantment::EnchantmentHelper;
 use crate::entity::EntityBase;
 use crate::entity::mob::Mob;
 use crate::entity::player::Player;
@@ -28,7 +29,8 @@ pub const MOB_ARROW_POWER: f32 = 1.6;
 
 #[must_use]
 pub fn get_charge_duration(stack: &ItemStack) -> i32 {
-    crate::enchantment::EnchantmentHelper::modify_crossbow_charge_time(stack, 25).max(1)
+    let seconds = EnchantmentHelper::crossbow_charge_time(stack, 1.25);
+    ((seconds * 20.0).floor() as i32).max(1)
 }
 
 /// Start and middle charging sounds from vanilla `CrossbowItem.onUseTick`, played once
@@ -81,7 +83,7 @@ pub fn play_loading_end_sound(
 
 #[must_use]
 pub const fn durability_use(projectile: &ItemStack) -> i32 {
-    if projectile.item.id == Item::FIREWORK_ROCKET.id {
+    if projectile.item.works_like(&Item::FIREWORK_ROCKET) {
         3
     } else {
         1
@@ -95,11 +97,12 @@ pub fn clear_charged_projectiles(stack: &mut ItemStack) {
 }
 
 pub fn load_projectiles_into_stack(
+    shooter: &dyn EntityBase,
     stack: &mut ItemStack,
     projectile: &ItemStack,
     is_creative: bool,
 ) -> Option<bool> {
-    let drawn = ProjectileWeaponItem::draw(stack, projectile, is_creative);
+    let drawn = ProjectileWeaponItem::draw(shooter, stack, projectile, is_creative);
     let used_ammo = drawn
         .first()?
         .get_data_component::<IntangibleProjectileImpl>()
@@ -136,17 +139,17 @@ pub fn read_charging_stack(
     };
     if let Some(player) = user.get_player() {
         let stack = player.inventory().get_stack_in_hand(hand);
-        return (!stack.is_empty() && stack.item.id == Item::CROSSBOW.id)
+        return (!stack.is_empty() && stack.item.works_like(&Item::CROSSBOW))
             .then_some((hand, slot, stack));
     }
-    let used_id = living
+    let used = living
         .item_in_use
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .as_ref()
         .filter(|item| !item.is_empty())
-        .map(|item| item.item.id)?;
-    if used_id != Item::CROSSBOW.id {
+        .map(|item| item.item)?;
+    if !used.works_like(&Item::CROSSBOW) {
         return None;
     }
     let current = living
@@ -154,7 +157,8 @@ pub fn read_charging_stack(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(&slot);
-    (!current.is_empty() && current.item.id == Item::CROSSBOW.id).then_some((hand, slot, current))
+    (!current.is_empty() && current.item.works_like(&Item::CROSSBOW))
+        .then_some((hand, slot, current))
 }
 
 pub fn try_load_projectiles_for_living(
@@ -178,47 +182,54 @@ pub fn try_load_mob_projectiles(
     out_stack: &mut ItemStack,
 ) -> bool {
     let living = &mob.get_mob_entity().living_entity;
-    let loaded = {
-        let mut equipment = living
+    let equipment = || {
+        living
             .entity_equipment
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut current = equipment.get(slot);
-        if current.is_empty() || current.item.id != Item::CROSSBOW.id || is_charged(&current) {
-            None
-        } else {
-            let ammo_slot = [EquipmentSlot::OFF_HAND, EquipmentSlot::MAIN_HAND]
-                .into_iter()
-                .find(|candidate| {
-                    let held = equipment.get(candidate);
-                    !held.is_empty() && ProjectileWeaponItem::is_arrow_or_firework(held.item)
-                });
-            let projectile = ammo_slot.as_ref().map_or_else(
-                || ItemStack::new(1, &Item::ARROW),
-                |candidate| equipment.get(candidate),
-            );
-            load_projectiles_into_stack(&mut current, &projectile, false).map(|used_ammo| {
-                equipment.put(slot, current.clone());
-                let mut updates = vec![(slot.clone(), current.clone())];
-                if let Some(ammo_slot) = ammo_slot.filter(|_| used_ammo) {
-                    let mut remaining = equipment.get(&ammo_slot);
-                    if remaining.item_count > 1 {
-                        remaining.item_count -= 1;
-                    } else {
-                        remaining = ItemStack::EMPTY.clone();
-                    }
-                    equipment.put(&ammo_slot, remaining.clone());
-                    updates.push((ammo_slot, remaining));
-                }
-                (current, updates)
-            })
-        }
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     };
-    let Some((stack, updates)) = loaded else {
+    let (held, ammo_slot, projectile) = {
+        let equipment = equipment();
+        let ammo_slot = [EquipmentSlot::OFF_HAND, EquipmentSlot::MAIN_HAND]
+            .into_iter()
+            .find(|candidate| {
+                let held = equipment.get(candidate);
+                !held.is_empty() && ProjectileWeaponItem::is_arrow_or_firework(held.item)
+            });
+        let projectile = ammo_slot.as_ref().map_or_else(
+            || ItemStack::new(1, &Item::ARROW),
+            |candidate| equipment.get(candidate),
+        );
+        (equipment.get(slot), ammo_slot, projectile)
+    };
+    if held.is_empty() || !held.item.works_like(&Item::CROSSBOW) || is_charged(&held) {
+        return false;
+    }
+    // Unlocked, the enchantments can ask for the mob's equipment.
+    let mut loaded = held.clone();
+    let Some(used_ammo) = load_projectiles_into_stack(mob, &mut loaded, &projectile, false) else {
         return false;
     };
+    let mut updates = vec![(slot.clone(), loaded.clone())];
+    {
+        let mut equipment = equipment();
+        if !equipment.get(slot).are_items_and_components_equal(&held) {
+            return false;
+        }
+        equipment.put(slot, loaded.clone());
+        if let Some(ammo_slot) = ammo_slot.filter(|_| used_ammo) {
+            let mut remaining = equipment.get(&ammo_slot);
+            if remaining.item_count > 1 {
+                remaining.item_count -= 1;
+            } else {
+                remaining = ItemStack::EMPTY.clone();
+            }
+            equipment.put(&ammo_slot, remaining.clone());
+            updates.push((ammo_slot, remaining));
+        }
+    }
     living.send_equipment_changes(&updates);
-    *out_stack = stack;
+    *out_stack = loaded;
     true
 }
 
@@ -253,9 +264,17 @@ pub fn read_mob_crossbow_ammo(
         .entity_equipment
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let slot = if equipment.get(&EquipmentSlot::MAIN_HAND).item.id == Item::CROSSBOW.id {
+    let slot = if equipment
+        .get(&EquipmentSlot::MAIN_HAND)
+        .item
+        .works_like(&Item::CROSSBOW)
+    {
         EquipmentSlot::MAIN_HAND
-    } else if equipment.get(&EquipmentSlot::OFF_HAND).item.id == Item::CROSSBOW.id {
+    } else if equipment
+        .get(&EquipmentSlot::OFF_HAND)
+        .item
+        .works_like(&Item::CROSSBOW)
+    {
         EquipmentSlot::OFF_HAND
     } else {
         return None;
@@ -356,7 +375,7 @@ pub fn perform_mob_crossbow_attack(mob: &dyn Mob, target: &dyn EntityBase, power
     let difficulty = world.level_info.load().difficulty as i32;
     let uncertainty = f64::from(14 - difficulty * 4);
 
-    let max_angle = crate::enchantment::EnchantmentHelper::process_projectile_spread(&weapon, 0.0);
+    let max_angle = ProjectileWeaponItem::spread(&weapon, mob);
     let angle_step = if charged_projectiles.len() <= 1 {
         0.0
     } else {
@@ -434,7 +453,7 @@ pub fn create_mob_crossbow_projectile(
     let lift = length_2d(dx, dz) * f64::from(0.2f32);
     let target_y = target.get_y(0.333_333_333_333_333_3);
 
-    if projectile.item.id == Item::FIREWORK_ROCKET.id {
+    if projectile.item.works_like(&Item::FIREWORK_ROCKET) {
         let spawn_y = shooter.get_eye_y() - f64::from(0.15f32);
         let rocket_entity = crate::entity::Entity::new(
             world.clone(),
@@ -522,7 +541,8 @@ pub fn try_load_projectiles(player: &Player, hand: Hand, stack: &mut ItemStack) 
         None => return false,
     };
 
-    let Some(used_ammo) = load_projectiles_into_stack(stack, &projectile, is_creative) else {
+    let Some(used_ammo) = load_projectiles_into_stack(player, stack, &projectile, is_creative)
+    else {
         return false;
     };
     player.inventory().set_stack_in_hand(hand, stack.clone());

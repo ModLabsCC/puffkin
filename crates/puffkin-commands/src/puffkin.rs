@@ -16,7 +16,7 @@ use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
 
 const DESCRIPTION: &str = "Display information about Puffkin.";
 const PERMISSION: &str = "puffkin:command.puffkin";
-const CONTRIBUTORS_URL: &str = "https://github.com/Pumpkin-MC/Pumpkin/graphs/contributors";
+const CONTRIBUTORS_URL: &str = "https://puffcube.net/puffkin/contributors";
 const CARGO_PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 struct Executor;
@@ -35,7 +35,7 @@ impl CommandExecutor for Executor {
         let version_translation = get_translation_text(
             "puffkin:commands.puffkin.version",
             locale,
-            vec![TextComponent::text(version_string).0],
+            &[TextComponent::text(version_string).0],
         );
         msg = msg.add_child(
             TextComponent::text(version_translation.clone())
@@ -50,9 +50,9 @@ impl CommandExecutor for Executor {
         );
 
         let desc_translation =
-            get_translation_text("puffkin:commands.puffkin.description", locale, vec![]);
+            get_translation_text("puffkin:commands.puffkin.description", locale, &[]);
         let desc_hover_translation =
-            get_translation_text("puffkin:commands.puffkin.description.hover", locale, vec![]);
+            get_translation_text("puffkin:commands.puffkin.description.hover", locale, &[]);
         msg = msg.add_child(
             TextComponent::text(desc_translation.clone())
                 .click_event(ClickEvent::CopyToClipboard {
@@ -67,7 +67,7 @@ impl CommandExecutor for Executor {
         let mc_version_translation = get_translation_text(
             "puffkin:commands.puffkin.minecraft_version",
             locale,
-            vec![
+            &[
                 TextComponent::text(CURRENT_MC_VERSION.to_string()).0,
                 TextComponent::text(CURRENT_MC_VERSION.protocol_version().to_string()).0,
             ],
@@ -75,7 +75,7 @@ impl CommandExecutor for Executor {
         let mc_version_hover_translation = get_translation_text(
             "puffkin:commands.puffkin.minecraft_version.hover",
             locale,
-            vec![],
+            &[],
         );
         msg = msg.add_child(
             TextComponent::text(mc_version_translation.clone())
@@ -94,7 +94,7 @@ impl CommandExecutor for Executor {
                     url: Cow::from(CONTRIBUTORS_URL),
                 })
                 .hover_event(HoverEvent::show_text(TextComponent::text(
-                    "Click to see who built Pumpkin, which Puffkin started from",
+                    "Click to see who built Puffkin, and Pumpkin before it",
                 )))
                 .color_named(NamedColor::Yellow)
                 .bold()

@@ -36,7 +36,7 @@ pub trait GeneratorInit {
     fn new(seed: Seed, dimension: Dimension) -> Self;
 }
 
-use puffkin_data::structures::{Structure, StructureKeys};
+use puffkin_data::structures::{Structure, StructureKeys, StructureSet};
 use rustc_hash::FxHashSet;
 
 use std::sync::Arc;
@@ -974,7 +974,9 @@ pub struct VanillaGenerator {
     pub random_config: GlobalRandomConfig,
     pub base_router: ProtoNoiseRouters,
     pub dimension: Dimension,
-    pub settings: &'static NoiseSettings,
+    /// Its shape is cut to the dimension.
+    pub settings: NoiseSettings,
+    heights: GenerationHeights,
     pub surface_rule: &'static MaterialRule,
     pub biome_supplier: crate::biome::ActiveBiomeSupplier,
     pub biome_mixer_seed: i64,
@@ -990,8 +992,8 @@ pub struct VanillaGenerator {
 
 impl VanillaGenerator {
     #[must_use]
-    pub fn heights(&self) -> GenerationHeights {
-        GenerationHeights::of_noise(self.settings, &self.dimension)
+    pub const fn heights(&self) -> GenerationHeights {
+        self.heights
     }
 
     /// Runs `f` with what vanilla structures are placed with on this generator's own terrain.
@@ -1023,32 +1025,23 @@ impl VanillaGenerator {
             .id
     }
 
-    /// Vanilla's surface height estimate at `(block_x, block_z)`. `cache` keeps the estimates
-    /// between calls, keyed by biome-aligned column.
+    /// Vanilla's surface height estimate at `(block_x, block_z)`.
     #[must_use]
-    pub fn sample_surface_height(
-        &self,
-        block_x: i32,
-        block_z: i32,
-        cache: &mut rustc_hash::FxHashMap<u64, i32>,
-    ) -> i32 {
+    pub fn sample_surface_height(&self, block_x: i32, block_z: i32) -> i32 {
         use crate::generation::noise::router::surface_height_sampler::{
             SurfaceHeightEstimateSampler, SurfaceHeightSamplerBuilderOptions,
         };
 
         let shape = &self.settings.shape;
-        let mut estimator = SurfaceHeightEstimateSampler::generate_with_cache(
+        SurfaceHeightEstimateSampler::generate(
             &self.base_router.surface_estimator,
             &SurfaceHeightSamplerBuilderOptions::new(
                 i32::from(shape.min_y),
                 i32::from(shape.max_y()),
                 shape.vertical_cell_block_count() as usize,
             ),
-            std::mem::take(cache),
-        );
-        let height = estimator.estimate_height(block_x, block_z);
-        *cache = estimator.into_cache();
-        height
+        )
+        .estimate_height(block_x, block_z)
     }
 
     #[must_use]
@@ -1089,6 +1082,11 @@ impl VanillaGenerator {
         let surface_rule = settings_name
             .and_then(MaterialRule::from_name)
             .unwrap_or_else(|| MaterialRule::from_dimension(&dimension));
+        let heights = GenerationHeights::of_noise(settings, &dimension);
+        let settings = NoiseSettings {
+            shape: settings.shape.clamp_to(&dimension),
+            ..*settings
+        };
         let biome_supplier =
             crate::biome::ActiveBiomeSupplier::from_biome_source(biome_source, &dimension);
         let random_config = GlobalRandomConfig::new(seed.0, settings.legacy_random_source);
@@ -1119,7 +1117,10 @@ impl VanillaGenerator {
                 .then_some(first)
             })
         };
-        let strongholds = if dimension == Dimension::OVERWORLD {
+        let has_strongholds = ProtoChunk::get_allowed_biomes(&StructureSet::STRONGHOLDS)
+            .iter()
+            .any(|biome| possible_biomes.contains(biome));
+        let strongholds = if has_strongholds {
             GlobalStructureCache::with_background_strongholds(
                 seed.0 as i64,
                 RingBiomes::new(biome_supplier, &base_router.multi_noise),
@@ -1139,6 +1140,7 @@ impl VanillaGenerator {
             base_router,
             dimension,
             settings,
+            heights,
             surface_rule,
             biome_supplier,
             biome_mixer_seed,
@@ -1173,7 +1175,7 @@ mod tests {
 
         // Default overworld
         let default_gen = VanillaGenerator::new_with_settings(seed, Dimension::OVERWORLD, None);
-        assert_eq!(*default_gen.settings, NoiseSettings::OVERWORLD);
+        assert_eq!(default_gen.settings, NoiseSettings::OVERWORLD);
 
         // Amplified preset
         let amplified_gen = VanillaGenerator::new_with_settings(
@@ -1181,7 +1183,7 @@ mod tests {
             Dimension::OVERWORLD,
             Some("minecraft:amplified"),
         );
-        assert_eq!(*amplified_gen.settings, NoiseSettings::AMPLIFIED);
+        assert_eq!(amplified_gen.settings, NoiseSettings::AMPLIFIED);
 
         // Large biomes preset
         let large_biomes_gen = VanillaGenerator::new_with_settings(
@@ -1189,7 +1191,7 @@ mod tests {
             Dimension::OVERWORLD,
             Some("minecraft:large_biomes"),
         );
-        assert_eq!(*large_biomes_gen.settings, NoiseSettings::LARGE_BIOMES);
+        assert_eq!(large_biomes_gen.settings, NoiseSettings::LARGE_BIOMES);
 
         // Nether
         let nether_gen = VanillaGenerator::new_with_settings(
@@ -1197,12 +1199,12 @@ mod tests {
             Dimension::THE_NETHER,
             Some("minecraft:nether"),
         );
-        assert_eq!(*nether_gen.settings, NoiseSettings::NETHER);
+        assert_eq!(nether_gen.settings, NoiseSettings::NETHER);
 
         // End
         let end_gen =
             VanillaGenerator::new_with_settings(seed, Dimension::THE_END, Some("minecraft:end"));
-        assert_eq!(*end_gen.settings, NoiseSettings::END);
+        assert_eq!(end_gen.settings, NoiseSettings::END);
     }
 
     #[test]
@@ -1297,6 +1299,25 @@ mod tests {
                     .is_empty()
             );
         }
+    }
+
+    /// Vanilla goes by the biomes, not by the dimension.
+    #[test]
+    fn dimensions_of_packs_have_strongholds() {
+        let dimension = Dimension {
+            minecraft_name: "test:quarry",
+            ..Dimension::OVERWORLD
+        };
+        let plains = crate::world_info::BiomeSource::Fixed {
+            biome: "minecraft:plains".to_string(),
+            biome_type: "minecraft:fixed".to_string(),
+        };
+
+        let generator =
+            VanillaGenerator::new_with_all_settings(Seed(42), dimension, None, Some(&plains), None);
+
+        let strongholds = generator.structures.cache.get_stronghold_chunks();
+        assert_eq!(strongholds.len(), 128);
     }
 
     #[test]

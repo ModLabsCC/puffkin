@@ -125,7 +125,11 @@ fn villager(world: &Arc<World>, x: i32, z: i32) -> Arc<VillagerEntity> {
 }
 
 fn tick(world: &World, villager: &VillagerEntity, time: i64) {
-    lock(&world.level_time).world_age = time;
+    world
+        .level_time
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .world_age = time;
     villager.get_mob_entity().tick_brain(villager);
 }
 

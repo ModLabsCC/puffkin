@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use puffkin_data::{Block, entity::EntityType};
 use puffkin_inventory::screen_handler::ClickType;
@@ -11,13 +11,23 @@ use wasmtime::component::Resource;
 
 use crate::puffkin::{
     self,
-    plugin::event::{Event as WasmEvent, TeleportDetails},
+    plugin::event::{
+        Event as WasmEvent, EventPriority as WasmEventPriority, EventType, TeleportDetails,
+    },
 };
-use crate::{plugin::WasmPlugin, state::PluginHostState};
-use puffkin_core::plugin::events::player::PlayerTeleportEvent;
+use crate::{
+    plugin::{Callback, WasmPlugin},
+    state::PluginHostState,
+};
+use puffkin_core::plugin::events::{
+    inventory::InventoryDragEvent,
+    player::{InventoryClickEvent, InventoryCloseEvent, PlayerTeleportEvent},
+};
 use puffkin_core::{
     entity::player::Player,
-    plugin::{BoxFuture, DynEventHandler, EventPriority, Payload, QueuedEvent},
+    plugin::{
+        BoxFuture, DynEventHandler, EventPriority, Payload, QueuedEvent, caller_stands_still,
+    },
     server::Server,
     world::World,
 };
@@ -37,44 +47,51 @@ pub mod world;
 
 pub use cleanup::*;
 
-impl puffkin::plugin::event::Host for PluginHostState {}
+impl puffkin::plugin::event::Host for PluginHostState {
+    fn register_handler(
+        &mut self,
+        handler_id: u32,
+        event_type: EventType,
+        event_priority: WasmEventPriority,
+        blocking: bool,
+    ) -> wasmtime::Result<()> {
+        let Some(context) = self
+            .name
+            .as_deref()
+            .zip(self.server.as_ref())
+            .and_then(|(name, server)| server.plugin_manager.active_plugin_context(name))
+        else {
+            return Ok(());
+        };
+        self.register_event_handler(&context, handler_id, event_type, event_priority, blocking)
+    }
+
+    fn unregister_handler(&mut self, handler_id: u32) -> wasmtime::Result<()> {
+        if let (Some(name), Some(server)) = (&self.name, &self.server) {
+            server.plugin_manager.unregister_handler(name, handler_id);
+        }
+        Ok(())
+    }
+}
+
+/// The event a handler works on, until the server takes it back.
+pub type SharedEvent = Arc<Mutex<Option<QueuedEvent>>>;
+
+fn lock_event(event: &SharedEvent) -> MutexGuard<'_, Option<QueuedEvent>> {
+    event.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn get_event_inner<E: Payload + ToFromWasmEvent + 'static>(
     state: &mut PluginHostState,
     event: &Resource<WasmEvent>,
 ) -> wasmtime::Result<Result<E::Wit, ()>> {
-    let handle = match state.get_mut(event) {
-        Ok(slot) => slot
-            .take()
-            .ok_or(wasmtime::Error::msg("event resource is empty"))?,
-        Err(error) => {
-            return Err(error);
-        }
-    };
-
-    let result = handle
-        .read::<E>()
-        .map_or_else(|| Ok(Err(())), |value| Ok(Ok(value.to_wasm_event(state))));
-
-    match state.get_mut(event) {
-        Ok(slot) => {
-            if slot.is_some() {
-                if let Ok(Ok(data)) = result {
-                    data.cleanup_event(state);
-                }
-                return Err(wasmtime::Error::msg("event resource isn't empty"));
-            }
-            slot.replace(handle);
-        }
-        Err(error) => {
-            if let Ok(Ok(data)) = result {
-                data.cleanup_event(state);
-            }
-            return Err(error);
-        }
-    }
-
-    result
+    let event = Arc::clone(state.get(event)?);
+    let event = lock_event(&event);
+    Ok(event
+        .as_ref()
+        .and_then(QueuedEvent::read::<E>)
+        .map(|value| value.to_wasm_event(state))
+        .ok_or(()))
 }
 
 fn set_event_inner<E: Payload + ToFromWasmEvent + 'static>(
@@ -82,37 +99,21 @@ fn set_event_inner<E: Payload + ToFromWasmEvent + 'static>(
     event: &Resource<WasmEvent>,
     data: E::Wit,
 ) -> wasmtime::Result<Result<(), ()>> {
-    let mut handle = match state.get_mut(event) {
-        Ok(slot) => slot
-            .take()
-            .ok_or(wasmtime::Error::msg("event resource is empty"))?,
+    let event = match state.get(event) {
+        Ok(event) => Arc::clone(event),
         Err(error) => {
             data.cleanup_event(state);
             return Err(error);
         }
     };
-
-    let result = if let Some(value) = handle.write::<E>() {
+    let mut event = lock_event(&event);
+    if let Some(value) = event.as_mut().and_then(QueuedEvent::write::<E>) {
         value.apply_wasm_event(data, state);
         Ok(Ok(()))
     } else {
         data.cleanup_event(state);
         Ok(Err(()))
-    };
-
-    match state.get_mut(event) {
-        Ok(slot) => {
-            if slot.is_some() {
-                return Err(wasmtime::Error::msg("event resource isn't empty"));
-            }
-            slot.replace(handle);
-        }
-        Err(error) => {
-            return Err(error);
-        }
     }
-
-    result
 }
 
 macro_rules! impl_event_getter_setter {
@@ -137,6 +138,24 @@ macro_rules! impl_event_getter_setter {
 impl puffkin::plugin::event::HostEvent for PluginHostState {
     fn drop(&mut self, rep: Resource<WasmEvent>) -> wasmtime::Result<()> {
         self.drop(rep)
+    }
+
+    fn menu(&mut self, event: Resource<WasmEvent>) -> wasmtime::Result<Option<u64>> {
+        let event = lock_event(self.get(&event)?);
+        Ok(event.as_ref().and_then(|event| {
+            let click = event.read::<InventoryClickEvent>().map(|event| event.menu);
+            let drag = || event.read::<InventoryDragEvent>().map(|event| event.menu);
+            let close = || event.read::<InventoryCloseEvent>().map(|event| event.menu);
+            click.or_else(drag).or_else(close).flatten()
+        }))
+    }
+
+    fn is_drag_step(&mut self, event: Resource<WasmEvent>) -> wasmtime::Result<bool> {
+        let event = lock_event(self.get(&event)?);
+        Ok(event
+            .as_ref()
+            .and_then(QueuedEvent::read::<InventoryClickEvent>)
+            .is_some_and(|event| event.is_drag_step))
     }
 
     impl_event_getter_setter!(
@@ -188,10 +207,10 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         &mut self,
         event: Resource<WasmEvent>,
     ) -> wasmtime::Result<Result<TeleportDetails, ()>> {
-        let Some(value) = self
-            .get(&event)?
+        let event = lock_event(self.get(&event)?);
+        let Some(value) = event
             .as_ref()
-            .and_then(|handle| handle.read::<PlayerTeleportEvent>())
+            .and_then(QueuedEvent::read::<PlayerTeleportEvent>)
         else {
             return Ok(Err(()));
         };
@@ -207,10 +226,10 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         event: Resource<WasmEvent>,
         data: TeleportDetails,
     ) -> wasmtime::Result<Result<(), ()>> {
-        let Some(value) = self
-            .get_mut(&event)?
+        let mut event = lock_event(self.get(&event)?);
+        let Some(value) = event
             .as_mut()
-            .and_then(|handle| handle.write::<PlayerTeleportEvent>())
+            .and_then(QueuedEvent::write::<PlayerTeleportEvent>)
         else {
             return Ok(Err(()));
         };
@@ -1604,6 +1623,7 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
 
 pub struct WasmPluginEventHandler {
     pub handler_id: u32,
+    pub event_name: &'static str,
     pub priority: EventPriority,
     pub blocking: bool,
     pub plugin: Arc<WasmPlugin>,
@@ -1788,18 +1808,21 @@ pub(super) fn consume_world(
 impl DynEventHandler for WasmPluginEventHandler {
     fn handle_dyn<'a>(&'a self, server: &'a Arc<Server>, event: QueuedEvent) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            let server = Arc::clone(server);
+            let guest_server = Arc::clone(server);
             let handler_id = self.handler_id;
             let plugin = Arc::clone(&self.plugin);
             let packet_writer = puffkin_core::net::bedrock::current_packet_writer();
-            let result = self
+            let event: SharedEvent = Arc::new(Mutex::new(Some(event)));
+            let guest_event = Arc::clone(&event);
+            let call = self
                 .plugin
                 .store
-                .call_guest_from_packet_writer(packet_writer, move |mut guest| {
+                .start_guest_call(packet_writer, move |mut guest| {
                     Box::pin(async move {
                         let owned =
-                            guest.with(|mut store| store.data_mut().add::<WasmEvent>(Some(event)))?;
-                        let server_resource = guest.with(|mut store| store.data_mut().add(server));
+                            guest.with(|mut store| store.data_mut().add::<WasmEvent>(guest_event))?;
+                        let server_resource =
+                            guest.with(|mut store| store.data_mut().add(guest_server));
                         let result = match server_resource {
                             Ok(server) => {
                                 let borrow = Resource::new_borrow(owned.rep());
@@ -1818,9 +1841,28 @@ impl DynEventHandler for WasmPluginEventHandler {
                     })
                 })
                 .await;
-            if let Err(error) = result {
-                tracing::error!(handler_id, %error, "Wasm event dispatch failed");
+            let report = move |result| {
+                if let Err(error) = result {
+                    tracing::error!(handler_id, %error, "Wasm event dispatch failed");
+                }
+            };
+            let result = match call {
+                Ok(call) if !self.blocking || caller_stands_still() => {
+                    let callback = if self.blocking {
+                        Callback::Event(handler_id, self.event_name)
+                    } else {
+                        Callback::Notification(handler_id, self.event_name)
+                    };
+                    self.plugin.finish_in_time(callback, call, report).await
+                }
+                Ok(call) => Some(call.result().await),
+                Err(error) => Some(Err(error)),
+            };
+            if let Some(result) = result {
+                report(result);
             }
+            // The other handlers and the server need the event, even while this handler waits.
+            lock_event(&event).take();
         })
     }
 
@@ -1834,5 +1876,49 @@ impl DynEventHandler for WasmPluginEventHandler {
 
     fn source(&self) -> Option<&str> {
         Some(&self.source)
+    }
+
+    fn handler_id(&self) -> Option<u32> {
+        Some(self.handler_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use puffkin_util::text::TextComponent;
+
+    use super::{
+        puffkin::plugin::event::{
+            HostEvent, ServerListPingAddress, ServerListPingEvent as ServerListPingEventData,
+        },
+        *,
+    };
+
+    /// A handler that waited too long still has its event resource, but not the event.
+    #[test]
+    fn an_event_the_server_took_back_can_no_longer_be_used() {
+        let mut state = PluginHostState::new();
+        let event = state.add::<WasmEvent>(SharedEvent::default()).unwrap();
+        let borrow = || Resource::new_borrow(event.rep());
+
+        assert!(state.get_server_list_ping(borrow()).unwrap().is_err());
+        assert!(state.teleport_details(borrow()).unwrap().is_err());
+
+        let motd = state.add(TextComponent::text("Late")).unwrap();
+        let motd_rep = motd.rep();
+        let data = ServerListPingEventData {
+            hostname: String::new(),
+            address: ServerListPingAddress {
+                host: String::new(),
+                port: 0,
+            },
+            motd,
+            max_players: 0,
+            num_players: 0,
+            favicon: None,
+        };
+        assert!(state.set_server_list_ping(borrow(), data).unwrap().is_err());
+        let motd = Resource::<TextComponent>::new_own(motd_rep);
+        assert!(state.resource_table.get(&motd).is_err());
     }
 }

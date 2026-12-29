@@ -10,8 +10,9 @@ use std::sync::{Arc, RwLock};
 
 use dashmap::DashMap;
 use puffkin_util::math::boundingbox::BoundingBox;
-use puffkin_util::math::position::BlockPos;
+use puffkin_util::math::position::{BlockPos, chunk_section_from_pos};
 use puffkin_util::math::vector2::Vector2;
+use puffkin_util::math::vector3::Vector3;
 use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use crate::block::entities::BlockEntity;
@@ -20,15 +21,17 @@ use crate::world::World;
 
 /// Restored from a save: created before everything this run, order unknown.
 const RESTORED: u64 = 0;
+/// A box over more sections than this may cover more of them than there are moving blocks.
+const MANY_SECTIONS: i64 = 64;
 
 #[derive(Default)]
 pub struct MovingBlocks {
     next_order: AtomicU64,
     /// Position to creation order.
     order: RwLock<FxHashMap<BlockPos, u64>>,
-    /// The positions in `order` by chunk, so collision queries only read the chunks they touch
-    /// and never take the `order` lock. Changed only while holding the `order` write lock.
-    by_chunk: DashMap<Vector2<i32>, Vec<BlockPos>, FxBuildHasher>,
+    /// The positions in `order` by chunk section, so collision queries only read the sections they
+    /// touch and never take the `order` lock. Changed only while holding the `order` write lock.
+    by_section: DashMap<Vector3<i32>, Vec<BlockPos>, FxBuildHasher>,
     /// `order.len()`, so collision queries return early while nothing moves.
     len: AtomicUsize,
 }
@@ -87,21 +90,21 @@ impl MovingBlocks {
     }
 
     fn index(&self, pos: BlockPos) {
-        self.by_chunk
-            .entry(pos.chunk_position())
+        self.by_section
+            .entry(chunk_section_from_pos(&pos))
             .or_default()
             .push(pos);
     }
 
     fn unindex(&self, pos: &BlockPos) {
-        let chunk = pos.chunk_position();
-        if let Some(mut positions) = self.by_chunk.get_mut(&chunk)
+        let section = chunk_section_from_pos(pos);
+        if let Some(mut positions) = self.by_section.get_mut(&section)
             && let Some(index) = positions.iter().position(|tracked| tracked == pos)
         {
             positions.swap_remove(index);
         }
-        self.by_chunk
-            .remove_if(&chunk, |_, positions| positions.is_empty());
+        self.by_section
+            .remove_if(&section, |_, positions| positions.is_empty());
     }
 
     /// Positions of the moving blocks in the chunks that pass `in_chunk`.
@@ -110,10 +113,10 @@ impl MovingBlocks {
         if self.is_empty() {
             return Vec::new();
         }
-        self.by_chunk
+        self.by_section
             .iter()
-            .filter(|chunk| in_chunk(*chunk.key()))
-            .flat_map(|chunk| chunk.value().clone())
+            .filter(|section| in_chunk(Vector2::new(section.key().x, section.key().z)))
+            .flat_map(|section| section.value().clone())
             .collect()
     }
 
@@ -139,21 +142,24 @@ impl MovingBlocks {
                 && (min.0.y..=max.0.y).contains(&pos.0.y)
                 && (min.0.z..=max.0.z).contains(&pos.0.z)
         };
-        let min_chunk = min.chunk_position();
-        let max_chunk = max.chunk_position();
-        let chunk_count = (i64::from(max_chunk.x) - i64::from(min_chunk.x) + 1)
-            * (i64::from(max_chunk.y) - i64::from(min_chunk.y) + 1);
+        let first = chunk_section_from_pos(&min);
+        let last = chunk_section_from_pos(&max);
+        let sections = (i64::from(last.x) - i64::from(first.x) + 1)
+            .saturating_mul(i64::from(last.y) - i64::from(first.y) + 1)
+            .saturating_mul(i64::from(last.z) - i64::from(first.z) + 1);
 
         let mut found = Vec::new();
-        // A huge box covers more chunks than hold moving blocks, so walk those instead.
-        if chunk_count > self.by_chunk.len() as i64 {
-            for positions in &self.by_chunk {
+        // Walking or counting the index locks all of it, too slow for the box of an entity.
+        if sections > MANY_SECTIONS && sections > self.len.load(Ordering::Relaxed) as i64 {
+            for positions in &self.by_section {
                 found.extend(positions.iter().filter(in_reach));
             }
-        } else {
-            for chunk_x in min_chunk.x..=max_chunk.x {
-                for chunk_z in min_chunk.y..=max_chunk.y {
-                    if let Some(positions) = self.by_chunk.get(&Vector2::new(chunk_x, chunk_z)) {
+            return found;
+        }
+        for x in first.x..=last.x {
+            for y in first.y..=last.y {
+                for z in first.z..=last.z {
+                    if let Some(positions) = self.by_section.get(&Vector3::new(x, y, z)) {
                         found.extend(positions.iter().filter(in_reach));
                     }
                 }
@@ -221,8 +227,6 @@ impl MovingBlocks {
 
 #[cfg(test)]
 mod tests {
-    use puffkin_util::math::vector3::Vector3;
-
     use super::*;
 
     fn unit_box_at(x: f64, y: f64, z: f64) -> BoundingBox {
@@ -250,9 +254,9 @@ mod tests {
         moving.untrack(&east);
         assert!(moving.near(&unit_box_at(15.0, 64.0, 3.0)).is_empty());
         assert_eq!(
-            moving.by_chunk.len(),
+            moving.by_section.len(),
             1,
-            "an emptied chunk leaves the index"
+            "an emptied section leaves the index"
         );
     }
 

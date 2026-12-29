@@ -1,4 +1,5 @@
 use puffkin_core::entity::common::shulker;
+use puffkin_core::entity::mob::species_data::SpeciesData;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Weak};
 
@@ -523,12 +524,39 @@ impl ShulkerEntity {
 }
 
 impl Mob for ShulkerEntity {
+    fn species_data(&self) -> Option<SpeciesData> {
+        Some(SpeciesData::Shulker {
+            attach_face: self.get_attach_face(),
+            raw_peek: self.get_raw_peek(),
+            color: self.get_color(),
+        })
+    }
+
+    fn set_species_data(&self, data: &SpeciesData) -> bool {
+        let SpeciesData::Shulker {
+            attach_face,
+            raw_peek,
+            color,
+        } = *data
+        else {
+            return false;
+        };
+        self.set_attach_face(attach_face);
+        self.set_raw_peek(raw_peek);
+        self.set_color(color);
+        true
+    }
+
     fn mob_move_by_shulker(&self, _caller: &dyn EntityBase, _motion: Vector3<f64>) {
         self.teleport_somewhere();
     }
 
     fn is_monster_class(&self) -> bool {
         false
+    }
+
+    fn mob_may_be_collidable(&self) -> bool {
+        true
     }
 
     fn mob_is_collidable(&self, _entity: Option<&dyn EntityBase>) -> bool {

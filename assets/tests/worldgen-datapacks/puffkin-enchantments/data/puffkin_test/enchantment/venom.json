@@ -1,0 +1,114 @@
+{
+  "description": {
+    "text": "Venom",
+    "color": "green"
+  },
+  "supported_items": "#puffkin_test:venomous",
+  "weight": 1,
+  "max_level": 3,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 21,
+    "per_level_above_first": 10
+  },
+  "anvil_cost": 1,
+  "slots": ["mainhand"],
+  "effects": {
+    "minecraft:attributes": [
+      {
+        "id": "puffkin_test:venom",
+        "attribute": "minecraft:armor",
+        "amount": {
+          "type": "minecraft:linear",
+          "base": 2.0,
+          "per_level_above_first": 2.0
+        },
+        "operation": "add_value"
+      }
+    ],
+    "minecraft:damage": [
+      {
+        "effect": {
+          "type": "minecraft:add",
+          "value": {
+            "type": "minecraft:linear",
+            "base": 1.0,
+            "per_level_above_first": 1.0
+          }
+        },
+        "requirements": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "minecraft:entity_type": "minecraft:pig"
+          }
+        }
+      }
+    ],
+    "minecraft:post_attack": [
+      {
+        "enchanted": "attacker",
+        "affected": "victim",
+        "effect": {
+          "type": "minecraft:all_of",
+          "effects": [
+            {
+              "type": "minecraft:apply_mob_effect",
+              "to_apply": "minecraft:poison",
+              "min_duration": 5.0,
+              "max_duration": 5.0,
+              "min_amplifier": 0.0,
+              "max_amplifier": 0.0
+            },
+            {
+              "type": "minecraft:damage_entity",
+              "min_damage": 5.0,
+              "max_damage": 5.0,
+              "damage_type": "puffkin_test:venom"
+            }
+          ]
+        },
+        "requirements": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "minecraft:entity_type": "minecraft:pig"
+          }
+        }
+      }
+    ],
+    "minecraft:tick": [
+      {
+        "effect": {
+          "type": "minecraft:all_of",
+          "effects": [
+            {
+              "type": "minecraft:replace_block",
+              "offset": [0, -1, 0],
+              "predicate": {
+                "type": "minecraft:matching_blocks",
+                "blocks": "minecraft:stone"
+              },
+              "block_state": {
+                "type": "minecraft:simple",
+                "state": {
+                  "id": "minecraft:oak_log"
+                }
+              }
+            },
+            {
+              "type": "minecraft:set_block_properties",
+              "offset": [0, -1, 0],
+              "properties": {
+                "axis": "x"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

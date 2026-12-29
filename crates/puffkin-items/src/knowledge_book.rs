@@ -9,7 +9,7 @@ use puffkin_data::statistic::StatisticCategory;
 use puffkin_inventory::player::player_inventory::PlayerInventory;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_protocol::codec::recipe::DynamicRecipe;
-use puffkin_protocol::java::client::play::CRecipeBookAdd;
+use puffkin_protocol::java::client::play::{CRecipeBookGive, added_display_ids};
 use puffkin_util::Hand;
 
 pub struct KnowledgeBookItem;
@@ -46,7 +46,7 @@ impl ItemBehaviour for KnowledgeBookItem {
         hand: Hand,
     ) -> BlockActionResult {
         let mut held = player.inventory().get_stack_in_hand(hand);
-        if held.is_empty() || held.item.id != Item::KNOWLEDGE_BOOK.id {
+        if held.is_empty() || !held.item.works_like(&Item::KNOWLEDGE_BOOK) {
             return BlockActionResult::Pass;
         }
 
@@ -85,7 +85,7 @@ impl ItemBehaviour for KnowledgeBookItem {
             return BlockActionResult::Fail;
         };
         let all_recipes = server.recipe_manager.get_dynamic_recipes_internal();
-        let mut matching_recipes = Vec::with_capacity(recipe_ids.len());
+        let mut given = Vec::with_capacity(recipe_ids.len());
 
         for recipe_id in &recipe_ids {
             let stripped_target = recipe_id.strip_prefix("minecraft:").unwrap_or(recipe_id);
@@ -93,17 +93,19 @@ impl ItemBehaviour for KnowledgeBookItem {
                 let id = dynamic_recipe_id(r);
                 id == recipe_id || id.strip_prefix("minecraft:").unwrap_or(id) == stripped_target
             }) {
-                matching_recipes.push(found.clone());
+                given.push(found);
             } else {
                 tracing::error!("Invalid recipe: {recipe_id}");
                 return BlockActionResult::Fail;
             }
         }
 
-        // TODO: this numbers the matching recipes anew, so their display ids collide with those of
-        // the recipes sent on join.
-        let packet = CRecipeBookAdd::new(false, &matching_recipes);
-        player.try_send_client_packet(&packet);
+        let display_ids = added_display_ids(&all_recipes, |recipe| {
+            given.iter().any(|given| std::ptr::eq(*given, recipe))
+        });
+        if !display_ids.is_empty() {
+            player.try_send_client_packet(&CRecipeBookGive::new(&all_recipes, &display_ids));
+        }
         player.increment_stat(
             StatisticCategory::Used,
             i32::from(Item::KNOWLEDGE_BOOK.id),

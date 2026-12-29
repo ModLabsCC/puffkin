@@ -10,6 +10,7 @@ use puffkin_core::entity::projectile::apply_on_projectile_spawned;
 use puffkin_core::entity::projectile::fishing_bobber::FishingBobberEntity;
 use puffkin_core::item::{ItemBehaviour, ItemMetadata};
 use puffkin_core::plugin::player::fish::{PlayerFishEvent, PlayerFishState};
+use puffkin_core::world::loot::LootContextParameters;
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::entity::EntityType;
 use puffkin_data::game_event::GameEvent;
@@ -25,9 +26,15 @@ impl FishingRodItem {
     fn cast(player: &Player, yaw: f32, pitch: f32, hand: Hand) {
         let world = player.world();
         let rod = player.inventory().get_stack_in_hand(hand);
-        let lure_speed =
-            (EnchantmentHelper::modify_fishing_time_reduction(&rod, 0.0) * 20.0) as i32;
-        let luck = EnchantmentHelper::modify_fishing_luck_bonus(&rod, 0.0) as i32;
+        let params = LootContextParameters::for_entity(&world, player);
+        let time_reduction = EnchantmentHelper::modify_value(&rod, 0.0, &params, |effects| {
+            effects.fishing_time_reduction
+        });
+        let lure_speed = (time_reduction.max(0.0) * 20.0) as i32;
+        let luck = EnchantmentHelper::modify_value(&rod, 0.0, &params, |effects| {
+            effects.fishing_luck_bonus
+        })
+        .max(0.0) as i32;
         let bobber_entity = Entity::new(
             world.clone(),
             player.position(),

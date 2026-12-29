@@ -240,7 +240,7 @@ pub fn get_optional_idor(nbt: &NbtCompound, key: &str) -> Option<IdOr<basic::Sou
     let sound_compound = nbt.get_compound(key)?;
     Some(IdOr::Value(basic::SoundEvent {
         sound_name: sound_compound.get_string("sound_id")?.to_string(),
-        range: sound_compound.get_float("range"),
+        range: sound_compound.get_numeric_float("range"),
     }))
 }
 
@@ -252,7 +252,7 @@ pub fn get_idor(nbt: &NbtCompound, key: &str, default: Sound) -> IdOr<basic::Sou
         let Some(sound_name) = sound_compound.get_string("sound_id") else {
             return IdOr::Id(default);
         };
-        let range = sound_compound.get_float("range");
+        let range = sound_compound.get_numeric_float("range");
         IdOr::Value(basic::SoundEvent {
             sound_name: sound_name.to_string(),
             range,
@@ -281,6 +281,7 @@ pub fn get_idset_hash<T: IDSetContent>(val: &IDSet<T>) -> u32 {
 }
 
 pub trait IDSetContent {
+    /// The id clients know it by.
     fn registry_id(&self) -> u16;
     fn to_string(&self) -> String;
     fn from_id(id: u16) -> Option<&'static Self>;
@@ -307,7 +308,7 @@ impl IDSetContent for Block {
 
 impl IDSetContent for crate::item::Item {
     fn registry_id(&self) -> u16 {
-        self.id
+        self.base().id
     }
 
     fn from_id(id: u16) -> Option<&'static Self> {

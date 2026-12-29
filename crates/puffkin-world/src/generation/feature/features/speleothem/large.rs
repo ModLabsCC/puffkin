@@ -14,6 +14,7 @@ use super::{
 };
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct LargeSpeleothemFeature {
     pub base_block: &'static Block,
     pub replaceable_blocks: HolderSet,

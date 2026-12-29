@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use puffkin_data::entity::EntityType;
+use puffkin_data::loaded_tags::HolderSet;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::wrap_degrees;
@@ -16,13 +17,13 @@ use crate::world::World;
 /// Enchantment entity effect that summons an entity (such as lightning) at a given position.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SummonEntityEffect {
-    pub entity_types: Vec<&'static EntityType>,
+    pub entity_types: HolderSet,
     pub join_team: bool,
 }
 
 impl SummonEntityEffect {
     #[must_use]
-    pub const fn new(entity_types: Vec<&'static EntityType>, join_team: bool) -> Self {
+    pub const fn new(entity_types: HolderSet, join_team: bool) -> Self {
         Self {
             entity_types,
             join_team,
@@ -31,7 +32,7 @@ impl SummonEntityEffect {
 
     #[must_use]
     pub fn select_random_entity_type(&self, random: &RandomSource) -> Option<&'static EntityType> {
-        random.choose(&self.entity_types).copied()
+        EntityType::from_raw(*random.choose(&self.entity_types.ids())?)
     }
 
     /// Applies the summon entity effect at the given position in the world.
@@ -40,7 +41,7 @@ impl SummonEntityEffect {
         world: &Arc<World>,
         position: Vector3<f64>,
         owner: Option<&Arc<Player>>,
-        _entity: Option<&Entity>,
+        entity: Option<&Entity>,
     ) -> Option<Arc<dyn EntityBase>> {
         let block_pos = BlockPos::floored_v(position);
         if !world.is_in_build_limit(block_pos) {
@@ -58,6 +59,13 @@ impl SummonEntityEffect {
             && let Some(player) = owner
         {
             bolt.set_cause(Some(player));
+        }
+
+        if self.join_team
+            && let Some(entity) = entity.and_then(|entity| world.get_entity_by_id(entity.entity_id))
+            && let Some(team) = entity.get_team_name()
+        {
+            spawned.get_entity().join_team(&team);
         }
 
         world.spawn_entity(spawned.clone());

@@ -1,6 +1,7 @@
 //! Clients that move, acknowledge chunks and remember which ones they have.
 
 use std::f64::consts::TAU;
+use std::io::Write;
 use std::net::SocketAddr;
 use std::num::NonZero;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
@@ -13,12 +14,15 @@ use puffkin_protocol::java::client::play::{
     CChunkBatchEnd, CChunkData, CKeepAlive, CPlayerPosition, CUnloadChunk,
 };
 use puffkin_protocol::java::server::play::{
-    SChunkBatch, SClientTickEnd, SConfirmTeleport, SKeepAlive, SPlayerPosition,
+    SChunkBatch, SClientTickEnd, SConfirmTeleport, SKeepAlive, SPlayerPosition, SUseItemOn,
 };
 use puffkin_protocol::packet::MultiVersionJavaPacket;
-use puffkin_protocol::{RawPacket, ServerPacket};
+use puffkin_protocol::ser::{NetworkWriteExt, WritingError};
+use puffkin_protocol::{ClientPacket, RawPacket, ServerPacket, VarInt};
+use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::version::JavaMinecraftVersion;
 use puffkin_world::cylindrical_chunk_iterator::Cylindrical;
 use rustc_hash::FxHashSet;
 use tokio::sync::mpsc;
@@ -66,6 +70,7 @@ pub struct Bot {
     pub name: String,
     view_distance: NonZero<u8>,
     shared: Arc<Shared>,
+    replies: mpsc::UnboundedSender<Reply>,
     tasks: [JoinHandle<()>; 2],
 }
 
@@ -82,6 +87,34 @@ enum Reply {
     KeepAlive(i64),
     ChunkBatch,
     Teleport(CPlayerPosition),
+    Use(BlockPos),
+}
+
+/// Uses the block at a position, like [`SUseItemOn`] with an empty hand.
+struct UseBlock(BlockPos);
+
+impl MultiVersionJavaPacket for UseBlock {
+    fn to_id(version: JavaMinecraftVersion) -> i32 {
+        SUseItemOn::to_id(version)
+    }
+}
+
+impl ClientPacket for UseBlock {
+    fn write_packet_data(
+        &self,
+        mut write: impl Write,
+        version: &JavaMinecraftVersion,
+    ) -> Result<(), WritingError> {
+        write.write_var_int(&VarInt(0))?; // Main hand
+        write.write_block_pos(&self.0, version)?;
+        write.write_var_int(&VarInt(1))?; // Its upper face
+        for _ in 0..3 {
+            write.write_f32_be(0.5)?;
+        }
+        write.write_bool(false)?; // Not from inside of it
+        write.write_bool(false)?; // Not at the world border
+        write.write_var_int(&VarInt(0))
+    }
 }
 
 impl Bot {
@@ -109,13 +142,14 @@ impl Bot {
             .unwrap_or_else(PoisonError::into_inner) = position;
         let (replies, mut inbox) = mpsc::unbounded_channel();
 
+        let incoming = replies.clone();
         let state = shared.clone();
         let read = tokio::spawn(async move {
             loop {
                 match reader.get_raw_packet().await {
                     Ok(packet) => match handle_packet(&packet, &state) {
                         Ok(Some(reply)) => {
-                            if replies.send(reply).is_err() {
+                            if incoming.send(reply).is_err() {
                                 return;
                             }
                         }
@@ -156,6 +190,9 @@ impl Bot {
                             };
                             send_framed_packet(&mut writer, &packet).await
                         }
+                        Some(Reply::Use(position)) => {
+                            send_framed_packet(&mut writer, &UseBlock(position)).await
+                        }
                     },
                     _ = clock.tick() => {
                         if state.moving.load(Relaxed) {
@@ -180,8 +217,15 @@ impl Bot {
             name,
             view_distance,
             shared,
+            replies,
             tasks: [read, write],
         })
+    }
+
+    /// Uses a block, for example a lever. It has to be close.
+    pub fn use_block(&self, position: BlockPos) {
+        // A lost connection is noticed elsewhere.
+        let _ = self.replies.send(Reply::Use(position));
     }
 
     pub fn start_moving(&self) {

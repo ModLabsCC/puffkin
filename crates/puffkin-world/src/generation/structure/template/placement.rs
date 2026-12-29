@@ -164,7 +164,7 @@ impl StructureTemplate {
         random: &mut RandomGenerator,
     ) -> bool {
         if self.palettes().is_empty()
-            || (self.blocks.is_empty() && (settings.ignore_entities || self.entities.is_empty()))
+            || (self.block_count() == 0 && (settings.ignore_entities || !self.has_entities()))
             || self.size.x < 1
             || self.size.y < 1
             || self.size.z < 1
@@ -262,7 +262,7 @@ impl StructureTemplate {
                 ProcessedBlock {
                     pos,
                     state: states[block.state as usize],
-                    nbt: block.nbt.clone(),
+                    nbt: block.nbt.as_deref().cloned(),
                 },
                 |processed, processor| processor.process_block(&mut context, block.pos, processed),
             );
@@ -284,7 +284,7 @@ impl StructureTemplate {
         position: Vector3<i32>,
         settings: &StructurePlaceSettings,
     ) {
-        for entity in &self.entities {
+        for entity in &self.entity_info_list {
             let block_pos =
                 Self::calculate_relative_position(settings, entity.block_pos) + position;
             if settings

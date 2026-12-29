@@ -65,7 +65,7 @@ pub fn entity_type_from_spawn_egg_stack(stack: &ItemStack) -> Option<&'static En
     stack
         .get_data_component::<EntityDataImpl>()
         .and_then(EntityDataImpl::get_entity_type)
-        .or_else(|| entity_from_egg(stack.item.id))
+        .or_else(|| entity_from_egg(stack.item.base().id))
 }
 
 /// Loads the stack's `entity_data` NBT into the mob. Identity and placement stay as spawned.

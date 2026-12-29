@@ -261,6 +261,17 @@ interface server {
             phases: generator-phases,
         ) -> result<%world, string>;
 
+        /// Creates or loads a world with a dimension type of a data pack (e.g. "myplugin:tall"),
+        /// which has its own height, light and rules. The pack has to be there when the server
+        /// starts. A saved world keeps the height it was created with.
+        /// Returns an error if there is no such type.
+        @since(version = 0.2.1)
+        create-world-with-dimension-type: async func(
+            name: string,
+            dimension-type: string,
+            seed: option<s64>,
+        ) -> result<%world, string>;
+
         /// Unloads and saves a world by its name or dimension.
         /// Returns an error if the world cannot be found, is the primary/default world, or still has players inside.
         unload-world: async func(name: string) -> result<_, string>;
@@ -358,7 +369,8 @@ interface server {
         /// Registers a custom biome in `minecraft:worldgen/biome` and returns its network biome ID (`u8`).
         /// Clients receive the biome via `RegistryData` during configuration, so this fails once any
         /// player has joined. At 256 biomes, existing custom IDs can still be updated,
-        /// but adding a new ID fails.
+        /// but adding a new ID fails. A biome of the plugin's data pack can also have mobs, features,
+        /// carvers, music and sounds.
         @since(version = 0.2.1)
         register-custom-biome: func(config: custom-biome-config) -> result<u8, string>;
 
