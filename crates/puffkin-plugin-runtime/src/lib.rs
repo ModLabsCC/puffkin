@@ -1,3 +1,4 @@
+mod activity;
 mod chain;
 mod executor;
 mod lifecycle;
@@ -6,7 +7,8 @@ mod spawn;
 
 pub use chain::current_packet_writer;
 pub use executor::{
-    LegacyGuestScope, LegacyStore, StoreDataMut, StoreExecutor, StoreFuture, StoreHandle,
+    CallProgress, LegacyGuestScope, LegacyStore, PendingCall, StoreDataMut, StoreExecutor,
+    StoreFuture, StoreHandle,
 };
 pub use lifecycle::{DriverError, DriverJoin, DriverState};
 pub use policy::{LegacySyncReentry, StorePolicy};

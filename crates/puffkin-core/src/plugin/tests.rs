@@ -1482,3 +1482,39 @@ async fn topological_sort_skips_only_the_broken_plugin() {
         )]
     );
 }
+
+/// Notes whether its caller stood still for it.
+struct CallerHandler(SyncMutex<Vec<bool>>);
+
+impl EventRoHandler<TestService> for CallerHandler {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        _event: &'a TestService,
+    ) -> BoxFuture<'a, ()> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(caller_stands_still());
+        Box::pin(async {})
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn handlers_know_whether_a_thread_stands_still_for_them() {
+    let world = tempfile::tempdir().unwrap();
+    let server = test_server(&world, Arc::new(TestLoader::default())).await;
+    let handler = Arc::new(CallerHandler(SyncMutex::default()));
+    let manager = &server.plugin_manager;
+    manager.register_nonblocking::<TestService, _>(
+        Arc::clone(&handler),
+        EventPriority::Normal,
+        None,
+    );
+
+    manager.fire(&server, TestService).await;
+    manager.fire_blocking(&server, TestService);
+
+    let noted = handler.0.lock().unwrap_or_else(PoisonError::into_inner);
+    assert_eq!(*noted, [false, true]);
+}

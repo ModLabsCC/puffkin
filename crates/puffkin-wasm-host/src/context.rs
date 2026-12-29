@@ -650,15 +650,17 @@ impl puffkin::plugin::context::HostContext for PluginHostState {
             .ok_or_else(|| wasmtime::Error::msg("Plugin has been dropped"))?;
 
         let ctx: &Context = self.get(&context)?.as_ref();
+        let event_name = event_type_to_name(event_type);
         let handler: Arc<dyn DynEventHandler> = Arc::new(WasmPluginEventHandler {
             handler_id,
+            event_name,
             priority,
             blocking,
             plugin,
             source: ctx.get_metadata().name.clone(),
         });
 
-        ctx.register_event_dyn(event_type_to_name(event_type), &handler);
+        ctx.register_event_dyn(event_name, &handler);
 
         Ok(())
     }

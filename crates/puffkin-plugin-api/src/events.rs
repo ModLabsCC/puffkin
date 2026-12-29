@@ -10,6 +10,20 @@
 //! valid for the whole callback, awaits included, and the host takes it back when the handler
 //! returns
 //!
+//! # Waiting for something outside the server
+//!
+//! A handler can await the answer of another service, but the server does not always wait for it:
+//!
+//! * A notification handler cannot change the event, so the server goes on without it
+//! * A blocking handler can take the time it needs when only one player waits for the event, as
+//!   when they join, chat or leave
+//! * For all other events the server stands still. It goes on once a blocking handler has waited
+//!   one second, or at once if an earlier call of the same handler still waits
+//!
+//! The handler then keeps running, but the event is over: [`EventRef::get`] and [`EventRef::set`]
+//! fail with [`EventAccessError`]. So read the event before you wait, and keep what you need to
+//! decide at hand
+//!
 //! # Reading and editing
 //!
 //! An event kind is the WIT record for that event, such as [`PlayerChatEvent`]
@@ -38,14 +52,15 @@ static EVENT_HANDLERS: Registry<dyn ErasedEventHandler> = Registry::new();
 
 /// The host refused a read or a write of an event
 ///
-/// Reading fails when the event is a different kind than the one asked for, and writing also
-/// fails when the handler was registered as a notification and so may not edit the event
+/// Reading fails when the event is a different kind than the one asked for, or when the server
+/// went on without the handler because it waited for something else. Writing also fails when the
+/// handler was registered as a notification and so may not edit the event
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EventAccessError;
 
 impl fmt::Display for EventAccessError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("the event is a different kind or cannot be edited by this handler")
+        f.write_str("the event is over, is a different kind or cannot be edited by this handler")
     }
 }
 
@@ -184,7 +199,8 @@ pub trait EventHandler<E: EventKind>: Send + Sync + 'static {
     /// Handles one dispatch of the event
     ///
     /// The server handle is owned and the event is borrowed for the whole call, so the handler can
-    /// suspend as often as it needs to. Nothing is returned: edits go through [`EventRef::set`]
+    /// suspend as often as it needs to. Nothing is returned: edits go through [`EventRef::set`].
+    /// The [module docs](self) say how long the server waits for a handler
     ///
     /// # Reentry
     ///

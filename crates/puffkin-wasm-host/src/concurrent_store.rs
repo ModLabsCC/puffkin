@@ -1,13 +1,14 @@
 use std::sync::Arc;
 
-use puffkin_plugin_runtime::{RuntimeSpawner, SpawnError, SpawnFuture, StoreExecutor};
+use puffkin_plugin_runtime::{PendingCall, RuntimeSpawner, SpawnError, SpawnFuture, StoreExecutor};
 use wasmtime::Store;
 
 use super::state::PluginHostState;
 
-pub use puffkin_plugin_runtime::{LegacyGuestScope, LegacySyncReentry};
+pub use puffkin_plugin_runtime::{CallProgress, LegacyGuestScope, LegacySyncReentry};
 
 pub type LegacyStore = StoreExecutor<PluginHostState, LegacySyncReentry>;
+pub type LegacyCall<R> = PendingCall<PluginHostState, LegacySyncReentry, R>;
 
 pub struct TokioSpawner {
     runtime: tokio::runtime::Handle,

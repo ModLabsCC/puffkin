@@ -7,7 +7,10 @@ use wasmtime::component::{Accessor, HasSelf, Resource};
 
 use puffkin_util::math::vector3::Vector3;
 
-use crate::{plugin::WasmPlugin, state::PluginHostState};
+use crate::{
+    plugin::{Callback, WasmPlugin},
+    state::PluginHostState,
+};
 use crate::{
     puffkin::plugin::{
         common::Position,
@@ -299,13 +302,18 @@ impl CustomWasmGoal {
         let Some(server) = world.server.upgrade() else {
             return;
         };
-        let plugin = self.plugin.clone();
         let goal_id = self.goal_id;
-        let run = async move {
-            let plugin_for_call = Arc::clone(&plugin);
-            if let Err(error) = plugin
+        let report = move |result| {
+            if let Err(error) = result {
+                tracing::error!(goal_id, %error, "Wasm AI goal callback failed");
+            }
+        };
+        let run = async {
+            let plugin_for_call = Arc::clone(&self.plugin);
+            let started = self
+                .plugin
                 .store
-                .call_guest(move |mut guest| {
+                .start_guest_call(None, move |mut guest| {
                     Box::pin(async move {
                         let (server_resource, entity_resource) = guest.with(|mut store| {
                             let server = store.data_mut().server.clone().ok_or_else(|| {
@@ -359,9 +367,16 @@ impl CustomWasmGoal {
                         }
                     })
                 })
-                .await
-            {
-                tracing::error!(goal_id, %error, "Wasm AI goal callback failed");
+                .await;
+            let result = match started {
+                Ok(call) => {
+                    let callback = Callback::MobGoal(goal_id);
+                    self.plugin.finish_in_time(callback, call, report).await
+                }
+                Err(error) => Some(Err(error)),
+            };
+            if let Some(result) = result {
+                report(result);
             }
         };
 

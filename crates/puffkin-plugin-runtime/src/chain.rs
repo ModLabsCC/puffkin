@@ -6,14 +6,18 @@ use std::{
     pin::pin,
     sync::{
         Arc, Mutex, OnceLock, PoisonError, Weak,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
+    task::{Context, Wake, Waker},
     time::{Duration, Instant},
 };
 
+use futures::task::AtomicWaker;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use wasmtime::component::{TaskGroupHook, TaskGroupId};
+
+use crate::activity::Activity;
 
 pub const MAX_SYNC_REENTRY_DEPTH: usize = 64;
 
@@ -33,8 +37,9 @@ pub struct RootAdmission {
 struct RootAdmissionState {
     id: u64,
     next_chain_id: AtomicU64,
-    /// The chain holding the permit. Empty once its last lease is gone or its grace after
-    /// the root ended ran out, so a copied context of a finished chain is not admitted.
+    /// The chain holding the permit. Empty once its last lease is gone, its grace after the
+    /// root ended ran out or it only waits for something outside the server, so a copied
+    /// context of a finished chain is not admitted.
     holder: Mutex<Weak<ChainHold>>,
     gate: Arc<Semaphore>,
     /// See [`DETACHED_ADMISSION_GRACE`].
@@ -42,9 +47,10 @@ struct RootAdmissionState {
     deadlines: OnceLock<mpsc::Sender<(Instant, Weak<ChainHold>)>>,
 }
 
-/// One root's admission. The permit is released when the last lease drops, or when the
-/// chain's grace after its root ended runs out.
-struct ChainHold {
+/// One root's admission. The permit is released when the last lease drops, when the chain's
+/// grace after its root ended runs out, or when the chain only waits for something outside
+/// the server.
+pub struct ChainHold {
     context: ReentryContext,
     acquired_at: Instant,
     state: Arc<RootAdmissionState>,
@@ -153,6 +159,11 @@ impl RootAdmissionGuard {
     pub fn context(&self) -> ReentryContext {
         self.hold.context
     }
+
+    /// The admission, if this is the guard of its root.
+    pub fn root_hold(&self) -> Option<Weak<ChainHold>> {
+        self.root.then(|| Arc::downgrade(&self.hold))
+    }
 }
 
 impl Clone for RootAdmissionGuard {
@@ -174,11 +185,13 @@ impl Drop for RootAdmissionGuard {
             let mut holder = state.holder.lock().unwrap_or_else(PoisonError::into_inner);
             // Leases are only taken under this lock, so the count cannot grow while it is held.
             let outlived = Arc::strong_count(&self.hold) > 1;
-            if !outlived && std::ptr::eq(holder.as_ptr(), Arc::as_ptr(&self.hold)) {
+            let current = std::ptr::eq(holder.as_ptr(), Arc::as_ptr(&self.hold));
+            if !outlived && current {
                 // Nothing outlived the root, and nothing may join its chain from now on.
                 *holder = Weak::new();
             }
-            outlived
+            // A chain that lost the admission before must not replace the next one's deadline.
+            outlived && current
         };
         if outlived {
             // Leases still out belong to work that outlived the root: give it a grace period.
@@ -239,7 +252,7 @@ impl ChainHold {
 
     /// Takes the admission from this chain: no new work joins it, and the next root may
     /// start. Work already running in the chain keeps running.
-    fn revoke(&self) {
+    pub fn revoke(&self) {
         {
             let mut holder = self
                 .state
@@ -260,7 +273,7 @@ impl ChainHold {
                 wasm_plugin_admission_id = self.context.admission_id,
                 wasm_plugin_chain_id = self.context.chain_id,
                 wasm_plugin_admission_held_micros = self.acquired_at.elapsed().as_micros(),
-                "Revoking legacy Wasm plugin root admission from work that outlived its root"
+                "Revoking legacy Wasm plugin root admission before its chain has ended"
             );
             drop(permit);
         }
@@ -292,7 +305,7 @@ impl ReentryContext {
     /// the import, possibly beyond the depth limit (see [`Self::within_depth_limit`]).
     pub fn current() -> Option<Self> {
         REENTRY_CONTEXT
-            .try_with(|scoped| scoped.map(|scoped| scoped.context))
+            .try_with(|scoped| scoped.as_ref().map(|scoped| scoped.context))
             .unwrap_or_else(|_| {
                 let context = Self::importing_guest()?;
                 Some(Self {
@@ -307,14 +320,17 @@ impl ReentryContext {
     /// import already started keeps its context, so an import consumes one level however
     /// many host helpers it passes through.
     pub fn for_import() -> wasmtime::Result<Option<Self>> {
-        match REENTRY_CONTEXT.try_with(|scoped| *scoped) {
-            Ok(Some(Scoped {
-                context,
-                import: true,
-            })) => Ok(Some(context)),
-            Ok(scoped) => scoped.map(|scoped| scoped.context.child()).transpose(),
-            Err(_) => Self::importing_guest().map(Self::child).transpose(),
-        }
+        REENTRY_CONTEXT
+            .try_with(|scoped| match scoped {
+                Some(Scoped {
+                    context,
+                    import: true,
+                    ..
+                }) => Ok(Some(*context)),
+                Some(scoped) => scoped.context.child().map(Some),
+                None => Ok(None),
+            })
+            .unwrap_or_else(|_| Self::importing_guest().map(Self::child).transpose())
     }
 
     /// The guest call whose task group the polling driver has entered: the one that made the
@@ -390,10 +406,11 @@ pub fn current_packet_writer() -> Option<u64> {
 }
 
 /// The context a scope runs in, and whether an import already consumed its depth level.
-#[derive(Clone, Copy)]
 struct Scoped {
     context: ReentryContext,
     import: bool,
+    /// What the guest calls made in the scope belong to.
+    activity: Option<Arc<Activity>>,
 }
 
 tokio::task_local! {
@@ -401,25 +418,56 @@ tokio::task_local! {
     static REENTRY_CONTEXT: Option<Scoped>;
 }
 
+/// The guest call whose import is being polled, unless that is already part of a scope.
+pub fn polled_guest() -> Option<Arc<Activity>> {
+    if REENTRY_CONTEXT.try_with(|_| ()).is_ok() {
+        return None;
+    }
+    DRIVER_REENTRY.with_borrow(|reentry| {
+        let groups = reentry.as_ref()?.groups();
+        groups.guests.get(&groups.entered?)?.activity.upgrade()
+    })
+}
+
+/// What a guest call made now belongs to: the import in whose scope this runs, or the guest
+/// call whose import is being polled.
+pub fn current_activity() -> Option<Arc<Activity>> {
+    REENTRY_CONTEXT
+        .try_with(|scoped| scoped.as_ref()?.activity.clone())
+        .unwrap_or_else(|_| polled_guest())
+}
+
 /// The guest calls one Store is running, and the chain each of its task groups belongs to.
 pub struct ReentryState {
     next_scope_id: AtomicU64,
-    active_contexts: Mutex<Vec<(u64, ReentryContext)>>,
+    active_calls: Mutex<Vec<ActiveCall>>,
     groups: Mutex<TaskGroups>,
+}
+
+struct ActiveCall {
+    id: u64,
+    context: ReentryContext,
+    activity: Arc<Activity>,
 }
 
 #[derive(Default)]
 struct TaskGroups {
     /// The group whose thread Wasmtime is running, so the import it polls is that group's.
     entered: Option<TaskGroupId>,
-    contexts: HashMap<TaskGroupId, ReentryContext>,
+    guests: HashMap<TaskGroupId, BoundGuest>,
+}
+
+struct BoundGuest {
+    context: ReentryContext,
+    /// Gone once the guest call has ended, which its subtasks can outlive.
+    activity: Weak<Activity>,
 }
 
 impl ReentryState {
     pub fn new() -> Self {
         Self {
             next_scope_id: AtomicU64::new(0),
-            active_contexts: Mutex::new(Vec::new()),
+            active_calls: Mutex::new(Vec::new()),
             groups: Mutex::new(TaskGroups::default()),
         }
     }
@@ -431,28 +479,45 @@ impl ReentryState {
 
     /// Binds the task group of a host-to-guest call, and every subtask it starts, to `context`
     /// until Wasmtime disposes of the group.
-    pub fn bind_group(&self, group: TaskGroupId, context: ReentryContext) {
-        self.groups().contexts.insert(group, context);
+    pub fn bind_group(
+        &self,
+        group: TaskGroupId,
+        context: ReentryContext,
+        activity: &Arc<Activity>,
+    ) {
+        let guest = BoundGuest {
+            context,
+            activity: Arc::downgrade(activity),
+        };
+        self.groups().guests.insert(group, guest);
     }
 
     fn entered_context(&self) -> Option<ReentryContext> {
         let groups = self.groups();
-        groups.contexts.get(&groups.entered?).copied()
+        Some(groups.guests.get(&groups.entered?)?.context)
     }
 
     fn groups(&self) -> std::sync::MutexGuard<'_, TaskGroups> {
         self.groups.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn active_calls(&self) -> std::sync::MutexGuard<'_, Vec<ActiveCall>> {
+        self.active_calls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn enter_active_context(
         self: &Arc<Self>,
         context: ReentryContext,
+        activity: &Arc<Activity>,
     ) -> ActiveContextRegistration {
         let id = self.next_scope_id.fetch_add(1, Ordering::Relaxed);
-        self.active_contexts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push((id, context));
+        self.active_calls().push(ActiveCall {
+            id,
+            context,
+            activity: Arc::clone(activity),
+        });
         ActiveContextRegistration {
             state: Arc::clone(self),
             id,
@@ -460,26 +525,32 @@ impl ReentryState {
     }
 
     pub fn has_active_context(&self, context: ReentryContext) -> bool {
-        self.active_contexts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .iter()
-            .any(|(_, active)| {
-                active.admission_id == context.admission_id && active.chain_id == context.chain_id
-            })
+        self.active_calls().iter().any(|active| {
+            active.context.admission_id == context.admission_id
+                && active.context.chain_id == context.chain_id
+        })
     }
 
     fn remove_active_context(&self, id: u64) {
-        let mut contexts = self
-            .active_contexts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some(index) = contexts
-            .iter()
-            .rposition(|(context_id, _)| *context_id == id)
-        {
-            contexts.remove(index);
+        let mut calls = self.active_calls();
+        let index = calls.iter().rposition(|active| active.id == id);
+        if let Some(index) = index {
+            calls.remove(index);
         }
+    }
+
+    /// Notes that the Store has nothing left to run for now, so its guests all wait.
+    fn note_idle(&self) {
+        for active in self.active_calls().iter() {
+            active.activity.note_idle_store();
+        }
+    }
+
+    /// Whether a call of this Store does more than wait for something outside the server.
+    pub fn has_busy_call(&self) -> bool {
+        self.active_calls()
+            .iter()
+            .any(|active| active.activity.keeps_busy())
     }
 }
 
@@ -491,7 +562,17 @@ impl TaskGroupHook for GroupHook {
     }
 
     fn handle_enter(&mut self, id: TaskGroupId) -> wasmtime::Result<()> {
-        self.0.groups().entered = Some(id);
+        let activity = {
+            let mut groups = self.0.groups();
+            groups.entered = Some(id);
+            groups
+                .guests
+                .get(&id)
+                .and_then(|guest| guest.activity.upgrade())
+        };
+        if let Some(activity) = activity {
+            activity.note_running_guest();
+        }
         Ok(())
     }
 
@@ -506,7 +587,7 @@ impl TaskGroupHook for GroupHook {
     /// Wasmtime reuses the id afterwards, so its binding must not outlive the group.
     fn handle_finish(&mut self, id: TaskGroupId) -> wasmtime::Result<()> {
         let mut groups = self.0.groups();
-        groups.contexts.remove(&id);
+        groups.guests.remove(&id);
         if groups.entered == Some(id) {
             groups.entered = None;
         }
@@ -547,13 +628,43 @@ impl Drop for DriverReentryGuard<'_> {
     }
 }
 
-/// Polls a Store driver so that synchronous host imports it runs see its active chain.
+/// Passes wakes on to the task of a Store driver and remembers them.
+#[derive(Default)]
+struct DriverWaker {
+    task: AtomicWaker,
+    woken: AtomicBool,
+}
+
+impl Wake for DriverWaker {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.woken.store(true, Ordering::Release);
+        self.task.wake();
+    }
+}
+
+/// Polls a Store driver so that synchronous host imports it runs see its active chain, and
+/// notes when its guests only wait.
 pub async fn driver_scope<F: Future>(reentry: Arc<ReentryState>, future: F) -> F::Output {
     let mut future = pin!(future);
-    let mut slot = Some(reentry);
+    let mut slot = Some(Arc::clone(&reentry));
+    let driver = Arc::new(DriverWaker::default());
+    let waker = Waker::from(Arc::clone(&driver));
     poll_fn(|cx| {
-        let _driver = DriverReentryGuard::enter(&mut slot);
-        future.as_mut().poll(cx)
+        driver.task.register(cx.waker());
+        driver.woken.store(false, Ordering::Release);
+        let poll = {
+            let _driver = DriverReentryGuard::enter(&mut slot);
+            future.as_mut().poll(&mut Context::from_waker(&waker))
+        };
+        // A Store that was woken meanwhile has more to run. Wasmtime also yields in between.
+        if poll.is_pending() && !driver.woken.load(Ordering::Acquire) {
+            reentry.note_idle();
+        }
+        poll
     })
     .await
 }
@@ -563,15 +674,21 @@ pub async fn scope<T>(context: ReentryContext, future: impl Future<Output = T>) 
     let scoped = Scoped {
         context,
         import: false,
+        activity: None,
     };
     REENTRY_CONTEXT.scope(Some(scoped), future).await
 }
 
 /// Runs host work an import started, in the context [`ReentryContext::for_import`] gave it.
-pub async fn import_scope<T>(context: ReentryContext, future: impl Future<Output = T>) -> T {
+pub async fn import_scope<T>(
+    context: ReentryContext,
+    activity: Option<Arc<Activity>>,
+    future: impl Future<Output = T>,
+) -> T {
     let scoped = Scoped {
         context,
         import: true,
+        activity,
     };
     REENTRY_CONTEXT.scope(Some(scoped), future).await
 }
@@ -585,6 +702,7 @@ pub async fn submitter_scope<T>(
     let scoped = context.map(|context| Scoped {
         context,
         import: true,
+        activity: None,
     });
     REENTRY_CONTEXT.scope(scoped, future).await
 }
@@ -594,15 +712,21 @@ pub fn sync_scope<T>(context: ReentryContext, operation: impl FnOnce() -> T) -> 
     let scoped = Scoped {
         context,
         import: false,
+        activity: None,
     };
     REENTRY_CONTEXT.sync_scope(Some(scoped), operation)
 }
 
 /// Runs synchronous host work an import started, like [`import_scope`].
-pub fn import_sync_scope<T>(context: ReentryContext, operation: impl FnOnce() -> T) -> T {
+pub fn import_sync_scope<T>(
+    context: ReentryContext,
+    activity: Option<Arc<Activity>>,
+    operation: impl FnOnce() -> T,
+) -> T {
     let scoped = Scoped {
         context,
         import: true,
+        activity,
     };
     REENTRY_CONTEXT.sync_scope(Some(scoped), operation)
 }
