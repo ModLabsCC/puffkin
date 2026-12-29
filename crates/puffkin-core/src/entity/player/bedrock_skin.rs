@@ -674,7 +674,7 @@ mod tests {
         Ok(())
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[tokio::test]
     async fn only_the_latest_skin_of_a_quick_change_is_shown() -> TestResult {
         let folder = tempfile::tempdir()?;
         let server = server_with(&folder, Content::EMPTY, |config| {
@@ -684,6 +684,8 @@ mod tests {
         let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
         let (client, player) = join(&server, &world, "Wearer", Some(login_with_skin()?)).await?;
         let (viewer, _) = join(&server, &world, "Viewer", None).await?;
+        // A busy computer must not make the change slow.
+        tokio::time::pause();
         for id in ["first", "second"] {
             let mut skin = player.bedrock_skin.shown();
             skin.skin_id = id.into();
@@ -697,19 +699,17 @@ mod tests {
                     old_skin_name: String::new(),
                 },
             );
+            // Gives the server the chance to show the skin too early.
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        let deadline = tokio::time::Instant::now() + crate::test_support::HANG_TIMEOUT;
-        let skins = loop {
-            let skins = sent_skins(&viewer, &player).await?;
-            if !skins.is_empty() {
-                break skins;
-            }
-            assert!(tokio::time::Instant::now() < deadline);
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        };
+        // Long enough for another skin to follow after the cooldown.
+        tokio::time::sleep(Duration::from_mins(1)).await;
+        let skins = sent_skins(&viewer, &player).await?;
         assert_eq!(skins.len(), 1);
         assert_eq!(skins[0].skin_id, "second");
         assert!(skins[0].is_trusted);
+        // The shutdown has time limits for work on other threads.
+        tokio::time::resume();
         client.close().await;
         server.shutdown().await;
         Ok(())
