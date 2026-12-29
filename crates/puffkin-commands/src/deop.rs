@@ -26,44 +26,39 @@ impl CommandExecutor for DeopExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         let targets = GameProfileArgumentType::get(context, "targets")?;
         let server = context.source.server();
-        let mut config = server.data.operator_config.write().unwrap();
+        let mut removed = Vec::new();
 
-        let mut succeeded_deops: i32 = 0;
+        let mut config = server.data.operator_config.write().unwrap();
         for profile in &targets {
             if let Some(op_index) = config.ops.iter().position(|o| o.uuid == profile.id) {
                 config.ops.remove(op_index);
-                succeeded_deops += 1;
-
-                if let Some(player) = server.get_player_by_uuid(profile.id)
-                    && let Some(server_arc) = player.world().server.upgrade()
-                {
-                    let command_dispatcher = server_arc.command_dispatcher.load();
-                    player.set_permission_lvl(
-                        &server_arc,
-                        PermissionLvl::Zero,
-                        &command_dispatcher,
-                    );
-                }
-
-                let msg = TextComponent::translate_cross(
-                    puffkin_data::translation::java::COMMANDS_DEOP_SUCCESS,
-                    puffkin_data::translation::bedrock::COMMANDS_DEOP_SUCCESS,
-                    [TextComponent::text(profile.name.clone())],
-                );
-                context.source.send_feedback(msg, true);
+                removed.push(profile);
             }
         }
-
-        if succeeded_deops == 0 {
-            Err(ERROR_DEOP_FAILED.create_without_context())
-        } else {
-            config.save();
-            drop(config);
-
-            server.kick_non_whitelisted_players();
-
-            Ok(succeeded_deops)
+        if removed.is_empty() {
+            return Err(ERROR_DEOP_FAILED.create_without_context());
         }
+        config.save();
+        // The new commands ask plugins for permissions, and those may ask who is an operator
+        drop(config);
+
+        for profile in &removed {
+            if let Some(player) = server.get_player_by_uuid(profile.id) {
+                let command_dispatcher = server.command_dispatcher.load();
+                player.set_permission_lvl(server, PermissionLvl::Zero, &command_dispatcher);
+            }
+
+            let msg = TextComponent::translate_cross(
+                puffkin_data::translation::java::COMMANDS_DEOP_SUCCESS,
+                puffkin_data::translation::bedrock::COMMANDS_DEOP_SUCCESS,
+                [TextComponent::text(profile.name.clone())],
+            );
+            context.source.send_feedback(msg, true);
+        }
+
+        server.kick_non_whitelisted_players();
+
+        Ok(removed.len() as i32)
     }
 }
 
