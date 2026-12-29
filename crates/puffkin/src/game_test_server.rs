@@ -8,7 +8,7 @@ use std::{
 };
 
 use puffkin::GameTestOptions;
-use puffkin_config::{AdvancedConfiguration, BasicConfiguration};
+use puffkin_config::{AdvancedConfiguration, BasicConfiguration, redstone::RedstoneMode};
 use puffkin_core::{
     STOP_INTERRUPT,
     data::VanillaData,
@@ -106,11 +106,7 @@ impl TestGrid {
 }
 
 pub async fn run(options: GameTestOptions) -> Result<(), String> {
-    let mut advanced_config = AdvancedConfiguration::default();
-    advanced_config.networking.java.enabled = false;
-    advanced_config.networking.bedrock.enabled = false;
-    advanced_config.networking.management.enabled = false;
-    advanced_config.plugins.enabled = false;
+    let advanced_config = advanced_config(&options);
     puffkin_core::init_logger(&advanced_config);
 
     let pack_source = validate_pack_source(options.packs.as_deref(), &options.universe)?;
@@ -153,6 +149,20 @@ pub async fn run(options: GameTestOptions) -> Result<(), String> {
     result
 }
 
+/// The settings of the test server. It never reads `puffkin.toml`, so results don't depend on the
+/// folder it starts in.
+fn advanced_config(options: &GameTestOptions) -> AdvancedConfiguration {
+    let mut config = AdvancedConfiguration::default();
+    config.networking.java.enabled = false;
+    config.networking.bedrock.enabled = false;
+    config.networking.management.enabled = false;
+    config.plugins.enabled = false;
+    if options.optimized_redstone {
+        config.world.redstone.mode = RedstoneMode::Optimized;
+    }
+    config
+}
+
 async fn run_tests(server: &Arc<Server>, options: &GameTestOptions) -> Result<(), String> {
     let names: Vec<_> = server
         .datapack_manager
@@ -176,7 +186,12 @@ async fn run_tests(server: &Arc<Server>, options: &GameTestOptions) -> Result<()
         return Err("No GameTests matched the selection".to_string());
     }
 
-    info!(target: "puffkin::gametest", count = names.len(), "Starting GameTests");
+    info!(
+        target: "puffkin::gametest",
+        count = names.len(),
+        optimized_redstone = options.optimized_redstone,
+        "Starting GameTests"
+    );
     let mut outcomes = Vec::new();
     let verify = options.tests.is_some() && options.verify;
     let copies = if verify {
@@ -551,7 +566,27 @@ fn escape_xml(value: &str) -> String {
 mod tests {
     use std::fs;
 
-    use super::{UNIVERSE_MARKER, UNIVERSE_MARKER_CONTENTS, escape_xml, reset_universe};
+    use puffkin::{StartupCommand, parse_startup_command};
+
+    use super::{
+        RedstoneMode, UNIVERSE_MARKER, UNIVERSE_MARKER_CONTENTS, advanced_config, escape_xml,
+        reset_universe,
+    };
+
+    #[test]
+    fn optimized_redstone_argument_reaches_the_server() {
+        for (args, optimized) in [
+            (vec!["--tests"], false),
+            (vec!["--tests", "--optimized-redstone"], true),
+        ] {
+            let command = parse_startup_command(args.into_iter().map(str::to_owned), |_| {});
+            let Ok(StartupCommand::GameTestServer(options)) = command else {
+                panic!("not a GameTest run");
+            };
+            let mode = advanced_config(&options).world.redstone.mode;
+            assert_eq!(mode == RedstoneMode::Optimized, optimized);
+        }
+    }
 
     #[test]
     fn reset_universe_requires_marker_for_nonempty_directory() {
