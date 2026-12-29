@@ -3360,10 +3360,12 @@ impl puffkin::plugin::player::HostPlayerWithStore<PluginHostState> for HasSelf<P
             ))
         })?;
 
-        let command_str = command.strip_prefix('/').unwrap_or(&command);
-        let dispatcher = server.command_dispatcher.load();
-        let source = player.get_command_source(&server);
-        dispatcher.handle_command(&source, command_str);
+        run_blocking(accessor, move || {
+            let command = command.strip_prefix('/').unwrap_or(&command);
+            let dispatcher = server.command_dispatcher.load();
+            dispatcher.handle_command(&player.get_command_source(&server), command);
+        })
+        .await?;
         Ok(true)
     }
 
@@ -3380,25 +3382,26 @@ impl puffkin::plugin::player::HostPlayerWithStore<PluginHostState> for HasSelf<P
             ))
         })?;
 
-        if let Some(command) = message.strip_prefix('/') {
-            let dispatcher = server.command_dispatcher.load();
-            let source = player.get_command_source(&server);
-            dispatcher.handle_command(&source, command);
-        } else {
-            let config = &server.advanced_config;
-            let decorated = puffkin_util::text::TextComponent::chat_decorated(
-                &config.chat.format,
-                &player.gameprofile.name,
-                &message,
-            );
-            server.broadcast_message(
-                &decorated,
-                &puffkin_util::text::TextComponent::text(player.gameprofile.name.clone()),
-                0,
-                None,
-            );
-        }
-        Ok(())
+        run_blocking(accessor, move || {
+            if let Some(command) = message.strip_prefix('/') {
+                let dispatcher = server.command_dispatcher.load();
+                dispatcher.handle_command(&player.get_command_source(&server), command);
+            } else {
+                let config = &server.advanced_config;
+                let decorated = puffkin_util::text::TextComponent::chat_decorated(
+                    &config.chat.format,
+                    &player.gameprofile.name,
+                    &message,
+                );
+                server.broadcast_message(
+                    &decorated,
+                    &puffkin_util::text::TextComponent::text(player.gameprofile.name.clone()),
+                    0,
+                    None,
+                );
+            }
+        })
+        .await
     }
 
     async fn send_equipment_change(
