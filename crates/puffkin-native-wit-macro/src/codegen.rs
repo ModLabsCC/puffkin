@@ -713,11 +713,10 @@ impl Generator {
                     out,
                     "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::undocumented_unsafe_blocks, clippy::cast_ptr_alignment, clippy::ptr_as_ptr, dead_code, unused_variables, unused_mut)]\n\
                      unsafe extern \"C\" fn {cb_name}({}) {{\n\
-                     ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| {{\n\
-                     unsafe {{ {body} }}\n\
-                     }})).unwrap_or_else(|e| ::puffkin_native_wit::ffi_panic_guard(e))\n\
+                     {}\n\
                      }}",
-                    cabi_params.join(", ")
+                    cabi_params.join(", "),
+                    abort_on_panic(&format!("unsafe {{ {body} }}"), "")
                 );
             } else {
                 let _ = writeln!(
@@ -1069,12 +1068,16 @@ impl Generator {
                     out,
                     "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::undocumented_unsafe_blocks, clippy::cast_ptr_alignment, clippy::ptr_as_ptr, dead_code)]\n\
                      unsafe extern \"C\" fn {cb_name}<T: Send + 'static>({}){cabi_ret} where {bound} {{\n\
-                     ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| {{\n\
-                     let _concurrent_guard = ::puffkin_native_wit::enter_concurrent_import::<T>(::core::option::Option::Some({hint_expr}), \"{import_label}\");\n\
-                     unsafe {{ {cb_name}__body({body_args}) }}\n\
-                     }})).unwrap_or_else(|e| ::puffkin_native_wit::ffi_panic_guard(e))\n\
+                     {}\n\
                      }}",
-                    cabi_params.join(", ")
+                    cabi_params.join(", "),
+                    abort_on_panic(
+                        &format!(
+                            "let _concurrent_guard = ::puffkin_native_wit::enter_concurrent_import::<T>(::core::option::Option::Some({hint_expr}), \"{import_label}\");\n\
+                             unsafe {{ {cb_name}__body({body_args}) }}"
+                        ),
+                        &cabi_ret
+                    )
                 );
             } else {
                 let inner_params = if cabi_params.is_empty() {
@@ -1087,14 +1090,18 @@ impl Generator {
                 } else {
                     format!("__PLUGIN_ID, {}", args.join(", "))
                 };
+                let guarded = abort_on_panic(
+                    &format!(
+                        "let _concurrent_guard = ::puffkin_native_wit::enter_concurrent_import_for_plugin::<T>(__plugin_id, \"{import_label}\");\n\
+                         unsafe {{ {cb_name}__body({body_args}) }}"
+                    ),
+                    &cabi_ret,
+                );
                 let _ = writeln!(
                     out,
                     "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::undocumented_unsafe_blocks, dead_code)]\n\
                      fn {cb_name}__inner<T: Send + 'static>({inner_params}){cabi_ret} where {bound} {{\n\
-                     ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| {{\n\
-                     let _concurrent_guard = ::puffkin_native_wit::enter_concurrent_import_for_plugin::<T>(__plugin_id, \"{import_label}\");\n\
-                     unsafe {{ {cb_name}__body({body_args}) }}\n\
-                     }})).unwrap_or_else(|e| ::puffkin_native_wit::ffi_panic_guard(e))\n\
+                     {guarded}\n\
                      }}\n\
                      #[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::undocumented_unsafe_blocks, dead_code)]\n\
                      unsafe extern \"C\" fn {cb_name}<T: Send + 'static, const __PLUGIN_ID: u8>({}){cabi_ret} where {bound} {{\n\
@@ -1113,10 +1120,12 @@ impl Generator {
                 out,
                 "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::undocumented_unsafe_blocks, dead_code, unused_variables)]\n\
                  unsafe extern \"C\" fn {cb_name}<T: Send + 'static>(rep: i32) where {bound} {{\n\
-                 ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| {{\n\
-                 {borrow_check}{concurrent_guard}{helper_name}::<T>(rep as u32);\n\
-                 }})).unwrap_or_else(|e| ::puffkin_native_wit::ffi_panic_guard(e));\n\
-                 }}"
+                 {}\n\
+                 }}",
+                abort_on_panic(
+                    &format!("{borrow_check}{concurrent_guard}{helper_name}::<T>(rep as u32);"),
+                    ""
+                )
             );
         }
     }
@@ -2367,6 +2376,24 @@ fn convert_body(
         },
         _ => expr.to_string(),
     }
+}
+
+/// Writes a call of `puffkin_native_wit::abort_on_panic` around the body of an import. `cabi_ret` is
+/// the end of its signature, like ` -> i32`, or empty.
+fn abort_on_panic(body: &str, cabi_ret: &str) -> String {
+    if cabi_ret.is_empty() {
+        return format!("::puffkin_native_wit::abort_on_panic(&mut || {{\n{body}\n}});");
+    }
+    format!(
+        "let mut __ret = ::core::option::Option::None;\n\
+         ::puffkin_native_wit::abort_on_panic(&mut || {{\n\
+         __ret = ::core::option::Option::Some({{\n{body}\n}});\n\
+         }});\n\
+         match __ret {{\n\
+         ::core::option::Option::Some(__ret) => __ret,\n\
+         ::core::option::Option::None => ::std::process::abort(),\n\
+         }}"
+    )
 }
 
 fn native_helper_signature(resolve: &Resolve, f: &ImportFn) -> (String, String) {

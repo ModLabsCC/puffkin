@@ -53,12 +53,11 @@ pub type SetImportResolverFn = unsafe extern "C" fn(resolver: ImportResolverFn, 
 /// Guest entry point emitted by `wit-bindgen` returning `wit_component::metadata::encode` bytes.
 pub type WorldMetadataFn = unsafe extern "C" fn(len: *mut usize) -> *const u8;
 
-#[doc(hidden)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "invoked directly with the boxed panic payload returned by std::panic::catch_unwind"
 )]
-pub fn ffi_panic_guard(payload: Box<dyn Any + Send>) -> ! {
+fn ffi_panic_guard(payload: Box<dyn Any + Send>) -> ! {
     let msg = payload
         .downcast_ref::<&str>()
         .map(|s| (*s).to_string())
@@ -66,6 +65,16 @@ pub fn ffi_panic_guard(payload: Box<dyn Any + Send>) -> ! {
         .unwrap_or_else(|| "<non-string panic payload>".to_string());
     tracing::error!(panic = %msg, "fatal: native WIT plugin host call panicked");
     std::process::abort()
+}
+
+/// Runs an import and ends the server if it panics, because a panic must not reach the plugin.
+///
+/// Takes a trait object, so that the code for this is compiled once and not for every import.
+#[doc(hidden)]
+pub fn abort_on_panic(import: &mut dyn FnMut()) {
+    if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(import)) {
+        ffi_panic_guard(payload);
+    }
 }
 
 static LOADED_LIBRARIES: OnceLock<Mutex<HashMap<usize, Weak<libloading::Library>>>> =
