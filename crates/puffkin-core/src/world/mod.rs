@@ -5499,7 +5499,7 @@ impl World {
             };
             // Send the login packet for our new player
             client
-                .send_packet(&CLogin::new(
+                .send_login(&CLogin::new(
                     entity_id,
                     base_config.hardcore,
                     &dimensions,

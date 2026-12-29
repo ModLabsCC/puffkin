@@ -269,6 +269,10 @@ async fn play_java_connection(
 ) {
     let mut java_client = JavaClient::from_pending(pending, profile.clone(), config.clone());
     java_client.start_outgoing_packet_task();
+    // A resumed client is in its world already.
+    if !java_client.is_resumed() {
+        java_client.hold_until_login();
+    }
 
     let joined = server.add_player(
         Arc::new(ClientPlatform::Java(java_client)),
