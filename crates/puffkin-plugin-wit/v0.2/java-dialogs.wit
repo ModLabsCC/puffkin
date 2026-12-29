@@ -14,9 +14,9 @@ interface java-dialogs {
         confirmation,
         /// A scrollable list of custom buttons.
         multi-action,
-        /// A list of buttons that open other registered dialogs.
+        /// The same as multi-action.
         dialog-list,
-        /// A dedicated menu for displaying server-related links.
+        /// The links of the server.
         server-links,
     }
 
@@ -24,7 +24,7 @@ interface java-dialogs {
     variant dialog-body {
         /// A simple text message.
         plain-message(text-component),
-        /// A visual item display.
+        /// A visual item display. Not shown yet.
         item(item-stack),
     }
 
@@ -49,6 +49,7 @@ interface java-dialogs {
     /// A text field input control.
     record dialog-input-text {
         label: text-component,
+        /// Not shown, because the client has no such thing.
         placeholder: text-component,
         default-value: string,
     }
@@ -70,7 +71,8 @@ interface java-dialogs {
         initial-index: u32,
     }
 
-    /// Defines what happens after a dialog is closed.
+    /// Defines what happens after a dialog is closed. The client always goes back to the screen
+    /// that was open before.
     enum after-action {
         /// Returns the player to the previous screen (e.g., keeping an inventory open).
         peek,
@@ -95,8 +97,13 @@ interface java-dialogs {
     }
 
     /// Represents a custom server-side action.
+    ///
+    /// The payload of the event is NBT, which read-nbt reads. For a dialog without inputs it is
+    /// the byte array given here. With inputs it is a compound: the byte array is in `payload`,
+    /// and each input is in the number that it has in the list, starting at `0`. Text is a string,
+    /// a checkbox a byte, a number a float and a choice a string with the number of the option.
     record custom-click-action {
-        /// A unique identifier for the action (sent back to the server).
+        /// A unique identifier for the action (sent back to the server), such as `shop:buy`.
         id: string,
         /// Optional binary data to send with the action.
         payload: option<list<u8>>,
@@ -144,7 +151,7 @@ interface java-dialogs {
         inputs: list<dialog-input>,
         /// A list of clickable buttons (for multi-action and other types).
         buttons: list<action-button>,
-        /// A list of links (primarily for server-links type).
+        /// Not shown yet. The server-links type has the links of the server.
         links: list<link>,
         /// What to do after the dialog is closed.
         after-action: option<after-action>,

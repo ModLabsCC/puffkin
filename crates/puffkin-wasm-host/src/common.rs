@@ -4,10 +4,18 @@ pub use puffkin::plugin::common::{
     NbtEntry as WitNbtEntry, NbtTag as WitNbtTag, NbtTree as WitNbtTree,
 };
 use puffkin_nbt::compound::NbtCompound;
+use puffkin_nbt::deserializer::NbtReadHelperJava;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::identifier::Identifier;
+use std::io::Cursor;
 
-impl puffkin::plugin::common::Host for PluginHostState {}
+impl puffkin::plugin::common::Host for PluginHostState {
+    fn read_nbt(&mut self, data: Vec<u8>) -> wasmtime::Result<Result<WitNbtTree, String>> {
+        let mut reader = NbtReadHelperJava::new(Cursor::new(&data[..]));
+        let tag = NbtTag::deserialize(&mut reader);
+        Ok(tag.map(to_wit_nbt_tree).map_err(|error| error.to_string()))
+    }
+}
 
 /// Whether clients can read `id` and it belongs to a plugin. `kind` is what it names.
 pub(crate) fn check_plugin_id(kind: &str, id: &str) -> Result<(), String> {
@@ -139,6 +147,22 @@ pub fn from_wit_nbt_tree(tree: &WitNbtTree) -> Result<NbtTag, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugins_read_the_answer_of_a_dialog() {
+        // The way a client sends the text "Hi" in the input "0"
+        let answer = b"\x0a\x08\x00\x010\x00\x02Hi\x00";
+        let mut state = PluginHostState::new();
+        let mut read = |data: &[u8]| {
+            let tree = puffkin::plugin::common::Host::read_nbt(&mut state, data.to_vec());
+            from_wit_nbt_tree(&tree.unwrap()?)
+        };
+        let mut expected = NbtCompound::new();
+        expected.put_string("0", "Hi".into());
+        assert_eq!(read(answer), Ok(NbtTag::Compound(expected)));
+        assert!(read(&answer[..7]).is_err());
+        assert!(read(b"").is_err());
+    }
 
     #[test]
     fn from_wit_nbt_tree_rejects_cycles() {
