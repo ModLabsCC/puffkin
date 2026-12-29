@@ -94,6 +94,20 @@ impl MobCounts {
     }
 }
 
+/// Mob categories, one bit for each ID.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct CategorySet(u8);
+
+impl CategorySet {
+    const fn contains(self, category: &MobCategory) -> bool {
+        self.0 & (1 << category.id) != 0
+    }
+
+    const fn insert(&mut self, category: &MobCategory) {
+        self.0 |= 1 << category.id;
+    }
+}
+
 /// Players further away from a chunk's center don't keep mobs spawning in it.
 const MAX_SPAWN_DISTANCE: f64 = 128.0;
 const MAX_SPAWN_DISTANCE_SQ: f64 = MAX_SPAWN_DISTANCE * MAX_SPAWN_DISTANCE;
@@ -279,6 +293,82 @@ impl LocalMobCapCalculator {
     fn can_spawn(&self, category: &'static MobCategory, chunk_pos: Vector2<i32>) -> bool {
         self.players_near(chunk_pos)
             .any(|player| self.mob_counts[player].can_spawn(category))
+    }
+
+    /// Those of `categories` that can spawn in a chunk, or `None` without a player near it.
+    fn spawnable(
+        &self,
+        categories: &[&'static MobCategory],
+        chunk_pos: Vector2<i32>,
+    ) -> Option<CategorySet> {
+        let mut players = self.players_near(chunk_pos).peekable();
+        players.peek()?;
+        let mut spawnable = CategorySet::default();
+        let mut left = categories.len();
+        for player in players {
+            for category in categories {
+                if !spawnable.contains(category) && self.mob_counts[player].can_spawn(category) {
+                    spawnable.insert(category);
+                    left -= 1;
+                }
+            }
+            if left == 0 {
+                break;
+            }
+        }
+        Some(spawnable)
+    }
+
+    /// All chunks that can be near a player, sorted.
+    #[must_use]
+    pub fn chunks_around_players(&self) -> Vec<Vector2<i32>> {
+        ChunkRows::around(self.chunks.iter().copied(), SPAWN_DISTANCE_CHUNK).chunks()
+    }
+}
+
+/// Chunks as one bit each, for 64 of them along z.
+#[derive(Default)]
+pub struct ChunkRows(FxHashMap<Vector2<i32>, u64>);
+
+impl ChunkRows {
+    const BITS: i32 = u64::BITS as i32;
+
+    /// The squares that reach `radius` chunks from each of `centers`.
+    #[must_use]
+    pub fn around(centers: impl Iterator<Item = Vector2<i32>>, radius: u8) -> Self {
+        let radius = i32::from(radius);
+        let mut rows = Self::default();
+        for center in centers {
+            let (first, last) = (center.y - radius, center.y + radius);
+            for row in first.div_euclid(Self::BITS)..=last.div_euclid(Self::BITS) {
+                let start = row * Self::BITS;
+                let from_first = u64::MAX << (first - start).max(0);
+                let to_last = u64::MAX >> (Self::BITS - 1 - (last - start).min(Self::BITS - 1));
+                for x in center.x - radius..=center.x + radius {
+                    *rows.0.entry(Vector2::new(x, row)).or_default() |= from_first & to_last;
+                }
+            }
+        }
+        rows
+    }
+
+    #[must_use]
+    pub fn count(&self) -> usize {
+        self.0.values().map(|row| row.count_ones() as usize).sum()
+    }
+
+    fn chunks(self) -> Vec<Vector2<i32>> {
+        let mut chunks = Vec::with_capacity(self.count());
+        let mut rows: Vec<_> = self.0.into_iter().collect();
+        rows.sort_unstable_by_key(|(pos, _)| (pos.x, pos.y));
+        for (pos, mut row) in rows {
+            while row != 0 {
+                let z = pos.y * Self::BITS + row.trailing_zeros() as i32;
+                chunks.push(Vector2::new(pos.x, z));
+                row &= row - 1;
+            }
+        }
+        chunks
     }
 }
 
@@ -625,6 +715,49 @@ impl<'a> NaturalSpawner<'a> {
         for category in self.categories {
             if self.can_spawn_in(category, chunk_pos)
                 && let Some(mut attempt) = SpawnAttempt::start(self, category, chunk_pos, chunk)
+            {
+                attempt.run(self);
+            }
+        }
+    }
+
+    /// Starts to spawn mobs like [`Self::spawn_for_chunk`], but stops each attempt at the first
+    /// place where a mob fits. Returns `None` if the chunk doesn't tick or has no player near it.
+    ///
+    /// It changes nothing that another chunk could notice, so all chunks can do this at once.
+    /// Mobs that others add in the meantime can only take away places and never make new ones.
+    /// So an attempt that ends here would have ended without a mob in any order.
+    pub fn find_spawns(&self, chunk_pos: Vector2<i32>) -> Option<(Arc<ChunkData>, FoundSpawns)> {
+        let spawnable = self
+            .state
+            .local_mob_cap_calculator
+            .spawnable(self.categories, chunk_pos)?;
+        if !ticks_blocks(self.active_chunks, chunk_pos) {
+            return None;
+        }
+        let chunk = self.world.level.read_chunk_sync(&chunk_pos, Arc::clone)?;
+        let mut found = FoundSpawns::default();
+        if self.border.contains_chunk(chunk_pos.x, chunk_pos.y) {
+            for category in self.categories {
+                if spawnable.contains(category)
+                    && let Some(mut attempt) =
+                        SpawnAttempt::start(self, category, chunk_pos, &chunk)
+                    && let Some(place) = attempt.next_place(self)
+                {
+                    found.0.push((attempt, place));
+                }
+            }
+        }
+        Some((chunk, found))
+    }
+
+    /// Goes on where [`Self::find_spawns`] stopped. One chunk after another has to do this.
+    pub fn spawn_found(&self, found: FoundSpawns) {
+        for (mut attempt, place) in found.0 {
+            // Mobs of the chunks before this one can have filled the cap or the place.
+            if self.can_spawn_in(attempt.category, attempt.chunk_pos)
+                && (!self.has_room_for(place.entity_type, &place.pos)
+                    || attempt.spawn(self, &place))
             {
                 attempt.run(self);
             }
@@ -978,6 +1111,17 @@ pub fn adjust_spawn_position(
         }
     }
     pos
+}
+
+/// Attempts that found a place for a mob.
+#[derive(Default)]
+pub struct FoundSpawns(Vec<(SpawnAttempt, SpawnPlace)>);
+
+impl FoundSpawns {
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
 /// Vanilla `NaturalSpawner.spawnCategoryForPosition`: up to three groups around one position.
@@ -1557,6 +1701,10 @@ mod tests {
                     positions.iter().filter(is_near).count()
                 );
             }
+
+            let mut around = players.chunks_around_players_in_order();
+            around.sort_unstable_by_key(|pos| (pos.x, pos.y));
+            assert_eq!(players.chunks_around_players(), around);
         }
     }
 
