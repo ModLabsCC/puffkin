@@ -430,6 +430,9 @@ impl Context {
     ///
     /// The handle yields `None` if the plugin was unloaded first. Tasks are stopped after
     /// `on_unload`, the next time they wait. Await the ones that must finish in there.
+    ///
+    /// What a task starts with `tokio::spawn` is not stopped. It goes on after the plugin was
+    /// unloaded, so start it with `spawn_task` as well.
     pub fn spawn_task<F>(&self, task: F) -> JoinHandle<Option<F::Output>>
     where
         F: Future + Send + 'static,
