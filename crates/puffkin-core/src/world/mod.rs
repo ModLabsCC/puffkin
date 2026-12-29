@@ -3,9 +3,9 @@ use crate::block::common::command_block;
 use crate::block::common::creaking_heart;
 use crate::block::common::infested;
 use crate::block::entities::beacon::BeaconBlockEntity;
-use crate::block::entities::bed::{build_bed_actor, chunk_bed_actors};
 use crate::block::entities::command_block::CommandBlockEntity;
 pub use crate::block::entities::piston::PistonBlockEntity;
+use crate::block::entities::state_actor::{build_state_actor, chunk_state_actors};
 use crate::block::entities::{BlockEntity, BlockEntityChanges, block_entity_from_nbt};
 use crate::content::MobConstructor;
 use crate::entity::decoration::display::DisplayEntity;
@@ -3527,7 +3527,7 @@ impl World {
 
             // Vanilla `broadcastBlockEntityIfNeeded`: only states with a block entity.
             for (block_pos, block_state_id) in updates {
-                if has_bedrock && let Some(data) = build_bed_actor(*block_pos, *block_state_id) {
+                if has_bedrock && let Some(data) = build_state_actor(*block_pos, *block_state_id) {
                     self.broadcast_to_chunk_bedrock(
                         chunk_pos,
                         &CBlockActorData::new(*block_pos, data),
@@ -9940,7 +9940,7 @@ impl World {
                 bedrock_chest_block_actor(state_id, *position)
                     .or_else(|| block_entity_from_nbt(nbt)?.bedrock_block_actor_data(state_id))
             }))
-            .chain(chunk_bed_actors(chunk))
+            .chain(chunk_state_actors(chunk))
             .collect()
     }
 
