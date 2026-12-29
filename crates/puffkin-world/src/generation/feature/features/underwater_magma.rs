@@ -5,6 +5,7 @@ use puffkin_util::{
     random::{RandomGenerator, RandomImpl},
 };
 
+#[derive(Debug)]
 pub struct UnderwaterMagmaFeature {
     /// vertical search limit from origin for a water column floor
     pub floor_search_range: i32,
@@ -62,7 +63,7 @@ impl UnderwaterMagmaFeature {
     pub fn generate<T: GenerationCache>(
         &self,
         chunk: &mut T,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature_name: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,

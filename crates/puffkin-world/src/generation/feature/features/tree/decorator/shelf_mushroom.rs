@@ -12,6 +12,7 @@ const MAX_HEIGHT_OFFSET: i32 = 4;
 const PER_SIDE_PLACEMENT_CHANCE: f32 = 0.25;
 const MAX_AGE_EXCLUSIVE: i32 = 2;
 
+#[derive(Debug)]
 pub struct ShelfMushroomTreeDecorator {
     pub probability: f32,
 }

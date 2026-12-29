@@ -279,10 +279,10 @@ impl<'a> EnvironmentAttributes<'a> {
         if !SpawnCosts::applies_to(entity_type) {
             return None;
         }
-        self.world
-            .get_biome(pos)
-            .spawn_costs
-            .get(entity_type.resource_name)
+        let costs = self.world.get_biome(pos).spawn_costs;
+        costs
+            .iter()
+            .find_map(|(name, costs)| (*name == entity_type.resource_name).then_some(costs))
     }
 
     /// Evaluates a `BedRule` environment attribute at a position.

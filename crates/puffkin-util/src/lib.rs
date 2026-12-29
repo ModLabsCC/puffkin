@@ -232,7 +232,7 @@ impl<T> Index<usize> for MutableSplitSlice<'_, T> {
 }
 
 /// Codec for deserializing parameters of a double Perlin noise sampler.
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, Clone, Debug)]
 pub struct DoublePerlinNoiseParametersCodec {
     /// The first octave index (can be negative for lower frequencies).
     #[serde(rename = "firstOctave")]

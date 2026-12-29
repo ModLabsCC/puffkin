@@ -244,10 +244,9 @@ fn in_chunk(x: i32) -> bool {
     (0..16).contains(&x)
 }
 
-/// Whether `id` belongs to a vanilla biome or one registered at runtime.
+/// Whether `id` belongs to a biome of vanilla, a data pack or a plugin.
 fn is_known_biome_id(id: u8) -> bool {
     puffkin_data::biome::Biome::from_id(id).is_some()
-        || puffkin_world::biome::custom::name(id).is_some()
 }
 
 fn known_biome_id(id: u32) -> Option<u8> {
@@ -2036,14 +2035,7 @@ impl CustomChunkGenerator for SyncWasmWorldgen {
             })
             .ok_or(StructureQueryFailed)?
             .and_then(|id| u8::try_from(id).ok())
-            .and_then(|id| {
-                puffkin_data::biome::Biome::from_id(id).or_else(|| {
-                    // No vanilla structure lists a plugin biome or the void, so this keeps them
-                    // out instead of checking the vanilla biome there.
-                    puffkin_world::biome::custom::name(id)
-                        .map(|_| &puffkin_data::biome::Biome::THE_VOID)
-                })
-            }))
+            .and_then(puffkin_data::biome::Biome::from_id))
     }
 
     fn step_to_biomes(&self, chunk: &mut ProtoChunk) {

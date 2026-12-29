@@ -8,6 +8,7 @@ use crate::world::WorldPortalExt;
 
 use super::ore::{OreFeature, OreTarget};
 
+#[derive(Debug)]
 pub struct ScatteredOreFeature {
     pub size: i32,
     pub discard_chance_on_air_exposure: f32,
@@ -20,7 +21,7 @@ impl ScatteredOreFeature {
         &self,
         chunk: &mut T,
         _block_registry: &dyn WorldPortalExt,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,

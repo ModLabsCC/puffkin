@@ -1,0 +1,20 @@
+{
+  "attributes": {
+    "minecraft:audio/background_music": {
+      "default": {
+        "sound": { "sound_id": "puffkin_test:music.quarry" },
+        "min_delay": 12000,
+        "max_delay": 24000
+      }
+    },
+    "minecraft:visual/sky_color": "#c89664"
+  },
+  "carvers": [],
+  "downfall": 0.0,
+  "effects": {
+    "water_color": "#3f76e4"
+  },
+  "features": [["puffkin_test:ruby_block"]],
+  "has_precipitation": false,
+  "temperature": 1.5
+}

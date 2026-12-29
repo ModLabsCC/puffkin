@@ -22,6 +22,7 @@ const FALLEN_LOG_MAX_GROUND_GAP: i32 = 2;
 const FALLEN_LOG_MAX_SPACE_FROM_STUMP: i32 = 2;
 const STUMP_HEIGHT_PLUS_EMPTY_SPACE: i32 = 2;
 
+#[derive(Debug)]
 pub struct FallenTreeFeature {
     pub trunk_provider: BlockStateProvider,
     pub log_length: IntProvider,

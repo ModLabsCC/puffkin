@@ -19,6 +19,7 @@ pub mod foliage;
 pub mod root;
 pub mod trunk;
 
+#[derive(Debug)]
 pub struct TreeFeature {
     pub trunk_provider: BlockStateProvider,
     pub trunk_placer: TrunkPlacer,

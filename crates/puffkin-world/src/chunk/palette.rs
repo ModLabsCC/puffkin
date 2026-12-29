@@ -2,6 +2,7 @@ use std::{borrow::Cow, collections::HashMap, hash::Hash};
 
 use puffkin_data::{
     BlockState, BlockStateId,
+    biome::Biome,
     block_properties::{has_random_ticks, is_air, is_liquid},
     fluid::Fluid,
 };
@@ -722,7 +723,7 @@ impl BiomePalette {
             Self::Small(_) | Self::Heterogeneous(_) => {
                 let raw_bits_per_entry = self.bits_per_entry();
                 if raw_bits_per_entry > BIOME_NETWORK_MAX_MAP_BITS {
-                    let bits_per_entry = crate::biome::custom::direct_bits();
+                    let bits_per_entry = direct_biome_bits();
                     let values_per_i64 = 64 / bits_per_entry;
                     let mut packed_data =
                         Vec::with_capacity(Self::VOLUME.div_ceil(values_per_i64 as usize));
@@ -768,8 +769,7 @@ impl BiomePalette {
             Self::Homogeneous(registry_id) => BeNetworkSerialization {
                 bits_per_entry: 0,
                 palette: NetworkPalette::Single(
-                    puffkin_data::biome::Biome::from_id(*registry_id)
-                        .map_or(1, |b| b.be_network_id),
+                    Biome::from_id(*registry_id).map_or(1, |b| b.be_network_id),
                 ),
                 packed_data: Box::new([]),
             },
@@ -821,10 +821,7 @@ impl BiomePalette {
                     palette: NetworkPalette::Indirect(
                         palette
                             .iter()
-                            .map(|&id| {
-                                puffkin_data::biome::Biome::from_id(id)
-                                    .map_or(1, |b| b.be_network_id)
-                            })
+                            .map(|&id| Biome::from_id(id).map_or(1, |b| b.be_network_id))
                             .collect::<Vec<_>>()
                             .into_boxed_slice(),
                     ),
@@ -1621,6 +1618,16 @@ const BIOME_NETWORK_MIN_MAP_BITS: u8 = 1;
 const BIOME_NETWORK_MAX_MAP_BITS: u8 = 3;
 pub(crate) const VANILLA_BIOME_BITS: u8 = 7;
 
+/// The bits of a biome id in packets, which clients get from the size of the registry.
+fn direct_biome_bits() -> u8 {
+    let needs_all_bits = Biome::added().any(|biome| biome.id >= 1 << VANILLA_BIOME_BITS);
+    if needs_all_bits {
+        u8::BITS as u8
+    } else {
+        VANILLA_BIOME_BITS
+    }
+}
+
 pub type SectionBiomePalette = PalettedContainer<u8, 16>;
 
 impl SectionBiomePalette {
@@ -1849,7 +1856,7 @@ mod tests {
 
     #[test]
     fn direct_biome_palette_keeps_the_high_bit() {
-        crate::biome::custom::register(240, "puffkin_test:direct_palette");
+        crate::biome::add_biome(240, "puffkin_test:direct_palette");
         let palette = BiomePalette::from_fn(|x, y, z| if x == 0 { 240 } else { (y * 4 + z) as u8 });
         let network = palette.convert_network();
         assert_eq!(network.bits_per_entry, 8);

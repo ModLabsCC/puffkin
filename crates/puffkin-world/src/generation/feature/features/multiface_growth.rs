@@ -1,5 +1,6 @@
 use puffkin_data::{
     Block, BlockDirection, BlockId, BlockState, block_properties::GlowLichenLikeProperties,
+    loaded_tags::HolderSet,
 };
 use puffkin_util::{
     math::position::BlockPos,
@@ -9,6 +10,7 @@ use puffkin_util::{
 use super::sculk::{SculkLevel, vein::VeinRules};
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct MultifaceGrowthFeature {
     pub place_block: puffkin_data::BlockId,
     pub search_range: i32,
@@ -16,7 +18,7 @@ pub struct MultifaceGrowthFeature {
     pub can_place_on_ceiling: bool,
     pub can_place_on_wall: bool,
     pub chance_of_spreading: f32,
-    pub can_be_placed_on: Vec<puffkin_data::BlockId>,
+    pub can_be_placed_on: HolderSet,
 }
 
 impl MultifaceGrowthFeature {
@@ -24,7 +26,7 @@ impl MultifaceGrowthFeature {
     pub fn generate<T: GenerationCache>(
         &self,
         chunk: &mut T,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,
@@ -69,7 +71,7 @@ impl MultifaceGrowthFeature {
             let neighbor_id =
                 GenerationCache::get_block_state(chunk, &neighbor_pos.0).to_block_id();
 
-            if self.can_be_placed_on.contains(&neighbor_id) {
+            if self.can_be_placed_on.contains(neighbor_id.as_u16()) {
                 if !self.is_valid_state_for_placement(chunk, pos, direction) {
                     return false;
                 }

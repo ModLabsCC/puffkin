@@ -479,7 +479,7 @@ pub fn build() -> TokenStream {
                 let cost_token = cost.to_tokens();
                 let entity_type = name.strip_prefix("minecraft:").unwrap();
                 quote! {
-                    #entity_type => #cost_token
+                    (#entity_type, #cost_token)
                 }
             })
             .collect();
@@ -506,9 +506,7 @@ pub fn build() -> TokenStream {
                 carvers: &[#(#carvers),*],
                 creature_spawn_probability: #creature_spawn_probability,
                 spawners: #spawners,
-                spawn_costs: phf::phf_map! {
-                    #(#spawn_costs),*
-                },
+                spawn_costs: &[#(#spawn_costs),*],
             };
         }]);
 
@@ -539,7 +537,8 @@ pub fn build() -> TokenStream {
             pub features: &'static [&'static [crate::placed_feature::PlacedFeature]],
             pub creature_spawn_probability: f32,
             pub spawners: SpawnGroups,
-            pub spawn_costs: phf::Map<&'static str, SpawnCosts>,
+            /// By the names of the entity types, without `minecraft:`.
+            pub spawn_costs: &'static [(&'static str, SpawnCosts)],
         }
 
         impl PartialEq<u8> for Biome {
@@ -610,7 +609,7 @@ pub fn build() -> TokenStream {
                     }
 
                     fn visit_str<E: de::Error>(self, value: &str) -> Result<Self::Value, E> {
-                        let biome = Biome::from_name(value.strip_prefix("minecraft:").unwrap_or(value));
+                        let biome = Biome::from_name(value);
                         biome.ok_or_else(|| E::unknown_variant(value, &["unknown biome"]))
                     }
                 }
@@ -620,7 +619,8 @@ pub fn build() -> TokenStream {
         }
 
         impl SpawnCosts {
-            pub fn applies_to(entity_type: &EntityType) -> bool {
+            /// Whether a vanilla biome has costs for this mob.
+            pub(crate) fn in_built_in_biomes(entity_type: &EntityType) -> bool {
                 matches!(entity_type.resource_name, #(#charged_entities)|*)
             }
         }
@@ -628,16 +628,21 @@ pub fn build() -> TokenStream {
         impl Biome {
             #variants
 
-            pub const ALL: &'static [&'static Self] = &[#all_variants];
+            /// The vanilla biomes. [`Self::all`] has those in use.
+            pub const BUILT_IN: &'static [&'static Self] = &[#all_variants];
 
-            pub fn from_name(name: &str) -> Option<&'static Self> {
+            /// The vanilla biome with this name, which has no namespace.
+            #[must_use]
+            pub fn built_in_from_name(name: &str) -> Option<&'static Self> {
                 match name {
                     #name_to_type
                     _ => None
                 }
             }
 
-            pub const fn from_id(id: u8) -> Option<&'static Self> {
+            /// The vanilla biome with this id.
+            #[must_use]
+            pub const fn built_in(id: u8) -> Option<&'static Self> {
                 match id {
                     #id_to_type
                     _ => None

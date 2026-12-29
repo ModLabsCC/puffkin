@@ -1,6 +1,7 @@
 use puffkin_data::BlockStateId;
 use puffkin_util::random::{RandomGenerator, RandomImpl};
 
+#[derive(Debug)]
 pub struct RandomBlockStateMatchRuleTest {
     pub block_state: BlockStateId,
     pub probability: f32,

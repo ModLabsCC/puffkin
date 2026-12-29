@@ -47,7 +47,7 @@ impl ClientPacket for CRespawn {
         let v1_20_2 = *version >= JavaMinecraftVersion::V_1_20_2;
 
         if !v1_16 {
-            let legacy_dim_id: i32 = match self.player_spawn_info.dimension.minecraft_name {
+            let legacy_dim_id: i32 = match self.player_spawn_info.dimension.type_name {
                 "minecraft:the_nether" => -1,
                 "minecraft:the_end" => 1,
                 _ => 0,
@@ -75,11 +75,11 @@ impl ClientPacket for CRespawn {
             if v1_16_2 && *version < JavaMinecraftVersion::V_1_19 {
                 let dim_type_compound = crate::java::client::play::login::get_dimension_type_nbt(
                     *version,
-                    self.player_spawn_info.dimension.minecraft_name,
+                    self.player_spawn_info.dimension.type_name,
                 );
                 puffkin_nbt::Nbt::from(dim_type_compound).write_to_writer(&mut write)?;
             } else {
-                write.write_string(self.player_spawn_info.dimension.minecraft_name)?;
+                write.write_string(self.player_spawn_info.dimension.type_name)?;
             }
             write.write_string(self.player_spawn_info.world_name())?;
             write.write_i64_be(self.player_spawn_info.hashed_seed)?;

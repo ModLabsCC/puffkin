@@ -6,6 +6,7 @@ use puffkin_util::{
 
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct TwistingVinesFeature {
     pub spread_width: i32,
     pub spread_height: i32,
@@ -16,7 +17,7 @@ impl TwistingVinesFeature {
     pub fn generate<T: GenerationCache>(
         &self,
         chunk: &mut T,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature_name: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,

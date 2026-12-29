@@ -2,6 +2,7 @@
 
 use crate::legacy::packets::player_spawn_data::write_game_modes;
 use crate::legacy::{LegacyRegistryNbt, LegacyWriteExt, LegacyWriteWith};
+use crate::translate::dimension_type;
 use puffkin_protocol::java::client::play::CLogin;
 use puffkin_protocol::{
     VarInt,
@@ -52,22 +53,18 @@ impl LegacyWriteWith<LegacyRegistryNbt<'_>> for CLogin<'_> {
             }
             write.write_list(self.dimension_names, |write, dim| write.write_string(dim))?;
             if !v1_20_2 {
-                let dimension = self.spawn_data.dimension.minecraft_name;
-                write.write_all(registry.login_codec.unwrap_or_default())?;
+                write.write_all(registry.login_codec.as_deref().unwrap_or_default())?;
                 // 1.16.2 - 1.18.2 send the dimension type itself, the others its name
-                if let Some(dimension_type) = registry.dimension_type {
+                if let Some(dimension_type) = &registry.dimension_type {
                     write.write_all(dimension_type)?;
                 } else {
-                    write.write_string(dimension)?;
+                    write
+                        .write_string(dimension_type::name(&self.spawn_data.dimension, *version))?;
                 }
                 write.write_string(self.spawn_data.world_name())?;
             }
         } else {
-            let legacy_dim_id: i32 = match self.spawn_data.dimension.minecraft_name {
-                "minecraft:the_nether" => -1,
-                "minecraft:the_end" => 1,
-                _ => 0,
-            };
+            let legacy_dim_id = dimension_type::legacy_id(&self.spawn_data.dimension);
             if *version >= JavaMinecraftVersion::V_1_9_1 {
                 write.write_i32_be(legacy_dim_id)?;
             } else {
@@ -100,9 +97,9 @@ impl LegacyWriteWith<LegacyRegistryNbt<'_>> for CLogin<'_> {
             if v1_20_2 {
                 write.write_bool(self.limited_crafting)?;
                 if v1_20_5 {
-                    write.write_var_int(&VarInt(self.spawn_data.dimension.id as i32))?;
+                    write.write_var_int(&VarInt(self.spawn_data.dimension.type_id.into()))?;
                 } else {
-                    write.write_string(self.spawn_data.dimension.minecraft_name)?;
+                    write.write_string(self.spawn_data.dimension.type_name)?;
                 }
                 write.write_string(self.spawn_data.world_name())?;
                 write.write_i64_be(self.spawn_data.hashed_seed)?;

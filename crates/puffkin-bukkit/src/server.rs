@@ -16,6 +16,7 @@ use puffkin_core::{
     server::Server,
     world::World,
 };
+use puffkin_data::dimension::Dimension;
 use puffkin_util::{math::vector2::Vector2, permission::PermissionLvl, text::TextComponent};
 use soulshale_abi::{
     Location, Str, Uuid, Vec3, WorldHandle,
@@ -300,11 +301,11 @@ const fn handle_at(index: u32) -> WorldHandle {
     }
 }
 
-pub const fn environment(world: &World) -> u32 {
-    match world.dimension.id {
-        0 => environment::NORMAL,
-        1 => environment::NETHER,
-        2 => environment::THE_END,
+pub const fn environment(dimension: &Dimension) -> u32 {
+    match dimension.minecraft_name.as_bytes() {
+        b"minecraft:overworld" => environment::NORMAL,
+        b"minecraft:the_nether" => environment::NETHER,
+        b"minecraft:the_end" => environment::THE_END,
         _ => environment::CUSTOM,
     }
 }
@@ -489,4 +490,29 @@ impl ServerHost for GameServer {
 /// The address plugins see of a client that logs in.
 pub fn login_address(address: &SocketAddr) -> String {
     address.ip().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugins_know_the_vanilla_dimensions() {
+        let environments = [
+            Dimension::OVERWORLD,
+            Dimension::THE_NETHER,
+            Dimension::THE_END,
+            Dimension::OVERWORLD_CAVES,
+        ]
+        .map(|dimension| environment(&dimension));
+        assert_eq!(
+            environments,
+            [
+                environment::NORMAL,
+                environment::NETHER,
+                environment::THE_END,
+                environment::CUSTOM
+            ]
+        );
+    }
 }

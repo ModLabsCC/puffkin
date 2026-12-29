@@ -16,6 +16,7 @@ use crate::{
 /// `FluidState.isFull`
 const FULL_FLUID_LEVEL: i16 = 8;
 
+#[derive(Debug)]
 pub struct GeodeFeature {
     /* Block settings */
     pub filling_provider: crate::generation::block_state_provider::BlockStateProvider,
@@ -82,7 +83,7 @@ impl GeodeFeature {
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature_name: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,

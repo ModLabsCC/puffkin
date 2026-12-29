@@ -3,7 +3,7 @@ use puffkin_data::{Block, BlockId, BlockState, BlockStateId};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::{RandomGenerator, RandomSource};
 use puffkin_world::generation::feature::{
-    configured_features::{BONE_MEAL_FEATURES, CONFIGURED_FEATURES, ConfiguredFeature},
+    configured_features::{CONFIGURED_FEATURES, ConfiguredFeature, spawns_from_bone_meal},
     placed_features::{Feature, PLACED_FEATURES},
 };
 use puffkin_world::tick::TickPriority;
@@ -174,7 +174,7 @@ fn biome_bonemeal_state(
         .flat_map(|step| step.iter())
         .filter_map(|key| PLACED_FEATURES.get(key))
         .filter_map(|feature| match &feature.feature {
-            Feature::Named(key) if BONE_MEAL_FEATURES.contains(key) => Some(*key),
+            Feature::Named(key) if spawns_from_bone_meal(*key) => Some(*key),
             Feature::Named(_) | Feature::Inlined(_) => None,
         })
         .collect();

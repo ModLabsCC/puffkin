@@ -110,7 +110,6 @@ use puffkin_data::dimension::Dimension;
 use puffkin_data::entity::MobCategory;
 use puffkin_data::fluid::FluidState;
 use puffkin_data::game_rules::{GameRule, GameRuleValue};
-use puffkin_data::noise_settings::NoiseSettings;
 use puffkin_data::{
     Block, BlockStateId,
     entity::{EntityStatus, EntityType},
@@ -244,14 +243,6 @@ const BLOCK_EVENT_RANGE: f64 = 64.0;
 /// How far from a player a global world event is placed at most, in blocks.
 const GLOBAL_EVENT_DISTANCE: f64 = 32.0;
 pub const MOON_BRIGHTNESS_PER_PHASE: [f32; 8] = [1.0, 0.75, 0.5, 0.25, 0.0, 0.25, 0.5, 0.75];
-
-const fn bedrock_dimension_id(dimension: &Dimension) -> i32 {
-    match dimension.minecraft_name.as_bytes() {
-        b"minecraft:the_nether" => 1,
-        b"minecraft:the_end" => 2,
-        _ => 0,
-    }
-}
 
 #[must_use]
 pub fn bedrock_chest_block_actor(
@@ -680,8 +671,6 @@ impl World {
                 info
             });
         }
-        // TODO
-        let generation_settings = NoiseSettings::from_dimension(&dimension);
         let sea_level = level.world_gen().heights().sea_level;
         let level_time = LevelTime::for_dimension(&dimension, &level_info.load());
         let weather = Weather::for_dimension(&dimension, &level_info.load());
@@ -744,13 +733,13 @@ impl World {
             plugin_handlers,
             worldborder: std::sync::Mutex::new(worldborder),
             level_time: PublishedMutex::new(level_time),
-            dimension,
             weather: PublishedMutex::new(weather),
             sleep_status: std::sync::Mutex::new(sleep_status::SleepStatus::default()),
             block_registry,
             mob_constructor,
             sea_level,
-            min_y: i32::from(generation_settings.shape.min_y),
+            min_y: dimension.min_y,
+            dimension,
             synced_block_event_queue: std::sync::Mutex::new(RingSet::default()),
             handling_tick: std::sync::atomic::AtomicBool::new(false),
             block_ticks_this_tick: std::sync::Mutex::default(),
@@ -4995,7 +4984,7 @@ impl World {
             seed: self.level.seed.0,
             spawn_biome_type: 0,
             custom_biome_name: String::new(),
-            dimension: VarInt(bedrock_dimension_id(&self.dimension)),
+            dimension: VarInt(self.dimension.bedrock_id()),
             generator_type: VarInt(1),
             world_gamemode: server
                 .defaultgamemode
@@ -6267,7 +6256,7 @@ impl World {
             position.y.round() as i32,
             position.z.round() as i32,
         ));
-        let bedrock_dimension = bedrock_dimension_id(&target_world.dimension);
+        let bedrock_dimension = target_world.dimension.bedrock_id();
         player.try_enqueue_packet_editioned(
             &CPlayerSpawnPosition::new(
                 spawn_block_pos,
@@ -10925,9 +10914,7 @@ impl World {
 
     async fn save_dimension_data(&self) -> Result<(), String> {
         self.write_dimension_data().await?;
-        if self.dragon_fight.is_none()
-            && self.dimension.minecraft_name == Dimension::THE_END.minecraft_name
-        {
+        if self.dragon_fight.is_none() && self.dimension.has_ender_dragon_fight {
             return Err("Dragon fight disabled because its save could not be loaded".into());
         }
         Ok(())

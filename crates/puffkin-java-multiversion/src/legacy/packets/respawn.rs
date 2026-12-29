@@ -1,6 +1,7 @@
 //! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/respawn.rs`.
 
 use crate::legacy::{LegacyRegistryNbt, LegacyWrite, LegacyWriteExt, LegacyWriteWith};
+use crate::translate::dimension_type;
 use puffkin_protocol::java::client::play::CRespawn;
 use puffkin_protocol::ser::{NetworkWriteExt, WritingError};
 use puffkin_util::version::JavaMinecraftVersion;
@@ -21,12 +22,7 @@ impl LegacyWriteWith<LegacyRegistryNbt<'_>> for CRespawn {
         let v1_20_2 = *version >= JavaMinecraftVersion::V_1_20_2;
 
         if !v1_16 {
-            let legacy_dim_id: i32 = match self.player_spawn_info.dimension.minecraft_name {
-                "minecraft:the_nether" => -1,
-                "minecraft:the_end" => 1,
-                _ => 0,
-            };
-            write.write_i32_be(legacy_dim_id)?;
+            write.write_i32_be(dimension_type::legacy_id(&self.player_spawn_info.dimension))?;
             if v1_15 {
                 write.write_i64_be(self.player_spawn_info.hashed_seed)?;
             } else if !v1_14 {
@@ -46,12 +42,12 @@ impl LegacyWriteWith<LegacyRegistryNbt<'_>> for CRespawn {
         }
 
         if !v1_20_2 {
-            let dimension = self.player_spawn_info.dimension.minecraft_name;
             // 1.16.2 - 1.18.2 send the dimension type itself, the others its name
-            if let Some(dimension_type) = registry.dimension_type {
+            if let Some(dimension_type) = &registry.dimension_type {
                 write.write_all(dimension_type)?;
             } else {
-                write.write_string(dimension)?;
+                let dimension = &self.player_spawn_info.dimension;
+                write.write_string(dimension_type::name(dimension, *version))?;
             }
             write.write_string(self.player_spawn_info.world_name())?;
             write.write_i64_be(self.player_spawn_info.hashed_seed)?;

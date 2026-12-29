@@ -14,8 +14,9 @@ use puffkin_util::{
 use super::noise::perlin::DoublePerlinNoiseSampler;
 use crate::generation::block_predicate::BlockPredicate;
 use crate::generation::proto_chunk::GenerationCache;
-use crate::world::{BlockAccessor, WorldPortalExt};
+use crate::world::WorldPortalExt;
 
+#[derive(Debug)]
 pub enum BlockStateProvider {
     Simple(SimpleStateProvider),
     Weighted(WeightedBlockStateProvider),
@@ -26,6 +27,7 @@ pub enum BlockStateProvider {
     RandomBlock(RandomBlockStateProvider),
     RandomizedInt(RandomizedIntBlockStateProvider),
     Rule(RuleBasedBlockStateProvider),
+    CopyProperties(CopyPropertiesProvider),
 }
 
 impl BlockStateProvider {
@@ -47,42 +49,7 @@ impl BlockStateProvider {
             }
             Self::RandomBlock(provider) => provider.get(random),
             Self::RandomizedInt(provider) => provider.get_for_bonemeal(random, pos),
-            Self::Rule(_) => None,
-        }
-    }
-
-    pub fn get_state_for_world(
-        &self,
-        world: &dyn BlockAccessor,
-        random: &mut RandomGenerator,
-        pos: BlockPos,
-    ) -> &'static BlockState {
-        match self {
-            Self::Simple(provider) => provider.get(pos),
-            Self::Weighted(provider) => provider.get(random),
-            Self::NoiseThreshold(provider) => provider.get(random, pos),
-            Self::NoiseProvider(provider) => provider.get(pos),
-            Self::DualNoise(provider) => provider.get(pos),
-            Self::Rotated(provider) => {
-                let direction = provider.direction(random);
-                let state = provider.state.get_state_for_world(world, random, pos);
-                RotatedBlockStateProvider::rotate(state, direction)
-            }
-            Self::RandomBlock(provider) => provider
-                .get(random)
-                .unwrap_or_else(|| world.get_block_state(&pos)),
-            Self::RandomizedInt(provider) => provider.get_state_for_world(world, random, pos),
-            Self::Rule(provider) => {
-                for rule in &provider.rules {
-                    if rule.if_true.test_world(world, None, &pos) {
-                        return rule.then.get_state_for_world(world, random, pos);
-                    }
-                }
-                provider.fallback.as_ref().map_or_else(
-                    || world.get_block_state(&pos),
-                    |f| f.get_state_for_world(world, random, pos),
-                )
-            }
+            Self::Rule(_) | Self::CopyProperties(_) => None,
         }
     }
 
@@ -109,6 +76,15 @@ impl BlockStateProvider {
                 .unwrap_or_else(|| GenerationCache::get_block_state(chunk, &pos.0).to_state()),
             Self::RandomizedInt(provider) => provider.get(random, pos, chunk, block_registry),
             Self::Rule(provider) => provider.get(block_registry, chunk, random, pos),
+            Self::CopyProperties(provider) => {
+                let state = provider.source.get(random, pos, chunk, block_registry);
+                let replaced = GenerationCache::get_block_state(chunk, &pos.0);
+                state
+                    .id
+                    .to_block()
+                    .with_properties_of(replaced.to_block(), replaced)
+                    .to_state()
+            }
         }
     }
 
@@ -140,6 +116,13 @@ impl BlockStateProvider {
     }
 }
 
+/// Gives a block the properties of the one it replaces.
+#[derive(Debug)]
+pub struct CopyPropertiesProvider {
+    pub source: Box<BlockStateProvider>,
+}
+
+#[derive(Debug)]
 pub struct RuleBasedBlockStateProvider {
     pub fallback: Option<Box<BlockStateProvider>>,
     pub rules: Vec<BlockStateRule>,
@@ -178,11 +161,13 @@ impl RuleBasedBlockStateProvider {
     }
 }
 
+#[derive(Debug)]
 pub struct BlockStateRule {
     pub if_true: BlockPredicate,
     pub then: BlockStateProvider,
 }
 
+#[derive(Debug)]
 pub struct RandomizedIntBlockStateProvider {
     pub source: Box<BlockStateProvider>,
     pub property: puffkin_data::PropertyKey,
@@ -223,16 +208,6 @@ impl RandomizedIntBlockStateProvider {
             .map(|state| self.apply_property(state, random))
     }
 
-    pub fn get_state_for_world(
-        &self,
-        world: &dyn BlockAccessor,
-        random: &mut RandomGenerator,
-        pos: BlockPos,
-    ) -> &'static BlockState {
-        let state = self.source.get_state_for_world(world, random, pos);
-        self.apply_property(state, random)
-    }
-
     pub fn get<T: GenerationCache>(
         &self,
         random: &mut RandomGenerator,
@@ -245,6 +220,7 @@ impl RandomizedIntBlockStateProvider {
     }
 }
 
+#[derive(Debug)]
 pub struct RotatedBlockStateProvider {
     pub state: Box<BlockStateProvider>,
     pub direction: Option<BlockDirection>,
@@ -268,6 +244,7 @@ impl RotatedBlockStateProvider {
     }
 }
 
+#[derive(Debug)]
 pub struct RandomBlockStateProvider {
     pub blocks: HolderSet,
 }
@@ -283,6 +260,7 @@ impl RandomBlockStateProvider {
     }
 }
 
+#[derive(Debug)]
 pub struct DualNoiseBlockStateProvider {
     pub base: NoiseBlockStateProvider,
     pub variety: [u32; 2],
@@ -334,6 +312,7 @@ impl DualNoiseBlockStateProvider {
     }
 }
 
+#[derive(Debug)]
 pub struct WeightedBlockStateProvider {
     pub entries: Vec<Weighted<&'static BlockState>>,
 }
@@ -346,6 +325,7 @@ impl WeightedBlockStateProvider {
     }
 }
 
+#[derive(Debug)]
 pub struct SimpleStateProvider {
     pub state: &'static BlockState,
 }
@@ -357,6 +337,7 @@ impl SimpleStateProvider {
     }
 }
 
+#[derive(Debug)]
 pub struct NoiseBlockStateProviderBase {
     pub seed: i64,
     pub noise: DoublePerlinNoiseParametersCodec,
@@ -380,6 +361,7 @@ impl NoiseBlockStateProviderBase {
     }
 }
 
+#[derive(Debug)]
 pub struct NoiseBlockStateProvider {
     pub base: NoiseBlockStateProviderBase,
     pub states: Vec<&'static BlockState>,
@@ -398,6 +380,7 @@ impl NoiseBlockStateProvider {
     }
 }
 
+#[derive(Debug)]
 pub struct NoiseThresholdBlockStateProvider {
     pub base: NoiseBlockStateProviderBase,
     pub threshold: f32,

@@ -8,6 +8,7 @@ use puffkin_util::random::RandomImpl;
 use super::{FoliageAttachment, GrowingTree};
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct UpwardsBranchingTrunkPlacer {
     pub extra_branch_steps: IntProvider,
     pub place_branch_per_log_probability: f32,

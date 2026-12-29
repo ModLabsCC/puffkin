@@ -41,12 +41,14 @@ const HORIZONTAL: [BlockDirection; 4] = [
     BlockDirection::West,
 ];
 
+#[derive(Debug)]
 pub struct FoliagePlacer {
     pub radius: IntProvider,
     pub offset: IntProvider,
     pub r#type: FoliageType,
 }
 
+#[derive(Debug)]
 pub enum FoliageType {
     Blob(BlobFoliagePlacer),
     Spruce(SpruceFoliagePlacer),
