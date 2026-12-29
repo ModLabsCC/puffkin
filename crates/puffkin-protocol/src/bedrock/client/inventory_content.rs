@@ -5,11 +5,11 @@ use puffkin_macros::packet;
 use crate::{
     bedrock::network_item::{FullContainerName, NetworkItemStackDescriptor},
     codec::var_uint::VarUInt,
-    serial::PacketWrite,
+    serial::{PacketRead, PacketWrite},
 };
 
 /// Sent by the server to synchronize the entire contents of an inventory or container window.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(49)]
 pub struct CInventoryContent {
     /// Window ID of the container being populated.

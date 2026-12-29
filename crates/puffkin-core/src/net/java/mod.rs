@@ -67,6 +67,7 @@ pub mod handshake;
 pub mod login;
 mod outgoing;
 pub mod pending;
+mod placeholders;
 pub mod play;
 pub mod recipe_helper;
 pub mod resource_packs;
@@ -99,6 +100,7 @@ use pending::PendingConnection;
 
 use crate::entity::player::Player;
 use crate::net::chunk_sender::{ChunkSendOutcome, DeliveryFailure, EncodedChunk};
+use crate::net::placeholders::ClientPlayer;
 use crate::net::{
     ClientPlatform, GameProfile, PacketRateLimiter, PlayerConfig, decrement_pending_bytes,
 };
@@ -206,7 +208,7 @@ pub struct JavaClient {
     /// The client's brand or modpack information. Lock-free `ArcSwap`.
     pub brand: ArcSwap<Option<String>>,
     /// Associated player reference. Lock-free `ArcSwap`.
-    pub player: ArcSwap<Option<Arc<Player>>>,
+    pub player: Arc<ClientPlayer>,
     /// A collection of tasks associated with this client. The tasks await completion when removing the client.
     tasks: TaskTracker,
     rt_handle: tokio::runtime::Handle,
@@ -306,7 +308,7 @@ impl JavaClient {
             network_writer: Arc::new(std::sync::Mutex::new(Some(pending.network_writer))),
             network_reader: std::sync::Mutex::new(Some(pending.network_reader)),
             brand: ArcSwap::from_pointee(pending.brand),
-            player: ArcSwap::from_pointee(None),
+            player: Arc::new(ArcSwap::from_pointee(None)),
             wait_for_keep_alive: AtomicBool::new(false),
             received_movement_this_tick: AtomicBool::new(false),
             keep_alive_id: AtomicCell::new(0),
@@ -1452,8 +1454,11 @@ impl JavaClient {
         let detached = self.detached.clone();
         let returned_writer = self.network_writer.clone();
         let translator = self.translated_version().map(PlayTranslator::new);
+        // What a plugin translates can't be read.
+        let player = (!self.translated_by_plugin).then(|| self.player.clone());
         self.spawn_task(async move {
             let ctx = WriterCtx {
+                player,
                 close_token,
                 suspend_flushing,
                 pending_bytes,

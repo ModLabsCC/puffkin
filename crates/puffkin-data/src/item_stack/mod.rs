@@ -668,11 +668,12 @@ impl ItemStack {
         self.item_count == 0 || self.item.id == Item::AIR.id
     }
 
+    /// Names the stack like an anvil. Placeholders in the name stay as they are written.
     pub fn set_custom_name(&mut self, name: String) {
         use crate::data_component_impl::CustomNameImpl;
         let component = Some(
             CustomNameImpl {
-                name: puffkin_util::text::TextComponent::text(name),
+                name: puffkin_util::text::TextComponent::text(name).escape_placeholders(),
             }
             .to_dyn(),
         );

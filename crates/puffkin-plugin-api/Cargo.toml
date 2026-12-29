@@ -33,6 +33,11 @@ name = "websocket_fixture"
 path = "tests/fixture/websocket.rs"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "placeholder_fixture"
+path = "tests/fixture/placeholder.rs"
+crate-type = ["cdylib"]
+
 [lints]
 workspace = true
 

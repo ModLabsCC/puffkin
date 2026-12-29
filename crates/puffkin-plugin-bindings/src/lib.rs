@@ -31,6 +31,7 @@ define_bindings! {
         "puffkin:plugin/datapack@0.2.1.[method]datapack-manager.execute-function": async | store | trappable,
         "puffkin:plugin/datapack@0.2.1.[method]datapack-manager.reload": async | store | trappable,
         "puffkin:plugin/ipc@0.2.1.send-ipc-message": async | store | trappable,
+        "puffkin:plugin/placeholders@0.2.1.fill": async | store | trappable,
         "puffkin:plugin/player@0.2.1.[method]player.add-effect": async | store | trappable,
         "puffkin:plugin/player@0.2.1.[method]player.add-experience-levels": async | store | trappable,
         "puffkin:plugin/player@0.2.1.[method]player.add-experience-points": async | store | trappable,

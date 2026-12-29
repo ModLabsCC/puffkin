@@ -617,6 +617,61 @@ impl PacketRead for NetworkItemStackDescriptor {
     }
 }
 
+impl NetworkItemStackDescriptor {
+    /// Replaces each text of the name and lore for which `change` returns another one, and
+    /// returns whether there was any.
+    pub fn change_texts(&mut self, change: &mut dyn FnMut(&str) -> Option<String>) -> bool {
+        let is_shield = self.id == BedrockItem::SHIELD.id;
+        let Ok((mut nbt_data, place_on_blocks, destroy_blocks, shield_blocking_tick)) =
+            read_user_data(self.extra_data.clone(), is_shield)
+        else {
+            return false;
+        };
+        let Some(NbtTag::Compound(display)) = nbt_data.root_tag.child_tags.get_mut("display")
+        else {
+            return false;
+        };
+        let mut is_changed = false;
+        for tag in display.child_tags.values_mut() {
+            is_changed |= change_text(tag, change);
+        }
+        let descriptor = NetworkItemDescriptor {
+            id: VarInt(self.id.into()),
+            nbt_data,
+            place_on_blocks,
+            destroy_blocks,
+            shield_blocking_tick,
+            ..NetworkItemDescriptor::default()
+        };
+        if is_changed && let Ok(extra_data) = descriptor.user_data() {
+            self.extra_data = extra_data;
+            return true;
+        }
+        false
+    }
+}
+
+/// Replaces a text or each one of a list if `change` returns another one for it.
+pub fn change_text(tag: &mut NbtTag, change: &mut dyn FnMut(&str) -> Option<String>) -> bool {
+    match tag {
+        NbtTag::String(text) => {
+            let Some(changed) = change(text) else {
+                return false;
+            };
+            *text = changed.into();
+            true
+        }
+        NbtTag::List(tags) => {
+            let mut is_changed = false;
+            for tag in tags {
+                is_changed |= change_text(tag, change);
+            }
+            is_changed
+        }
+        _ => false,
+    }
+}
+
 impl From<NetworkItemDescriptor> for NetworkItemStackDescriptor {
     fn from(descriptor: NetworkItemDescriptor) -> Self {
         if descriptor.id.0 == 0 {
@@ -1046,6 +1101,27 @@ mod tests {
 
         assert!(extra_data.len() < 70_000);
         assert!(read_user_data(extra_data, false).is_ok());
+    }
+
+    #[test]
+    fn the_texts_of_an_item_can_be_changed() {
+        let mut stack = ItemStack::new(1, &Item::SHIELD);
+        let text = |text: &str| TextComponent::text(text.to_owned());
+        stack.set_data_component(LoreImpl {
+            lines: vec![text("old"), text("kept")],
+        });
+        let mut descriptor = NetworkItemStackDescriptor::from(&stack);
+        let before = descriptor.extra_data.clone();
+        assert!(!descriptor.change_texts(&mut |_| None));
+        assert_eq!(descriptor.extra_data, before);
+
+        let mut change = |text: &str| (text == "old").then(|| "new".to_owned());
+        assert!(descriptor.change_texts(&mut change));
+        stack.set_data_component(LoreImpl {
+            lines: vec![text("new"), text("kept")],
+        });
+        let expected = NetworkItemStackDescriptor::from(&stack);
+        assert_eq!(descriptor.extra_data, expected.extra_data);
     }
 
     #[test]

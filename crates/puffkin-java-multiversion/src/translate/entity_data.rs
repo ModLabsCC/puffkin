@@ -498,6 +498,12 @@ fn write_value(
     }
 }
 
+/// Skips one 26.4 value. `None` if it can't be read.
+#[must_use]
+pub fn skip_entity_value(serializer: i32, read: &mut &[u8]) -> Option<()> {
+    write_value(serializer, read, CURRENT_MC_VERSION, &mut Vec::new())
+}
+
 /// Changes numbers that had another meaning in fields of the same type.
 fn adjust_meaning(entity: &str, index: u8, version: JavaMinecraftVersion, value: &mut [u8]) {
     const WITHOUT_PUMPKIN: u8 = 16;

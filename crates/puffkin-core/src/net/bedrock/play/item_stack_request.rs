@@ -71,13 +71,22 @@ impl BedrockClient {
     pub fn handle_item_stack_request(
         &self,
         player: &Arc<Player>,
-        packet: puffkin_protocol::bedrock::server::item_stack_request::SItemStackRequest,
+        mut packet: puffkin_protocol::bedrock::server::item_stack_request::SItemStackRequest,
     ) {
         use puffkin_protocol::bedrock::client::item_stack_response::{
             CItemStackResponse, ItemStackResponseContainerInfo, ItemStackResponseInfo,
             ItemStackResponseSlotInfo,
         };
         use puffkin_protocol::bedrock::server::item_stack_request::ItemStackRequestAction;
+
+        // Placeholders of plugins can need the screen, so this comes before it is locked.
+        for name in packet
+            .requests
+            .iter_mut()
+            .flat_map(|request| &mut request.filter_strings)
+        {
+            *name = player.typed_item_name(name).into_owned();
+        }
 
         let (responses, inventory_updated) = {
             let current_screen_handler = player

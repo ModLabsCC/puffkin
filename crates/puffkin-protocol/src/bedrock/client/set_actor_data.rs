@@ -1,18 +1,25 @@
 // Last verified for v2169
 
-use std::{collections::HashMap, io::Write};
+use std::{
+    collections::HashMap,
+    io::{ErrorKind, Read, Seek, SeekFrom, Write},
+};
 
 use crate::{
     codec::{var_int::VarInt, var_long::VarLong, var_uint::VarUInt, var_ulong::VarULong},
-    serial::PacketWrite,
+    serial::{PacketRead, PacketWrite},
 };
 use puffkin_macros::packet;
-use puffkin_nbt::{Nbt, NbtCompound, tag::NbtTag};
+use puffkin_nbt::{
+    Nbt, NbtCompound,
+    deserializer::{NbtReadHelperBedrock, NbtStreamReader},
+    tag::NbtTag,
+};
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use std::io::Error;
 
 /// Sent by the server to update metadata and Molang properties of an entity (e.g. name tags, fire, scale).
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(39)]
 pub struct CSetActorData {
     /// The unique runtime ID of the entity being updated
@@ -114,6 +121,33 @@ impl PacketWrite for SyncedActorDataList {
     }
 }
 
+impl PacketRead for SyncedActorDataList {
+    fn read<R: Read>(reader: &mut R) -> Result<Self, Error> {
+        let mut values = HashMap::new();
+        for _ in 0..VarUInt::read(reader)?.0 {
+            let key = VarUInt::read(reader)?.0;
+            let _type = VarUInt::read(reader)?;
+            values.insert(key, MetadataValue::read(reader)?);
+        }
+        Ok(Self(values))
+    }
+}
+
+/// Reads NBT from the middle of a packet.
+struct Forward<'a, R>(&'a mut R);
+
+impl<R: Read> Read for Forward<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> Result<usize, Error> {
+        self.0.read(buf)
+    }
+}
+
+impl<R> Seek for Forward<'_, R> {
+    fn seek(&mut self, _to: SeekFrom) -> Result<u64, Error> {
+        Err(ErrorKind::Unsupported.into())
+    }
+}
+
 #[derive(Clone)]
 pub enum MetadataValue {
     Byte(i8),
@@ -141,6 +175,26 @@ impl MetadataValue {
             Self::Int64(_) => 7,
             Self::Vec3(_) => 8,
         }
+    }
+
+    /// Reads the value after its type.
+    fn read<R: Read>(reader: &mut R) -> Result<Self, Error> {
+        Ok(match u8::read(reader)? {
+            0 => Self::Byte(i8::read(reader)?),
+            1 => Self::Short(i16::read(reader)?),
+            2 => Self::Int(VarInt::read(reader)?.0),
+            3 => Self::Float(f32::read(reader)?),
+            4 => Self::String(String::read(reader)?),
+            5 => {
+                let reader = NbtStreamReader(Forward(reader));
+                let nbt = Nbt::read(&mut NbtReadHelperBedrock::new(reader));
+                Self::CompoundTag(nbt.map_err(Error::other)?.root_tag)
+            }
+            6 => Self::ItemPos(BlockPos::read(reader)?),
+            7 => Self::Int64(VarLong::read(reader)?.0),
+            8 => Self::Vec3(Vector3::read(reader)?),
+            _ => return Err(Error::new(ErrorKind::InvalidData, "Unknown metadata type")),
+        })
     }
 
     pub fn write<W: Write>(&self, writer: &mut W) -> Result<(), Error> {
@@ -322,6 +376,23 @@ impl PacketWrite for PropertySyncData {
         Ok(())
     }
 }
+
+impl PacketRead for PropertySyncData {
+    fn read<R: Read>(reader: &mut R) -> Result<Self, Error> {
+        let mut data = Self::default();
+        for _ in 0..VarUInt::read(reader)?.0 {
+            let key = VarUInt::read(reader)?.0;
+            let value = VarInt::read(reader)?.0;
+            data.int_entries_list.insert(key, value);
+        }
+        for _ in 0..VarUInt::read(reader)?.0 {
+            let key = VarUInt::read(reader)?.0;
+            data.float_entries_list.insert(key, f32::read(reader)?);
+        }
+        Ok(data)
+    }
+}
+
 pub mod entity_data_key {
     pub const FLAGS: u32 = 0;
     pub const STRUCTURAL_INTEGRITY: u32 = 1;

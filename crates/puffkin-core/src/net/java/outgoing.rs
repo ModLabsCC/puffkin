@@ -2,7 +2,7 @@
 //! Vanilla `suspendFlushing` / `resumeFlushing` write a game tick without flushing,
 //! then `Connection.flushChannel` once so `CBlockEvent` and entity motion share a tick.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{
@@ -30,8 +30,9 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
 
+use super::placeholders::{Placeholders, names_in, signs_in};
 use super::shared_frames::{FrameFormat, SharedFrames, Unframed};
-use crate::net::{MAX_PENDING_BYTES, decrement_pending_bytes};
+use crate::net::{MAX_PENDING_BYTES, decrement_pending_bytes, placeholders::ClientPlayer};
 
 /// Max wait for the disconnect flush (`kick_explicit`, writer drain on close).
 pub const DISCONNECT_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
@@ -274,6 +275,36 @@ struct FramePacket {
 }
 
 impl FramePacket {
+    /// A packet that the writer adds. None if the client already waits for too much.
+    fn single(data: Bytes, ctx: &WriterCtx) -> Option<Self> {
+        Some(Self {
+            reserved: reserve(data.len(), ctx)?,
+            data,
+            group: PacketGroup::Single,
+            transform: None,
+            completion: None,
+            chunk_batch: None,
+        })
+    }
+
+    /// The packets in this one, as long as they are not for a certain version.
+    fn packets(&self) -> impl Iterator<Item = &[u8]> {
+        let is_tick = matches!(self.group, PacketGroup::Tick { .. });
+        let mut rest = match self.group {
+            PacketGroup::Framed | PacketGroup::ClientFormat => &[][..],
+            _ => &self.data[..],
+        };
+        std::iter::from_fn(move || {
+            if !is_tick {
+                return (!rest.is_empty()).then(|| std::mem::take(&mut rest));
+            }
+            let (&len, tail) = rest.split_first()?;
+            let (packet, tail) = tail.split_at(usize::from(len));
+            rest = tail;
+            Some(packet)
+        })
+    }
+
     fn discard(self, ctx: &WriterCtx) {
         if let Some(ChunkBatchPacket::Chunk(batch)) = self.chunk_batch {
             batch.dropped_chunks.fetch_add(1, Ordering::Relaxed);
@@ -495,17 +526,10 @@ async fn transform_packet<W: AsyncWrite + Unpin>(
         packet.discard(ctx);
     }
     for extra in extras {
-        let Some(reserved) = reserve(extra.len(), ctx) else {
+        let Some(extra) = FramePacket::single(extra, ctx) else {
             break;
         };
-        ready.push_back(FramePacket {
-            data: extra,
-            reserved,
-            group: PacketGroup::Single,
-            transform: None,
-            completion: None,
-            chunk_batch: None,
-        });
+        ready.push_back(extra);
     }
     Some(())
 }
@@ -698,6 +722,8 @@ async fn frame_batch_maybe_offload<W: AsyncWrite + Unpin + Send + 'static>(
 
 /// Shared, never mutated by the writer loop.
 pub(super) struct WriterCtx {
+    /// Whose placeholders to fill in. None leaves them as they are.
+    pub player: Option<Arc<ClientPlayer>>,
     pub close_token: CancellationToken,
     pub suspend_flushing: Arc<AtomicBool>,
     pub pending_bytes: Arc<AtomicUsize>,
@@ -739,6 +765,8 @@ struct FlushState {
     on_flush: Vec<oneshot::Sender<bool>>,
     /// Converts the packets for an older client.
     translator: Option<PlayTranslator>,
+    /// The placeholders that the client sees, once there are some.
+    placeholders: Option<Box<Placeholders>>,
 }
 
 impl FlushState {
@@ -748,6 +776,7 @@ impl FlushState {
             last_tcp_flush: Instant::now(),
             on_flush: Vec::new(),
             translator,
+            placeholders: None,
         }
     }
 
@@ -808,6 +837,8 @@ impl FlushState {
 /// What woke the writer loop.
 enum WriterStep {
     Packet(OutgoingPacket),
+    /// Packets for texts on the client's screen that have changed.
+    Texts(Vec<Bytes>),
     /// 50ms elapsed with unflushed bytes.
     Flush,
     Stop,
@@ -816,14 +847,21 @@ enum WriterStep {
 async fn next_step(
     packet_receiver: &mut UnboundedReceiver<OutgoingPacket>,
     flush_interval: &mut tokio::time::Interval,
-    state: &FlushState,
+    state: &mut FlushState,
     ctx: &WriterCtx,
 ) -> WriterStep {
-    // Order: close, packets, 50ms fallback.
+    let changed_texts = async {
+        match (&mut state.placeholders, &ctx.player) {
+            (Some(placeholders), Some(player)) => placeholders.changed(player).await,
+            _ => std::future::pending().await,
+        }
+    };
+    // Order: close, packets, changed texts, 50ms fallback.
     tokio::select! {
         biased;
         () = ctx.close_token.cancelled() => WriterStep::Stop,
         res = packet_receiver.recv() => res.map_or(WriterStep::Stop, WriterStep::Packet),
+        texts = changed_texts => WriterStep::Texts(texts),
         _ = flush_interval.tick(), if state.unflushed
             && !ctx.suspend_flushing.load(Ordering::Acquire) => WriterStep::Flush,
     }
@@ -887,6 +925,85 @@ async fn write_queued_frames<W: AsyncWrite + Unpin + Send + 'static>(
     write_ready_frames(writer, &mut ready, state, ctx).await
 }
 
+/// Fills in the placeholders of packets that may go to others as well.
+async fn fill_placeholders<W: AsyncWrite + Unpin>(
+    writer: &mut TCPNetworkEncoder<W>,
+    ready: &mut VecDeque<FramePacket>,
+    state: &mut FlushState,
+    ctx: &WriterCtx,
+) -> Option<()> {
+    let Some(player) = &ctx.player else {
+        return Some(());
+    };
+    let has_placeholders = |packet: &FramePacket| {
+        let mut packets = packet.packets();
+        packets.any(|packet| !names_in(packet).is_empty() || !signs_in(packet).is_empty())
+    };
+    let found = ready.iter().any(has_placeholders);
+    if !found && state.placeholders.is_none() {
+        return Some(());
+    }
+    let mut placeholders =
+        (state.placeholders.take()).unwrap_or_else(|| Placeholders::new().into());
+    if found {
+        for packet in std::mem::take(ready) {
+            if !has_placeholders(&packet) {
+                ready.push_back(packet);
+            } else if matches!(packet.group, PacketGroup::Tick { .. }) {
+                ready.extend(packet.packets().map(|data| FramePacket {
+                    data: packet.data.slice_ref(data),
+                    reserved: data.len(),
+                    group: PacketGroup::Single,
+                    transform: None,
+                    completion: None,
+                    chunk_batch: None,
+                }));
+            } else {
+                let signs = signs_in(&packet.data);
+                ready.push_back(packet);
+                ready.extend(
+                    signs
+                        .into_iter()
+                        .map_while(|sign| FramePacket::single(sign, ctx)),
+                );
+            }
+        }
+        let mut unknown = HashSet::new();
+        for packet in ready.iter().flat_map(FramePacket::packets) {
+            let names = names_in(packet).into_iter();
+            unknown.extend(names.filter(|name| placeholders.is_unknown(name, packet)));
+        }
+        if !unknown.is_empty() {
+            if !state.on_flush.is_empty() {
+                state.flush_pending(writer, ctx).await.ok()?;
+            }
+            // Plugins that send something to this client can't wait for their own answer.
+            let _active = ActiveTransform::new(&ctx.in_transform);
+            placeholders.ask(player, unknown).await;
+        }
+    }
+    for mut packet in std::mem::take(ready) {
+        for data in packet.packets() {
+            placeholders.track(data);
+        }
+        if matches!(packet.group, PacketGroup::Single | PacketGroup::Shared(_))
+            && let Some(data) = placeholders.fill(&packet.data)
+        {
+            let growth = data.len().saturating_sub(packet.reserved);
+            if growth > 0 && reserve(growth, ctx).is_none() {
+                packet.discard(ctx);
+                continue;
+            }
+            packet.reserved += growth;
+            packet.group = PacketGroup::Single;
+            packet.data = data;
+        }
+        ready.push_back(packet);
+    }
+    state.placeholders = Some(placeholders);
+    Some(())
+}
+
 async fn write_ready_frames<W: AsyncWrite + Unpin + Send + 'static>(
     mut writer: TCPNetworkEncoder<W>,
     ready: &mut VecDeque<FramePacket>,
@@ -894,6 +1011,7 @@ async fn write_ready_frames<W: AsyncWrite + Unpin + Send + 'static>(
     ctx: &WriterCtx,
 ) -> Option<TCPNetworkEncoder<W>> {
     let (close_token, id) = (&ctx.close_token, ctx.id);
+    fill_placeholders(&mut writer, ready, state, ctx).await?;
     while !ready.is_empty() {
         let mut frame_batch = take_frame_batch(ready);
         take_shared_frames(
@@ -993,17 +1111,21 @@ pub(super) async fn run_outgoing_packet_writer<W: AsyncWrite + Unpin + Send + 's
             break;
         }
 
-        let first = match next_step(&mut packet_receiver, &mut flush_interval, &state, &ctx).await {
-            WriterStep::Packet(packet) => packet,
+        let step = next_step(&mut packet_receiver, &mut flush_interval, &mut state, &ctx).await;
+        let (flush_request, packets_to_frame, disconnected) = match step {
+            WriterStep::Packet(first) => drain_until_barrier(first, &mut packet_receiver),
+            WriterStep::Texts(texts) => {
+                let texts = texts
+                    .into_iter()
+                    .map_while(|text| FramePacket::single(text, &ctx));
+                (FlushRequest::IfNotSuspended, texts.collect(), false)
+            }
             WriterStep::Flush => {
                 flush_or_exit!(state, writer, &ctx);
                 continue;
             }
             WriterStep::Stop => break,
         };
-
-        let (flush_request, packets_to_frame, disconnected) =
-            drain_until_barrier(first, &mut packet_receiver);
 
         if !packets_to_frame.is_empty() {
             match write_or_close(writer, packets_to_frame, &mut state, &ctx).await {
@@ -1323,6 +1445,7 @@ mod tests {
             writer.set_compression(compression);
         }
         let ctx = WriterCtx {
+            player: None,
             close_token: CancellationToken::new(),
             suspend_flushing: Arc::default(),
             pending_bytes: Arc::default(),
@@ -1412,6 +1535,7 @@ mod tests {
         in_transform: Arc<AtomicBool>,
     ) -> Option<TCPNetworkEncoder<W>> {
         let ctx = WriterCtx {
+            player: None,
             close_token,
             suspend_flushing,
             pending_bytes,

@@ -13,8 +13,8 @@ use crate::puffkin::{
     self,
     plugin::event::{
         AreaCrossing, ClientboundPacket, Event as WasmEvent, EventPriority as WasmEventPriority,
-        EventType, RawPacket, ReceivedPacketChange, SentPacketChange, ServerboundPacket,
-        TeleportDetails,
+        EventType, PlaceholderRequest as WitPlaceholderRequest, RawPacket, ReceivedPacketChange,
+        SentPacketChange, ServerboundPacket, TeleportDetails, TextComponent as WitTextComponent,
     },
 };
 use crate::{
@@ -29,6 +29,7 @@ use puffkin_core::{
     entity::player::Player,
     plugin::{
         BoxFuture, DynEventHandler, EventPriority, Payload, QueuedEvent, caller_stands_still,
+        placeholders::PlaceholderRequest,
     },
     server::Server,
     world::World,
@@ -288,6 +289,34 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         };
         let crossing = crossing.map(|crossing| self.add_crossing(crossing));
         Ok(crossing.transpose()?.ok_or(()))
+    }
+
+    fn placeholder_request(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<WitPlaceholderRequest, ()>> {
+        let request = {
+            let event = lock_event(self.get(&event)?);
+            let event = event.as_ref();
+            event
+                .and_then(QueuedEvent::read::<PlaceholderRequest>)
+                .cloned()
+        };
+        let request = request.map(|request| self.add_placeholder_request(request));
+        Ok(request.transpose()?.ok_or(()))
+    }
+
+    fn set_placeholder_value(
+        &mut self,
+        event: Resource<WasmEvent>,
+        value: Resource<WitTextComponent>,
+    ) -> wasmtime::Result<Result<(), ()>> {
+        let value = self.take(value)?;
+        let mut event = lock_event(self.get(&event)?);
+        let request = event.as_mut().and_then(QueuedEvent::write);
+        Ok(request
+            .map(|request: &mut PlaceholderRequest| request.value = Some(value))
+            .ok_or(()))
     }
 
     impl_event_getter_setter!(

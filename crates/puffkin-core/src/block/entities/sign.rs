@@ -91,7 +91,7 @@ fn literal_message(raw: &str, original: &str) -> Box<str> {
     let style = display_line(original).0.style;
     let mut component = TextComponent::text(raw.to_string());
     component.0.style = style;
-    component_to_json(&component)
+    component_to_json(&component.escape_placeholders())
 }
 
 /// Unresolved score and NBT contents display no text but still have a style and siblings.

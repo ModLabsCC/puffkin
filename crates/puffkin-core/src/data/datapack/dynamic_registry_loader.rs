@@ -317,7 +317,7 @@ pub(super) fn for_clients(data: Box<[u8]>) -> Box<[u8]> {
 }
 
 /// Recursively reads registry entries and hands their JSON to the caller.
-fn load_registry_dir_recursive(
+pub(super) fn load_registry_dir_recursive(
     namespace: &str,
     base_dir: &Path,
     current_dir: &Path,
@@ -397,6 +397,7 @@ const EXCLUDED_REGISTRY_DIRS: &[&str] = &[
     "context_int_providers",
     "context_float_provider",
     "context_float_providers",
+    "placeholder",
     "damage_type",
     "damage_types",
     "datapacks",
@@ -560,9 +561,9 @@ mod tests {
     }
 
     #[test]
-    fn items_are_no_registry_for_clients() {
+    fn items_and_placeholders_are_no_registry_for_clients() {
         let pack = tempfile::tempdir().unwrap();
-        for folder in ["item", "spell"] {
+        for folder in ["item", "placeholder", "spell"] {
             fs::create_dir(pack.path().join(folder)).unwrap();
             fs::write(pack.path().join(folder).join("ruby.json"), "{}").unwrap();
         }
@@ -575,6 +576,7 @@ mod tests {
         );
         assert!(registries.contains_key("test:spell"));
         assert!(!registries.contains_key("test:item"));
+        assert!(!registries.contains_key("test:placeholder"));
     }
 
     #[test]

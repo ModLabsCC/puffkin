@@ -214,6 +214,22 @@ Put Bukkit, Spigot or Paper plugin jars into `plugins/`. They run on the [Open B
 - Folia plugins and plugins that need Paper itself still need a Java server.
 - Not every part of the API works yet. Structures, raids, loot tables, mob goals, maps, trading and anvil menus, dialogs, world creation, chunk events and recipes for furnaces and brewing stands do not. A plugin that asks for them gets an error in the log.
 
+## Placeholders
+
+Texts can have placeholders such as `%player_name%`. Each player sees the value for them, on Java and on Bedrock. It makes no difference whether a command, a data pack or a plugin has set the text.
+
+- What stays on the screen gets new values within about a second: the tab list, the sidebar and other scoreboards, teams, boss bars, the names of entities, text displays, signs, and the names and lore of items in inventories and trades. The server only asks for placeholders that somebody sees.
+- Titles, the action bar, the titles of containers and kick messages have the values from when they were sent.
+- `/tellraw` and names in the messages of the game, for example when somebody dies, are filled in as well. The other chat is not, so a plugin calls `placeholders::fill` for its own messages.
+- What players write themselves always stays as it is: chat, signs, books and names from an anvil.
+
+- The server has these: `%player_name%`, `%player_displayname%`, `%player_uuid%`, `%player_ping%`, `%player_world%`, `%player_x%`, `%player_y%`, `%player_z%`, `%player_health%`, `%player_level%`, `%player_gamemode%`, `%server_online%`, `%server_max_players%`, `%server_tps%` and `%server_version%`.
+- Plugins add more with [`placeholders`](crates/puffkin-plugin-api/src/placeholders.rs). Their names start with the name of the plugin, as in `%shop_balance%`, and some take an argument, as in `%shop_top_3%`.
+- Data packs add more with files. `data/shop/placeholder/coins.json` is a text component for `%shop_coins%`, for example `{"score":{"name":"*","objective":"coins"}}`, where `*` is the player who reads it. It can have placeholders of plugins and the server, but none of data packs.
+- If several have a placeholder with the same name, the data pack counts before the plugin, and the plugin before the server. So a data pack can also change how the others look.
+- `/placeholder list` shows all names, and `/placeholder parse <player> <text>` shows a text the way that player would get it. The permission is `puffkin:command.placeholder`.
+- A placeholder without a value stays as it is written, and so do placeholders in a value.
+
 ## Schematics
 
 Operators can place files from Litematica (`.litematic`) and WorldEdit (`.schem`) without a mod or plugin. Put them into the folder `schematics` next to `puffkin.toml`. New files need no restart.

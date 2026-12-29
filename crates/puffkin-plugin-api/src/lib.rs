@@ -57,6 +57,7 @@ pub mod npc;
 pub mod packets;
 pub mod permissions;
 pub mod persistent_data;
+pub mod placeholders;
 pub mod question;
 pub mod recipe;
 pub mod settings;

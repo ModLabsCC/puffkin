@@ -63,6 +63,7 @@ pub mod mob;
 mod packet_listeners;
 mod packet_values;
 pub mod permission;
+mod placeholders;
 pub mod player;
 pub mod plugin;
 pub mod recipe;
@@ -1191,6 +1192,7 @@ link_interfaces!(
     packet_listeners,
     particles,
     permission,
+    placeholders,
     potions,
     recipe,
     scheduler,

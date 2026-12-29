@@ -118,6 +118,12 @@ impl Trade {
     }
 }
 
+/// Skips what a 26.4 trade costs.
+#[must_use]
+pub fn skip_item_cost(read: &mut &[u8]) -> Option<()> {
+    read_cost(read).map(|_| ())
+}
+
 /// An `ItemCost`: id, count and the components it needs.
 fn read_cost(read: &mut &[u8]) -> Option<ItemStack> {
     let item = Item::from_id(u16::try_from(read.get_var_int().ok()?.0).ok()?)?;

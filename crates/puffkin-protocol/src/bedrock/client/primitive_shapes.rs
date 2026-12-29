@@ -1,24 +1,24 @@
 // Verified for v2259
 
-use std::io::{Error, Write};
+use std::io::{Error, ErrorKind, Read, Write};
 
 use puffkin_macros::packet;
 use puffkin_util::math::vector3::Vector3;
 
 use crate::{
     codec::{var_int::VarInt, var_long::VarLong, var_uint::VarUInt, var_ulong::VarULong},
-    serial::PacketWrite,
+    serial::{PacketRead, PacketWrite},
 };
 
 /// Sent by the server to show, change or remove shapes that only exist on the client.
-#[derive(Clone, Debug, PartialEq, PacketWrite)]
+#[derive(Clone, Debug, PartialEq, PacketRead, PacketWrite)]
 #[packet(328)]
 pub struct CPrimitiveShapes {
     pub shapes: Vec<PrimitiveShape>,
 }
 
 /// A shape. One with the id of an existing shape replaces it.
-#[derive(Clone, Debug, Default, PartialEq, PacketWrite)]
+#[derive(Clone, Debug, Default, PartialEq, PacketRead, PacketWrite)]
 pub struct PrimitiveShape {
     pub network_id: VarULong,
     /// `None` removes the shape.
@@ -50,7 +50,7 @@ impl PrimitiveShape {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PacketWrite)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PacketRead, PacketWrite)]
 #[repr(u8)]
 pub enum PrimitiveShapeType {
     Text = 4,
@@ -76,7 +76,17 @@ impl PacketWrite for PrimitiveShapePayload {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, PacketWrite)]
+impl PacketRead for PrimitiveShapePayload {
+    fn read<R: Read>(reader: &mut R) -> Result<Self, Error> {
+        match VarUInt::read(reader)?.0 {
+            0 => Ok(Self::None),
+            2 => Ok(Self::Text(TextShape::read(reader)?)),
+            _ => Err(Error::new(ErrorKind::InvalidData, "Unknown shape payload")),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, PacketRead, PacketWrite)]
 pub struct TextShape {
     pub text: String,
     /// Without it, the text turns to the player.

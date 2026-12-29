@@ -1544,6 +1544,22 @@ impl ScreenHandlerBehaviour {
         index >= self.container_slots || self.allow_grab_items || self.free_slots.contains(&index)
     }
 
+    /// Lets the client get the stacks again that `is_outdated`, although they are still the same.
+    pub fn send_again(&mut self, is_outdated: impl Fn(ItemStack) -> bool) {
+        for (sent, slot) in self.previous_tracked_stacks.iter_mut().zip(&self.slots) {
+            if is_outdated(slot.get_cloned_stack()) {
+                *sent = TrackedStack::EMPTY;
+            }
+        }
+        let cursor = self
+            .cursor_stack
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if is_outdated(cursor.clone()) {
+            self.previous_cursor_stack = TrackedStack::EMPTY;
+        }
+    }
+
     pub fn next_revision(&self) -> u32 {
         self.revision.fetch_add(1, Ordering::Relaxed);
         self.revision.fetch_and(32767, Ordering::Relaxed) & 32767
