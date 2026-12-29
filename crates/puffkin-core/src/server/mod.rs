@@ -126,6 +126,7 @@ const SEND_PLAYER_INFO_INTERVAL: i32 = 600;
 const ABANDONED_TASK_LIMIT: Duration = Duration::from_secs(3);
 
 /// Represents a Minecraft server instance.
+#[derive(puffkin_macros::ThreadSafe)]
 #[repr(C)]
 pub struct Server {
     pub basic_config: BasicConfiguration,

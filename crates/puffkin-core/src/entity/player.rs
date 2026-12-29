@@ -722,6 +722,7 @@ impl PendingTransfer {
     }
 }
 
+#[derive(puffkin_macros::ThreadSafe)]
 #[repr(C)]
 pub struct Player {
     /// The underlying living entity object that represents the player.

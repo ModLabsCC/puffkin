@@ -423,6 +423,7 @@ impl BlockTicksThisTick {
 type ChunkTickers = IndexMap<BlockPos, Arc<dyn BlockEntity>, FxBuildHasher>;
 type TickerLists = DashMap<Vector2<i32>, ChunkTickers, FxBuildHasher>;
 
+#[derive(puffkin_macros::ThreadSafe)]
 #[repr(C)]
 pub struct World {
     /// Represents the World's Unique Identifier
