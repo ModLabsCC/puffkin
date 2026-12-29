@@ -36,7 +36,7 @@ pub trait GeneratorInit {
     fn new(seed: Seed, dimension: Dimension) -> Self;
 }
 
-use puffkin_data::structures::{Structure, StructureKeys};
+use puffkin_data::structures::{Structure, StructureKeys, StructureSet};
 use rustc_hash::FxHashSet;
 
 use std::sync::Arc;
@@ -1117,7 +1117,10 @@ impl VanillaGenerator {
                 .then_some(first)
             })
         };
-        let strongholds = if dimension == Dimension::OVERWORLD {
+        let has_strongholds = ProtoChunk::get_allowed_biomes(&StructureSet::STRONGHOLDS)
+            .iter()
+            .any(|biome| possible_biomes.contains(biome));
+        let strongholds = if has_strongholds {
             GlobalStructureCache::with_background_strongholds(
                 seed.0 as i64,
                 RingBiomes::new(biome_supplier, &base_router.multi_noise),
@@ -1296,6 +1299,25 @@ mod tests {
                     .is_empty()
             );
         }
+    }
+
+    /// Vanilla goes by the biomes, not by the dimension.
+    #[test]
+    fn dimensions_of_packs_have_strongholds() {
+        let dimension = Dimension {
+            minecraft_name: "test:quarry",
+            ..Dimension::OVERWORLD
+        };
+        let plains = crate::world_info::BiomeSource::Fixed {
+            biome: "minecraft:plains".to_string(),
+            biome_type: "minecraft:fixed".to_string(),
+        };
+
+        let generator =
+            VanillaGenerator::new_with_all_settings(Seed(42), dimension, None, Some(&plains), None);
+
+        let strongholds = generator.structures.cache.get_stronghold_chunks();
+        assert_eq!(strongholds.len(), 128);
     }
 
     #[test]
