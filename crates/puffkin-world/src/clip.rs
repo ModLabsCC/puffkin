@@ -288,6 +288,18 @@ fn clip_block_shapes(
     closest_hit
 }
 
+/// Whether a ray hits the collision shape of the block at `block_pos`.
+#[must_use]
+pub fn hits_collision_shape(
+    state: &BlockState,
+    block_pos: &BlockPos,
+    from: Vector3<f64>,
+    to: Vector3<f64>,
+) -> bool {
+    let shapes = state.get_block_collision_shapes_at(block_pos);
+    clip_block_shapes(shapes, block_pos, from, to).is_some()
+}
+
 fn clip_fluid(
     state: &BlockState,
     block_pos: &BlockPos,
@@ -357,6 +369,7 @@ fn check_block(
     let state = accessor.get_block_state(block_pos);
 
     let block_hit = match context.block {
+        ClipBlock::Collider if state.collision_shapes.is_empty() => None,
         ClipBlock::Collider => clip_block_shapes(
             state.get_block_collision_shapes_at(block_pos),
             block_pos,

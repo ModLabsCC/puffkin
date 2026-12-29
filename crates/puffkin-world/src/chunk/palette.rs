@@ -572,6 +572,29 @@ impl<V: Hash + Eq + Copy + Default, const DIM: usize> PalettedContainer<V, DIM> 
         }
     }
 
+    /// Copies the values from `x` on along a row until `row` is full.
+    pub fn copy_row(&self, x: usize, y: usize, z: usize, row: &mut [V]) {
+        match self {
+            Self::Homogeneous(value) => row.fill(*value),
+            Self::Small(data) => {
+                let indices = data.rows[y][z];
+                for (offset, value) in row.iter_mut().enumerate() {
+                    *value = data.palette[SmallPaletteData::<V, DIM>::index(indices, x + offset)];
+                }
+            }
+            Self::Heterogeneous(data) => match &data.storage {
+                PaletteStorage::Dense(cube) => {
+                    row.copy_from_slice(&cube[y][z][x..x + row.len()]);
+                }
+                PaletteStorage::Indexed(indices) => {
+                    for (value, &index) in row.iter_mut().zip(&indices[y][z][x..]) {
+                        *value = data.palette[usize::from(index)];
+                    }
+                }
+            },
+        }
+    }
+
     pub fn set(&mut self, x: usize, y: usize, z: usize, value: V) -> V {
         debug_assert!(x < Self::SIZE);
         debug_assert!(y < Self::SIZE);
