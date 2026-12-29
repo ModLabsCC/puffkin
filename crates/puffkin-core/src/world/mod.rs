@@ -38,7 +38,7 @@ use puffkin_world::tick::{OrderedTick, set::TickSet};
 use puffkin_world::world_info::data_files::{read_forced_chunks, read_raids, read_world_border};
 use rayon::prelude::*;
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::{Arc, RwLock, Weak};
+use std::sync::{Arc, LazyLock, RwLock, Weak};
 use std::{collections::HashMap, sync::atomic::Ordering};
 use tracing::{debug, error, info, trace, warn};
 
@@ -8075,6 +8075,20 @@ impl World {
         old_state_id: BlockStateId,
         new_state_id: BlockStateId,
     ) {
+        /// A bit for each state that is one. Nearly no block change is about them.
+        static STATES: LazyLock<Box<[u64]>> = LazyLock::new(|| {
+            let is_poi = |state| u64::from(PoiType::from_state_id(state).is_some());
+            (0..=u16::MAX / 64)
+                .map(|word| (0..64).fold(0, |bits, bit| bits | is_poi(word * 64 + bit) << bit))
+                .collect()
+        });
+        let is_poi = |state: BlockStateId| {
+            let state = state.as_u16();
+            STATES[usize::from(state / 64)] >> (state % 64) & 1 != 0
+        };
+        if !is_poi(old_state_id) && !is_poi(new_state_id) {
+            return;
+        }
         let old = PoiType::from_state_id(old_state_id.as_u16());
         let new = PoiType::from_state_id(new_state_id.as_u16());
         if old == new {
