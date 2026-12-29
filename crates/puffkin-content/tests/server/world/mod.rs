@@ -10,6 +10,7 @@ mod late_peaceful_tests;
 mod loot;
 mod map;
 mod poi;
+mod random_ticks;
 mod scoreboard;
 mod spawner;
 mod tnt_bench;

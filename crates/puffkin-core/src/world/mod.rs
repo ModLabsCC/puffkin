@@ -60,6 +60,7 @@ pub mod portal;
 pub mod raid;
 pub mod random;
 pub mod random_sequences;
+mod random_ticks;
 pub mod redstone;
 pub mod spawner;
 pub use spawner::{
@@ -3769,7 +3770,6 @@ impl World {
 
     /// Scheduled ticks, raids and chunks in the order of vanilla's `ServerLevel.tick`.
     pub fn tick_chunks(self: &Arc<Self>) {
-        const BATCH_SIZE: usize = 32;
         let mut phase = scope::time(self.profiler_id, Phase::ScheduledTicks);
         let random_tick_speed = self.level_info.load().game_rules.random_tick_speed;
 
@@ -3857,17 +3857,10 @@ impl World {
         }
         // Not in vanilla's order, which observers on crops can see.
         phase.switch(Phase::RandomTicks);
-        let tag = Tag::current();
         self.random.in_parallel(|| {
-            tick_data
-                .random_ticks
-                .par_chunks(BATCH_SIZE)
-                .for_each(|batch| {
-                    let _scope = tag.enter();
-                    for &random_tick in batch {
-                        self.random_tick(random_tick);
-                    }
-                });
+            random_ticks::run(&mut tick_data.random_ticks, |random_tick| {
+                self.random_tick(random_tick);
+            });
         });
         *self.lock_tick_data() = tick_data;
 
