@@ -139,7 +139,7 @@ impl EventRwHandler<BlockPhysicsEvent> for Listener {
 
 /// Neighbour updates that can't do anything are skipped unless a plugin listens to them. Random
 /// circuits have to do the same with and without a listener.
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn skipped_updates_would_have_done_nothing() {
     const BLOCKS: [&Block; 12] = [
         &Block::AIR,
