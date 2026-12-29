@@ -873,6 +873,21 @@ interface player {
         text: text-component,
     }
 
+    /// One kind of particle at many places, such as along a line.
+    record particle-shape {
+        particle: particle,
+        /// Its options as Java clients read them. None takes the default ones.
+        options: option<list<u8>>,
+        /// How far each one can be from its place.
+        spread: tuple<f32, f32, f32>,
+        speed: f32,
+        /// How many there are at each place.
+        count: s32,
+        /// Also shows them to players up to 512 blocks away instead of 32.
+        far: bool,
+        places: list<position>,
+    }
+
     /// A handle to a player on the server.
     resource player {
         /// Returns another handle to the same player, to keep or to pass on.
@@ -1664,4 +1679,8 @@ interface player {
 
     /// Returns a list of all players in a specific world.
     get-world-players: func(world-ref: %world) -> list<player>;
+
+    /// Shows particles at many places in a world, to these players or to everyone who is near
+    /// enough. Bedrock Edition does not have all of them.
+    show-particles: func(world-ref: borrow<%world>, shape: particle-shape, players: option<list<borrow<player>>>);
 }

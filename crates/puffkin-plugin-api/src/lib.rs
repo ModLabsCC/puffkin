@@ -40,6 +40,7 @@ pub mod inventory;
 pub mod item;
 mod keys;
 pub mod logging;
+pub mod melody;
 pub mod menu;
 pub mod messages;
 pub mod mobs;
@@ -59,6 +60,7 @@ pub mod gametest;
 mod registry;
 pub mod scheduler;
 pub mod screen_text;
+pub mod shape;
 mod shown;
 pub mod sidebar;
 pub mod skin;
@@ -139,6 +141,7 @@ pub use host::game_rules::{GameRule, GameRuleValue};
 pub use host::world::{ChunkBuffer, GenerationPhase};
 pub use inventory::{Inventory, PlayerInventory};
 pub use item::{IntoItemKey, Item, ItemClick, ItemStackExt, ItemUse};
+pub use melody::{Melody, PlayingMelody};
 pub use menu::{Menu, MenuClick, MenuItem, MenuView};
 pub use messages::{MessageKind, Messages, Tell};
 pub use mobs::{
@@ -158,12 +161,14 @@ pub use recipe::{
 pub use screen_text::{ScreenText, TextPart};
 pub use screens_wit::Screen;
 pub use settings::Settings;
+pub use shape::{Particles, Shape};
 pub use sidebar::Sidebar;
 pub use skin::Skin;
 pub use statistics_wit::{CustomStatistic, StatisticCategory};
 pub use team::{PlayerTeamExt, ScoreboardTeamExt, Team, TeamSettingsBuilder};
 pub use wit::puffkin::plugin::attributes::{Attribute, AttributeModifier, ModifierOperation};
 pub use wit::puffkin::plugin::item_stack::{ItemAttributeModifier, ItemStack};
+pub use wit::puffkin::plugin::particles::Particle;
 pub use wit::puffkin::plugin::player::{
     BedrockMinecraftVersion, BedrockPlayer, JavaMinecraftVersion, JavaPlayer, Player,
 };

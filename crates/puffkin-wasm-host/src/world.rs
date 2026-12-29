@@ -1057,10 +1057,7 @@ impl puffkin::plugin::world::HostWorld for PluginHostState {
         count: i32,
     ) -> wasmtime::Result<()> {
         let world_ref = self.get(&world)?;
-        let particle_data =
-            puffkin_data::particle::Particle::from_id(particle as u16).ok_or_else(|| {
-                wasmtime::Error::msg(format!("Unknown particle ID: {}", particle as u16))
-            })?;
+        let particle_data = from_wit_particle(particle)?;
         world_ref.spawn_particle(
             puffkin_util::math::vector3::Vector3::new(pos.0, pos.1, pos.2),
             // Java `CParticle` encodes `offset` as `f32` while WIT uses `position` (`f64`).
@@ -1113,10 +1110,7 @@ impl puffkin::plugin::world::HostWorld for PluginHostState {
         data: Vec<u8>,
     ) -> wasmtime::Result<()> {
         let world_ref = self.get(&world)?;
-        let particle_data =
-            puffkin_data::particle::Particle::from_id(particle as u16).ok_or_else(|| {
-                wasmtime::Error::msg(format!("Unknown particle ID: {}", particle as u16))
-            })?;
+        let particle_data = from_wit_particle(particle)?;
         let packet = puffkin_protocol::java::client::play::CParticle::new(
             force,
             false,
@@ -3376,6 +3370,13 @@ impl puffkin_world::generation::generator::CustomChunkGenerator for WasmChunkGen
         self.invoke_phase(puffkin::plugin::world::GenerationPhase::Features, chunk);
         chunk.stage = puffkin_world::chunk_system::StagedChunkEnum::Features;
     }
+}
+
+pub(crate) fn from_wit_particle(
+    particle: puffkin::plugin::particles::Particle,
+) -> wasmtime::Result<puffkin_data::particle::Particle> {
+    puffkin_data::particle::Particle::from_id(particle as u16)
+        .ok_or_else(|| wasmtime::Error::msg(format!("Unknown particle ID: {}", particle as u16)))
 }
 
 pub(crate) fn from_wit_sound(

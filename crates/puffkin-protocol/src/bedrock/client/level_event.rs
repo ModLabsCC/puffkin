@@ -1,5 +1,6 @@
 // Last verified for v2169
 
+use puffkin_data::particle::Particle;
 use puffkin_macros::packet;
 use puffkin_util::math::vector3::Vector3;
 
@@ -33,6 +34,81 @@ pub enum LevelEvent {
     BlockStopBreak = 3601,
     /// Advances the crack stage of a block cracking animation.
     BlockUpdateBreak = 3602,
+}
+
+impl LevelEvent {
+    /// Added to the type of a legacy particle.
+    pub const PARTICLE_MASK: i32 = 0x4000;
+}
+
+/// The type of the legacy particle that Bedrock shows for a Java one, for
+/// [`LevelEvent::PARTICLE_MASK`]. Bedrock has no counterpart for the others.
+#[must_use]
+pub const fn legacy_particle_type(particle: Particle) -> Option<i32> {
+    Some(match particle {
+        Particle::Bubble => 1,
+        Particle::Crit => 3,
+        Particle::Smoke => 5,
+        Particle::Poof => 6,
+        Particle::Cloud => 7,
+        Particle::Flame => 8,
+        Particle::SmallFlame => 9,
+        Particle::Lava => 10,
+        Particle::LargeSmoke => 11,
+        Particle::Explosion => 16,
+        Particle::ExplosionEmitter => 17,
+        Particle::Heart => 20,
+        Particle::Portal => 23,
+        Particle::Splash => 25,
+        Particle::Fishing => 27,
+        Particle::DrippingWater => 28,
+        Particle::DrippingLava => 29,
+        Particle::DrippingHoney => 30,
+        Particle::DrippingDripstoneWater => 31,
+        Particle::DrippingDripstoneLava => 32,
+        Particle::Dust | Particle::DustColorTransition => 33,
+        Particle::EntityEffect => 34,
+        Particle::SquidInk => 37,
+        Particle::ItemSlime => 38,
+        Particle::Rain => 39,
+        Particle::AngryVillager => 40,
+        Particle::HappyVillager => 41,
+        Particle::Enchant => 42,
+        Particle::Note => 44,
+        Particle::Witch => 45,
+        Particle::EndRod => 48,
+        Particle::DragonBreath => 49,
+        Particle::Spit => 50,
+        Particle::TotemOfUndying => 51,
+        Particle::Nautilus => 59,
+        Particle::BubbleColumnUp => 60,
+        Particle::CurrentDown => 61,
+        Particle::Sneeze => 62,
+        Particle::Mycelium => 66,
+        Particle::CampfireCosySmoke => 68,
+        Particle::CampfireSignalSmoke => 69,
+        Particle::SoulFireFlame => 72,
+        Particle::Soul => 73,
+        Particle::DrippingObsidianTear => 74,
+        Particle::ReversePortal => 75,
+        Particle::Snowflake => 76,
+        Particle::ElectricSpark => 82,
+        Particle::Shriek => 83,
+        Particle::SculkSoul => 84,
+        Particle::SonicBoom => 85,
+        Particle::CherryLeaves => 87,
+        Particle::DustPlume => 88,
+        Particle::WhiteSmoke => 89,
+        Particle::VaultConnection => 90,
+        Particle::PaleOakLeaves => 95,
+        Particle::CopperFireFlame => 98,
+        Particle::PauseMobGrowth => 99,
+        Particle::ResetMobGrowth => 100,
+        Particle::OrangePoplarLeaves => 102,
+        Particle::RedPoplarLeaves => 103,
+        Particle::YellowPoplarLeaves => 104,
+        _ => return None,
+    })
 }
 
 /// Bedrock's `LevelEventGeneric` payload for particles between a Creaking and its heart.

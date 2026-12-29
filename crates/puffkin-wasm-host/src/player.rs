@@ -20,8 +20,8 @@ use crate::{
         plugin::{
             damage_types::DamageType as WitDamageType,
             player::{
-                EntityText as WitEntityText, Player, PlayerSkin, ScreenText as WitScreenText,
-                SkinParts, TextPart as WitTextPart,
+                EntityText as WitEntityText, ParticleShape as WitParticleShape, Player, PlayerSkin,
+                ScreenText as WitScreenText, SkinParts, TextPart as WitTextPart,
             },
             scoreboard::Sidebar as WitSidebar,
             statistics::{
@@ -33,6 +33,7 @@ use crate::{
         },
     },
     uuid::UuidExt,
+    world::from_wit_particle,
 };
 use puffkin_core::plugin::api::gui::PluginScreenHandler;
 use puffkin_core::{
@@ -46,6 +47,7 @@ use puffkin_core::{
         },
     },
     net::DisconnectReason,
+    world::particles::ParticleShape,
 };
 use puffkin_inventory::player::player_inventory::PlayerInventory;
 use puffkin_protocol::Property;
@@ -1147,6 +1149,33 @@ impl puffkin::plugin::player::Host for PluginHostState {
 
         Ok(players)
     }
+
+    fn show_particles(
+        &mut self,
+        world: Resource<puffkin::plugin::world::World>,
+        shape: WitParticleShape,
+        players: Option<Vec<Resource<Player>>>,
+    ) -> wasmtime::Result<()> {
+        let world = self.get(&world)?;
+        let shape = ParticleShape {
+            particle: from_wit_particle(shape.particle)?,
+            options: shape.options,
+            spread: shape.spread.into(),
+            speed: shape.speed,
+            count: shape.count,
+            far: shape.far,
+            places: shape.places.into_iter().map(Into::into).collect(),
+        };
+        let Some(players) = players else {
+            world.show_particles(&shape, world.players.load().iter());
+            return Ok(());
+        };
+        let players: Vec<_> = (players.iter())
+            .map(|player| self.get(player))
+            .collect::<wasmtime::Result<_>>()?;
+        world.show_particles(&shape, players);
+        Ok(())
+    }
 }
 use crate::events::from_wasm_hand;
 use puffkin_inventory::Clearable;
@@ -1568,10 +1597,7 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         max_speed: f32,
     ) -> wasmtime::Result<()> {
         let player = self.get(&player)?;
-        let particle_data =
-            puffkin_data::particle::Particle::from_id(particle as u16).ok_or_else(|| {
-                wasmtime::Error::msg(format!("Unknown particle ID: {}", particle as u16))
-            })?;
+        let particle_data = from_wit_particle(particle)?;
         player.spawn_particles(
             particle_data,
             puffkin_util::math::vector3::Vector3::new(pos.0, pos.1, pos.2),
@@ -3202,10 +3228,7 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         data: Vec<u8>,
     ) -> wasmtime::Result<()> {
         let player = self.get(&player)?;
-        let particle_data =
-            puffkin_data::particle::Particle::from_id(particle as u16).ok_or_else(|| {
-                wasmtime::Error::msg(format!("Unknown particle ID: {}", particle as u16))
-            })?;
+        let particle_data = from_wit_particle(particle)?;
         if let Some(client) = player.client.java() {
             let packet = puffkin_protocol::java::client::play::CParticle::new(
                 force,

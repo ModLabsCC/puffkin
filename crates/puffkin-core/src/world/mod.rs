@@ -214,6 +214,7 @@ pub use bossbar::custom_bossbar;
 pub mod end;
 pub use end::{dragon_fight, end_podium};
 pub mod environment;
+pub mod particles;
 mod players;
 pub(crate) use players::player_touch::pickup_area;
 pub mod scoreboard;
