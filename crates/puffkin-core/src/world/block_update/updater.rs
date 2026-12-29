@@ -322,6 +322,8 @@ fn submit(world: &Arc<World>, mut updates: impl Iterator<Item = UpdateKind>) {
         let changes = world.block_changes.load(Ordering::Acquire);
         stack.settled.restart(changes);
         stack.stage(world, updates);
+        // What the first update causes comes before its siblings.
+        stack.promote_staged();
         Some(first)
     });
     if let Some(first) = first {
@@ -406,7 +408,7 @@ fn execute(world: &Arc<World>, kind: UpdateKind) {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, atomic::Ordering};
+    use std::sync::{Arc, Mutex, atomic::Ordering};
 
     use super::{
         BlockPhysicsEvent, CascadeGuard, MAX_CHAINED_UPDATES, PENDING_UPDATES, PHYSICS_LISTENERS,
@@ -569,6 +571,62 @@ mod tests {
         chunk.set_block_absolute_y(5, 64, 4, power);
         world.register_block_change(beside, power);
         assert!(!is_skipped());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn updates_run_before_the_siblings_of_the_one_that_caused_them() {
+        /// Causes two more updates at the first and at the third one.
+        struct Cause(Mutex<Vec<BlockPos>>);
+        impl EventRwHandler<BlockPhysicsEvent> for Cause {
+            fn handle<'a>(
+                &'a self,
+                _server: &'a Arc<Server>,
+                event: &'a mut BlockPhysicsEvent,
+            ) -> BoxFuture<'a, ()> {
+                let position = event.block_pos;
+                self.0.lock().unwrap().push(position);
+                if position == CENTER.west() || position == CENTER.down() {
+                    for above in [10, 20] {
+                        event
+                            .world
+                            .update_neighbor(&position.up_height(above), &Block::AIR);
+                    }
+                }
+                Box::pin(std::future::ready(()))
+            }
+        }
+        const CENTER: BlockPos = BlockPos::new(8, 64, 8);
+
+        let folder = tempfile::tempdir().unwrap();
+        let server = crate::test_support::server(&folder).await.unwrap();
+        let world = server.worlds.load()[0].clone();
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        let cause = Arc::new(Cause(Mutex::default()));
+        server
+            .plugin_manager
+            .register_blocking(cause.clone(), EventPriority::Normal, None);
+        world.update_neighbors_at(&CENTER, &Block::AIR, None);
+
+        let (west, down) = (CENTER.west(), CENTER.down());
+        assert_eq!(
+            *cause.0.lock().unwrap(),
+            [
+                west,
+                west.up_height(10),
+                west.up_height(20),
+                CENTER.east(),
+                down,
+                down.up_height(10),
+                down.up_height(20),
+                CENTER.up(),
+                CENTER.north(),
+                CENTER.south(),
+            ]
+        );
+        server.shutdown().await;
     }
 
     #[test]

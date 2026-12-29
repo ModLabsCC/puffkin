@@ -116,9 +116,8 @@ impl World {
         let (block, state_id) = self.get_block_and_state_id(position);
 
         // Build the event only for listeners; this runs for every neighbor update.
-        if updater::physics_listeners(&self.plugin_handlers)
-            && let Some(server) = self.server.upgrade()
-        {
+        let has_listeners = updater::physics_listeners(&self.plugin_handlers);
+        if has_listeners && let Some(server) = self.server.upgrade() {
             let event = server.plugin_manager.fire_blocking(
                 &server,
                 BlockPhysicsEvent::new(self.clone(), *position, *source_position),
@@ -131,7 +130,8 @@ impl World {
         let puffkin_block = self.block_registry.get_puffkin_block(block.id);
         let puffkin_fluid = Fluid::from_state_id(state_id)
             .and_then(|fluid| Some((fluid, self.block_registry.get_puffkin_fluid(fluid.id)?)));
-        if puffkin_block.is_none() && puffkin_fluid.is_none() {
+        // A listener can have replaced the block.
+        if !has_listeners && puffkin_block.is_none() && puffkin_fluid.is_none() {
             updater::settle(self, position);
         }
 
