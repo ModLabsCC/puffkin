@@ -296,7 +296,11 @@ impl TickReach {
             (own, added) => own.or(*added),
         };
         self.only_pushes &= other.only_pushes;
-        self.searches.extend(other.searches.iter().copied());
+        for search in &other.searches {
+            if !self.searches.contains(search) {
+                self.searches.push(*search);
+            }
+        }
         self.global |= other.global;
         self.links.extend(&other.links);
         self.watched.extend(&other.watched);
@@ -850,11 +854,13 @@ pub fn resolve(
 }
 
 /// Vehicles tick whoever rides them in their own turn, also somebody they pick up in it.
+/// Returns `None` when planning exceeds its budget.
 pub(crate) fn include_riders(
     world: &World,
     tickable: &[&Arc<dyn EntityBase>],
     reaches: &mut [TickReach],
-) {
+) -> Option<()> {
+    let mut budget = PlanningBudget::for_entities(reaches.len());
     let mut slots = None;
     for (slot, vehicle) in tickable.iter().enumerate() {
         // Nobody rides an audited entity.
@@ -877,6 +883,7 @@ pub(crate) fn include_riders(
         let mut included = FxHashSet::default();
         while let Some(rider) = riders.pop() {
             let rider = rider.get_entity();
+            budget.spend(1)?;
             if !included.insert(rider.entity_id) {
                 continue;
             }
@@ -892,10 +899,18 @@ pub(crate) fn include_riders(
                 && rider != slot
             {
                 let reach = reaches[rider].clone();
+                budget.spend(reach.links.len() + reach.watched.len() + reach.searches.len())?;
                 reaches[slot].include(&reach);
             }
         }
+        // Vehicles in one spot include each other, so the ids would double with each of them.
+        let reach = &mut reaches[slot];
+        for ids in [&mut reach.links, &mut reach.watched] {
+            ids.sort_unstable();
+            ids.dedup();
+        }
     }
+    Some(())
 }
 
 fn picks_up_riders(entity: &dyn EntityBase) -> bool {
@@ -1547,6 +1562,42 @@ mod tests {
         }
         server.stop();
         server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn vehicles_in_one_spot_link_a_rider_once() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = test_support::world(&folder);
+        force_separated_chunk(&world, 0);
+        let spawn = |kind| {
+            let position = Vector3::new(8.0, 100.0, 8.0);
+            let entity = from_type(kind, position, &world, uuid::Uuid::new_v4());
+            world.add_entity_silent(entity.clone());
+            entity
+        };
+        let mut entities: Vec<_> = (0..20).map(|_| spawn(&EntityType::MINECART)).collect();
+        let rider = spawn(&EntityType::ARMOR_STAND);
+        let ridden = entities[0].clone();
+        assert!(
+            ridden
+                .get_entity()
+                .add_passenger(ridden.clone(), rider.clone())
+        );
+        let links = [ridden, rider.clone()].map(|entity| entity.get_entity().entity_id);
+        entities.push(rider);
+
+        let tickable: Vec<_> = entities.iter().collect();
+        let config = EntityIslandsConfig::default();
+        let reports = tickable
+            .iter()
+            .map(|entity| EntityReach::of(entity.as_ref(), &config))
+            .collect();
+        let mut reaches = resolve(reports, &config).ok_or("not planned")?;
+        include_riders(&world, &tickable, &mut reaches).ok_or("too much work")?;
+        for reach in &reaches[..20] {
+            assert_eq!(reach.links, links);
+        }
         Ok(())
     }
 

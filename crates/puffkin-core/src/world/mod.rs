@@ -3368,7 +3368,7 @@ impl World {
                     &block_write_checks,
                     &passive_writes,
                 )?;
-                entity_islands::include_riders(self, tickable, &mut reaches);
+                entity_islands::include_riders(self, tickable, &mut reaches)?;
                 let ids: Vec<_> = tickable
                     .iter()
                     .map(|entity| entity.get_entity().entity_id)
