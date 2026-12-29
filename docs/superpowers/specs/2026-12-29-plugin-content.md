@@ -36,9 +36,8 @@ In the order of their use for players:
 1. Try them with real clients, Java and Bedrock: pictures from a resource pack, creative inventory, recipe book, anvil and stonecutter. So far only bots and the original game's own packet code have seen them.
 2. Suggest their names in `/give` and the other commands. Clients only suggest what they know, so the server has to answer.
 3. A picture and a name of their own on Bedrock. Bedrock can learn new items when a player joins. Today it shows the base with the name.
-4. A click on an added smelting recipe in the recipe book does not fill the furnace. Crafting recipes do.
-5. Composting, brewing and animal food as fields or tags, once somebody needs them.
-6. The statistics screen leaves them out, because the client has no place for them. The server counts them.
+4. Composting, brewing and animal food as fields or tags, once somebody needs them.
+5. The statistics screen leaves them out, because the client has no place for them. The server counts them.
 
 ## Next steps
 
@@ -47,5 +46,5 @@ In the order of their use for players:
 
 ## Found on the way
 
-- `puffkin:redstone_parity_t_flip_flop_dropper_hopper` fails in the GameTests, on `main` from before the items too: with `--verify` in 251 of 400 runs, at tick 16. CI does not run GameTests, so nobody noticed.
-- The GameTest helpers do not turn the direction of crafters, so `puffkin:crafter_crafts_into_chest` only passes without rotation.
+- `puffkin:redstone_parity_t_flip_flop_dropper_hopper` failed in the GameTests, on `main` from before the items too: with `--verify` in 251 of 400 runs, at tick 16. CI does not run GameTests, so nobody noticed. The server was right: dust updated both droppers, and vanilla's order of the two depends on the position. The test now powers them apart from each other.
+- `puffkin:crafter_crafts_into_chest` only passed without rotation, because the test did not turn its crafter. The helpers can do that with `rotated`. Many older tests have the same mistake.
