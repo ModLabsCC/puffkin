@@ -5,6 +5,8 @@ use clap::Parser;
 /// Selects the server startup path.
 #[derive(Debug, Eq, PartialEq)]
 pub enum StartupCommand {
+    /// Shows the licenses and starts nothing.
+    Licenses,
     DedicatedServer(DedicatedServerOptions),
     GameTestServer(GameTestOptions),
 }
@@ -99,6 +101,9 @@ pub fn parse_startup_command(
     warn_unknown: impl FnMut(&str),
 ) -> Result<StartupCommand, clap::Error> {
     let args: Vec<String> = args.into_iter().collect();
+    if args.iter().any(|arg| arg == "--licenses") {
+        return Ok(StartupCommand::Licenses);
+    }
     if !args.iter().any(|arg| {
         arg == "--tests" || arg.starts_with("--tests=") || matches!(arg.as_str(), "-h" | "--help")
     }) {

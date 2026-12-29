@@ -195,7 +195,7 @@ Fix every finding or list it as left on purpose. Do not say something matches va
 
 - For Rust changes run formatting, Clippy and relevant tests for affected crates and dependents. Boot a disposable server for runtime changes. For documentation or metadata edits, check references and parse structured files.
 - Use the game test and bot harnesses for behaviour that needs a world or players.
-- Compare matching workloads on the same host and build profile. Use `benchmarks/README.md` for hosting tests. Record memory peaks, CPU, delivered chunks and tick health. Repeat close results.
+- Compare matching workloads on the same host and build profile. Use `puffkin-perf` from `PROFILING.md` for two builds and `benchmarks/servers.md` for other servers. Record memory peaks, CPU, delivered chunks and tick health. Repeat close results.
 - Distinguish bot sessions, real-client checks and unverified behaviour. Only report observations you can substantiate.
 - Re-verify every claim, condition, sound name and caller in your handover report and PR draft directly against `git diff` and the codebase. Never summarise from memory.
 

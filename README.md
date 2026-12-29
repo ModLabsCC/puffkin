@@ -16,7 +16,7 @@
 | Goal | What it means | Where we are |
 | :-- | :-- | :-- |
 | **Speed** | A server is ready before anybody has to wait for it, and keeps 20 ticks per second when it is full. | [Compared with other servers](benchmarks/servers.md) |
-| **Next to no resources** | A server without players costs almost nothing, so one machine can hold many. What nobody uses takes no memory and no CPU. | [Hosting behavior](#hosting-behavior), [measurements](benchmarks/README.md) |
+| **Next to no resources** | A server without players costs almost nothing, so one machine can hold many. What nobody uses takes no memory and no CPU. | [Hosting behavior](#hosting-behavior), [measurements](benchmarks/servers.md) |
 | **Scalability** | The same program runs a server for five friends, a full event and the servers of a network. | Supports the proxies Velocity and BungeeCord. How many players one survival world can take is not known yet. |
 | **Integrations** | What most hosts and networks need is built in and works without setup. | Older Java versions, Bedrock, [voice chat](#voice-chat), [Axiom](#axiom), [resource packs](#resource-packs), and a part of the [Bukkit API](#bukkit-plugins) |
 | **Custom content** | Owners add content of their own, and players join with the normal game. | [Items, enchantments, biomes and dimensions](docs/superpowers/specs/2026-12-29-plugin-content.md) from plugins and data packs. New blocks and mobs are missing. |
@@ -52,14 +52,14 @@ We develop Puffkin entirely with AI. Changes by people are just as welcome, and 
 - Terrain generation keeps at most 2 MiB of **unused density buffer payload** per generation worker. A live calculation can allocate what it needs. All dimensions share up to 16 low-priority workers, one for each available CPU. With a CPU quota, one CPU is left to the tick.
 - Once generation goes idle, the scheduler uses its existing wakeups to discard cached buffers on their owning threads. This works even with players still connected.
 - After the last player leaves, the Linux glibc dedicated server asks the allocator to return unused pages after three and fifteen empty samples, about one second apart. Rejoins reset the sequence. World saving, simulation and plugin timers keep running.
-- See the [measurements and limitations](benchmarks/README.md) before choosing a hosting quota, and the [checklist for releases and hosting](RELEASE_CHECKLIST.md) for what is still open.
+- See the [measurements and their limits](benchmarks/servers.md#reading-the-numbers) before choosing a hosting quota, and the [checklist for releases and hosting](RELEASE_CHECKLIST.md) for what is still open.
 
 ## Pelican
 
 [tools/pelican/egg-puffkin.yaml](tools/pelican/egg-puffkin.yaml) is an egg for the [Pelican](https://pelican.dev) panel. Import the file under **Eggs** in the admin area. Its installer needs a Linux build from one of these places:
 
 - **A GitHub release of this repository.** Set `GitHub token` to a fine-grained token that can only read the contents of this repository. `Version` picks the release. The SHA-256 is checked.
-- **A download URL**, for example of a build from Jenkins. It has to fit the processor of the node.
+- **A download URL**, for example of `puffkin-X64-Linux.tar.gz` from Jenkins. It has to fit the processor of the node.
 - **An uploaded file.** Leave both empty, upload the build as `puffkin` and reinstall the server.
 
 The running server gets the token and the URL as environment variables, so plugins can read them. Clear them after the installation if you don't trust everybody who can add plugins.
@@ -204,5 +204,6 @@ Puffkin began on 2026-12-22 as a hard fork of [Pumpkin](https://github.com/Pumpk
 * **3D models of Bedrock skins (`puffkin-bedrock-skins`)**: In the file format of [Customizable Player Models](https://github.com/tom5454/CustomPlayerModels) by tom5454, licensed under [MIT](crates/puffkin-bedrock-skins/LICENSE-CPM).
 * **Optimized redstone (`wire_network.rs` in `puffkin-blocks`)**: Based on [Alternate Current](https://github.com/SpaceWalkerRS/alternate-current) by Space Walker, licensed under [MIT](crates/puffkin-blocks/LICENSE-ALTERNATE-CURRENT).
 * **Parity tests**: The idea to record scenarios on vanilla and compare every tick comes from [Hannes](https://github.com/hthoene) and [Soulshale](https://github.com/hthoene/soulshale), licensed under [Apache-2.0](https://github.com/hthoene/soulshale/blob/dev/LICENSE). We also use Soulshale's scenarios and its recorder, which are not part of this repository.
+* **Libraries**: `./puffkin --licenses` shows the licenses of all libraries in our builds. [ci/licenses.py](ci/licenses.py) collects them.
 * **Puff**: The owl belongs to ModLabsCC and is not under the GPL, and neither are the pictures of it: the [header](docs/header.svg) and the icons in `assets/`.
 * **Third-Party Assets & Data**: Bedrock mappings, protocol conversion data, and Minecraft assets are subject to their respective licenses and attribution terms. See [assets/NOTICE.md](assets/NOTICE.md) for full details.
