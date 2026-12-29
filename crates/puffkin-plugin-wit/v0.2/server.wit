@@ -235,6 +235,11 @@ interface server {
         /// Gets a world by its dimension name (e.g., "minecraft:overworld") or custom world name (e.g., "world", "arena_1").
         get-world-by-name: func(name: string) -> option<%world>;
 
+        /// Gets a world by the UUID that it has until it is unloaded. The dimensions of a world folder
+        /// share their name.
+        @since(version = 0.2.1)
+        get-world-by-uuid: func(id: uuid) -> option<%world>;
+
         /// Checks if a world exists by name or dimension.
         has-world: func(name: string) -> bool;
 

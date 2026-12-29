@@ -62,7 +62,7 @@ use crate::{
         TransformationBuilder,
     },
     ext::uuid::UuidKey,
-    host::player::EntityText,
+    host::{player::EntityText, uuid::Uuid},
     keys,
     registry::lock,
     runtime,
@@ -615,7 +615,7 @@ impl Hologram {
             BillboardMode::Center
         });
         let state = State {
-            world: world.get_name(),
+            world: world.get_uuid(),
             position: Mutex::new(position),
             base,
             vehicle,
@@ -697,7 +697,7 @@ impl Line {
 }
 
 struct State {
-    world: String,
+    world: Uuid,
     position: Mutex<Position>,
     /// The height of its lower edge above the position
     base: f32,
@@ -734,7 +734,7 @@ impl State {
     fn world(&self) -> Option<World> {
         match &self.vehicle {
             Some(vehicle) => Some(vehicle.get_world()),
-            None => runtime::server().ok()?.get_world_by_name(&self.world),
+            None => runtime::server().ok()?.get_world_by_uuid(self.world),
         }
     }
 

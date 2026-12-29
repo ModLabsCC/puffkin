@@ -183,6 +183,17 @@ impl puffkin::plugin::server::HostServer for PluginHostState {
             .map(|world| self.add(world).expect("failed to add world resource")))
     }
 
+    fn get_world_by_uuid(
+        &mut self,
+        _rep: Resource<Server>,
+        id: puffkin::plugin::uuid::Uuid,
+    ) -> wasmtime::Result<Option<Resource<puffkin::plugin::world::World>>> {
+        let id = <puffkin::plugin::uuid::Uuid as crate::uuid::UuidExt>::from_wit(&id);
+        let worlds = self.require_server()?.worlds.load_full();
+        let world = worlds.iter().find(|world| world.uuid == id);
+        world.map(|world| self.add(world.clone())).transpose()
+    }
+
     fn has_world(&mut self, _rep: Resource<Server>, name: String) -> wasmtime::Result<bool> {
         let server = self.require_server()?;
 
