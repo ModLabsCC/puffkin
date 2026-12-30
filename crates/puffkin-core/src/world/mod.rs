@@ -1536,6 +1536,8 @@ impl World {
     ) {
         let chunk_pos = Vector2::new(chunk.x, chunk.z);
         loop {
+            // Before the entities count as saved, or an unload in between would drop their changes.
+            chunk.mark_dirty(true);
             let revision = chunk.block_entity_snapshot_revision.load(Ordering::Acquire);
             let mut serialized: Vec<_> = block_entities
                 .iter()
