@@ -100,6 +100,33 @@ impl BrewingStandBlockEntity {
         self.changes.mark_unsaved();
     }
 
+    /// Bukkit `BrewingStand.setBrewingTime`. As after loading, what is in the slot now is what brews.
+    pub fn change_brew_time(&self, ticks: i32) {
+        let ingredient = self.get_stack(3);
+        *self
+            .ingredient_item
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            (!ingredient.is_empty()).then(|| ingredient.get_item());
+        self.brew_time.store(ticks.max(0), Ordering::Relaxed);
+        self.mark_timer_dirty();
+    }
+
+    pub fn change_total_brew_time(&self, ticks: i32) {
+        self.total_brew_time.store(ticks.max(0), Ordering::Relaxed);
+        self.mark_timer_dirty();
+    }
+
+    pub fn change_fuel(&self, uses: i32) {
+        self.fuel.store(uses.max(0), Ordering::Relaxed);
+        self.mark_timer_dirty();
+    }
+
+    pub fn change_total_fuel(&self, uses: i32) {
+        self.total_fuel.store(uses.max(0), Ordering::Relaxed);
+        self.mark_timer_dirty();
+    }
+
     /// Check if the current ingredient matches the stored ingredient
     fn ingredient_matches(&self, ingredient: &ItemStack) -> bool {
         self.ingredient_item

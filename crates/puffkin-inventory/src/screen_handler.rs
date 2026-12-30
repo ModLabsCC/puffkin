@@ -200,10 +200,13 @@ pub trait InventoryPlayer: Send + Sync {
     fn enqueue_cursor_packet(&self, packet: &CSetCursorItem);
 
     /// Sends a property update packet.
+    ///
+    /// `properties` are the values of the whole window, because Bedrock combines some of them.
     fn enqueue_property_packet(
         &self,
         packet: &CSetContainerProperty,
         window_type: Option<WindowType>,
+        properties: &[i32],
     );
 
     /// Sends the options of an enchanting table to clients that do not read them from properties.
@@ -1653,6 +1656,7 @@ mod tests {
             &self,
             _packet: &CSetContainerProperty,
             _window_type: Option<WindowType>,
+            _properties: &[i32],
         ) {
         }
         fn enqueue_slot_set_packet(&self, _packet: &CSetPlayerInventory) {}

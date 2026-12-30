@@ -36,6 +36,8 @@ pub struct SmokerBlockEntity {
     /// Tracks recipes used for XP calculation (vanilla `RecipesUsed` NBT format)
     /// Maps result item ID -> craft count
     pub recipes_used: StdMutex<HashMap<String, u32>>,
+    /// Experience that a plugin has set, on top of the recipes
+    pub set_experience_bits: AtomicU32,
     world: std::sync::OnceLock<std::sync::Weak<crate::world::World>>,
     pub metadata: super::ContainerMetadata,
 }
@@ -56,6 +58,7 @@ impl SmokerBlockEntity {
             lit_time_remaining: AtomicU16::new(0),
             speed_multiplier_bits: AtomicU32::new(1.0f32.to_bits()),
             recipes_used: StdMutex::new(HashMap::new()),
+            set_experience_bits: AtomicU32::new(0),
             world: std::sync::OnceLock::new(),
             metadata: super::ContainerMetadata::default(),
         }

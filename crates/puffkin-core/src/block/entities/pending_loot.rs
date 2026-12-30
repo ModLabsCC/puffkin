@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Mutex, PoisonError, RwLock, Weak};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, Weak};
 
 use puffkin_data::data_component_impl::ContainerLootImpl;
 use puffkin_data::item_stack::ItemStack;
@@ -39,6 +39,13 @@ impl PendingLoot {
             nbt.put_long("LootTableSeed", seed);
         }
         true
+    }
+
+    pub(super) fn world(&self) -> Option<Arc<World>> {
+        self.world
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .upgrade()
     }
 
     pub(super) fn set_world(&self, world: Weak<World>) {

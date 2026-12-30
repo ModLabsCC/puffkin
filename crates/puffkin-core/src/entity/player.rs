@@ -309,6 +309,7 @@ impl BedrockPlayer<'_> {
         self.client_data().map(|d| d.graphics_mode)
     }
 }
+use crate::net::bedrock::container_data::container_data;
 use crate::net::bedrock::custom_items::KnownItems;
 use crate::net::bedrock::play::{
     bedrock_inventory_slot, bedrock_player_inventory_slot,
@@ -11323,6 +11324,7 @@ impl InventoryPlayer for Player {
         &self,
         packet: &CSetContainerProperty,
         window_type: Option<WindowType>,
+        properties: &[i32],
     ) {
         match self.client.as_ref() {
             ClientPlatform::Java(java) => {
@@ -11334,57 +11336,12 @@ impl InventoryPlayer for Player {
                 use puffkin_protocol::bedrock::client::container_set_data::CContainerSetData;
 
                 let container_id = packet.window_id.0 as u8;
-                let value = i32::from(packet.value);
-                match window_type {
-                    Some(WindowType::Furnace | WindowType::BlastFurnace | WindowType::Smoker) => {
-                        let mapped = match packet.property {
-                            0 => Some((CContainerSetData::FURNACE_LIT_TIME, value)),
-                            1 => Some((CContainerSetData::FURNACE_LIT_DURATION, value)),
-                            2 => {
-                                let scaled = if matches!(
-                                    window_type,
-                                    Some(WindowType::BlastFurnace | WindowType::Smoker)
-                                ) {
-                                    value.saturating_mul(2)
-                                } else {
-                                    value
-                                };
-                                Some((CContainerSetData::FURNACE_TICK_COUNT, scaled))
-                            }
-                            _ => None,
-                        };
-                        if let Some((id, val)) = mapped {
-                            let be_packet = CContainerSetData::new(container_id, id, val);
-                            if let Ok(data) = bedrock.serialize_packet(&be_packet) {
-                                bedrock.try_enqueue_packet(data);
-                            }
-                        }
+                let data = container_data(window_type, packet.property, properties);
+                if let Some((id, value)) = data {
+                    let be_packet = CContainerSetData::new(container_id, id, value);
+                    if let Ok(data) = bedrock.serialize_packet(&be_packet) {
+                        bedrock.try_enqueue_packet(data);
                     }
-                    Some(WindowType::BrewingStand) => match packet.property {
-                        0 => {
-                            let be_packet = CContainerSetData::new(
-                                container_id,
-                                CContainerSetData::BREWING_STAND_BREW_TIME,
-                                value,
-                            );
-                            if let Ok(data) = bedrock.serialize_packet(&be_packet) {
-                                bedrock.try_enqueue_packet(data);
-                            }
-                        }
-                        1 => {
-                            for (id, val) in [
-                                (CContainerSetData::BREWING_STAND_FUEL_AMOUNT, value),
-                                (CContainerSetData::BREWING_STAND_FUEL_TOTAL, 20),
-                            ] {
-                                let be_packet = CContainerSetData::new(container_id, id, val);
-                                if let Ok(data) = bedrock.serialize_packet(&be_packet) {
-                                    bedrock.try_enqueue_packet(data);
-                                }
-                            }
-                        }
-                        _ => {}
-                    },
-                    _ => {}
                 }
             }
 

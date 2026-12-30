@@ -605,6 +605,7 @@ mod tests {
             &self,
             _packet: &CSetContainerProperty,
             _window_type: Option<WindowType>,
+            _properties: &[i32],
         ) {
         }
 

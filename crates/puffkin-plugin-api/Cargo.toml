@@ -38,6 +38,11 @@ name = "placeholder_fixture"
 path = "tests/fixture/placeholder.rs"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "container_fixture"
+path = "tests/fixture/containers.rs"
+crate-type = ["cdylib"]
+
 [lints]
 workspace = true
 

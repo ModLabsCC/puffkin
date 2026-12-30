@@ -127,6 +127,7 @@ impl SyncHandler {
                         *property as i16,
                     ),
                     screen_handler.window_type,
+                    properties,
                 );
             }
         }
@@ -198,6 +199,7 @@ impl SyncHandler {
                     value as i16,
                 ),
                 screen_handler.window_type,
+                &screen_handler.tracked_property_values,
             );
         }
     }
