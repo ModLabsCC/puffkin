@@ -901,7 +901,9 @@ pub trait ScreenHandler: Send + Sync {
             let drag_type = button & 3;
             let drag_button = (button >> 2) & 3;
             let behaviour = self.get_behaviour_mut();
-            if drag_type == 0 {
+            // Vanilla `isValidQuickcraftType`: 2 is the middle button of creative players.
+            let is_valid = drag_button < 2 || drag_button == 2 && player.has_infinite_materials();
+            if drag_type == 0 || !is_valid {
                 behaviour.drag_slots.clear();
             } else if drag_type == 1 {
                 if slot_index < 0 {
@@ -933,10 +935,6 @@ pub trait ScreenHandler: Send + Sync {
                     self.internal_on_slot_click(slot, drag_button, SlotActionType::Pickup, player);
 
                     return;
-                }
-                if drag_button == 2 && !player.has_infinite_materials() {
-                    behaviour.drag_slots.clear();
-                    return; // Only creative
                 }
 
                 let mut cursor_stack = behaviour
@@ -1705,6 +1703,27 @@ mod tests {
         assert_eq!(counts, [3, 1, 1, 0]);
         let cursor = menu.get_behaviour().cursor_stack.lock().unwrap().item_count;
         assert_eq!(cursor, 1);
+    }
+
+    /// Vanilla `isValidQuickcraftType`: only 0 to 2 are mouse buttons, and 2 is for creative.
+    #[test]
+    fn a_drag_with_a_wrong_button_makes_no_items() {
+        for button in [2, 3] {
+            let diamonds = ItemStack::new(2, &Item::DIAMOND);
+            let (mut menu, chest, player) = chest_menu(&[], diamonds);
+            for (slot, step) in [(-999, 0), (0, 1), (1, 1), (-999, 2)] {
+                menu.on_slot_click(
+                    slot,
+                    button << 2 | step,
+                    SlotActionType::QuickCraft,
+                    &player,
+                );
+            }
+            let counts = [0, 1].map(|slot| chest.get_stack(slot).item_count);
+            assert_eq!(counts, [0, 0], "button {button}");
+            let cursor = menu.get_behaviour().cursor_stack.lock().unwrap().item_count;
+            assert_eq!(cursor, 2, "button {button}");
+        }
     }
 
     #[test]
