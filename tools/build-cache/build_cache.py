@@ -147,10 +147,20 @@ def copy_tree(source, target):
         relative = Path(folder).relative_to(source)
         folders.append(relative)
         files += [relative / name for name in filenames]
+    # Cargo and rustc_wrapper.rs link some results to a second name. As copies they would need the
+    # space twice.
+    first, links = {}, {}
+    for file in files:
+        info = (source / file).stat()
+        original = first.setdefault((info.st_dev, info.st_ino), file)
+        if original is not file:
+            links[file] = original
     for folder in folders:
         (partial / folder).mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(COPY_THREADS) as pool:
-        list(pool.map(lambda file: shutil.copy2(source / file, partial / file), files))
+        list(pool.map(lambda file: shutil.copy2(source / file, partial / file), first.values()))
+    for file, original in links.items():
+        os.link(partial / original, partial / file)
     for folder in reversed(folders):
         shutil.copystat(source / folder, partial / folder)
     partial.rename(target)

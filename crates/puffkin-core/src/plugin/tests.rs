@@ -1521,6 +1521,72 @@ async fn handlers_know_whether_a_thread_stands_still_for_them() {
     assert_eq!(*noted, [false, true]);
 }
 
+/// Edits an event and notes its tick after the handler itself is done.
+struct LateHandler {
+    is_blocking: bool,
+    priority: EventPriority,
+    edit: fn(&mut ServerTickStartEvent),
+    seen: Arc<SyncMutex<Vec<i32>>>,
+}
+
+impl DynEventHandler for LateHandler {
+    fn handle_dyn<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        mut event: QueuedEvent,
+    ) -> BoxFuture<'a, ()> {
+        let (edit, seen) = (self.edit, Arc::clone(&self.seen));
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            if let Some(event) = event.write() {
+                edit(event);
+            }
+            let tick = event.read::<ServerTickStartEvent>().unwrap().tick;
+            seen.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(tick);
+        });
+        Box::pin(async {})
+    }
+
+    fn is_blocking(&self) -> bool {
+        self.is_blocking
+    }
+
+    fn get_priority(&self) -> &EventPriority {
+        &self.priority
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn events_come_back_after_the_last_handler_let_go_of_them() {
+    let world = tempfile::tempdir().unwrap();
+    let server = test_server(&world, Arc::new(TestLoader::default())).await;
+    let manager = &server.plugin_manager;
+    let seen = Arc::new(SyncMutex::default());
+    let register = |is_blocking, priority, edit| {
+        let handler: Arc<dyn DynEventHandler> = Arc::new(LateHandler {
+            is_blocking,
+            priority,
+            edit,
+            seen: Arc::clone(&seen),
+        });
+        manager.register_dyn(ServerTickStartEvent::get_name_static(), &handler);
+    };
+    register(false, EventPriority::Lowest, |_| {});
+    register(true, EventPriority::High, |event| event.tick += 1);
+    register(true, EventPriority::Low, |event| event.tick *= 10);
+    let noted = || std::mem::take(&mut *seen.lock().unwrap_or_else(PoisonError::into_inner));
+
+    let event = manager.fire(&server, ServerTickStartEvent::new(4)).await;
+    assert_eq!(event.tick, 41);
+    assert_eq!(noted(), [40, 41, 41]);
+
+    let event = manager.fire_blocking(&server, ServerTickStartEvent::new(5));
+    assert_eq!(event.tick, 51);
+    assert_eq!(noted(), [50, 51, 51]);
+}
+
 /// A handler that waits for an answer from outside keeps the task of its leaving player running.
 #[tokio::test(flavor = "multi_thread")]
 async fn shutdown_unloads_the_plugin_a_player_task_waits_for() {

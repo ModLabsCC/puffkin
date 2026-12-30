@@ -30,6 +30,9 @@ pub type BoxedAccessorOp<T> = Box<
         + Send,
 >;
 
+/// Call of a synchronous import that returns its result in a box.
+type BoxedImport<T> = Box<dyn FnOnce(&mut T) -> Box<dyn Any + Send> + Send>;
+
 /// Submits host operations from any OS thread onto a Wasmtime concurrent `Store`'s `Accessor` loop.
 pub trait ConcurrentStoreRunner<T: Send + 'static>: Send + Sync + 'static {
     /// Executes `op` on the store's concurrent `Accessor` and blocks the calling thread until it
@@ -173,26 +176,18 @@ impl<T: Send + 'static> ConcurrentBridge<T> {
     }
 
     /// Executes a synchronous host trait method on the store's `Accessor`.
-    #[expect(
-        clippy::expect_used,
-        reason = "the boxed return type is fixed to `R` by this generic method"
-    )]
-    pub fn run_sync<R: Send + 'static>(
+    ///
+    /// Knows nothing about the types of the method, so that it is compiled once and not for every
+    /// import.
+    fn run_sync(
         &self,
         import_name: &str,
-        f: impl FnOnce(&mut T) -> R + Send + 'static,
-    ) -> wasmtime::Result<R> {
-        let boxed = self
-            .runner(import_name)
+        f: BoxedImport<T>,
+    ) -> wasmtime::Result<Box<dyn Any + Send>> {
+        self.runner(import_name)
             .run_with_accessor(Box::new(move |accessor| {
-                Box::pin(async move {
-                    let out: R = accessor.with(|mut host| f(host.get()));
-                    Ok(Box::new(out) as Box<dyn Any + Send>)
-                })
-            }))?;
-        Ok(*boxed
-            .downcast::<R>()
-            .expect("concurrent sync import return type mismatch"))
+                Box::pin(async move { Ok(accessor.with(|mut host| f(host.get()))) })
+            }))
     }
 
     /// Executes an async host trait method on the store's `Accessor`.
@@ -394,12 +389,19 @@ pub fn enter_concurrent_import_for_plugin<T: Send + 'static>(
 
 /// Runs a synchronous host trait method for the currently active concurrent plugin.
 #[doc(hidden)]
+#[expect(
+    clippy::expect_used,
+    reason = "the boxed return type is fixed to `R` by this generic function"
+)]
 pub fn with_concurrent_sync<T: Send + 'static, R: Send + 'static>(
     import_name: &str,
     f: impl FnOnce(&mut T) -> R + Send + 'static,
 ) -> wasmtime::Result<R> {
     let bridge = resolve_concurrent_bridge::<T>(None, import_name);
-    bridge.run_sync(import_name, f)
+    let boxed = bridge.run_sync(import_name, Box::new(move |state| Box::new(f(state))))?;
+    Ok(*boxed
+        .downcast::<R>()
+        .expect("concurrent sync import return type mismatch"))
 }
 
 /// Runs an async host trait method for the currently active concurrent plugin.

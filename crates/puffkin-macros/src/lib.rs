@@ -41,6 +41,30 @@ pub fn event(item: TokenStream) -> TokenStream {
     .into()
 }
 
+/// Implements `Send` and `Sync` for a struct after checking that all of its fields are.
+///
+/// The server, worlds and players refer to each other. Without this, the compiler follows all of
+/// their fields again for each type that contains one of them.
+#[proc_macro_derive(ThreadSafe)]
+pub fn thread_safe(item: TokenStream) -> TokenStream {
+    let ast = parse_macro_input!(item as ItemStruct);
+    let name = &ast.ident;
+    let fields = ast.fields.iter().map(|field| &field.ty);
+
+    quote! {
+        // SAFETY: The check below doesn't compile if a field isn't `Send` and `Sync`.
+        unsafe impl Send for #name {}
+        // SAFETY: As above.
+        unsafe impl Sync for #name {}
+
+        const _: () = {
+            const fn check<T: Send + Sync>() {}
+            #(check::<#fields>();)*
+        };
+    }
+    .into()
+}
+
 /// Marks a struct as cancellable by adding a `cancelled: bool` field and
 /// implementing the `Cancellable` trait.
 ///
