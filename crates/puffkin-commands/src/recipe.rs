@@ -90,10 +90,14 @@ impl CommandExecutor for RecipeGiveExecutor {
         let all_recipes = server.recipe_manager.get_dynamic_recipes_internal();
 
         let is_all = recipe_str == "*";
-        let recipe_count = all_recipes
-            .iter()
-            .filter(|recipe| is_all || is_named(recipe, &recipe_str))
-            .count();
+        let recipe_count = if is_all {
+            displayed_recipes(&all_recipes).count()
+        } else {
+            all_recipes
+                .iter()
+                .filter(|recipe| is_named(recipe, &recipe_str))
+                .count()
+        };
 
         if !is_all && recipe_count == 0 {
             return Err(recipe_not_found(&recipe_str));
