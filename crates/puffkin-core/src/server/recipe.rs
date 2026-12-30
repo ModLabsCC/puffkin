@@ -213,6 +213,7 @@ mod tests {
             recipe_id: id.to_owned(),
             category: RecipeCategoryTypes::Misc,
             group: None,
+            show_notification: true,
             ingredient: OwnedRecipeIngredient::Simple(ingredient.to_owned()),
             cooking_time: 50,
             experience: 1.5,

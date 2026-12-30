@@ -176,6 +176,13 @@ fn shrink(pattern: &[&str]) -> Option<Vec<String>> {
     )
 }
 
+fn parse_show_notification(value: &Value) -> bool {
+    value
+        .get("show_notification")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
 fn parse_shaped(recipe_id: String, value: &Value) -> Option<OwnedCraftingRecipe> {
     let pattern = value
         .get("pattern")?
@@ -199,16 +206,12 @@ fn parse_shaped(recipe_id: String, value: &Value) -> Option<OwnedCraftingRecipe>
         .get("group")
         .and_then(Value::as_str)
         .map(ToString::to_string);
-    let show_notification = value
-        .get("show_notification")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
 
     Some(OwnedCraftingRecipe::Shaped {
         recipe_id: Some(recipe_id),
         category,
         group,
-        show_notification,
+        show_notification: parse_show_notification(value),
         key,
         pattern,
         result,
@@ -233,6 +236,7 @@ fn parse_shapeless(recipe_id: String, value: &Value) -> Option<OwnedCraftingReci
         recipe_id: Some(recipe_id),
         category,
         group,
+        show_notification: parse_show_notification(value),
         ingredients,
         result,
     })
@@ -263,6 +267,7 @@ fn parse_cooking(
         recipe_id,
         category,
         group,
+        show_notification: parse_show_notification(value),
         ingredient,
         cooking_time,
         experience,
@@ -317,6 +322,7 @@ fn parse_transmute(recipe_id: String, value: &Value) -> Option<OwnedCraftingReci
         recipe_id: Some(recipe_id),
         category,
         group,
+        show_notification: parse_show_notification(value),
         ingredients: vec![input, material],
         result,
     })
@@ -335,6 +341,7 @@ fn parse_dye(recipe_id: String, value: &Value) -> Option<OwnedCraftingRecipe> {
         recipe_id: Some(recipe_id),
         category,
         group,
+        show_notification: parse_show_notification(value),
         ingredients: vec![target, dye],
         result,
     })
@@ -375,7 +382,7 @@ fn parse_imbue(recipe_id: String, value: &Value) -> Option<OwnedCraftingRecipe> 
         recipe_id: Some(recipe_id),
         category,
         group,
-        show_notification: true,
+        show_notification: parse_show_notification(value),
         key: vec![('#', material), ('X', source)],
         pattern: vec!["###".to_string(), "#X#".to_string(), "###".to_string()],
         result,
@@ -576,6 +583,10 @@ fn parse_smithing_trim(recipe_id: String, value: &Value) -> Option<OwnedSmithing
 
 #[cfg(test)]
 mod tests {
+    use puffkin_data::packet::CURRENT_MC_VERSION;
+    use puffkin_protocol::ClientPacket;
+    use puffkin_protocol::java::client::play::{CRecipeBookGive, added_display_ids};
+
     use super::*;
 
     #[test]
@@ -879,6 +890,49 @@ mod tests {
             assert_eq!(ingredients.len(), 1);
         } else {
             panic!("Expected shapeless recipe");
+        }
+    }
+
+    /// Vanilla reads the field in `Recipe.CommonInfo`, for every kind of recipe in the book.
+    #[test]
+    fn recipes_can_hide_their_notification() {
+        const NOTIFICATION: u8 = 1;
+        const HIGHLIGHT: u8 = 2;
+        let flags = |recipe: &serde_json::Value| {
+            let recipe = parse_recipe("test", "quiet", &recipe.to_string()).unwrap();
+            let added = [recipe];
+            let ids = added_display_ids(&added, |_| true);
+            let mut packet = Vec::new();
+            CRecipeBookGive::new(&added, &ids)
+                .write_packet_data(&mut packet, &CURRENT_MC_VERSION)
+                .unwrap();
+            // The flags of the only recipe, before whether it replaces the others
+            packet[packet.len() - 2]
+        };
+        for kind in [
+            "crafting_shaped",
+            "crafting_shapeless",
+            "crafting_transmute",
+            "crafting_dye",
+            "crafting_imbue",
+            "smelting",
+            "blasting",
+            "smoking",
+            "campfire_cooking",
+        ] {
+            let mut recipe = serde_json::json!({
+                "type": kind,
+                "pattern": ["#"], "key": {"#": "apple"},
+                "ingredients": ["apple"],
+                "ingredient": "apple",
+                "input": "apple", "material": "stick",
+                "target": "apple", "dye": "red_dye",
+                "source": "stick",
+                "result": {"id": "emerald"}
+            });
+            assert_eq!(flags(&recipe), NOTIFICATION | HIGHLIGHT, "{kind}");
+            recipe["show_notification"] = false.into();
+            assert_eq!(flags(&recipe), HIGHLIGHT, "{kind}");
         }
     }
 

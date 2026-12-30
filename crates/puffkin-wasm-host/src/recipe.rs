@@ -79,6 +79,7 @@ impl HostRecipeManagerWithStore<PluginHostState> for HasSelf<PluginHostState> {
             recipe_id: Some(id),
             category,
             group: recipe.group,
+            show_notification: true,
             ingredients: recipe
                 .ingredients
                 .into_iter()
@@ -116,6 +117,7 @@ impl HostRecipeManagerWithStore<PluginHostState> for HasSelf<PluginHostState> {
             recipe_id: id,
             category,
             group: recipe.group,
+            show_notification: true,
             ingredient: to_owned_ingredient(recipe.ingredient),
             cooking_time: recipe.cooking_time as i32,
             experience: recipe.experience,
