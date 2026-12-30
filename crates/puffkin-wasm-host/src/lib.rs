@@ -3,11 +3,16 @@
 // Not warn event sending macros
 #![allow(unused_labels, deprecated)]
 
-use std::{any::Any, path::Path, sync::Arc};
+use std::{
+    any::Any,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use runtime::PluginRuntime;
 
 use crate::{
+    compiled::CompiledPlugins,
     concurrent_store::{LegacyGuestScope, LegacySyncReentry, TokioSpawner},
     plugin::{PluginInitError, WasmPlugin},
     scheduler::TaskScheduler,
@@ -23,6 +28,7 @@ use puffkin_core::{
     server::Server,
 };
 
+pub use compiled::compile_plugin;
 use puffkin_plugin_bindings as bindings;
 use puffkin_plugin_bindings::PluginPre;
 pub use puffkin_plugin_bindings::puffkin;
@@ -40,6 +46,7 @@ pub mod block_entity;
 pub mod boss_bar;
 pub mod commands;
 pub mod common;
+mod compiled;
 pub mod concurrent_store;
 pub mod context;
 pub mod datapack;
@@ -121,6 +128,7 @@ impl CorePlugin for WasmPluginHandle {
 
 pub struct WasmPluginLoader {
     links: &'static [LinkFn],
+    compiled: Arc<CompiledPlugins>,
     legacy_sync_reentry: LegacySyncReentry,
     task_scheduler: Arc<TaskScheduler>,
 }
@@ -131,9 +139,24 @@ impl WasmPluginLoader {
     pub fn new(links: &'static [LinkFn]) -> Self {
         Self {
             links,
+            compiled: Arc::default(),
             legacy_sync_reentry: LegacySyncReentry::new(),
             task_scheduler: Arc::new(TaskScheduler::new()),
         }
+    }
+
+    /// Looks for compiled plugins in this folder first, which [`compile_plugin`] fills.
+    ///
+    /// They run without a sandbox, so only whoever runs the server may write to it.
+    #[must_use]
+    pub fn with_shared_cache(mut self, folder: PathBuf) -> Self {
+        self.compiled = Arc::new(CompiledPlugins::with_shared(folder));
+        self
+    }
+
+    /// Deletes the compiled plugins in `plugins/cache` that no plugin has used since the start.
+    pub fn remove_unused_compiled(&self) {
+        self.compiled.remove_unused();
     }
 
     /// Creates a [`NativeWitPluginLoader`] sharing the same cross-plugin reentry policy.
@@ -240,6 +263,7 @@ impl WasmPluginLoader {
             let spawner = Arc::new(TokioSpawner::new(tokio::runtime::Handle::current()));
             let runtime = PluginRuntime::new(
                 path,
+                Arc::clone(&self.compiled),
                 self.links,
                 self.legacy_sync_reentry.clone(),
                 Arc::clone(&self.task_scheduler),
@@ -1239,7 +1263,7 @@ pub async fn init_plugin(
     let mut store = Store::new(
         engine,
         PluginHostState {
-            cache_dir: Some(cache_dir.to_owned()),
+            cache_dir: Some(cache_dir.join("worldgen")),
             ..PluginHostState::new()
         },
     );

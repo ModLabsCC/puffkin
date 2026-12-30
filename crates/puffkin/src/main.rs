@@ -28,7 +28,7 @@ use puffkin_core::{
     stop_or_exit_server, stop_server,
 };
 
-use puffkin::{StartupCommand, parse_startup_command};
+use puffkin::{CompilePluginsOptions, StartupCommand, parse_startup_command};
 use puffkin_util::text::{
     TextComponent,
     color::{Color, NamedColor},
@@ -94,6 +94,7 @@ async fn run() {
             }
         }
         StartupCommand::Version => print_version(),
+        StartupCommand::CompilePlugins(options) => compile_plugins(options).await,
         StartupCommand::DedicatedServer(options) => dedicated_server::run(options).await,
         StartupCommand::GameTestServer(options) => {
             if let Err(error) = game_test_server::run(options).await {
@@ -113,6 +114,27 @@ fn print_version() {
         env!("PUFFKIN_VERSION"),
         env!("GIT_HASH_FULL")
     );
+}
+
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "the answer to `--compile-plugins`"
+)]
+async fn compile_plugins(options: CompilePluginsOptions) {
+    let mut failed = false;
+    for plugin in options.plugins {
+        match puffkin_wasm_host::compile_plugin(&plugin, &options.folder).await {
+            Ok(()) => println!("Compiled {}", plugin.display()),
+            Err(error) => {
+                failed = true;
+                eprintln!("Failed to compile {}: {error}", plugin.display());
+            }
+        }
+    }
+    if failed {
+        exit(1);
+    }
 }
 
 fn initialize_runtime() {

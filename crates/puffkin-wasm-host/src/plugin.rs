@@ -52,8 +52,6 @@ pub enum PluginInitError {
     InvalidPluginName(String),
     #[error("Failed to get absolute path: {0}")]
     PathResolutionFailed(std::io::Error),
-    #[error("Failed to create cache: {0}")]
-    CacheCreationFailed(wasmtime::Error),
 }
 
 /// What a plugin component declares at its top level, read without compiling it.

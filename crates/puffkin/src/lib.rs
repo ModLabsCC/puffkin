@@ -9,6 +9,8 @@ pub enum StartupCommand {
     Licenses,
     /// Shows the version and starts nothing.
     Version,
+    /// Compiles plugins for `--shared-plugin-cache` and starts nothing.
+    CompilePlugins(CompilePluginsOptions),
     DedicatedServer(DedicatedServerOptions),
     GameTestServer(GameTestOptions),
 }
@@ -55,6 +57,18 @@ struct GameTestArgs {
     optimized_redstone: bool,
 }
 
+/// Holds the options for compiling plugins ahead of time.
+#[derive(Debug, Eq, Parser, PartialEq)]
+#[command(name = "puffkin")]
+pub struct CompilePluginsOptions {
+    /// The folder that servers get as `--shared-plugin-cache`.
+    #[arg(long = "compile-plugins", value_name = "FOLDER")]
+    pub folder: PathBuf,
+    /// The `.wasm` files of the plugins.
+    #[arg(required = true)]
+    pub plugins: Vec<PathBuf>,
+}
+
 /// Holds the recognised options for dedicated startup.
 #[derive(Debug, Eq, Parser, PartialEq)]
 #[command(name = "puffkin")]
@@ -68,6 +82,10 @@ pub struct DedicatedServerOptions {
     /// Removes the game rule `puffkin:redstone_tick_rate`, so redstone runs at its normal speed.
     #[arg(long = "hide-redstone-tick-rate")]
     pub hide_redstone_tick_rate: bool,
+    /// A folder that `--compile-plugins` has filled. It is only read, so servers can share it.
+    /// What is in it runs without a sandbox, so nobody else may write to it.
+    #[arg(long = "shared-plugin-cache", value_name = "FOLDER")]
+    pub shared_plugin_cache: Option<PathBuf>,
 }
 
 fn parse_dedicated_args(
@@ -81,7 +99,7 @@ fn parse_dedicated_args(
             .split_once('=')
             .map_or((arg.as_str(), false), |(flag, _)| (flag, true));
         match flag {
-            "--convert-world" => {
+            "--convert-world" | "--shared-plugin-cache" => {
                 known.push(arg);
                 if !inline_value {
                     known.extend(args.next_if(|value| !value.starts_with('-')));
@@ -112,6 +130,13 @@ pub fn parse_startup_command(
     }
     if args.iter().any(|arg| arg == "--version") {
         return Ok(StartupCommand::Version);
+    }
+    if args
+        .iter()
+        .any(|arg| arg == "--compile-plugins" || arg.starts_with("--compile-plugins="))
+    {
+        let args = std::iter::once("puffkin".to_string()).chain(args);
+        return CompilePluginsOptions::try_parse_from(args).map(StartupCommand::CompilePlugins);
     }
     if !args.iter().any(|arg| {
         arg == "--tests" || arg.starts_with("--tests=") || matches!(arg.as_str(), "-h" | "--help")
@@ -146,6 +171,8 @@ mod tests {
             "--unknown-option",
             "--initSettings",
             "--hide-redstone-tick-rate",
+            "--shared-plugin-cache",
+            "/compiled",
         ];
         let mut reported = Vec::new();
         let command = parse_startup_command(args.into_iter().map(str::to_owned), |arg| {
@@ -157,6 +184,7 @@ mod tests {
                 if options.convert_world.as_deref() == Some("anvil")
                     && options.init_settings
                     && options.hide_redstone_tick_rate
+                    && options.shared_plugin_cache.as_deref() == Some(Path::new("/compiled"))
         ));
         assert_eq!(reported, ["nogui", "--unknown-option"]);
     }
@@ -165,6 +193,8 @@ mod tests {
     fn startup_still_rejects_invalid_known_options() {
         for args in [
             ["nogui", "--convert-world"],
+            ["nogui", "--shared-plugin-cache"],
+            ["--compile-plugins", "/compiled"],
             ["--tests", "--unknown-option"],
         ] {
             assert!(parse_startup_command(args.into_iter().map(str::to_owned), |_| {}).is_err());
