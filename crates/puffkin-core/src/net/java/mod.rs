@@ -112,6 +112,10 @@ use crate::{error::PuffkinError, server::Server};
 /// How long a player may take to enter the world. Clients give up earlier if they get no packet.
 const SPAWN_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(1);
 
+/// Vanilla `ServerGamePacketListenerImpl`: a move further down than this is a fall, not floating.
+/// It compares `oyDist`, the requested move, which Vineflower wrongly shows as the zeroed `yDist`.
+pub(crate) const MIN_FLOATING_DELTA_Y: f64 = -0.03125;
+
 /// How long a custom payload may be. Axiom sends large edits, before version 6 as a whole.
 fn max_payload_size(axiom: &AxiomConfig, channel: &str) -> usize {
     if axiom.enabled && channel.starts_with("axiom:") {
