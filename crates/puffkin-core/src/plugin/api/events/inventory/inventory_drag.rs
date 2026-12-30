@@ -1,4 +1,5 @@
 use crate::entity::player::Player;
+use puffkin_inventory::screen_handler::DragResult;
 use puffkin_macros::{Event, cancellable};
 use std::sync::Arc;
 
@@ -15,15 +16,24 @@ pub struct InventoryDragEvent {
 
     /// The ID of the plugin menu that is dragged in, if it is one.
     pub menu: Option<u64>,
+
+    /// What this step does to the slots and the cursor. Only the last step of a drag does something.
+    pub result: Option<DragResult>,
 }
 
 impl InventoryDragEvent {
     #[must_use]
-    pub const fn new(player: Arc<Player>, button: i8, menu: Option<u64>) -> Self {
+    pub const fn new(
+        player: Arc<Player>,
+        button: i8,
+        menu: Option<u64>,
+        result: Option<DragResult>,
+    ) -> Self {
         Self {
             player,
             button,
             menu,
+            result,
             cancelled: false,
         }
     }

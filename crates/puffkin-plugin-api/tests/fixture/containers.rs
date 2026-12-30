@@ -11,7 +11,7 @@ use puffkin_plugin_api::{
     common::BlockPos,
     events::{
         BrewEvent, ContainerEvent, EventHandler, EventPriority, EventRef, FurnaceBurnEvent,
-        FurnaceSmeltEvent, InventoryMoveItemEvent,
+        FurnaceSmeltEvent, InventoryCloseEvent, InventoryDragEvent, InventoryMoveItemEvent,
     },
     item_stack::ItemStack,
     register_plugin,
@@ -63,9 +63,48 @@ impl<E: ContainerEvent> EventHandler<E> for Observer {
             describe(&details.items).await,
             describe(&details.results).await
         );
-        if let Ok(mut events) = EVENTS.lock() {
-            events.push(described);
+        remember(described);
+    }
+}
+
+fn remember(event: String) {
+    if let Ok(mut events) = EVENTS.lock() {
+        events.push(event);
+    }
+}
+
+/// Remembers what players do in windows
+struct MenuObserver;
+
+impl EventHandler<InventoryDragEvent> for MenuObserver {
+    async fn handle(&self, _server: Server, event: EventRef<'_, InventoryDragEvent>) {
+        let Ok(details) = event.details() else {
+            return;
+        };
+        let Some(details) = details else {
+            remember("nothing yet".to_owned());
+            return;
+        };
+        let mut described = format!("{:?}:", details.kind);
+        for dragged in details.slots {
+            let stack = describe(&[Some(dragged.item)]).await;
+            described.push_str(&format!(" {} has {stack},", dragged.slot));
         }
+        let cursor = describe(&[details.cursor]).await;
+        remember(format!("{described} {cursor} left"));
+    }
+}
+
+impl EventHandler<InventoryCloseEvent> for MenuObserver {
+    async fn handle(&self, _server: Server, event: EventRef<'_, InventoryCloseEvent>) {
+        let Ok(block) = event.block() else {
+            return;
+        };
+        remember(block.map_or("closed no block".to_owned(), |block| {
+            let BlockPos { x, y, z } = block.block_pos;
+            let dimension = block.target_world.get_dimension();
+            format!("closed {x} {y} {z} in {dimension}")
+        }));
     }
 }
 
@@ -97,8 +136,8 @@ impl EventHandler<FurnaceSmeltEvent> for Changer {
             }
             _ => Ok(()),
         };
-        if let (Err(error), Ok(mut events)) = (changed, EVENTS.lock()) {
-            events.push(error);
+        if let Err(error) = changed {
+            remember(error);
         }
     }
 }
@@ -154,6 +193,8 @@ impl Plugin for Fixture {
             context.register_event_handler::<FurnaceSmeltEvent, _>(Observer, last, true);
             context.register_event_handler::<BrewEvent, _>(Observer, last, true);
             context.register_event_handler::<InventoryMoveItemEvent, _>(Observer, last, true);
+            context.register_event_handler::<InventoryDragEvent, _>(MenuObserver, last, true);
+            context.register_event_handler::<InventoryCloseEvent, _>(MenuObserver, last, true);
             return Ok(IpcMessage::default());
         }
         if &*step == b"events" {

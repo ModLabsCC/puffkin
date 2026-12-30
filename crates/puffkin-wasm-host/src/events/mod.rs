@@ -12,10 +12,10 @@ use wasmtime::component::Resource;
 use crate::puffkin::{
     self,
     plugin::event::{
-        AreaCrossing, ClientboundPacket, ContainerDetails, Event as WasmEvent,
-        EventPriority as WasmEventPriority, EventType, PlaceholderRequest as WitPlaceholderRequest,
-        RawPacket, ReceivedPacketChange, SentPacketChange, ServerboundPacket, TeleportDetails,
-        TextComponent as WitTextComponent,
+        AreaCrossing, ClientboundPacket, ClosedBlock, ContainerDetails, DragDetails,
+        Event as WasmEvent, EventPriority as WasmEventPriority, EventType,
+        PlaceholderRequest as WitPlaceholderRequest, RawPacket, ReceivedPacketChange,
+        SentPacketChange, ServerboundPacket, TeleportDetails, TextComponent as WitTextComponent,
     },
 };
 use crate::{
@@ -276,6 +276,37 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         change: ReceivedPacketChange,
     ) -> wasmtime::Result<Result<(), String>> {
         self.change_received(&event, change)
+    }
+
+    fn drag_details(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<Option<DragDetails>, ()>> {
+        let event = Arc::clone(self.get(&event)?);
+        self.details_of_drag(&event)
+    }
+
+    fn closed_block(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<Option<ClosedBlock>, ()>> {
+        let closed = {
+            let event = lock_event(self.get(&event)?);
+            let event = event.as_ref();
+            event
+                .and_then(QueuedEvent::read::<InventoryCloseEvent>)
+                .map(|event| event.block_pos.map(|pos| (event.world.clone(), pos)))
+        };
+        let Some(closed) = closed else {
+            return Ok(Err(()));
+        };
+        let closed = closed.map(|(world, pos)| {
+            Ok::<_, wasmtime::Error>(ClosedBlock {
+                target_world: self.add(world)?,
+                block_pos: to_wasm_block_position(pos),
+            })
+        });
+        Ok(Ok(closed.transpose()?))
     }
 
     fn container_details(

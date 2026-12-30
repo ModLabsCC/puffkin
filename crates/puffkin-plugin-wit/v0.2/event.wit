@@ -1878,6 +1878,37 @@ interface event {
         cancelled: bool
     }
 
+    enum drag-kind {
+        /// The left button shares the stack on the cursor between the slots.
+        split,
+        /// The right button puts one item into each slot.
+        one-each,
+        /// The middle button fills each slot with a whole stack, for creative players only.
+        clone,
+    }
+
+    record dragged-slot {
+        /// The number of the slot, like `raw-slot` in `inventory-click`.
+        slot: u32,
+        /// Everything that is in the slot afterwards.
+        item: item-stack,
+    }
+
+    /// What `inventory-drag` does to the open window.
+    record drag-details {
+        kind: drag-kind,
+        /// The slots that get something.
+        slots: list<dragged-slot>,
+        /// What stays on the cursor.
+        cursor: option<item-stack>,
+    }
+
+    /// The block whose window `inventory-close` closes.
+    record closed-block {
+        target-world: %world,
+        block-pos: block-pos,
+    }
+
     record craft-item-event {
         player: player,
         recipe-id: string,
@@ -2782,6 +2813,14 @@ interface event {
 
         get-inventory-drag: func() -> result<inventory-drag-event>;
         set-inventory-drag: func(data: inventory-drag-event) -> result;
+
+        /// What `inventory-drag` does. The event happens for each step of a drag, and only the last
+        /// one changes slots. It is none for the others. A drag over a single slot is a click for the
+        /// game, so a right click with a bundle still takes an item out of the bundle.
+        drag-details: func() -> result<option<drag-details>>;
+        /// Which block's window `inventory-close` closes. None for windows without a block, such as
+        /// those of plugins and minecarts.
+        closed-block: func() -> result<option<closed-block>>;
 
         get-craft-item: func() -> result<craft-item-event>;
         set-craft-item: func(data: craft-item-event) -> result;

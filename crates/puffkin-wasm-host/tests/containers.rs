@@ -8,7 +8,11 @@
 
 mod fixture;
 
-use std::{error::Error, sync::Arc};
+use std::{
+    error::Error,
+    iter::once,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
 
 use puffkin_core::{
     block::entities::{
@@ -17,6 +21,7 @@ use puffkin_core::{
         furnace_like_block_entity::CookingBlockEntityBase, hopper::HopperBlockEntity,
     },
     content::Content,
+    entity::EntityBase,
     plugin::PluginManager,
     server::Server,
 };
@@ -29,9 +34,18 @@ use puffkin_data::{
     item_stack::ItemStack,
     potion::Potion,
 };
-use puffkin_inventory::Inventory;
+use puffkin_inventory::{
+    Inventory,
+    generic_container_screen_handler::create_generic_9x3,
+    player::player_inventory::PlayerInventory,
+    screen_handler::{InventoryPlayer, ScreenHandlerFactory, SharedScreenHandler},
+};
 use puffkin_nbt::compound::NbtCompound;
-use puffkin_test_support::server_with;
+use puffkin_protocol::{
+    codec::{item_stack_seralizer::OptionalItemStackHash, var_int::VarInt},
+    java::server::play::{SClickSlot, SlotActionType},
+};
+use puffkin_test_support::{java_sound_recipient, server_with};
 use puffkin_util::{math::position::BlockPos, text::TextComponent};
 use puffkin_wasm_host::WasmPluginLoader;
 use puffkin_world::{chunk::ChunkData, world::BlockFlags};
@@ -261,6 +275,105 @@ async fn plugins_change_what_containers_make() -> Result<(), Box<dyn Error>> {
         plugin.tell("events").await?,
         "EventType::InventoryMoveItem in minecraft:overworld: \
          1 honey_bottle called Made here -> "
+    );
+
+    plugin.server.stop();
+    plugin.server.shutdown().await;
+    Ok(())
+}
+
+struct ChestFactory(Arc<ChestBlockEntity>);
+
+impl ScreenHandlerFactory for ChestFactory {
+    fn create_screen_handler(
+        &self,
+        sync_id: u8,
+        player_inventory: &Arc<PlayerInventory>,
+        player: &dyn InventoryPlayer,
+    ) -> Option<SharedScreenHandler> {
+        let chest = self.0.clone();
+        let menu = create_generic_9x3(sync_id, player_inventory, chest, player);
+        Some(Arc::new(std::sync::Mutex::new(menu)))
+    }
+
+    fn get_display_name(&self) -> TextComponent {
+        TextComponent::empty()
+    }
+}
+
+fn lock<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_see_what_a_drag_does_and_which_block_was_closed() -> Result<(), Box<dyn Error>> {
+    const LEFT: i8 = 0;
+    const RIGHT: i8 = 1;
+    let plugin = Plugin::load().await?;
+    let world = plugin
+        .server
+        .get_world_from_dimension(&Dimension::OVERWORLD);
+    let chest = Arc::new(ChestBlockEntity::new(POS));
+    world.set_block_state(&POS, Block::CHEST.default_state.id, BlockFlags::empty());
+    world.add_block_entity(chest.clone());
+    let (player, _peer) = java_sound_recipient(&plugin.server, &world, "Dragger")?;
+    player.get_entity().set_pos(POS.up().to_f64());
+    plugin.tell("listen").await?;
+
+    let menu = || lock(&player.current_screen_handler).clone();
+    let drag = |cursor: ItemStack, slots: &[i16], button: i8| {
+        let menu = menu();
+        let sync_id = {
+            let menu = lock(&menu);
+            let behaviour = menu.get_behaviour();
+            *lock(&behaviour.cursor_stack) = cursor;
+            behaviour.sync_id
+        };
+        let steps = once((-999, 0))
+            .chain(slots.iter().map(|slot| (*slot, 1)))
+            .chain(once((-999, 2)));
+        for (slot, step) in steps {
+            let click = SClickSlot {
+                sync_id: VarInt(sync_id.into()),
+                revision: VarInt(0),
+                slot,
+                button: button << 2 | step,
+                mode: SlotActionType::QuickCraft,
+                length_of_array: VarInt(0),
+                array_of_changed_slots: Vec::new(),
+                carried_item: OptionalItemStackHash(None),
+            };
+            player.on_slot_click(click, &plugin.server);
+        }
+        let menu = lock(&menu);
+        lock(&menu.get_behaviour().cursor_stack).item_count
+    };
+
+    player.open_handled_screen(&ChestFactory(chest.clone()), Some(POS));
+    let stone = |count| ItemStack::new(count, &Item::STONE);
+    chest.set_stack(2, stone(60));
+    assert_eq!(drag(stone(20), &[0, 1, 2], LEFT), 4);
+    let counts = [0, 1, 2].map(|slot| chest.get_stack(slot).item_count);
+    assert_eq!(counts, [6, 6, 64]);
+    assert_eq!(
+        plugin.tell("events").await?,
+        "nothing yet\nnothing yet\nnothing yet\nnothing yet\n\
+         DragKind::Split: 0 has 6 stone, 1 has 6 stone, 2 has 64 stone, 4 stone left"
+    );
+    // The game clicks a single slot instead.
+    assert_eq!(drag(stone(4), &[1], RIGHT), 3);
+    assert_eq!(chest.get_stack(1).item_count, 7);
+    assert_eq!(
+        plugin.tell("events").await?,
+        "nothing yet\nnothing yet\nDragKind::OneEach: 1 has 7 stone, 3 stone left"
+    );
+
+    player.close_handled_screen();
+    player.open_handled_screen(&ChestFactory(chest), None);
+    player.close_handled_screen();
+    assert_eq!(
+        plugin.tell("events").await?,
+        "closed 1 64 1 in minecraft:overworld\nclosed no block"
     );
 
     plugin.server.stop();

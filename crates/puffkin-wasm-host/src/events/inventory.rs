@@ -89,16 +89,14 @@ impl ToFromWasmEvent for InventoryDragEvent {
             player: consume_player(state, &data.player),
             button: 0,
             menu: None,
+            result: None,
             cancelled: data.cancelled,
         }
     }
 
     fn apply_wasm_event(&mut self, data: Self::Wit, state: &mut PluginHostState) {
-        *self = Self {
-            button: self.button,
-            menu: self.menu,
-            ..Self::from_wasm_event(data, state)
-        };
+        self.player = consume_player(state, &data.player);
+        self.cancelled = data.cancelled;
     }
 }
 

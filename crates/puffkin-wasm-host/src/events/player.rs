@@ -208,18 +208,19 @@ impl ToFromWasmEvent for InventoryCloseEvent {
     }
 
     fn from_wasm_event(data: Self::Wit, state: &mut PluginHostState) -> Self {
+        let player = consume_player(state, &data.player);
         Self {
-            player: consume_player(state, &data.player),
+            world: player.world(),
+            player,
+            block_pos: None,
             window_type: data.window_type.map(from_wit_screen),
             menu: None,
         }
     }
 
     fn apply_wasm_event(&mut self, data: Self::Wit, state: &mut PluginHostState) {
-        *self = Self {
-            menu: self.menu,
-            ..Self::from_wasm_event(data, state)
-        };
+        self.player = consume_player(state, &data.player);
+        self.window_type = data.window_type.map(from_wit_screen);
     }
 }
 
