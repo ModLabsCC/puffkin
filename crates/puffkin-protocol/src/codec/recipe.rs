@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use puffkin_data::recipes::RecipeCategoryTypes;
 
 use puffkin_data::tag::Taggable;
@@ -168,5 +170,23 @@ impl DynamicRecipe {
             Self::SmithingTrim(r) => Some(&r.recipe_id),
             Self::SpecialCrafting(r) => Some(&r.recipe_id),
         }
+    }
+}
+
+/// The recipes of a server: those of the game, without the `removed` ones, and the `added` ones.
+#[derive(Clone, Debug, Default)]
+pub struct Recipes {
+    /// From data packs and plugins.
+    pub added: Vec<DynamicRecipe>,
+    /// The ids of the game's own recipes that this server lacks. One with the same id can be in
+    /// `added` instead.
+    pub removed: HashSet<String>,
+}
+
+impl Recipes {
+    /// Whether this server has the game's own recipe of that id.
+    #[must_use]
+    pub fn has_built_in(&self, id: &str) -> bool {
+        !self.removed.contains(id)
     }
 }

@@ -18,7 +18,6 @@ impl JavaClient {
         use puffkin_protocol::codec::recipe::{OwnedCookingRecipeType, OwnedCraftingRecipe};
         use puffkin_protocol::java::client::play::{DisplayedRecipe, displayed_recipes};
 
-        let target_id = packet.recipe_display_id.0 as usize;
         let use_max = packet.use_max_items;
 
         let mut click_event = crate::plugin::api::events::player::player_recipe_book_click::PlayerRecipeBookClickEvent::new(
@@ -31,8 +30,10 @@ impl JavaClient {
             return;
         }
 
-        let dynamic_recipes = server.recipe_manager.get_dynamic_recipes();
-        let Some(recipe) = displayed_recipes(&dynamic_recipes).nth(target_id) else {
+        let recipes = server.recipe_manager.recipes();
+        let Some((_, recipe)) =
+            displayed_recipes(&recipes).find(|(id, _)| *id == packet.recipe_display_id.0)
+        else {
             return;
         };
 

@@ -1,5 +1,7 @@
-use std::collections::BTreeSet;
-use std::sync::RwLock;
+use std::collections::{BTreeSet, HashSet};
+use std::mem::discriminant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use puffkin_data::data_component_impl::PotionContentsImpl;
 use puffkin_data::item::Item;
@@ -7,14 +9,17 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::potion::Potion;
 use puffkin_data::potion_brewing::{BREWING_RECIPES, BrewingRecipe};
 use puffkin_data::recipes::{
-    CookingRecipe, CookingRecipeKind, get_cooking_recipe_with_ingredient, get_recipe_experience,
+    CookingRecipe, CookingRecipeKind, CookingRecipeType, CraftingRecipeTypes, RECIPES_COOKING,
+    RECIPES_CRAFTING, RECIPES_SMITHING_TRANSFORM, RECIPES_SMITHING_TRIM, RECIPES_STONECUTTING,
+    SmithingTransformRecipe, SmithingTrimRecipe, StonecutterRecipe,
+    cooking_recipes_with_ingredient, get_recipe_experience,
 };
 use puffkin_inventory::crafting::crafting_screen_handler::RecipeResult;
 use puffkin_inventory::crafting::recipe_property_set::RecipePropertySet;
 use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 pub use puffkin_protocol::codec::recipe::DynamicRecipe;
 use puffkin_protocol::codec::recipe::{
-    OwnedBrewingRecipe, OwnedCookingRecipe, OwnedCookingRecipeType,
+    OwnedBrewingRecipe, OwnedCookingRecipe, OwnedCookingRecipeType, Recipes,
 };
 use puffkin_protocol::java::client::play::CUpdateRecipes;
 use puffkin_protocol::ser::WritingError;
@@ -35,21 +40,20 @@ impl Cooking {
         if item == &Item::AIR {
             return None;
         }
-        get_cooking_recipe_with_ingredient(item, kind)
+        Self::find_in(&recipes_of(world), item, kind)
+    }
+
+    fn find_in(recipes: &Recipes, item: &Item, kind: CookingRecipeKind) -> Option<Self> {
+        cooking_recipes_with_ingredient(item, kind)
+            .find(|recipe| recipes.has_built_in(recipe.recipe_id))
             .map(Self::BuiltIn)
-            .or_else(|| {
-                let recipes = &world?.server.upgrade()?.recipe_manager;
-                recipes.cooking(item, kind).map(Self::Added)
-            })
+            .or_else(|| cooking(recipes, item, kind).map(Self::Added))
     }
 
     /// The experience that the recipe `id` gives.
     #[must_use]
     pub fn experience(world: Option<&World>, id: &str) -> Option<f32> {
-        get_recipe_experience(id).or_else(|| {
-            let recipes = &world?.server.upgrade()?.recipe_manager;
-            recipes.cooking_experience(id)
-        })
+        cooking_experience(&recipes_of(world), id).or_else(|| get_recipe_experience(id))
     }
 
     #[must_use]
@@ -92,6 +96,10 @@ impl Brewing {
         if bottle.is_empty() || ingredient.is_empty() {
             return None;
         }
+        Self::find_in(&recipes_of(Some(world)), bottle, ingredient)
+    }
+
+    fn find_in(recipes: &Recipes, bottle: &ItemStack, ingredient: &ItemStack) -> Option<Self> {
         let potion = bottle
             .get_data_component::<PotionContentsImpl>()
             .and_then(|contents| contents.potion_id);
@@ -101,14 +109,10 @@ impl Brewing {
                 recipe.from_item().id == bottle.item.id
                     && recipe.ingredient().id == ingredient.item.id
                     && potion == Some(recipe.from_potion().id.into())
+                    && recipes.has_built_in(recipe.recipe_id)
             })
             .map(Self::BuiltIn)
-            .or_else(|| {
-                let recipes = &world.server.upgrade()?.recipe_manager;
-                recipes
-                    .brewing(bottle.item, potion, ingredient.item)
-                    .map(Self::Added)
-            })
+            .or_else(|| brewing(recipes, bottle.item, potion, ingredient.item).map(Self::Added))
     }
 
     /// The bottle afterwards, which keeps its other effects.
@@ -143,168 +147,260 @@ fn potion_from_name(name: &str) -> Option<&'static Potion> {
     Potion::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
 }
 
-pub struct RecipeManager {
-    dynamic_recipes: RwLock<Vec<DynamicRecipe>>,
+fn recipes_of(world: Option<&World>) -> Arc<Recipes> {
+    world
+        .and_then(|world| world.server.upgrade())
+        .map_or_else(Arc::default, |server| server.recipe_manager.recipes())
 }
 
-impl Default for RecipeManager {
-    fn default() -> Self {
-        Self::new()
+fn find_cooking<T>(
+    recipes: &Recipes,
+    find: impl Fn(&OwnedCookingRecipe, CookingRecipeKind) -> Option<T>,
+) -> Option<T> {
+    recipes.added.iter().find_map(|recipe| {
+        let DynamicRecipe::Cooking(recipe) = recipe else {
+            return None;
+        };
+        match recipe {
+            OwnedCookingRecipeType::Blasting(r) => find(r, CookingRecipeKind::Blasting),
+            OwnedCookingRecipeType::Smelting(r) => find(r, CookingRecipeKind::Smelting),
+            OwnedCookingRecipeType::Smoking(r) => find(r, CookingRecipeKind::Smoking),
+            OwnedCookingRecipeType::CampfireCooking(r) => {
+                find(r, CookingRecipeKind::CampfireCooking)
+            }
+        }
+    })
+}
+
+fn cooking(recipes: &Recipes, item: &Item, kind: CookingRecipeKind) -> Option<OwnedCookingRecipe> {
+    find_cooking(recipes, |recipe, of| {
+        (of == kind && recipe.ingredient.match_item(item)).then(|| recipe.clone())
+    })
+}
+
+fn cooking_experience(recipes: &Recipes, id: &str) -> Option<f32> {
+    find_cooking(recipes, |recipe, _| {
+        (recipe.recipe_id == id).then_some(recipe.experience)
+    })
+}
+
+fn brewing(
+    recipes: &Recipes,
+    bottle: &Item,
+    potion: Option<i32>,
+    ingredient: &Item,
+) -> Option<OwnedBrewingRecipe> {
+    let (bottle, ingredient) = (bottle.full_name(), ingredient.full_name());
+    recipes.added.iter().find_map(|recipe| {
+        let DynamicRecipe::Brewing(recipe) = recipe else {
+            return None;
+        };
+        let is_potion =
+            |name| potion_from_name(name).is_some_and(|needed| potion == Some(needed.id.into()));
+        (recipe.input_item == bottle
+            && recipe.reagent == ingredient
+            && recipe.input_potion.as_deref().is_none_or(is_potion)
+            && Item::from_registry_key(&recipe.output_item).is_some())
+        .then(|| recipe.clone())
+    })
+}
+
+fn have_same_type(a: &DynamicRecipe, b: &DynamicRecipe) -> bool {
+    match (a, b) {
+        (DynamicRecipe::Cooking(a), DynamicRecipe::Cooking(b)) => {
+            discriminant(a) == discriminant(b)
+        }
+        _ => discriminant(a) == discriminant(b),
     }
+}
+
+/// The recipes of the server.
+#[derive(Default)]
+pub struct RecipeManager {
+    state: RwLock<State>,
+    changed: AtomicBool,
+}
+
+#[derive(Default)]
+struct State {
+    recipes: Arc<Recipes>,
+    /// What plugins added and removed, which a reload keeps.
+    added_by_plugins: HashSet<String>,
+    removed_by_plugins: HashSet<String>,
 }
 
 impl RecipeManager {
     #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            dynamic_recipes: RwLock::new(Vec::new()),
-        }
+    pub fn new() -> Self {
+        Self::default()
     }
 
+    fn change<T>(&self, change: impl FnOnce(&mut State) -> T) -> T {
+        let mut state = self.state.write().unwrap_or_else(PoisonError::into_inner);
+        let result = change(&mut state);
+        self.changed.store(true, Ordering::Release);
+        result
+    }
+
+    /// Whether the recipes changed since the last call.
+    pub(crate) fn take_changed(&self) -> bool {
+        self.changed.load(Ordering::Relaxed) && self.changed.swap(false, Ordering::Acquire)
+    }
+
+    /// Adds a recipe of a plugin. It replaces the one with the same id, also one of the game.
+    /// Only plugins can use one id for several types, such as smelting and blasting.
     pub fn add_recipe(&self, recipe: DynamicRecipe) {
-        let mut recipes = self
-            .dynamic_recipes
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        recipes.push(recipe);
-    }
-
-    /// Removes the recipe of that id, `false` when there is none.
-    pub fn remove_recipe(&self, id: &str) -> bool {
-        let mut recipes = self
-            .dynamic_recipes
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let before = recipes.len();
-        recipes.retain(|recipe| recipe.recipe_id() != Some(id));
-        recipes.len() != before
+        self.add_recipes([recipe]);
     }
 
     pub fn add_recipes(&self, new_recipes: impl IntoIterator<Item = DynamicRecipe>) {
-        let mut recipes = self
-            .dynamic_recipes
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        recipes.extend(new_recipes);
-    }
-
-    pub fn set_recipes(&self, new_recipes: Vec<DynamicRecipe>) {
-        let mut recipes = self
-            .dynamic_recipes
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *recipes = new_recipes;
-    }
-
-    pub fn clear(&self) {
-        let mut recipes = self
-            .dynamic_recipes
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        recipes.clear();
-    }
-
-    fn find_cooking<T>(
-        &self,
-        find: impl Fn(&OwnedCookingRecipe, CookingRecipeKind) -> Option<T>,
-    ) -> Option<T> {
-        self.dynamic_recipes
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .iter()
-            .find_map(|recipe| {
-                let DynamicRecipe::Cooking(recipe) = recipe else {
-                    return None;
-                };
-                match recipe {
-                    OwnedCookingRecipeType::Blasting(r) => find(r, CookingRecipeKind::Blasting),
-                    OwnedCookingRecipeType::Smelting(r) => find(r, CookingRecipeKind::Smelting),
-                    OwnedCookingRecipeType::Smoking(r) => find(r, CookingRecipeKind::Smoking),
-                    OwnedCookingRecipeType::CampfireCooking(r) => {
-                        find(r, CookingRecipeKind::CampfireCooking)
-                    }
+        self.change(|state| {
+            let recipes = Arc::make_mut(&mut state.recipes);
+            for recipe in new_recipes {
+                if let Some(id) = recipe.recipe_id() {
+                    recipes.added.retain(|added| {
+                        added.recipe_id() != Some(id) || !have_same_type(added, &recipe)
+                    });
+                    recipes.removed.insert(id.to_owned());
+                    state.added_by_plugins.insert(id.to_owned());
+                    state.removed_by_plugins.remove(id);
                 }
-            })
+                recipes.added.push(recipe);
+            }
+        });
     }
 
-    fn cooking(&self, item: &Item, kind: CookingRecipeKind) -> Option<OwnedCookingRecipe> {
-        self.find_cooking(|recipe, of| {
-            (of == kind && recipe.ingredient.match_item(item)).then(|| recipe.clone())
-        })
+    /// Removes the recipe of that id, also one of the game. `false` when there is none.
+    pub fn remove_recipe(&self, id: &str) -> bool {
+        if !self.has_recipe(id) {
+            return false;
+        }
+        self.change(|state| {
+            let recipes = Arc::make_mut(&mut state.recipes);
+            recipes.added.retain(|added| added.recipe_id() != Some(id));
+            recipes.removed.insert(id.to_owned());
+            state.added_by_plugins.remove(id);
+            state.removed_by_plugins.insert(id.to_owned());
+        });
+        true
     }
 
-    fn cooking_experience(&self, id: &str) -> Option<f32> {
-        self.find_cooking(|recipe, _| (recipe.recipe_id == id).then_some(recipe.experience))
+    fn has_recipe(&self, id: &str) -> bool {
+        let recipes = self.recipes();
+        recipes.has_built_in(id) && BuiltInRecipe::all().any(|recipe| recipe.id() == id)
+            || recipes
+                .added
+                .iter()
+                .any(|added| added.recipe_id() == Some(id))
     }
 
-    fn brewing(
-        &self,
-        bottle: &Item,
-        potion: Option<i32>,
-        ingredient: &Item,
-    ) -> Option<OwnedBrewingRecipe> {
-        let (bottle, ingredient) = (bottle.full_name(), ingredient.full_name());
-        let recipes = self
-            .dynamic_recipes
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        recipes.iter().find_map(|recipe| {
-            let DynamicRecipe::Brewing(recipe) = recipe else {
-                return None;
+    /// Replaces the recipes of data packs. `overridden` are the ids of all their recipe files, also
+    /// of those that are not valid: like in vanilla, the game's own recipe is gone either way.
+    pub fn set_recipes(&self, of_packs: Vec<DynamicRecipe>, overridden: HashSet<String>) {
+        self.change(|state| {
+            let is_of_plugin = |recipe: &DynamicRecipe| {
+                recipe
+                    .recipe_id()
+                    .is_some_and(|id| state.added_by_plugins.contains(id))
             };
-            let is_potion = |name| {
-                potion_from_name(name).is_some_and(|needed| potion == Some(needed.id.into()))
-            };
-            (recipe.input_item == bottle
-                && recipe.reagent == ingredient
-                && recipe.input_potion.as_deref().is_none_or(is_potion)
-                && Item::from_registry_key(&recipe.output_item).is_some())
-            .then(|| recipe.clone())
-        })
-    }
-
-    pub fn get_dynamic_recipes_internal(&self) -> Vec<DynamicRecipe> {
-        self.dynamic_recipes
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+            let of_plugins = state.recipes.added.iter().filter(|r| is_of_plugin(r));
+            let added = of_packs
+                .into_iter()
+                .filter(|recipe| {
+                    !is_of_plugin(recipe)
+                        && !recipe
+                            .recipe_id()
+                            .is_some_and(|id| state.removed_by_plugins.contains(id))
+                })
+                .chain(of_plugins.cloned())
+                .collect();
+            let mut removed = overridden;
+            removed.extend(state.added_by_plugins.iter().cloned());
+            removed.extend(state.removed_by_plugins.iter().cloned());
+            state.recipes = Arc::new(Recipes { added, removed });
+        });
     }
 }
 
 impl RecipeProvider for RecipeManager {
-    fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe> {
-        self.dynamic_recipes
+    fn recipes(&self) -> Arc<Recipes> {
+        self.state
             .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner)
+            .recipes
             .clone()
     }
 }
 
-/// Encodes the body of [`CUpdateRecipes`] for the built-in recipes and `dynamic_recipes`.
-pub(crate) fn encode_update_recipes(
-    dynamic_recipes: &[DynamicRecipe],
-) -> Result<Vec<u8>, WritingError> {
+/// One of the game's own recipes.
+#[derive(Clone, Copy)]
+pub enum BuiltInRecipe {
+    Crafting(&'static CraftingRecipeTypes),
+    Cooking(&'static CookingRecipeType),
+    Stonecutting(&'static StonecutterRecipe),
+    SmithingTransform(&'static SmithingTransformRecipe),
+    SmithingTrim(&'static SmithingTrimRecipe),
+    Brewing(&'static BrewingRecipe),
+}
+
+impl BuiltInRecipe {
+    pub fn all() -> impl Iterator<Item = Self> {
+        let crafting = RECIPES_CRAFTING.iter().map(Self::Crafting);
+        crafting
+            .chain(RECIPES_COOKING.iter().map(Self::Cooking))
+            .chain(RECIPES_STONECUTTING.iter().map(Self::Stonecutting))
+            .chain(
+                RECIPES_SMITHING_TRANSFORM
+                    .iter()
+                    .map(Self::SmithingTransform),
+            )
+            .chain(RECIPES_SMITHING_TRIM.iter().map(Self::SmithingTrim))
+            .chain(BREWING_RECIPES.iter().map(Self::Brewing))
+    }
+
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Crafting(recipe) => recipe.recipe_id(),
+            Self::Cooking(recipe) => recipe.recipe().recipe_id,
+            Self::Stonecutting(recipe) => recipe.recipe_id,
+            Self::SmithingTransform(recipe) => recipe.recipe_id,
+            Self::SmithingTrim(recipe) => recipe.recipe_id,
+            Self::Brewing(recipe) => recipe.recipe_id,
+        }
+    }
+}
+
+/// Encodes the body of [`CUpdateRecipes`].
+pub(crate) fn encode_update_recipes(recipes: &Recipes) -> Result<Vec<u8>, WritingError> {
     let item_sets = RecipePropertySet::ALL.map(|set| {
         let known_to_clients: BTreeSet<u16> = set
-            .items(dynamic_recipes)
+            .items(recipes)
             .into_iter()
             .filter_map(|id| Some(Item::from_id(id)?.base().id))
             .collect();
         (set.id(), known_to_clients.into_iter().collect())
     });
-    CUpdateRecipes::encode(&item_sets, dynamic_recipes)
+    CUpdateRecipes::encode(&item_sets, recipes)
 }
 
 #[cfg(test)]
 mod tests {
     use puffkin_data::recipes::RecipeCategoryTypes;
+    use puffkin_inventory::Inventory;
+    use puffkin_inventory::crafting::crafting_inventory::CraftingInventory;
+    use puffkin_inventory::crafting::crafting_screen_handler::match_crafting_recipe;
+    use puffkin_inventory::entity_equipment::EntityEquipment;
+    use puffkin_inventory::player::player_inventory::PlayerInventory;
+    use puffkin_inventory::smithing_table_screen_handler::SmithingTableScreenHandler;
+    use puffkin_inventory::stonecutter_screen_handler::get_stonecutter_recipes;
     use puffkin_protocol::codec::recipe::{OwnedRecipeIngredient, OwnedRecipeResult};
+    use puffkin_util::published_mutex::PublishedMutex;
 
     use super::*;
 
-    #[test]
-    fn cooks_added_recipes_of_the_right_kind() {
-        let recipe = |id: &str, ingredient: &str, result: &str| OwnedCookingRecipe {
+    fn recipe(id: &str, ingredient: &str, result: &str) -> OwnedCookingRecipe {
+        OwnedCookingRecipe {
             recipe_id: id.to_owned(),
             category: RecipeCategoryTypes::Misc,
             group: None,
@@ -317,7 +413,123 @@ mod tests {
                 count: 2,
                 stack: None,
             },
+        }
+    }
+
+    #[test]
+    fn plugins_replace_and_remove_recipes_which_a_reload_keeps() {
+        const STEAK: &str = "minecraft:cooked_beef";
+        const CHARCOAL: &str = "minecraft:charcoal";
+        const GLASS: &str = "minecraft:glass";
+        const STRENGTH: &str = "minecraft:brewing/potion_awkward_blaze_powder";
+        let smelting = |id: &str, ingredient: &str, result: &str| {
+            DynamicRecipe::Cooking(OwnedCookingRecipeType::Smelting(recipe(
+                id, ingredient, result,
+            )))
         };
+        let manager = RecipeManager::new();
+        let smelt = |item: &Item| {
+            Cooking::find_in(&manager.recipes(), item, CookingRecipeKind::Smelting)
+                .map(|recipe| recipe.result().item)
+        };
+        let mut awkward = ItemStack::new(1, &Item::POTION);
+        awkward.set_data_component(PotionContentsImpl {
+            potion_id: Some(Potion::AWKWARD.id.into()),
+            custom_color: None,
+            custom_effects: Vec::new(),
+            custom_name: None,
+        });
+        let brew = || {
+            let powder = ItemStack::new(1, &Item::BLAZE_POWDER);
+            Brewing::find_in(&manager.recipes(), &awkward, &powder).is_some()
+        };
+        assert_eq!(smelt(&Item::BEEF), Some(&Item::COOKED_BEEF));
+        assert!(brew());
+        assert!(!manager.take_changed());
+
+        assert!(!manager.remove_recipe("minecraft:no_such_recipe"));
+        assert!(!manager.take_changed());
+        for id in [STEAK, STRENGTH] {
+            assert!(manager.remove_recipe(id));
+            assert!(!manager.remove_recipe(id));
+        }
+        assert!(manager.take_changed());
+        assert!(!manager.take_changed());
+        assert_eq!(smelt(&Item::BEEF), None);
+        assert!(!brew());
+        let smoking = CookingRecipeKind::Smoking;
+        assert!(Cooking::find_in(&manager.recipes(), &Item::BEEF, smoking).is_some());
+
+        manager.add_recipe(smelting(CHARCOAL, "minecraft:oak_log", "minecraft:diamond"));
+        manager.add_recipe(smelting(CHARCOAL, "minecraft:oak_log", "minecraft:emerald"));
+        assert_eq!(smelt(&Item::OAK_LOG), Some(&Item::EMERALD));
+        assert_eq!(smelt(&Item::BIRCH_LOG), None);
+
+        manager.set_recipes(
+            vec![
+                smelting(STEAK, "minecraft:beef", "minecraft:leather"),
+                smelting(CHARCOAL, "minecraft:oak_log", "minecraft:stick"),
+                smelting(GLASS, "minecraft:sand", "minecraft:brick"),
+            ],
+            [STEAK, CHARCOAL, GLASS].map(str::to_owned).into(),
+        );
+        assert_eq!(smelt(&Item::BEEF), None);
+        assert_eq!(smelt(&Item::OAK_LOG), Some(&Item::EMERALD));
+        assert_eq!(smelt(&Item::SAND), Some(&Item::BRICK));
+        assert!(!brew());
+
+        // Without the pack, only what the plugins did is left.
+        manager.set_recipes(Vec::new(), HashSet::new());
+        assert_eq!(smelt(&Item::BEEF), None);
+        assert_eq!(smelt(&Item::OAK_LOG), Some(&Item::EMERALD));
+        assert_eq!(smelt(&Item::SAND), Some(&Item::GLASS));
+    }
+
+    #[test]
+    fn menus_do_not_make_removed_recipes() {
+        let manager = Arc::new(RecipeManager::new());
+        let crafts_planks = || {
+            let grid = CraftingInventory::new(2, 2);
+            grid.set_stack(0, ItemStack::new(1, &Item::OAK_LOG));
+            match_crafting_recipe(&grid, Some(&*manager)).is_some()
+        };
+        let cuts_slabs = || {
+            let stone = ItemStack::new(1, &Item::STONE);
+            get_stonecutter_recipes(&stone, Some(&*manager))
+                .iter()
+                .flatten()
+                .any(|choice| choice.result_id == "minecraft:stone_slab")
+        };
+        let upgrades_swords = || {
+            let equipment = Arc::new(PublishedMutex::new(EntityEquipment::new()));
+            let player = PlayerInventory::new(equipment, Arc::default());
+            let menu = SmithingTableScreenHandler::new(1, &Arc::new(player), Some(manager.clone()));
+            let inputs = [
+                &Item::NETHERITE_UPGRADE_SMITHING_TEMPLATE,
+                &Item::DIAMOND_SWORD,
+                &Item::NETHERITE_INGOT,
+            ];
+            for (slot, item) in inputs.into_iter().enumerate() {
+                menu.input_inventory
+                    .set_stack(slot, ItemStack::new(1, item));
+            }
+            menu.update_output();
+            menu.recipe_used().is_some()
+        };
+        assert!(crafts_planks() && cuts_slabs() && upgrades_swords());
+
+        for id in [
+            "minecraft:oak_planks",
+            "minecraft:stone_slab_from_stone_stonecutting",
+            "minecraft:netherite_sword_smithing",
+        ] {
+            assert!(manager.remove_recipe(id), "{id}");
+        }
+        assert!(!crafts_planks() && !cuts_slabs() && !upgrades_swords());
+    }
+
+    #[test]
+    fn cooks_added_recipes_of_the_right_kind() {
         let recipes = RecipeManager::new();
         for added in [
             OwnedCookingRecipeType::Smoking(recipe("a:smoke", "minecraft:stick", "stone")),
@@ -331,12 +543,13 @@ mod tests {
             recipes.add_recipe(DynamicRecipe::Cooking(added));
         }
 
-        let find = |item, kind| recipes.cooking(item, kind).map(Cooking::Added);
+        let recipes = recipes.recipes();
+        let find = |item, kind| cooking(&recipes, item, kind).map(Cooking::Added);
         let smelting = find(&Item::STICK, CookingRecipeKind::Smelting).unwrap();
         assert_eq!((smelting.id(), smelting.time()), ("a:smelt", 50));
         let result = smelting.result();
         assert_eq!((result.item, result.item_count), (&Item::COAL, 2));
-        assert_eq!(recipes.cooking_experience("a:smelt"), Some(1.5));
+        assert_eq!(cooking_experience(&recipes, "a:smelt"), Some(1.5));
 
         assert!(find(&Item::STICK, CookingRecipeKind::Blasting).is_none());
         assert!(find(&Item::COAL, CookingRecipeKind::Smelting).is_none());

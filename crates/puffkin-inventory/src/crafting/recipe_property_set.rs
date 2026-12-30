@@ -3,12 +3,12 @@ use std::collections::BTreeSet;
 use puffkin_data::item::Item;
 use puffkin_data::potion_brewing::BREWING_RECIPES;
 use puffkin_data::recipes::{
-    CookingRecipeKind, CookingRecipeType, RECIPES_COOKING, RECIPES_SMITHING_TRANSFORM,
-    RECIPES_SMITHING_TRIM, RecipeIngredientTypes,
+    CookingRecipeKind, RECIPES_COOKING, RECIPES_SMITHING_TRANSFORM, RECIPES_SMITHING_TRIM,
+    RecipeIngredientTypes,
 };
 use puffkin_data::tag::{RegistryKey, get_tag_ids};
 use puffkin_protocol::codec::recipe::{
-    DynamicRecipe, OwnedCookingRecipeType, OwnedRecipeIngredient,
+    DynamicRecipe, OwnedCookingRecipeType, OwnedRecipeIngredient, Recipes,
 };
 
 /// Vanilla `RecipePropertySet`: the items that recipes accept in one kind of input slot.
@@ -53,25 +53,27 @@ impl RecipePropertySet {
         }
     }
 
-    /// Collects the sorted item ids from the built-in recipes and `dynamic_recipes`.
+    /// Collects the sorted item ids from all recipes.
     #[must_use]
-    pub fn items(self, dynamic_recipes: &[DynamicRecipe]) -> Vec<u16> {
+    pub fn items(self, recipes: &Recipes) -> Vec<u16> {
         let mut items = BTreeSet::new();
-        self.add_builtin(&mut items);
-        for recipe in dynamic_recipes {
+        self.add_builtin(recipes, &mut items);
+        for recipe in &recipes.added {
             self.add_dynamic(recipe, &mut items);
         }
         items.into_iter().collect()
     }
 
-    fn add_builtin(self, items: &mut BTreeSet<u16>) {
+    fn add_builtin(self, recipes: &Recipes, items: &mut BTreeSet<u16>) {
         match self {
             Self::SmithingTemplate | Self::SmithingBase | Self::SmithingAddition => {
                 let transforms = RECIPES_SMITHING_TRANSFORM
                     .iter()
+                    .filter(|r| recipes.has_built_in(r.recipe_id))
                     .map(|r| (&r.template, &r.base, &r.addition));
                 let trims = RECIPES_SMITHING_TRIM
                     .iter()
+                    .filter(|r| recipes.has_built_in(r.recipe_id))
                     .map(|r| (&r.template, &r.base, &r.addition));
                 for (template, base, addition) in transforms.chain(trims) {
                     add_builtin_ingredient(
@@ -89,18 +91,22 @@ impl RecipePropertySet {
             | Self::SmokerInput
             | Self::CampfireInput => {
                 for recipe in RECIPES_COOKING {
-                    let (CookingRecipeType::Blasting(r)
-                    | CookingRecipeType::Smelting(r)
-                    | CookingRecipeType::Smoking(r)
-                    | CookingRecipeType::CampfireCooking(r)) = recipe;
-                    if self.is_cooked_by(CookingRecipeKind::from(recipe)) {
+                    let r = recipe.recipe();
+                    if self.is_cooked_by(CookingRecipeKind::from(recipe))
+                        && recipes.has_built_in(r.recipe_id)
+                    {
                         add_builtin_ingredient(items, &r.ingredient);
                     }
                 }
             }
-            Self::BrewingInputs => items.extend(BREWING_RECIPES.iter().map(|r| r.from_item.id)),
-            Self::BrewingReagents => {
-                items.extend(BREWING_RECIPES.iter().map(|r| r.ingredient.id));
+            Self::BrewingInputs | Self::BrewingReagents => {
+                let brewing = BREWING_RECIPES
+                    .iter()
+                    .filter(|r| recipes.has_built_in(r.recipe_id));
+                items.extend(brewing.map(|r| match self {
+                    Self::BrewingInputs => r.from_item.id,
+                    _ => r.ingredient.id,
+                }));
             }
         }
     }
@@ -220,7 +226,7 @@ mod tests {
                 &Item::STICK,
             ),
         ] {
-            let items = set.items(&[]);
+            let items = set.items(&Recipes::default());
             assert!(items.contains(&accepted.id), "{}", set.id());
             assert!(!items.contains(&rejected.id), "{}", set.id());
         }
@@ -233,7 +239,13 @@ mod tests {
             output_item: "minecraft:potion".into(),
             output_potion: None,
         });
-        let recipes = [brewing];
+        let recipes = Recipes {
+            added: vec![brewing],
+            removed: ["minecraft:netherite_sword_smithing".into()].into(),
+        };
+        let bases = RecipePropertySet::SmithingBase.items(&recipes);
+        assert!(!bases.contains(&Item::DIAMOND_SWORD.id));
+        assert!(bases.contains(&Item::DIAMOND_AXE.id));
         assert!(
             RecipePropertySet::BrewingInputs
                 .items(&recipes)

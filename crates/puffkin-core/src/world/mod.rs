@@ -144,7 +144,7 @@ use puffkin_protocol::java::client::play::{
     CSetPassengers, CWorldEvent, PlayerSpawnData,
 };
 use puffkin_protocol::java::client::play::{
-    CPlayerSpawnPosition, CRecipeBookAdd, CRecipeBookSettings, CSystemChatMessage, CUpdateRecipes,
+    CPlayerSpawnPosition, CRecipeBookGive, CRecipeBookSettings, CSystemChatMessage, CUpdateRecipes,
 };
 use puffkin_protocol::java::client::play::{CSetEntityMetadata, Metadata};
 use puffkin_protocol::{
@@ -5362,19 +5362,7 @@ impl World {
             client.send_game_packet(data).await;
         }
 
-        let recipes = crate::net::bedrock::recipe::crafting_data(
-            &server.recipe_manager,
-            client.known_items(),
-        );
-        let stonecutter_recipes = crate::net::bedrock::recipe::stonecutter_recipes(&recipes);
-        let crafting_data = puffkin_protocol::bedrock::client::CCraftingData {
-            recipes,
-            clean_recipes: true,
-        };
-        if let Ok(data) = client.serialize_packet(&crafting_data) {
-            client
-                .stonecutter_recipes
-                .store(Arc::new(stonecutter_recipes));
+        if let Some(data) = client.serialize_recipes(&server.recipe_manager.recipes()) {
             client.send_game_packet(data).await;
         }
 
@@ -5913,14 +5901,12 @@ impl World {
             .send_current_equipment_attribute_modifiers();
         send_all_attributes_for_living(&player.living_entity);
 
-        // TODO: send `CUpdateRecipes` here and on a reload, like vanilla `PlayerList`: the client
-        // lists the stonecutter recipes from it.
         if let crate::net::ClientPlatform::Java(java_client) = player.client.as_ref()
             && java_client.version.load() >= JavaMinecraftVersion::V_1_21_2
         {
-            let dynamic_recipes = server.recipe_manager.get_dynamic_recipes();
+            let all_recipes = server.recipe_manager.recipes();
             // Menus need this packet even when the recipe book is turned off.
-            if let Ok(recipes) = crate::server::recipe::encode_update_recipes(&dynamic_recipes)
+            if let Ok(recipes) = crate::server::recipe::encode_update_recipes(&all_recipes)
                 && let Ok(data) = java_client.serialize_packet(&CUpdateRecipes::new(&recipes))
             {
                 java_client.send_packet_now(data).await;
@@ -5932,7 +5918,7 @@ impl World {
                 {
                     java_client.send_packet_now(data).await;
                 }
-                let add_packet = CRecipeBookAdd::new(true, &dynamic_recipes);
+                let add_packet = CRecipeBookGive::all(&all_recipes, true);
                 if let Ok(data) = java_client.serialize_packet(&add_packet) {
                     java_client.send_packet_now(data).await;
                 }

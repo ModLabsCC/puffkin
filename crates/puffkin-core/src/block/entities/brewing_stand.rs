@@ -17,6 +17,7 @@ use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::potion_brewing::BREWING_RECIPES;
 use puffkin_data::sound::{Sound, SoundCategory};
+use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 use puffkin_inventory::{Inventory, sync_read_items_from_nbt, sync_write_items_to_nbt};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::recipe::DynamicRecipe;
@@ -80,7 +81,8 @@ impl BrewingStandBlockEntity {
         let key = stack.get_item().full_name();
         server
             .recipe_manager
-            .get_dynamic_recipes_internal()
+            .recipes()
+            .added
             .iter()
             .any(|recipe| matches!(recipe, DynamicRecipe::Brewing(r) if r.reagent == key))
     }
@@ -95,7 +97,8 @@ impl BrewingStandBlockEntity {
         let key = stack.get_item().full_name();
         server
             .recipe_manager
-            .get_dynamic_recipes_internal()
+            .recipes()
+            .added
             .iter()
             .any(|recipe| matches!(recipe, DynamicRecipe::Brewing(r) if r.input_item == key))
     }

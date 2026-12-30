@@ -1,3 +1,6 @@
+use std::sync::Arc;
+
+use bytes::Bytes;
 use puffkin_data::bedrock_recipe::{STONECUTTER_RECIPES, StonecutterRecipe};
 use puffkin_data::item::Item;
 use puffkin_data::loaded_tags;
@@ -5,15 +8,15 @@ use puffkin_data::tag::RegistryKey;
 use puffkin_protocol::{
     bedrock::{
         client::{
-            BedrockRecipe, BedrockShapedRecipe, BedrockShapelessRecipe, ItemDescriptorCount,
-            RecipeUnlockRequirement,
+            BedrockRecipe, BedrockShapedRecipe, BedrockShapelessRecipe, CCraftingData,
+            ItemDescriptorCount, RecipeUnlockRequirement,
         },
         network_item::NetworkItemDescriptor,
     },
     codec::{
         recipe::{
             DynamicRecipe, OwnedCookingRecipe, OwnedCookingRecipeType, OwnedCraftingRecipe,
-            OwnedRecipeIngredient, OwnedRecipeResult, OwnedStonecutterRecipe,
+            OwnedRecipeIngredient, OwnedRecipeResult, OwnedStonecutterRecipe, Recipes,
         },
         var_int::VarInt,
         var_uint::VarUInt,
@@ -21,7 +24,7 @@ use puffkin_protocol::{
 };
 use uuid::Uuid;
 
-use super::custom_items::KnownItems;
+use super::{BedrockClient, custom_items::KnownItems};
 
 // Item tags present natively in Bedrock 1.26.60. Java-only tags are expanded into item descriptors.
 const NATIVE_BEDROCK_TAGS: &[&str] = &[
@@ -52,23 +55,15 @@ const MAX_INGREDIENT_VARIANTS: usize = 4096;
 /// Builds dynamic Bedrock recipe entries registered at runtime via [`crate::server::RecipeManager`].
 ///
 /// Vanilla Bedrock recipes are pre-encoded in [`puffkin_data::bedrock_recipe`].
-pub fn crafting_data(
-    recipe_manager: &crate::server::RecipeManager,
-    known_items: KnownItems,
-) -> Vec<BedrockRecipe> {
-    let dynamic = recipe_manager.get_dynamic_recipes_internal();
-    if dynamic.is_empty() {
-        return Vec::new();
-    }
-
+fn crafting_data(added: &[DynamicRecipe], known_items: KnownItems) -> Vec<BedrockRecipe> {
     let mut recipes = Vec::new();
     let mut network_id = puffkin_data::bedrock_recipe::NEXT_RECIPE_NETWORK_ID;
-    for recipe in dynamic {
+    for recipe in added {
         match recipe {
             DynamicRecipe::Crafting(crafting) => {
                 append_dynamic_crafting_recipe(
                     &mut recipes,
-                    &crafting,
+                    crafting,
                     known_items,
                     &mut network_id,
                 );
@@ -76,13 +71,13 @@ pub fn crafting_data(
             DynamicRecipe::Stonecutting(stonecutting) => {
                 append_dynamic_stonecutter_recipe(
                     &mut recipes,
-                    &stonecutting,
+                    stonecutting,
                     known_items,
                     &mut network_id,
                 );
             }
             DynamicRecipe::Cooking(cooking) => {
-                append_dynamic_cooking_recipe(&mut recipes, &cooking, known_items, &mut network_id);
+                append_dynamic_cooking_recipe(&mut recipes, cooking, known_items, &mut network_id);
             }
             DynamicRecipe::Brewing(_)
             | DynamicRecipe::SmithingTransform(_)
@@ -93,8 +88,26 @@ pub fn crafting_data(
     recipes
 }
 
+impl BedrockClient {
+    /// The packet with all recipes. They become those that the client names in its requests.
+    // TODO: leave out the game's recipes that were removed. Clients show them, but the server
+    // does not craft them.
+    pub(crate) fn serialize_recipes(&self, recipes: &Recipes) -> Option<Bytes> {
+        let recipes = crafting_data(&recipes.added, self.known_items());
+        let stonecutter_recipes = stonecutter_recipes(&recipes);
+        let packet = CCraftingData {
+            recipes,
+            clean_recipes: true,
+        };
+        let data = self.serialize_packet(&packet).ok()?;
+        self.stonecutter_recipes
+            .store(Arc::new(stonecutter_recipes));
+        Some(data)
+    }
+}
+
 /// The stonecutter recipes among `recipes`, for [`stonecutter_output_for_recipe_id`].
-pub fn stonecutter_recipes(recipes: &[BedrockRecipe]) -> Box<[StonecutterRecipe]> {
+fn stonecutter_recipes(recipes: &[BedrockRecipe]) -> Box<[StonecutterRecipe]> {
     recipes
         .iter()
         .filter_map(|recipe| match recipe {
@@ -112,8 +125,7 @@ pub fn stonecutter_recipes(recipes: &[BedrockRecipe]) -> Box<[StonecutterRecipe]
 }
 
 /// Resolves a Bedrock stonecutter `recipe_network_id` to `(bedrock_item_id, bedrock_aux_value)`.
-/// `sent` are the dynamic recipes the client got: a reload numbers them anew.
-// TODO: send the recipes again on a reload; until then Bedrock clients keep those from joining.
+/// `sent` are the dynamic recipes the client got last: every change numbers them anew.
 pub fn stonecutter_output_for_recipe_id(
     sent: &[StonecutterRecipe],
     recipe_id: u32,
@@ -396,6 +408,9 @@ fn append_dynamic_cooking_recipe(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
+    use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
     use puffkin_protocol::{
         bedrock::client::{ItemDescriptorCount, RecipeItemDescriptor},
         codec::recipe::{
@@ -536,8 +551,14 @@ mod tests {
         };
         let recipes = |first: &str| {
             let manager = RecipeManager::new();
-            manager.set_recipes(vec![recipe(first, "stone"), recipe("dirt", "bricks")]);
-            stonecutter_recipes(&crafting_data(&manager, KnownItems::default()))
+            manager.set_recipes(
+                vec![recipe(first, "stone"), recipe("dirt", "bricks")],
+                HashSet::new(),
+            );
+            stonecutter_recipes(&crafting_data(
+                &manager.recipes().added,
+                KnownItems::default(),
+            ))
         };
 
         let sent = recipes("sand gravel");

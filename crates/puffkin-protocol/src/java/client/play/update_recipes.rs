@@ -1,5 +1,5 @@
 use super::recipe_book_add::write_stonecutter_recipes;
-use crate::codec::recipe::DynamicRecipe;
+use crate::codec::recipe::Recipes;
 use crate::{
     ClientPacket, ServerPacket, VarInt,
     ser::{NetworkReadSliceExt, NetworkWriteExt, ReadingError, WritingError},
@@ -20,10 +20,10 @@ impl<'a> CUpdateRecipes<'a> {
     }
 
     /// Encodes the recipe property sets, each with its id and item ids, and the stonecutter list
-    /// with the built-in recipes followed by `dynamic_recipes`.
+    /// with the built-in recipes followed by the added ones.
     pub fn encode(
         item_sets: &[(&str, Vec<u16>)],
-        dynamic_recipes: &[DynamicRecipe],
+        recipes: &Recipes,
     ) -> Result<Vec<u8>, WritingError> {
         let mut data = Vec::new();
         data.write_var_int(&VarInt(item_sets.len() as i32))?;
@@ -34,7 +34,7 @@ impl<'a> CUpdateRecipes<'a> {
                 data.write_var_int(&VarInt(i32::from(*item)))?;
             }
         }
-        write_stonecutter_recipes(&mut data, dynamic_recipes, CURRENT_MC_VERSION)?;
+        write_stonecutter_recipes(&mut data, recipes, CURRENT_MC_VERSION)?;
         Ok(data)
     }
 }
@@ -60,7 +60,9 @@ impl<'a> ServerPacket<'a> for CUpdateRecipes<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codec::recipe::{OwnedRecipeIngredient, OwnedRecipeResult, OwnedStonecutterRecipe};
+    use crate::codec::recipe::{
+        DynamicRecipe, OwnedRecipeIngredient, OwnedRecipeResult, OwnedStonecutterRecipe,
+    };
     use puffkin_data::{item::Item, recipes::RECIPES_STONECUTTING};
 
     fn var_int(value: i32) -> Vec<u8> {
@@ -84,7 +86,9 @@ mod tests {
 
     #[test]
     fn property_sets_are_lists_of_raw_item_ids() {
-        let data = CUpdateRecipes::encode(&[("minecraft:test", vec![35, 300])], &[]).unwrap();
+        let data =
+            CUpdateRecipes::encode(&[("minecraft:test", vec![35, 300])], &Recipes::default())
+                .unwrap();
         let mut expected = b"\x01\x0eminecraft:test\x02\x23\xac\x02".to_vec();
         expected.extend(var_int(RECIPES_STONECUTTING.len() as i32));
         assert!(data.starts_with(&expected));
@@ -92,7 +96,7 @@ mod tests {
 
     #[test]
     fn datapack_stonecutter_recipes_follow_the_built_in_ones() {
-        let recipes = [
+        let added = vec![
             stonecutting(
                 OwnedRecipeIngredient::Tagged("test:does_not_exist".to_string()),
                 "minecraft:stone",
@@ -128,7 +132,9 @@ mod tests {
         ]
         .concat();
 
-        let builtin = CUpdateRecipes::encode(&[], &[]).unwrap();
+        let mut recipes = Recipes::default();
+        let builtin = CUpdateRecipes::encode(&[], &recipes).unwrap();
+        recipes.added = added;
         let data = CUpdateRecipes::encode(&[], &recipes).unwrap();
         let mut prefix = var_int(0);
         prefix.extend(var_int(RECIPES_STONECUTTING.len() as i32 + 2));

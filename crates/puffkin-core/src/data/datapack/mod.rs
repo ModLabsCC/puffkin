@@ -23,7 +23,7 @@ pub mod test_loader;
 pub mod trade_loader;
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io::Read;
@@ -381,7 +381,7 @@ impl DatapackManager {
         let datapacks_dir = world_path.join("datapacks");
         structure_loader::clear_dynamic_worldgen_data();
         let mut loaded_packs_vec = Vec::new();
-        let mut all_recipes: Vec<DynamicRecipe> = Vec::new();
+        let mut all_recipes = PackRecipes::default();
         let mut all_functions: HashMap<String, Vec<String>> = HashMap::new();
         let function_count = function_loader::load_test_functions(&mut all_functions);
         if function_count > 0 {
@@ -540,8 +540,9 @@ impl DatapackManager {
         }
         tags.extend(pack_tags.resolve(&self.dynamic_registry_manager));
         puffkin_data::loaded_tags::load(tags);
-        recipe_loader::resolve_smithing_tags(&mut all_recipes);
-        recipe_manager.set_recipes(all_recipes);
+        let mut recipes = all_recipes.valid.into_values().collect();
+        recipe_loader::resolve_smithing_tags(&mut recipes);
+        recipe_manager.set_recipes(recipes, all_recipes.overridden);
 
         *self
             .loot_tables
@@ -2098,8 +2099,17 @@ fn build_damage_type_registry(
     damage_type_registry
 }
 
+/// The recipes of all packs. One of a later pack replaces an earlier one with the same id.
+#[derive(Default)]
+struct PackRecipes {
+    /// By path and namespace, the order of vanilla's `Identifier.compareTo`.
+    valid: BTreeMap<(String, String), DynamicRecipe>,
+    /// The ids for which the game's own recipe no longer counts.
+    overridden: HashSet<String>,
+}
+
 struct PackContentAccumulators<'a> {
-    recipes: &'a mut Vec<DynamicRecipe>,
+    recipes: &'a mut PackRecipes,
     functions: &'a mut HashMap<String, Vec<String>>,
     test_instances: &'a mut TestInstanceRegistry,
     damage_types: &'a mut HashMap<String, DamageTypeDefinition>,
@@ -2197,8 +2207,6 @@ fn world_pack_dirs(datapacks_dir: &Path) -> Vec<(String, PathBuf)> {
 /// Loads the enabled world and feature packs in `DataPacks.Enabled` order, so a later pack
 /// overrides an earlier one like in vanilla `MultiPackResourceManager`. The packs of plugins come
 /// before the world packs, so the server owner has the last word.
-// TODO: recipes don't follow that yet: every pack's recipes are appended and lookups take the
-// first match, so an earlier pack wins a duplicate recipe id.
 // TODO: read and parse the packs in parallel and merge them in pack order; #4694 parallelizes
 // startup and data pack loading.
 fn load_enabled_packs(
@@ -3004,7 +3012,7 @@ fn load_recipes_recursive(
     namespace: &str,
     base_dir: &Path,
     current_dir: &Path,
-    all_recipes: &mut Vec<DynamicRecipe>,
+    all_recipes: &mut PackRecipes,
     count: &mut usize,
 ) {
     let Ok(entries) = fs::read_dir(current_dir) else {
@@ -3027,11 +3035,24 @@ fn load_recipes_recursive(
                 .to_string_lossy()
                 .replace('\\', "/");
 
-            if let Ok(content) = read_json_file(&path)
-                && let Some(recipe) = recipe_loader::parse_recipe(namespace, &recipe_name, &content)
-            {
-                all_recipes.push(recipe);
+            let value = read_json_file(&path)
+                .ok()
+                .and_then(|json| serde_json::from_str(&json).ok())
+                .unwrap_or_default();
+            let id = format!("{namespace}:{recipe_name}");
+            if recipe_loader::is_approximated(&value) {
+                all_recipes.overridden.remove(&id);
+            } else {
+                all_recipes.overridden.insert(id);
+            }
+            let recipe = recipe_loader::parse_recipe(namespace, &recipe_name, &value);
+            let key = (recipe_name, namespace.to_owned());
+            // Like in vanilla, a file that is not valid still hides the recipe of earlier packs.
+            if let Some(recipe) = recipe {
+                all_recipes.valid.insert(key, recipe);
                 *count += 1;
+            } else {
+                all_recipes.valid.remove(&key);
             }
         }
     }
@@ -3040,7 +3061,7 @@ fn load_recipes_recursive(
 fn load_recipes_from_dir(
     namespace: &str,
     dir: &Path,
-    all_recipes: &mut Vec<DynamicRecipe>,
+    all_recipes: &mut PackRecipes,
     count: &mut usize,
 ) {
     load_recipes_recursive(namespace, dir, dir, all_recipes, count);
@@ -3511,7 +3532,7 @@ mod tests {
             .unwrap();
         }
 
-        let mut recipes = Vec::new();
+        let mut recipes = super::PackRecipes::default();
         let mut functions = std::collections::HashMap::new();
         let mut test_instances = std::collections::HashMap::new();
         let mut damage_types = std::collections::HashMap::new();
@@ -3563,6 +3584,7 @@ mod tests {
     fn smithing_datapack_item_tags_reach_matching_and_property_sets() {
         use puffkin_data::item::Item;
         use puffkin_inventory::crafting::recipe_property_set::RecipePropertySet;
+        use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
         use puffkin_protocol::codec::recipe::DynamicRecipe;
 
         let world = tempfile::tempdir().unwrap();
@@ -3589,8 +3611,8 @@ mod tests {
         let enabled = ["file/smithing".to_owned()];
         let check = |expected: &[&Item], missing: &Item| {
             manager.load_all(world.path(), &enabled, &recipes);
-            let dynamic = recipes.get_dynamic_recipes_internal();
-            let Some(DynamicRecipe::SmithingTransform(recipe)) = dynamic.first() else {
+            let dynamic = recipes.recipes();
+            let Some(DynamicRecipe::SmithingTransform(recipe)) = dynamic.added.first() else {
                 panic!("custom smithing recipe was discarded");
             };
             let bases = RecipePropertySet::SmithingBase.items(&dynamic);
@@ -3610,7 +3632,67 @@ mod tests {
         check(&[&Item::CARROT], &Item::STICK);
         std::fs::write(&tag_file, r#"{"values":["test:missing"]}"#).unwrap();
         manager.load_all(world.path(), &enabled, &recipes);
-        assert!(recipes.get_dynamic_recipes_internal().is_empty());
+        assert!(recipes.recipes().added.is_empty());
+    }
+
+    #[test]
+    fn recipes_of_later_packs_replace_earlier_ones_and_those_of_the_game() {
+        use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
+
+        let world = tempfile::tempdir().unwrap();
+        let write = |pack: &str, id: &str, recipe: &str| {
+            let (namespace, name) = id.split_once(':').unwrap();
+            let pack = world.path().join("datapacks").join(pack);
+            let folder = pack.join("data").join(namespace).join("recipe");
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(pack.join("pack.mcmeta"), r#"{"pack":{"description":""}}"#).unwrap();
+            std::fs::write(folder.join(format!("{name}.json")), recipe).unwrap();
+        };
+        let cutting = |result: &str| {
+            format!(
+                r#"{{"type":"stonecutting","ingredient":"minecraft:stone","result":{{"id":"{result}"}}}}"#
+            )
+        };
+        write("first", "test:shared", &cutting("minecraft:stick"));
+        write("second", "test:shared", &cutting("minecraft:apple"));
+        write("first", "test:broken_later", &cutting("minecraft:stick"));
+        write("second", "test:broken_later", "{");
+        write("first", "a:last", &cutting("minecraft:stick"));
+        write(
+            "first",
+            "minecraft:stone_slab_from_stone_stonecutting",
+            "{}",
+        );
+        write("second", "minecraft:furnace", &cutting("minecraft:furnace"));
+        // The server only copies the item for recipes of packs, and this one keeps its contents.
+        write(
+            "first",
+            "minecraft:white_shulker_box",
+            r##"{"type":"crafting_transmute","input":"#shulker_boxes","material":"white_dye","result":{"id":"white_shulker_box"}}"##,
+        );
+
+        let recipes = super::RecipeManager::new();
+        let enabled = ["file/first".to_owned(), "file/second".to_owned()];
+        DatapackManager::new().load_all(world.path(), &enabled, &recipes);
+
+        let recipes = recipes.recipes();
+        let ids: Vec<_> = recipes.added.iter().filter_map(|r| r.recipe_id()).collect();
+        assert_eq!(
+            ids,
+            [
+                "minecraft:furnace",
+                "a:last",
+                "test:shared",
+                "minecraft:white_shulker_box"
+            ]
+        );
+        let super::DynamicRecipe::Stonecutting(shared) = &recipes.added[2] else {
+            panic!("not a stonecutter recipe");
+        };
+        assert_eq!(shared.result.item_id, "minecraft:apple");
+        assert!(!recipes.has_built_in("minecraft:stone_slab_from_stone_stonecutting"));
+        assert!(!recipes.has_built_in("minecraft:furnace"));
+        assert!(recipes.has_built_in("minecraft:white_shulker_box"));
     }
 
     #[test]
@@ -3660,7 +3742,7 @@ mod tests {
             return;
         }
 
-        let mut recipes = Vec::new();
+        let mut recipes = super::PackRecipes::default();
         let mut functions = std::collections::HashMap::new();
         let mut test_instances = std::collections::HashMap::new();
         let mut damage_types = std::collections::HashMap::new();
@@ -3745,7 +3827,7 @@ mod tests {
             .find(|pack| pack.id == "trade_rebalance")
             .and_then(|pack| pack.path)
         {
-            let mut recipes = Vec::new();
+            let mut recipes = super::PackRecipes::default();
             let mut functions = std::collections::HashMap::new();
             let mut test_instances = std::collections::HashMap::new();
             let mut damage_types = std::collections::HashMap::new();

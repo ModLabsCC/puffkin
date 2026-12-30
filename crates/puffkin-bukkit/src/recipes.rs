@@ -1,8 +1,9 @@
 //! Recipes plugins add. Data packs' recipes count as added ones too, the game's own don't.
 
-use std::{borrow::Cow, sync::atomic::Ordering::Relaxed};
+use std::borrow::Cow;
 
 use puffkin_data::{item::Item, item_stack::ItemStack, recipes::RecipeCategoryTypes};
+use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 use puffkin_protocol::codec::recipe::{
     DynamicRecipe, OwnedCraftingRecipe, OwnedRecipeIngredient, OwnedRecipeResult,
     OwnedSmithingTransformRecipe, OwnedStonecutterRecipe,
@@ -171,10 +172,12 @@ impl GameServer {
 
     fn find_recipe(&self, id: &str) -> Option<DynamicRecipe> {
         let id = Self::recipe_id(id);
-        let recipes = self.server.recipe_manager.get_dynamic_recipes_internal();
+        let recipes = self.server.recipe_manager.recipes();
         recipes
-            .into_iter()
+            .added
+            .iter()
             .find(|recipe| recipe.recipe_id() == Some(&*id))
+            .cloned()
     }
 
     fn write_recipe(&self, id: &str, recipe: &DynamicRecipe, out: &mut dyn FnMut(&Recipe)) {
@@ -273,7 +276,7 @@ impl GameServer {
 
 impl api::RecipesGlobal for GameServer {
     fn list(&self, _: &Caller<'_>, out: &mut dyn FnMut(&Str)) -> Result<()> {
-        for recipe in self.server.recipe_manager.get_dynamic_recipes_internal() {
+        for recipe in &self.server.recipe_manager.recipes().added {
             if let Some(id) = recipe.recipe_id() {
                 out(&Str::new(id));
             }
@@ -295,17 +298,12 @@ impl api::RecipesGlobal for GameServer {
         }
         let recipe = parse(recipe, self.stacks.get(recipe.result)?)?;
         self.server.recipe_manager.add_recipe(recipe);
-        self.recipes_changed.store(true, Relaxed);
         Ok(true)
     }
 
     fn remove(&self, _: &Caller<'_>, key: &str) -> Result<bool> {
-        let removed = self
-            .server
-            .recipe_manager
-            .remove_recipe(&Self::recipe_id(key));
-        self.recipes_changed.fetch_or(removed, Relaxed);
-        Ok(removed)
+        let id = Self::recipe_id(key);
+        Ok(self.server.recipe_manager.remove_recipe(&id))
     }
 }
 
@@ -320,12 +318,7 @@ impl api::RecipesWrite for WorldView {
 impl api::RecipesRead for WorldView {
     fn discovered(&self, player: Uuid, out: &mut dyn FnMut(&Str)) -> Result<()> {
         self.player(player)?;
-        for recipe in self
-            .game
-            .server
-            .recipe_manager
-            .get_dynamic_recipes_internal()
-        {
+        for recipe in &self.game.server.recipe_manager.recipes().added {
             if let Some(id) = recipe.recipe_id() {
                 out(&Str::new(id));
             }

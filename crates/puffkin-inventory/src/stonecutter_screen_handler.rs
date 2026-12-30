@@ -68,8 +68,11 @@ pub fn get_stonecutter_recipes(
         .filter(|other| other.base().id == item.base().id)
         .collect();
     let mut results = Vec::new();
+    let recipes = provider.map_or_else(Arc::default, RecipeProvider::recipes);
     for r in RECIPES_STONECUTTING {
-        if same_for_clients.iter().any(|i| r.ingredient.match_item(i)) {
+        if same_for_clients.iter().any(|i| r.ingredient.match_item(i))
+            && recipes.has_built_in(r.recipe_id)
+        {
             let choice = || StonecutterRecipeChoice {
                 result_id: r.result.id.to_string(),
                 count: r.result.count,
@@ -79,19 +82,17 @@ pub fn get_stonecutter_recipes(
             results.push(r.ingredient.match_item(item).then(choice));
         }
     }
-    if let Some(provider) = provider {
-        for dynamic in provider.get_dynamic_recipes() {
-            if let DynamicRecipe::Stonecutting(r) = dynamic
-                && same_for_clients.iter().any(|i| r.ingredient.match_item(i))
-            {
-                let fits = r.ingredient.match_item(item);
-                results.push(fits.then_some(StonecutterRecipeChoice {
-                    result_id: r.result.item_id,
-                    count: r.result.count,
-                    components: &[],
-                    stack: r.result.stack,
-                }));
-            }
+    for dynamic in &recipes.added {
+        if let DynamicRecipe::Stonecutting(r) = dynamic
+            && same_for_clients.iter().any(|i| r.ingredient.match_item(i))
+        {
+            let choice = || StonecutterRecipeChoice {
+                result_id: r.result.item_id.clone(),
+                count: r.result.count,
+                components: &[],
+                stack: r.result.stack.clone(),
+            };
+            results.push(r.ingredient.match_item(item).then(choice));
         }
     }
     results
@@ -491,8 +492,11 @@ mod tests {
     struct Recipes(Mutex<Vec<DynamicRecipe>>);
 
     impl RecipeProvider for Recipes {
-        fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe> {
-            self.0.lock().unwrap().clone()
+        fn recipes(&self) -> Arc<puffkin_protocol::codec::recipe::Recipes> {
+            Arc::new(puffkin_protocol::codec::recipe::Recipes {
+                added: self.0.lock().unwrap().clone(),
+                ..Default::default()
+            })
         }
     }
 
