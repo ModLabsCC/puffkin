@@ -15,6 +15,7 @@ use puffkin_util::math::{vector3::Vector3, wrap_degrees};
 use puffkin_util::text::TextComponent;
 
 use crate::entity::{EntityBase, MoverType};
+use crate::net::java::MIN_FLOATING_DELTA_Y;
 use crate::net::{ClientPlatform, DisconnectReason};
 use crate::plugin::player::player_input::PlayerInputEvent;
 use crate::plugin::player::player_move::PlayerMoveEvent;
@@ -314,7 +315,8 @@ impl Player {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .allow_flying;
-            let floating = !self.is_spectator()
+            let floating = delta.y >= MIN_FLOATING_DELTA_Y
+                && !self.is_spectator()
                 && !allow_flight
                 && !may_fly
                 && !self
