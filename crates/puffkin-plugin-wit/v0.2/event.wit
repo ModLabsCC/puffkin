@@ -1891,6 +1891,17 @@ interface event {
         cancelled: bool
     }
 
+    /// More about an event of a furnace, a brewing stand or a hopper.
+    record container-details {
+        target-world: %world,
+        /// What goes in, with none for an empty slot. That is one stack, or the three bottles and
+        /// the ingredient for `brew` and `brewing-start`. Empty for `hopper-inventory-search`.
+        items: list<option<item-stack>>,
+        /// What comes out. One stack for `furnace-smelt`, the three bottles for `brew`, and empty
+        /// for all others.
+        results: list<option<item-stack>>,
+    }
+
     record brew-event {
         block-pos: block-pos,
         fuel-level: u8,
@@ -2777,6 +2788,14 @@ interface event {
 
         get-furnace-smelt: func() -> result<furnace-smelt-event>;
         set-furnace-smelt: func(data: furnace-smelt-event) -> result;
+
+        /// Separate from the records of these events, so older handlers can still read and update
+        /// them.
+        container-details: func() -> result<container-details>;
+        /// Changes what comes out of `furnace-smelt` and `brew`, with none for nothing. Needs as many
+        /// as in `container-details`. Fails if a stack is larger than its item allows.
+        /// A later `set-furnace-smelt` that names another item replaces the result again.
+        set-container-results: func(results: list<option<item-stack>>) -> result<_, string>;
 
         get-brew: func() -> result<brew-event>;
         set-brew: func(data: brew-event) -> result;

@@ -1154,13 +1154,8 @@ impl ToFromWasmEvent for BrewingStartEvent {
         self.cancelled = data.cancelled;
     }
 
-    fn from_wasm_event(data: Self::Wit, state: &mut PluginHostState) -> Self {
-        Self {
-            block_pos: from_wasm_block_position(data.block_pos),
-            world: consume_world(state, &data.target_world),
-            brewing_time: data.brewing_time,
-            cancelled: data.cancelled,
-        }
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("Cannot construct BrewingStartEvent from WASM");
     }
 }
 

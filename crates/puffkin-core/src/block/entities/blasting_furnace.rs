@@ -38,6 +38,8 @@ pub struct BlastingFurnaceBlockEntity {
     pub recipes_used: StdMutex<HashMap<String, u32>>,
     /// Experience that a plugin has set, on top of the recipes
     pub set_experience_bits: AtomicU32,
+    /// What a plugin made of the recipe the last time
+    pub changed_result: StdMutex<Option<super::furnace_like_block_entity::ChangedResult>>,
     world: std::sync::OnceLock<std::sync::Weak<crate::world::World>>,
     pub metadata: super::ContainerMetadata,
 }
@@ -59,6 +61,7 @@ impl BlastingFurnaceBlockEntity {
             speed_multiplier_bits: AtomicU32::new(1.0f32.to_bits()),
             recipes_used: StdMutex::new(HashMap::new()),
             set_experience_bits: AtomicU32::new(0),
+            changed_result: StdMutex::new(None),
             world: std::sync::OnceLock::new(),
             metadata: super::ContainerMetadata::default(),
         }

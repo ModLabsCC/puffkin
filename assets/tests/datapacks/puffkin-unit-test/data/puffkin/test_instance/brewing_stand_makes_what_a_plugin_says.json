@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:brewing_stand_makes_what_a_plugin_says",
+  "max_ticks": 430,
+  "setup_ticks": 0
+}

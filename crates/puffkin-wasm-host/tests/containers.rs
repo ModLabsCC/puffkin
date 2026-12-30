@@ -12,8 +12,9 @@ use std::{error::Error, sync::Arc};
 
 use puffkin_core::{
     block::entities::{
-        BlockEntity, brewing_stand::BrewingStandBlockEntity, crafter::CrafterBlockEntity,
-        furnace::FurnaceBlockEntity, furnace_like_block_entity::CookingBlockEntityBase,
+        BlockEntity, brewing_stand::BrewingStandBlockEntity, chest::ChestBlockEntity,
+        crafter::CrafterBlockEntity, furnace::FurnaceBlockEntity,
+        furnace_like_block_entity::CookingBlockEntityBase, hopper::HopperBlockEntity,
     },
     content::Content,
     plugin::PluginManager,
@@ -31,7 +32,7 @@ use puffkin_data::{
 use puffkin_inventory::Inventory;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_test_support::server_with;
-use puffkin_util::math::position::BlockPos;
+use puffkin_util::{math::position::BlockPos, text::TextComponent};
 use puffkin_wasm_host::WasmPluginLoader;
 use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
@@ -80,6 +81,17 @@ fn saved(block_entity: &impl BlockEntity) -> NbtCompound {
     nbt
 }
 
+fn potion(potion: &Potion) -> ItemStack {
+    let mut stack = ItemStack::new(1, &Item::POTION);
+    stack.set_data_component(PotionContentsImpl {
+        potion_id: Some(potion.id.into()),
+        custom_color: None,
+        custom_effects: Vec::new(),
+        custom_name: None,
+    });
+    stack
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn plugins_change_the_values_of_containers() -> Result<(), Box<dyn Error>> {
     let plugin = Plugin::load().await?;
@@ -117,16 +129,6 @@ async fn plugins_change_the_values_of_containers() -> Result<(), Box<dyn Error>>
 
     let stand = Arc::new(BrewingStandBlockEntity::new(POS));
     place(&Block::BREWING_STAND, stand.clone());
-    let potion = |potion: &Potion| {
-        let mut stack = ItemStack::new(1, &Item::POTION);
-        stack.set_data_component(PotionContentsImpl {
-            potion_id: Some(potion.id.into()),
-            custom_color: None,
-            custom_effects: Vec::new(),
-            custom_name: None,
-        });
-        stack
-    };
     stand.set_stack(0, potion(&Potion::WATER));
     stand.set_stack(3, ItemStack::new(1, &Item::NETHER_WART));
     assert_eq!(plugin.tell("brew").await?, "1 0");
@@ -146,6 +148,120 @@ async fn plugins_change_the_values_of_containers() -> Result<(), Box<dyn Error>>
     assert!(is_crafting());
     crafter.tick(&world);
     assert!(!is_crafting());
+
+    plugin.server.stop();
+    plugin.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_change_what_containers_make() -> Result<(), Box<dyn Error>> {
+    let plugin = Plugin::load().await?;
+    let world = plugin
+        .server
+        .get_world_from_dimension(&Dimension::OVERWORLD);
+    let place = |pos: &BlockPos, block: &Block, entity: Arc<dyn BlockEntity>| {
+        world.set_block_state(pos, block.default_state.id, BlockFlags::empty());
+        world.add_block_entity(entity);
+    };
+    plugin.tell("listen").await?;
+
+    let furnace = Arc::new(FurnaceBlockEntity::new(POS));
+    place(&POS, &Block::FURNACE, furnace.clone());
+    furnace.set_stack(1, ItemStack::new(2, &Item::COAL));
+    let cook = || {
+        furnace.set_cooking_total_time(1);
+        furnace.tick(&world);
+        (
+            furnace.get_input_item().item_count,
+            furnace.get_output_item(),
+        )
+    };
+
+    furnace.set_stack(0, ItemStack::new(5, &Item::POTATO));
+    let (left, output) = cook();
+    assert_eq!(
+        (left, output.item, output.item_count),
+        (4, &Item::GOLD_INGOT, 2)
+    );
+    assert_eq!(
+        output
+            .get_custom_name()
+            .cloned()
+            .map(TextComponent::get_text),
+        Some("Made here".into())
+    );
+    assert_eq!(
+        plugin.tell("events").await?,
+        "EventType::FurnaceBurn in minecraft:overworld: 2 coal -> \n\
+         EventType::FurnaceSmelt in minecraft:overworld: 5 potato -> \
+         2 gold_ingot called Made here"
+    );
+    // The output no longer holds what the recipe makes, and the furnace goes on anyway.
+    let (left, output) = cook();
+    assert_eq!((left, output.item_count), (3, 4));
+    let restarted = FurnaceBlockEntity::from_nbt(&saved(&*furnace), POS);
+    assert!(restarted.can_accept_recipe_output(furnace.current_recipe().as_ref(), 64));
+    // Two do not fit any more, so it waits and keeps the potato.
+    furnace.set_stack(2, output.copy_with_count(63));
+    let (left, output) = cook();
+    assert_eq!(
+        (left, output.item_count, furnace.get_cooking_time_spent()),
+        (3, 63, 0)
+    );
+
+    let cook_one = |item: &'static Item| {
+        furnace.set_stack(0, ItemStack::new(2, item));
+        furnace.set_stack(2, ItemStack::EMPTY.clone());
+        let (left, output) = cook();
+        (left, output.item, output.item_count)
+    };
+    assert_eq!(cook_one(&Item::RAW_COPPER), (1, &Item::EMERALD, 1));
+    let (left, output, _) = cook_one(&Item::SAND);
+    assert_eq!((left, output), (1, &Item::AIR));
+    // The plugin takes the input during the event, so nothing may come out of it.
+    let (left, output, _) = cook_one(&Item::RAW_IRON);
+    assert_eq!((left, output), (0, &Item::AIR));
+    // More than a stack is refused.
+    assert_eq!(cook_one(&Item::KELP), (1, &Item::DRIED_KELP, 1));
+    let events = plugin.tell("events").await?;
+    assert!(
+        events.contains("a stack of minecraft:gold_ingot holds 64 at most"),
+        "{events}"
+    );
+
+    let stand = Arc::new(BrewingStandBlockEntity::new(POS));
+    place(&POS, &Block::BREWING_STAND, stand.clone());
+    for slot in 0..3 {
+        stand.set_stack(slot, potion(&Potion::WATER));
+    }
+    stand.set_stack(3, ItemStack::new(2, &Item::NETHER_WART));
+    stand.change_brew_time(1);
+    stand.tick(&world);
+    assert_eq!(stand.get_stack(0).item, &Item::HONEY_BOTTLE);
+    assert!(stand.get_stack(1).are_equal(&potion(&Potion::AWKWARD)));
+    assert!(stand.get_stack(2).is_empty());
+    assert_eq!(stand.get_stack(3).item_count, 1);
+    assert_eq!(
+        plugin.tell("events").await?,
+        "EventType::Brew in minecraft:overworld: \
+         1 potion, 1 potion, 1 potion, 2 nether_wart -> \
+         1 honey_bottle called Made here, 1 potion, nothing"
+    );
+
+    let honey = stand.get_stack(0);
+    let above = POS.up();
+    let hopper = Arc::new(HopperBlockEntity::new(above));
+    place(&POS, &Block::CHEST, Arc::new(ChestBlockEntity::new(POS)));
+    place(&above, &Block::HOPPER, hopper.clone());
+    hopper.set_stack(0, honey.copy_with_count(3));
+    hopper.tick(&world);
+    assert_eq!(hopper.get_stack(0).item_count, 2);
+    assert_eq!(
+        plugin.tell("events").await?,
+        "EventType::InventoryMoveItem in minecraft:overworld: \
+         1 honey_bottle called Made here -> "
+    );
 
     plugin.server.stop();
     plugin.server.shutdown().await;

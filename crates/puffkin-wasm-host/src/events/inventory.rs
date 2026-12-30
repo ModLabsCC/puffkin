@@ -1,6 +1,9 @@
 use crate::state::PluginHostState;
 use crate::{
-    events::{ToFromWasmEvent, consume_player, from_wasm_block_position, to_wasm_block_position},
+    events::{
+        CleanupEvent, ToFromWasmEvent, consume_player, from_wasm_block_position,
+        to_wasm_block_position,
+    },
     puffkin::plugin::event::{
         BrewEvent as BrewEventData, BrewingStandFuelEvent as BrewingStandFuelEventData,
         CraftItemEvent as CraftItemEventData, FurnaceBurnEvent as FurnaceBurnEventData,
@@ -34,6 +37,7 @@ use puffkin_core::plugin::inventory::{
     prepare_item_craft::PrepareItemCraftEvent, prepare_smithing::PrepareSmithingEvent,
     smith_item::SmithItemEvent, trade_select::TradeSelectEvent,
 };
+use puffkin_data::{item::Item, item_stack::ItemStack};
 
 impl ToFromWasmEvent for InventoryOpenEvent {
     type Wit = InventoryOpenEventData;
@@ -128,19 +132,24 @@ impl ToFromWasmEvent for FurnaceSmeltEvent {
     fn to_wasm_event(&self, _state: &mut PluginHostState) -> Self::Wit {
         Self::Wit {
             block_pos: to_wasm_block_position(self.block_pos),
-            source_item: self.source_item.clone(),
-            result_item: self.result_item.clone(),
+            source_item: self.source.item.registry_key.to_string(),
+            result_item: self.result.item.full_name().into_owned(),
             cancelled: self.cancelled,
         }
     }
 
-    fn from_wasm_event(data: Self::Wit, _state: &mut PluginHostState) -> Self {
-        Self {
-            block_pos: from_wasm_block_position(data.block_pos),
-            source_item: data.source_item,
-            result_item: data.result_item,
-            cancelled: data.cancelled,
+    fn apply_wasm_event(&mut self, data: Self::Wit, _state: &mut PluginHostState) {
+        // Handlers from before `container-details` can only name another item.
+        if data.result_item != self.result.item.full_name()
+            && let Some(item) = Item::from_registry_key(&data.result_item)
+        {
+            self.result = ItemStack::new(self.result.item_count.max(1), item);
         }
+        self.cancelled = data.cancelled;
+    }
+
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("Cannot construct FurnaceSmeltEvent from WASM");
     }
 }
 
@@ -155,12 +164,13 @@ impl ToFromWasmEvent for BrewEvent {
         }
     }
 
-    fn from_wasm_event(data: Self::Wit, _state: &mut PluginHostState) -> Self {
-        Self {
-            block_pos: from_wasm_block_position(data.block_pos),
-            fuel_level: data.fuel_level,
-            cancelled: data.cancelled,
-        }
+    fn apply_wasm_event(&mut self, data: Self::Wit, _state: &mut PluginHostState) {
+        self.fuel_level = data.fuel_level;
+        self.cancelled = data.cancelled;
+    }
+
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("Cannot construct BrewEvent from WASM");
     }
 }
 
@@ -175,12 +185,13 @@ impl ToFromWasmEvent for BrewingStandFuelEvent {
         }
     }
 
-    fn from_wasm_event(data: Self::Wit, _state: &mut PluginHostState) -> Self {
-        Self {
-            block_pos: from_wasm_block_position(data.block_pos),
-            fuel_power: data.fuel_power,
-            cancelled: data.cancelled,
-        }
+    fn apply_wasm_event(&mut self, data: Self::Wit, _state: &mut PluginHostState) {
+        self.fuel_power = data.fuel_power;
+        self.cancelled = data.cancelled;
+    }
+
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("Cannot construct BrewingStandFuelEvent from WASM");
     }
 }
 
@@ -190,19 +201,19 @@ impl ToFromWasmEvent for FurnaceBurnEvent {
     fn to_wasm_event(&self, _state: &mut PluginHostState) -> Self::Wit {
         Self::Wit {
             block_pos: to_wasm_block_position(self.block_pos),
-            fuel_item: self.fuel_item.clone(),
+            fuel_item: self.fuel.item.registry_key.to_string(),
             burn_time: self.burn_time,
             cancelled: self.cancelled,
         }
     }
 
-    fn from_wasm_event(data: Self::Wit, _state: &mut PluginHostState) -> Self {
-        Self {
-            block_pos: from_wasm_block_position(data.block_pos),
-            fuel_item: data.fuel_item,
-            burn_time: data.burn_time,
-            cancelled: data.cancelled,
-        }
+    fn apply_wasm_event(&mut self, data: Self::Wit, _state: &mut PluginHostState) {
+        self.burn_time = data.burn_time;
+        self.cancelled = data.cancelled;
+    }
+
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("Cannot construct FurnaceBurnEvent from WASM");
     }
 }
 
@@ -217,20 +228,19 @@ impl ToFromWasmEvent for FurnaceExtractEvent {
         Self::Wit {
             player,
             block_pos: to_wasm_block_position(self.block_pos),
-            item_id: self.item_id.clone(),
-            item_amount: self.item_amount,
+            item_id: self.item.item.registry_key.to_string(),
+            item_amount: self.item.item_count.into(),
             exp_gained: self.exp_gained,
         }
     }
 
-    fn from_wasm_event(data: Self::Wit, state: &mut PluginHostState) -> Self {
-        Self {
-            player: consume_player(state, &data.player),
-            block_pos: from_wasm_block_position(data.block_pos),
-            item_id: data.item_id,
-            item_amount: data.item_amount,
-            exp_gained: data.exp_gained,
-        }
+    fn apply_wasm_event(&mut self, data: Self::Wit, state: &mut PluginHostState) {
+        data.cleanup_event(state);
+        self.exp_gained = data.exp_gained;
+    }
+
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("Cannot construct FurnaceExtractEvent from WASM");
     }
 }
 
@@ -240,19 +250,19 @@ impl ToFromWasmEvent for FurnaceStartSmeltEvent {
     fn to_wasm_event(&self, _state: &mut PluginHostState) -> Self::Wit {
         Self::Wit {
             block_pos: to_wasm_block_position(self.block_pos),
-            source_item: self.source_item.clone(),
+            source_item: self.source.item.registry_key.to_string(),
             cooking_time: self.cooking_time,
             cancelled: self.cancelled,
         }
     }
 
-    fn from_wasm_event(data: Self::Wit, _state: &mut PluginHostState) -> Self {
-        Self {
-            block_pos: from_wasm_block_position(data.block_pos),
-            source_item: data.source_item,
-            cooking_time: data.cooking_time,
-            cancelled: data.cancelled,
-        }
+    fn apply_wasm_event(&mut self, data: Self::Wit, _state: &mut PluginHostState) {
+        self.cooking_time = data.cooking_time;
+        self.cancelled = data.cancelled;
+    }
+
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("Cannot construct FurnaceStartSmeltEvent from WASM");
     }
 }
 
@@ -267,12 +277,12 @@ impl ToFromWasmEvent for HopperInventorySearchEvent {
         }
     }
 
-    fn from_wasm_event(data: Self::Wit, _state: &mut PluginHostState) -> Self {
-        Self {
-            block_pos: from_wasm_block_position(data.block_pos),
-            search_pos: from_wasm_block_position(data.search_pos),
-            cancelled: data.cancelled,
-        }
+    fn apply_wasm_event(&mut self, data: Self::Wit, _state: &mut PluginHostState) {
+        self.cancelled = data.cancelled;
+    }
+
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("Cannot construct HopperInventorySearchEvent from WASM");
     }
 }
 
@@ -337,21 +347,19 @@ impl ToFromWasmEvent for InventoryMoveItemEvent {
             target_world,
             source_pos: to_wasm_block_position(self.source_pos),
             target_pos: to_wasm_block_position(self.target_pos),
-            item_id: self.item_id.clone(),
-            item_amount: self.item_amount,
+            item_id: self.item.item.registry_key.to_string(),
+            item_amount: self.item.item_count.into(),
             cancelled: self.cancelled,
         }
     }
 
-    fn from_wasm_event(data: Self::Wit, state: &mut PluginHostState) -> Self {
-        Self {
-            world: crate::events::consume_world(state, &data.target_world),
-            source_pos: from_wasm_block_position(data.source_pos),
-            target_pos: from_wasm_block_position(data.target_pos),
-            item_id: data.item_id,
-            item_amount: data.item_amount,
-            cancelled: data.cancelled,
-        }
+    fn apply_wasm_event(&mut self, data: Self::Wit, state: &mut PluginHostState) {
+        data.cleanup_event(state);
+        self.cancelled = data.cancelled;
+    }
+
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("Cannot construct InventoryMoveItemEvent from WASM");
     }
 }
 
@@ -362,18 +370,17 @@ impl ToFromWasmEvent for InventoryPickupItemEvent {
         Self::Wit {
             block_pos: to_wasm_block_position(self.block_pos),
             item_entity_id: self.item_entity_id,
-            item_id: self.item_id.clone(),
+            item_id: self.item.item.registry_key.to_string(),
             cancelled: self.cancelled,
         }
     }
 
-    fn from_wasm_event(data: Self::Wit, _state: &mut PluginHostState) -> Self {
-        Self {
-            block_pos: from_wasm_block_position(data.block_pos),
-            item_entity_id: data.item_entity_id,
-            item_id: data.item_id,
-            cancelled: data.cancelled,
-        }
+    fn apply_wasm_event(&mut self, data: Self::Wit, _state: &mut PluginHostState) {
+        self.cancelled = data.cancelled;
+    }
+
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("Cannot construct InventoryPickupItemEvent from WASM");
     }
 }
 

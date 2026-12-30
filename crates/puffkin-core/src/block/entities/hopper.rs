@@ -602,7 +602,9 @@ impl HopperBlockEntity {
     #[allow(clippy::too_many_lines)]
     fn suck_in_items(&self, world: &Arc<World>, seen: &mut Try) -> bool {
         let pos_up = &self.position.up();
-        if world.cancelled_by_plugin(|| HopperInventorySearchEvent::new(self.position, *pos_up)) {
+        if world.cancelled_by_plugin(|| {
+            HopperInventorySearchEvent::new(world.clone(), self.position, *pos_up)
+        }) {
             return false;
         }
 
@@ -632,8 +634,7 @@ impl HopperBlockEntity {
                         world.clone(),
                         *pos_up,
                         self.position,
-                        item.item.registry_key.to_string(),
-                        1,
+                        item.copy_with_count(1),
                     )
                 }) {
                     continue;
@@ -680,19 +681,20 @@ impl HopperBlockEntity {
 
     /// Moves an item from the world into this hopper, true once all of it moved.
     fn pick_up(&self, world: &Arc<World>, item_entity: &ItemEntity) -> bool {
-        let (is_empty, item_id) = {
-            let stack = item_entity
+        let stack = || {
+            item_entity
                 .get_item_stack()
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            (stack.is_empty(), stack.item.registry_key)
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
         };
+        let is_empty = stack().is_empty();
         if is_empty
             || world.cancelled_by_plugin(|| {
                 InventoryPickupItemEvent::new(
+                    world.clone(),
                     self.position,
                     item_entity.get_entity().entity_id,
-                    item_id.to_string(),
+                    stack().clone(),
                 )
             })
         {
@@ -775,8 +777,7 @@ impl HopperBlockEntity {
                     world.clone(),
                     self.position,
                     target_pos,
-                    item.item.registry_key.to_string(),
-                    1,
+                    item.copy_with_count(1),
                 )
             }) {
                 continue;

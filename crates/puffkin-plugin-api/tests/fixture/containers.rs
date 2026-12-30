@@ -3,16 +3,117 @@
 // The component exports only link on wasm, so on native targets this example is empty
 #![cfg(target_family = "wasm")]
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use puffkin_plugin_api::{
     Context, IpcMessage, Plugin, PluginId, PluginMetadata, Result, Server,
-    block_entity::BlockEntityType, common::BlockPos, register_plugin,
+    block_entity::BlockEntityType,
+    common::BlockPos,
+    events::{
+        BrewEvent, ContainerEvent, EventHandler, EventPriority, EventRef, FurnaceBurnEvent,
+        FurnaceSmeltEvent, InventoryMoveItemEvent,
+    },
+    item_stack::ItemStack,
+    register_plugin,
+    text::TextComponent,
 };
 
 const POS: BlockPos = BlockPos { x: 1, y: 64, z: 1 };
 
 static SERVER: OnceLock<Server> = OnceLock::new();
+static CONTEXT: OnceLock<Context> = OnceLock::new();
+static EVENTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+async fn describe(stacks: &[Option<ItemStack>]) -> String {
+    let mut described = Vec::new();
+    for stack in stacks {
+        described.push(match stack {
+            Some(stack) => {
+                let name = stack.get_custom_name().await;
+                let name = name.map(|name| format!(" called {}", name.get_text()));
+                let (count, item) = (stack.get_count().await, stack.get_registry_key().await);
+                format!("{count} {item}{}", name.unwrap_or_default())
+            }
+            None => "nothing".to_owned(),
+        });
+    }
+    described.join(", ")
+}
+
+async fn named(item: &str, count: u8) -> ItemStack {
+    let stack = ItemStack::new(item, count);
+    stack
+        .set_custom_name(Some(TextComponent::text("Made here")))
+        .await;
+    stack
+}
+
+/// Remembers what an event says about itself
+struct Observer;
+
+impl<E: ContainerEvent> EventHandler<E> for Observer {
+    async fn handle(&self, _server: Server, event: EventRef<'_, E>) {
+        let Ok(details) = event.container_details() else {
+            return;
+        };
+        let described = format!(
+            "{:?} in {}: {} -> {}",
+            E::EVENT_TYPE,
+            details.target_world.get_dimension(),
+            describe(&details.items).await,
+            describe(&details.results).await
+        );
+        if let Ok(mut events) = EVENTS.lock() {
+            events.push(described);
+        }
+    }
+}
+
+/// Makes something else of some items
+struct Changer;
+
+impl EventHandler<FurnaceSmeltEvent> for Changer {
+    async fn handle(&self, _server: Server, event: EventRef<'_, FurnaceSmeltEvent>) {
+        let (Ok(details), Ok(mut record)) = (event.container_details(), event.get()) else {
+            return;
+        };
+        let changed = match &*record.source_item {
+            "potato" => event.set_result(Some(named("minecraft:gold_ingot", 2).await)),
+            "kelp" => event.set_result(Some(ItemStack::new("minecraft:gold_ingot", 65))),
+            "sand" => event.set_result(None),
+            // Like a plugin from before there was a way to set the whole stack.
+            "raw_copper" => {
+                record.result_item = "minecraft:emerald".to_owned();
+                event.set(record).map_err(|error| error.to_string())
+            }
+            "raw_iron" => {
+                let world = details.target_world;
+                if let Some(BlockEntityType::FurnaceBlockEntity(furnace)) =
+                    world.get_block_entity(POS)
+                {
+                    furnace.get_container().set_stack(0, None).await;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        };
+        if let (Err(error), Ok(mut events)) = (changed, EVENTS.lock()) {
+            events.push(error);
+        }
+    }
+}
+
+impl EventHandler<BrewEvent> for Changer {
+    async fn handle(&self, _server: Server, event: EventRef<'_, BrewEvent>) {
+        let Ok(details) = event.container_details() else {
+            return;
+        };
+        if let Ok([_, second, _]) = <[_; 3]>::try_from(details.results) {
+            let first = Some(named("minecraft:honey_bottle", 1).await);
+            let _ = event.set_results([first, second, None]);
+        }
+    }
+}
 
 struct Fixture;
 
@@ -34,11 +135,31 @@ impl Plugin for Fixture {
 
     async fn on_load(&self, context: Context) -> Result<()> {
         SERVER.get_or_init(|| context.get_server());
+        CONTEXT.get_or_init(|| context);
         Ok(())
     }
 
     /// Changes the container at `POS` and answers with what it read there
     async fn handle_ipc_message(&self, _from: PluginId, step: IpcMessage) -> Result<IpcMessage> {
+        let context = CONTEXT.get().ok_or("the plugin was not loaded")?;
+        if &*step == b"listen" {
+            context.register_event_handler::<FurnaceSmeltEvent, _>(
+                Changer,
+                EventPriority::Normal,
+                true,
+            );
+            context.register_event_handler::<BrewEvent, _>(Changer, EventPriority::Normal, true);
+            let last = EventPriority::Highest;
+            context.register_event_handler::<FurnaceBurnEvent, _>(Observer, last, true);
+            context.register_event_handler::<FurnaceSmeltEvent, _>(Observer, last, true);
+            context.register_event_handler::<BrewEvent, _>(Observer, last, true);
+            context.register_event_handler::<InventoryMoveItemEvent, _>(Observer, last, true);
+            return Ok(IpcMessage::default());
+        }
+        if &*step == b"events" {
+            let mut events = EVENTS.lock().map_err(|_| "a handler panicked")?;
+            return Ok(std::mem::take(&mut *events).join("\n").into());
+        }
         let server = SERVER.get().ok_or("the plugin was not loaded")?;
         let world = server.get_all_worlds().remove(0);
         let block_entity = world.get_block_entity(POS).ok_or("there is no container")?;
