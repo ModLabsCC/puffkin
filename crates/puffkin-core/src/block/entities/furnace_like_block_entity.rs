@@ -1,13 +1,19 @@
+use std::collections::HashMap;
+
 use puffkin_data::{BlockId, item_stack::ItemStack};
 
 use crate::block::entities::{BlockEntity, PropertyDelegate};
 use crate::server::recipe::Cooking;
+use crate::world::World;
 pub use puffkin_inventory::ExperienceContainer;
 use puffkin_inventory::{Clearable, Inventory};
 use puffkin_util::random::RandomSource;
 
 /// Vanilla `AbstractFurnaceBlockEntity.getTotalCookTime` of an item without a recipe.
 pub const DEFAULT_COOKING_TIME: u16 = 200;
+
+/// Vanilla only knows the recipes that were used, not an amount.
+pub(crate) const SET_EXPERIENCE: &str = "puffkin:stored_experience";
 
 /// `FurnaceLikeProperties::handles_block_id` also matches `REDSTONE_WALL_TORCH`, which shares the
 /// same `lit`+`facing` property layout as the cooking blocks - so it can't be used to guard
@@ -17,6 +23,16 @@ pub(crate) const fn is_cooking_block(id: BlockId) -> bool {
         id,
         BlockId::FURNACE | BlockId::BLAST_FURNACE | BlockId::SMOKER
     )
+}
+
+/// The experience for each of the recipes, times how often it was used.
+pub(crate) fn rewards(
+    world: Option<&World>,
+    recipes: &HashMap<String, u32>,
+) -> impl Iterator<Item = f32> {
+    recipes
+        .iter()
+        .filter_map(move |(id, count)| Some(Cooking::experience(world, id)? * *count as f32))
 }
 
 /// Trait for extracting smelting experience from cooking block entities.
@@ -45,6 +61,9 @@ pub trait CookingBlockEntityBase:
     fn set_lit_total_time(&self, total_time: u16);
 
     fn is_burning(&self) -> bool;
+    /// What the recipes used so far are worth, plus what a plugin has set.
+    fn stored_experience(&self) -> f32;
+    fn set_stored_experience(&self, experience: f32);
     fn can_accept_recipe_output(&self, recipe: Option<&Cooking>, max_count: u8) -> bool;
     fn craft_recipe(&self, recipe: Option<&Cooking>) -> bool;
 }
@@ -134,22 +153,46 @@ macro_rules! impl_cooking_block_entity_base {
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner),
                 );
+                let set = f32::from_bits(self.set_experience_bits.swap(0, Ordering::Relaxed));
                 let world = self.world();
                 // Vanilla `createExperience`: the fraction left over per recipe is the chance of one
                 // more point.
-                recipes
-                    .iter()
-                    .filter_map(|(recipe_id, count)| {
-                        let xp = $crate::server::recipe::Cooking::experience(
-                            world.as_deref(),
-                            recipe_id,
-                        )?;
-                        let reward = xp * (*count as f32);
-                        let fraction = reward.fract();
-                        let extra = fraction != 0.0 && random.next_f32() < fraction;
-                        Some(reward as i32 + i32::from(extra))
-                    })
-                    .sum()
+                $crate::block::entities::furnace_like_block_entity::rewards(
+                    world.as_deref(),
+                    &recipes,
+                )
+                .chain((set > 0.0).then_some(set))
+                .map(|reward| {
+                    let fraction = reward.fract();
+                    let extra = fraction != 0.0 && random.next_f32() < fraction;
+                    reward as i32 + i32::from(extra)
+                })
+                .fold(0, i32::saturating_add)
+            }
+
+            fn stored_experience(&self) -> f32 {
+                let world = self.world();
+                let recipes = self
+                    .recipes_used
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let used: f32 = $crate::block::entities::furnace_like_block_entity::rewards(
+                    world.as_deref(),
+                    &recipes,
+                )
+                .sum();
+                used + f32::from_bits(self.set_experience_bits.load(Ordering::Relaxed))
+            }
+
+            fn set_stored_experience(&self, experience: f32) {
+                let mut recipes = self
+                    .recipes_used
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                recipes.clear();
+                self.set_experience_bits
+                    .store(experience.max(0.0).to_bits(), Ordering::Relaxed);
+                self.changes.mark_unsaved();
             }
 
             fn can_accept_recipe_output(
@@ -476,6 +519,55 @@ macro_rules! impl_block_entity_for_cooking {
                 }
             }
 
+            /// Sets the block to lit while the fuel burns.
+            fn show_burning(&self, world: &Arc<$crate::world::World>) {
+                loop {
+                    let lit = self.is_burning();
+                    let (block, state) = world.get_block_and_state(&self.position);
+                    if !$crate::block::entities::furnace_like_block_entity::is_cooking_block(
+                        block.id,
+                    ) {
+                        return;
+                    }
+                    let mut props =
+                        puffkin_data::block_properties::FurnaceLikeProperties::from_state_id(
+                            state.id,
+                        );
+                    props.lit = lit;
+                    world.set_block_state(
+                        &self.position,
+                        props.to_state_id(block),
+                        $crate::world::BlockFlags::NOTIFY_ALL,
+                    );
+                    // A plugin and the tick can do this at the same time.
+                    if self.is_burning() == lit {
+                        return;
+                    }
+                }
+            }
+
+            /// Bukkit `Furnace.setBurnTime`: also lights the block or puts it out.
+            pub fn change_burn_time(&self, ticks: u16) {
+                self.set_lit_time_remaining(ticks);
+                if let Some(world) = self.world() {
+                    self.show_burning(&world);
+                }
+            }
+
+            /// The recipe for the item that cooks or waits for fuel.
+            #[must_use]
+            pub fn current_recipe(&self) -> Option<$crate::server::recipe::Cooking> {
+                let input = self.get_input_item();
+                if input.is_empty() {
+                    return None;
+                }
+                $crate::server::recipe::Cooking::find(
+                    self.world().as_deref(),
+                    input.item,
+                    $recipe_kind,
+                )
+            }
+
             fn cooking_timers(&self) -> [(&'static str, i32); 4] {
                 [
                     ("cooking_total_time", self.get_cooking_total_time().into()),
@@ -534,9 +626,12 @@ macro_rules! impl_block_entity_for_cooking {
             ) {
                 let is_burning = self.is_burning();
                 let mut is_dirty = false;
-                if self.is_burning() {
-                    self.lit_time_remaining.fetch_sub(1, Ordering::Relaxed);
-                }
+                // A plugin can put it out at any time.
+                let _ = self.lit_time_remaining.try_update(
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                    |remaining| remaining.checked_sub(1),
+                );
 
                 let (top_item, bottom_item) = if let Ok(items_guard) = self.items.try_read() {
                     (items_guard[0].clone(), items_guard[1].clone())
@@ -642,7 +737,11 @@ macro_rules! impl_block_entity_for_cooking {
                             }
                         }
                         if !start_cancelled {
-                            self.cooking_time_spent.fetch_add(1, Ordering::Relaxed);
+                            let _ = self.cooking_time_spent.try_update(
+                                Ordering::Relaxed,
+                                Ordering::Relaxed,
+                                |spent| spent.checked_add(1),
+                            );
 
                             if self.get_cooking_time_spent() >= self.get_cooking_total_time() {
                                 self.set_cooking_time_spent(0);
@@ -686,23 +785,7 @@ macro_rules! impl_block_entity_for_cooking {
 
                 if is_burning != self.is_burning() {
                     is_dirty = true;
-                    let (furnace_block, furnace_block_state) =
-                        world.get_block_and_state(&self.position);
-                    if $crate::block::entities::furnace_like_block_entity::is_cooking_block(
-                        furnace_block.id,
-                    ) {
-                        let mut props =
-                            puffkin_data::block_properties::FurnaceLikeProperties::from_state_id(
-                                furnace_block_state.id,
-                            );
-
-                        props.lit = self.is_burning();
-                        world.set_block_state(
-                            &self.position,
-                            props.to_state_id(furnace_block),
-                            $crate::world::BlockFlags::NOTIFY_ALL,
-                        );
-                    }
+                    self.show_burning(world);
                 }
 
                 if is_dirty {
@@ -757,6 +840,11 @@ macro_rules! impl_block_entity_for_cooking {
                     lit_time_remaining,
                     speed_multiplier_bits,
                     recipes_used: std::sync::Mutex::new(recipes_used_map),
+                    set_experience_bits: AtomicU32::new(
+                        nbt.get_numeric_float($crate::block::entities::furnace_like_block_entity::SET_EXPERIENCE)
+                            .unwrap_or(0.0)
+                            .to_bits(),
+                    ),
                     world: std::sync::OnceLock::new(),
                     metadata: $crate::block::entities::ContainerMetadata::from_nbt(nbt),
                 };
@@ -775,6 +863,14 @@ macro_rules! impl_block_entity_for_cooking {
                 );
 
                 nbt.put_compound("RecipesUsed", self.recipes_used_nbt());
+                let set_experience =
+                    f32::from_bits(self.set_experience_bits.load(Ordering::Relaxed));
+                if set_experience > 0.0 {
+                    nbt.put_float(
+                        $crate::block::entities::furnace_like_block_entity::SET_EXPERIENCE,
+                        set_experience,
+                    );
+                }
                 self.write_inventory_nbt(nbt, true);
                 self.metadata.write_nbt(nbt);
             }

@@ -324,6 +324,26 @@ impl CrafterBlockEntity {
             .store(ticks, Ordering::Relaxed);
     }
 
+    /// Bukkit `Crafter.setCraftingTicks`. Also changes the block, because only the last tick does.
+    pub fn change_crafting_ticks(&self, ticks: i32) {
+        self.set_crafting_ticks_remaining(ticks.max(0));
+        self.changes.mark_unsaved();
+        let Some(world) = self.loot.world() else {
+            return;
+        };
+        let (block, state) = world.get_block_and_state(&self.position);
+        if block != &Block::CRAFTER {
+            return;
+        }
+        let mut props = CrafterLikeProperties::from_state_id(state.id);
+        props.crafting = ticks > 0;
+        world.set_block_state(
+            &self.position,
+            props.to_state_id(block),
+            BlockFlags::NOTIFY_LISTENERS,
+        );
+    }
+
     #[must_use]
     pub fn get_redstone_signal(&self) -> u8 {
         let items = self

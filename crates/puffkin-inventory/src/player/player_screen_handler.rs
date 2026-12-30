@@ -313,7 +313,13 @@ mod tests {
         fn enqueue_inventory_packet(&self, _: &CSetContainerContent, _: Option<WindowType>) {}
         fn enqueue_slot_packet(&self, _: &CSetContainerSlot, _: Option<WindowType>, _: usize) {}
         fn enqueue_cursor_packet(&self, _: &CSetCursorItem) {}
-        fn enqueue_property_packet(&self, _: &CSetContainerProperty, _: Option<WindowType>) {}
+        fn enqueue_property_packet(
+            &self,
+            _: &CSetContainerProperty,
+            _: Option<WindowType>,
+            _: &[i32],
+        ) {
+        }
         fn enqueue_slot_set_packet(&self, _: &CSetPlayerInventory) {}
         fn enqueue_set_held_item_packet(&self, _: &CSetSelectedSlot) {}
         fn enqueue_equipment_change(&self, _: &EquipmentSlot, _: &ItemStack) {}

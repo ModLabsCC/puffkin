@@ -798,8 +798,68 @@ macro_rules! impl_cooking_host_block_entity {
                 Ok(self.get(&res)?.get_lit_total_time())
             }
 
+            fn set_cooking_time_spent(
+                &mut self,
+                res: Resource<$resource_name>,
+                ticks: u16,
+            ) -> wasmtime::Result<()> {
+                self.get(&res)?.set_cooking_time_spent(ticks);
+                Ok(())
+            }
+
+            fn set_cooking_total_time(
+                &mut self,
+                res: Resource<$resource_name>,
+                ticks: u16,
+            ) -> wasmtime::Result<()> {
+                self.get(&res)?.set_cooking_total_time(ticks);
+                Ok(())
+            }
+
+            fn set_lit_time_remaining(
+                &mut self,
+                res: Resource<$resource_name>,
+                ticks: u16,
+            ) -> wasmtime::Result<()> {
+                self.get(&res)?.change_burn_time(ticks);
+                Ok(())
+            }
+
+            fn set_lit_total_time(
+                &mut self,
+                res: Resource<$resource_name>,
+                ticks: u16,
+            ) -> wasmtime::Result<()> {
+                self.get(&res)?.set_lit_total_time(ticks);
+                Ok(())
+            }
+
             fn is_burning(&mut self, res: Resource<$resource_name>) -> wasmtime::Result<bool> {
                 Ok(self.get(&res)?.is_burning())
+            }
+
+            fn get_recipe(
+                &mut self,
+                res: Resource<$resource_name>,
+            ) -> wasmtime::Result<Option<String>> {
+                let recipe = self.get(&res)?.current_recipe();
+                Ok(recipe.map(|recipe| recipe.id().to_owned()))
+            }
+
+            fn get_stored_experience(
+                &mut self,
+                res: Resource<$resource_name>,
+            ) -> wasmtime::Result<f32> {
+                Ok(self.get(&res)?.stored_experience())
+            }
+
+            fn set_stored_experience(
+                &mut self,
+                res: Resource<$resource_name>,
+                experience: f32,
+            ) -> wasmtime::Result<()> {
+                self.get(&res)?.set_stored_experience(experience);
+                Ok(())
             }
 
             fn drop(&mut self, rep: Resource<$resource_name>) -> wasmtime::Result<()> {
@@ -968,8 +1028,55 @@ impl HostBrewingStandBlockEntity for PluginHostState {
         Ok(self.get(&res)?.brew_time.load(Ordering::Relaxed))
     }
 
+    fn set_brew_time(
+        &mut self,
+        res: Resource<BrewingStandBlockEntity>,
+        ticks: i32,
+    ) -> wasmtime::Result<()> {
+        self.get(&res)?.change_brew_time(ticks);
+        Ok(())
+    }
+
+    fn get_total_brew_time(
+        &mut self,
+        res: Resource<BrewingStandBlockEntity>,
+    ) -> wasmtime::Result<i32> {
+        Ok(self.get(&res)?.total_brew_time.load(Ordering::Relaxed))
+    }
+
+    fn set_total_brew_time(
+        &mut self,
+        res: Resource<BrewingStandBlockEntity>,
+        ticks: i32,
+    ) -> wasmtime::Result<()> {
+        self.get(&res)?.change_total_brew_time(ticks);
+        Ok(())
+    }
+
     fn get_fuel(&mut self, res: Resource<BrewingStandBlockEntity>) -> wasmtime::Result<i32> {
         Ok(self.get(&res)?.fuel.load(Ordering::Relaxed))
+    }
+
+    fn set_fuel(
+        &mut self,
+        res: Resource<BrewingStandBlockEntity>,
+        uses: i32,
+    ) -> wasmtime::Result<()> {
+        self.get(&res)?.change_fuel(uses);
+        Ok(())
+    }
+
+    fn get_total_fuel(&mut self, res: Resource<BrewingStandBlockEntity>) -> wasmtime::Result<i32> {
+        Ok(self.get(&res)?.total_fuel.load(Ordering::Relaxed))
+    }
+
+    fn set_total_fuel(
+        &mut self,
+        res: Resource<BrewingStandBlockEntity>,
+        uses: i32,
+    ) -> wasmtime::Result<()> {
+        self.get(&res)?.change_total_fuel(uses);
+        Ok(())
     }
 
     fn drop(&mut self, rep: Resource<BrewingStandBlockEntity>) -> wasmtime::Result<()> {
@@ -1044,6 +1151,15 @@ impl HostCrafterBlockEntity for PluginHostState {
             .get(&res)?
             .crafting_ticks_remaining
             .load(Ordering::Relaxed))
+    }
+
+    fn set_crafting_ticks_remaining(
+        &mut self,
+        res: Resource<CrafterBlockEntity>,
+        ticks: i32,
+    ) -> wasmtime::Result<()> {
+        self.get(&res)?.change_crafting_ticks(ticks);
+        Ok(())
     }
 
     fn is_triggered(&mut self, res: Resource<CrafterBlockEntity>) -> wasmtime::Result<bool> {

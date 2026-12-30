@@ -166,17 +166,40 @@ interface block-entity {
         get-block-entity: func() -> block-entity;
         get-container: func() -> container-block-entity;
         get-cooking-time-spent: func() -> u16;
+        set-cooking-time-spent: func(ticks: u16);
         get-cooking-total-time: func() -> u16;
+        /// For the item that cooks now. The next one takes as long as its recipe says again.
+        set-cooking-total-time: func(ticks: u16);
         get-lit-time-remaining: func() -> u16;
+        /// Also lights the block, or puts it out at 0.
+        set-lit-time-remaining: func(ticks: u16);
         get-lit-total-time: func() -> u16;
+        /// How long the flame takes to get empty. It does not change how long the fuel burns.
+        set-lit-total-time: func(ticks: u16);
         is-burning: func() -> bool;
+        /// The recipe for the item in the first slot, such as `minecraft:baked_potato`.
+        get-recipe: func() -> option<string>;
+        /// The experience for whoever takes the results out.
+        get-stored-experience: func() -> f32;
+        set-stored-experience: func(experience: f32);
     }
 
     resource brewing-stand-block-entity {
         get-block-entity: func() -> block-entity;
         get-container: func() -> container-block-entity;
+        /// The ticks that are left.
         get-brew-time: func() -> s32;
+        /// Starts to brew what is in the stand, or stops it at 0. Stops by itself if nothing can be brewed.
+        set-brew-time: func(ticks: s32);
+        get-total-brew-time: func() -> s32;
+        /// How long the bubbles take to fill up. It does not change how long the stand brews.
+        set-total-brew-time: func(ticks: s32);
+        /// How often the stand can still brew.
         get-fuel: func() -> s32;
+        set-fuel: func(uses: s32);
+        get-total-fuel: func() -> s32;
+        /// With how much fuel the bar is full.
+        set-total-fuel: func(uses: s32);
     }
 
     resource brushable-block-block-entity {
@@ -215,6 +238,8 @@ interface block-entity {
         get-block-entity: func() -> block-entity;
         get-container: func() -> container-block-entity;
         get-crafting-ticks-remaining: func() -> s32;
+        /// How long the block shows that it crafts.
+        set-crafting-ticks-remaining: func(ticks: s32);
         is-triggered: func() -> bool;
     }
 
@@ -264,10 +289,22 @@ interface block-entity {
         get-block-entity: func() -> block-entity;
         get-container: func() -> container-block-entity;
         get-cooking-time-spent: func() -> u16;
+        set-cooking-time-spent: func(ticks: u16);
         get-cooking-total-time: func() -> u16;
+        /// For the item that cooks now. The next one takes as long as its recipe says again.
+        set-cooking-total-time: func(ticks: u16);
         get-lit-time-remaining: func() -> u16;
+        /// Also lights the block, or puts it out at 0.
+        set-lit-time-remaining: func(ticks: u16);
         get-lit-total-time: func() -> u16;
+        /// How long the flame takes to get empty. It does not change how long the fuel burns.
+        set-lit-total-time: func(ticks: u16);
         is-burning: func() -> bool;
+        /// The recipe for the item in the first slot, such as `minecraft:baked_potato`.
+        get-recipe: func() -> option<string>;
+        /// The experience for whoever takes the results out.
+        get-stored-experience: func() -> f32;
+        set-stored-experience: func(experience: f32);
     }
 
     resource hopper-block-entity {
@@ -336,10 +373,22 @@ interface block-entity {
         get-block-entity: func() -> block-entity;
         get-container: func() -> container-block-entity;
         get-cooking-time-spent: func() -> u16;
+        set-cooking-time-spent: func(ticks: u16);
         get-cooking-total-time: func() -> u16;
+        /// For the item that cooks now. The next one takes as long as its recipe says again.
+        set-cooking-total-time: func(ticks: u16);
         get-lit-time-remaining: func() -> u16;
+        /// Also lights the block, or puts it out at 0.
+        set-lit-time-remaining: func(ticks: u16);
         get-lit-total-time: func() -> u16;
+        /// How long the flame takes to get empty. It does not change how long the fuel burns.
+        set-lit-total-time: func(ticks: u16);
         is-burning: func() -> bool;
+        /// The recipe for the item in the first slot, such as `minecraft:baked_potato`.
+        get-recipe: func() -> option<string>;
+        /// The experience for whoever takes the results out.
+        get-stored-experience: func() -> f32;
+        set-stored-experience: func(experience: f32);
     }
 
     resource structure-block-block-entity {

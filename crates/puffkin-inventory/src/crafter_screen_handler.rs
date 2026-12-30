@@ -447,6 +447,7 @@ mod tests {
             &self,
             _packet: &CSetContainerProperty,
             _window_type: Option<WindowType>,
+            _properties: &[i32],
         ) {
         }
         fn enqueue_slot_set_packet(&self, _packet: &CSetPlayerInventory) {}
