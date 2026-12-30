@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:blast_furnace_makes_what_a_plugin_says",
+  "max_ticks": 230,
+  "setup_ticks": 0
+}

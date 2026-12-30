@@ -48,9 +48,12 @@ use std::{
     sync::Arc,
 };
 
-pub use crate::host::event::{Event, EventPriority, EventType, TeleportCause, TeleportDetails};
+pub use crate::host::event::{
+    ContainerDetails, Event, EventPriority, EventType, TeleportCause, TeleportDetails,
+};
 use crate::{
     Context, Server,
+    item_stack::ItemStack,
     registry::{LocalBoxFuture, Registry},
 };
 
@@ -122,6 +125,77 @@ impl EventRef<'_, PlayerTeleportEvent> {
         self.event
             .set_teleport_details(details)
             .map_err(|()| EventAccessError)
+    }
+}
+
+/// An event of a furnace, a brewing stand or a hopper
+///
+/// Its record names a position and at most the names of items.
+/// [`EventRef::container_details`] adds the world and the real stacks
+pub trait ContainerEvent: EventKind {}
+
+macro_rules! container_events {
+    ($($event:ident),+ $(,)?) => {
+        $(impl ContainerEvent for $event {})+
+    };
+}
+
+container_events!(
+    BrewEvent,
+    BrewingStandFuelEvent,
+    BrewingStartEvent,
+    FurnaceBurnEvent,
+    FurnaceExtractEvent,
+    FurnaceSmeltEvent,
+    FurnaceStartSmeltEvent,
+    HopperInventorySearchEvent,
+    InventoryMoveItemEvent,
+    InventoryPickupItemEvent,
+);
+
+impl<E: ContainerEvent> EventRef<'_, E> {
+    /// Reads the world of this event, the items that go in and those that come out
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EventAccessError`] when the event is over
+    pub fn container_details(&self) -> Result<ContainerDetails, EventAccessError> {
+        self.event
+            .container_details()
+            .map_err(|()| EventAccessError)
+    }
+}
+
+impl EventRef<'_, FurnaceSmeltEvent> {
+    /// Changes what comes out of the furnace, with [`None`] for nothing. The item that was smelted
+    /// is used up either way
+    ///
+    /// The furnace stops when this no longer fits into its output, like it does with a recipe
+    ///
+    /// Call it after [`set`](Self::set), which replaces the result again when its record names
+    /// another item
+    ///
+    /// # Errors
+    ///
+    /// Says what is wrong when the stack is larger than its item allows, or when this handler was
+    /// registered as a notification
+    pub fn set_result(&self, result: Option<ItemStack>) -> Result<(), String> {
+        self.event.set_container_results(vec![result])
+    }
+}
+
+impl EventRef<'_, BrewEvent> {
+    /// Changes what is in the three slots for bottles afterwards, with [`None`] for nothing
+    ///
+    /// Start from the `results` of [`container_details`](Self::container_details) to keep the
+    /// bottles that you do not change
+    ///
+    /// # Errors
+    ///
+    /// Says what is wrong when a stack is larger than its item allows, or when this handler was
+    /// registered as a notification
+    pub fn set_results(&self, results: [Option<ItemStack>; 3]) -> Result<(), String> {
+        self.event.set_container_results(results.into())
     }
 }
 

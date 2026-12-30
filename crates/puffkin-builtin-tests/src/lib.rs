@@ -70,23 +70,40 @@ mod wolf;
 mod world_interaction;
 mod zoglin;
 
-use std::sync::{Arc, Once};
+use std::{
+    fmt::Display,
+    sync::{Arc, Once},
+};
 
-use puffkin_gametest::register_test_function;
+use puffkin_gametest::{GameTestContext, GameTestError, GameTestResult, register_test_function};
 
-use puffkin_core::plugin::{EventRwHandler, Payload, PluginManager, api::events::EventPriority};
+use puffkin_core::{
+    plugin::{EventRwHandler, Payload, PluginManager, api::events::EventPriority},
+    server::server_test_manager::server_world,
+};
+use puffkin_util::math::position::BlockPos;
 
-struct TestEventHandlers<'a> {
-    manager: &'a PluginManager,
+struct TestEventHandlers {
+    manager: Arc<PluginManager>,
     source: String,
 }
 
-impl<'a> TestEventHandlers<'a> {
-    fn new(manager: &'a PluginManager, entity_id: i32) -> Self {
+impl TestEventHandlers {
+    /// `test` is something that no other test has, such as the ID of an entity.
+    fn new(manager: &Arc<PluginManager>, test: impl Display) -> Self {
         Self {
-            manager,
-            source: format!("puffkin:gametest:{entity_id}"),
+            manager: manager.clone(),
+            source: format!("puffkin:gametest:{test}"),
         }
+    }
+
+    /// Handlers for the block at `pos` of `test`.
+    fn of(test: &GameTestContext, pos: &BlockPos) -> GameTestResult<Self> {
+        let server = server_world(test)?
+            .server
+            .upgrade()
+            .ok_or_else(|| GameTestError::World("Server stopped".to_string()))?;
+        Ok(Self::new(&server.plugin_manager, test.absolute_pos(pos)))
     }
 
     fn register<E: Payload + 'static>(&self, handler: Arc<impl EventRwHandler<E> + 'static>) {
@@ -95,7 +112,7 @@ impl<'a> TestEventHandlers<'a> {
     }
 }
 
-impl Drop for TestEventHandlers<'_> {
+impl Drop for TestEventHandlers {
     fn drop(&mut self) {
         self.manager.unregister_handlers(&self.source);
     }
@@ -232,6 +249,8 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:furnace_ignites_and_smelts", furnace_smelting::test_furnace_ignites_and_smelts);
         register_test_function("puffkin:furnace_returns_empty_bucket_from_lava_bucket_fuel", furnace_smelting::test_furnace_returns_empty_bucket_from_lava_bucket_fuel);
         register_test_function("puffkin:brewing_returns_glass_bottle_from_dragon_breath", brewing_stand::test_brewing_returns_glass_bottle_from_dragon_breath);
+        register_test_function("puffkin:blast_furnace_makes_what_a_plugin_says", furnace_smelting::test_blast_furnace_makes_what_a_plugin_says);
+        register_test_function("puffkin:brewing_stand_makes_what_a_plugin_says", brewing_stand::test_brewing_stand_makes_what_a_plugin_says);
         register_test_function("puffkin:powered_rail_propagation", rails::test_powered_rail_propagation);
         register_test_function("puffkin:activator_rail_propagation", rails::test_activator_rail_propagation);
         register_test_function("puffkin:detector_rail_minecart", rails::test_detector_rail_minecart);

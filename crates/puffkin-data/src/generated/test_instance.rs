@@ -48,6 +48,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:birch_and_jungle_doors_redstone" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/birch_and_jungle_doors_redstone.json"
         )),
+        "puffkin:blast_furnace_makes_what_a_plugin_says" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/blast_furnace_makes_what_a_plugin_says.json"
+        )),
         "puffkin:blast_furnace_smelts_raw_iron" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/blast_furnace_smelts_raw_iron.json"
         )),
@@ -65,6 +68,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         )),
         "puffkin:brewing_returns_glass_bottle_from_dragon_breath" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/brewing_returns_glass_bottle_from_dragon_breath.json"
+        )),
+        "puffkin:brewing_stand_makes_what_a_plugin_says" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/brewing_stand_makes_what_a_plugin_says.json"
         )),
         "puffkin:bubble_column_forms_under_existing_water" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/bubble_column_forms_under_existing_water.json"
@@ -1131,12 +1137,14 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:barrel_and_trapped_chest_store_items",
         "puffkin:beacon_payment",
         "puffkin:birch_and_jungle_doors_redstone",
+        "puffkin:blast_furnace_makes_what_a_plugin_says",
         "puffkin:blast_furnace_smelts_raw_iron",
         "puffkin:block_entity_replacement",
         "puffkin:block_entity_replacement_side_effects",
         "puffkin:block_tuning_and_invert",
         "puffkin:boat_takes_in_mobs",
         "puffkin:brewing_returns_glass_bottle_from_dragon_breath",
+        "puffkin:brewing_stand_makes_what_a_plugin_says",
         "puffkin:bubble_column_forms_under_existing_water",
         "puffkin:bubble_column_upward_and_downward",
         "puffkin:button_breaks_when_support_removed",

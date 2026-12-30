@@ -1,8 +1,11 @@
 use std::collections::BTreeSet;
 use std::sync::RwLock;
 
+use puffkin_data::data_component_impl::PotionContentsImpl;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
+use puffkin_data::potion::Potion;
+use puffkin_data::potion_brewing::{BREWING_RECIPES, BrewingRecipe};
 use puffkin_data::recipes::{
     CookingRecipe, CookingRecipeKind, get_cooking_recipe_with_ingredient, get_recipe_experience,
 };
@@ -10,7 +13,9 @@ use puffkin_inventory::crafting::crafting_screen_handler::RecipeResult;
 use puffkin_inventory::crafting::recipe_property_set::RecipePropertySet;
 use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 pub use puffkin_protocol::codec::recipe::DynamicRecipe;
-use puffkin_protocol::codec::recipe::{OwnedCookingRecipe, OwnedCookingRecipeType};
+use puffkin_protocol::codec::recipe::{
+    OwnedBrewingRecipe, OwnedCookingRecipe, OwnedCookingRecipeType,
+};
 use puffkin_protocol::java::client::play::CUpdateRecipes;
 use puffkin_protocol::ser::WritingError;
 
@@ -72,6 +77,70 @@ impl Cooking {
             Self::Added(recipe) => RecipeResult::from_owned(&recipe.result).to_item_stack(),
         }
     }
+}
+
+/// What a brewing stand makes of a bottle.
+pub enum Brewing {
+    BuiltIn(&'static BrewingRecipe),
+    /// Of a data pack or plugin.
+    Added(OwnedBrewingRecipe),
+}
+
+impl Brewing {
+    #[must_use]
+    pub fn find(world: &World, bottle: &ItemStack, ingredient: &ItemStack) -> Option<Self> {
+        if bottle.is_empty() || ingredient.is_empty() {
+            return None;
+        }
+        let potion = bottle
+            .get_data_component::<PotionContentsImpl>()
+            .and_then(|contents| contents.potion_id);
+        BREWING_RECIPES
+            .iter()
+            .find(|recipe| {
+                recipe.from_item().id == bottle.item.id
+                    && recipe.ingredient().id == ingredient.item.id
+                    && potion == Some(recipe.from_potion().id.into())
+            })
+            .map(Self::BuiltIn)
+            .or_else(|| {
+                let recipes = &world.server.upgrade()?.recipe_manager;
+                recipes
+                    .brewing(bottle.item, potion, ingredient.item)
+                    .map(Self::Added)
+            })
+    }
+
+    /// The bottle afterwards, which keeps its other effects.
+    #[must_use]
+    pub fn brew(&self, bottle: &ItemStack) -> ItemStack {
+        let (item, potion) = match self {
+            Self::BuiltIn(recipe) => (recipe.to_item(), Some(recipe.to_potion())),
+            Self::Added(recipe) => (
+                Item::from_registry_key(&recipe.output_item).unwrap_or(&Item::AIR),
+                recipe.output_potion.as_deref().and_then(potion_from_name),
+            ),
+        };
+        let mut contents = bottle
+            .get_data_component::<PotionContentsImpl>()
+            .cloned()
+            .unwrap_or_else(|| PotionContentsImpl {
+                potion_id: None,
+                custom_color: None,
+                custom_effects: Vec::new(),
+                custom_name: None,
+            });
+        if let Some(potion) = potion {
+            contents.potion_id = Some(potion.id.into());
+        }
+        let mut brewed = ItemStack::new(1, item);
+        brewed.set_data_component(contents);
+        brewed
+    }
+}
+
+fn potion_from_name(name: &str) -> Option<&'static Potion> {
+    Potion::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
 }
 
 pub struct RecipeManager {
@@ -166,6 +235,32 @@ impl RecipeManager {
 
     fn cooking_experience(&self, id: &str) -> Option<f32> {
         self.find_cooking(|recipe, _| (recipe.recipe_id == id).then_some(recipe.experience))
+    }
+
+    fn brewing(
+        &self,
+        bottle: &Item,
+        potion: Option<i32>,
+        ingredient: &Item,
+    ) -> Option<OwnedBrewingRecipe> {
+        let (bottle, ingredient) = (bottle.full_name(), ingredient.full_name());
+        let recipes = self
+            .dynamic_recipes
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        recipes.iter().find_map(|recipe| {
+            let DynamicRecipe::Brewing(recipe) = recipe else {
+                return None;
+            };
+            let is_potion = |name| {
+                potion_from_name(name).is_some_and(|needed| potion == Some(needed.id.into()))
+            };
+            (recipe.input_item == bottle
+                && recipe.reagent == ingredient
+                && recipe.input_potion.as_deref().is_none_or(is_potion)
+                && Item::from_registry_key(&recipe.output_item).is_some())
+            .then(|| recipe.clone())
+        })
     }
 
     pub fn get_dynamic_recipes_internal(&self) -> Vec<DynamicRecipe> {

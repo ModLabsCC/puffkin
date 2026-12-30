@@ -12,9 +12,10 @@ use wasmtime::component::Resource;
 use crate::puffkin::{
     self,
     plugin::event::{
-        AreaCrossing, ClientboundPacket, Event as WasmEvent, EventPriority as WasmEventPriority,
-        EventType, PlaceholderRequest as WitPlaceholderRequest, RawPacket, ReceivedPacketChange,
-        SentPacketChange, ServerboundPacket, TeleportDetails, TextComponent as WitTextComponent,
+        AreaCrossing, ClientboundPacket, ContainerDetails, Event as WasmEvent,
+        EventPriority as WasmEventPriority, EventType, PlaceholderRequest as WitPlaceholderRequest,
+        RawPacket, ReceivedPacketChange, SentPacketChange, ServerboundPacket, TeleportDetails,
+        TextComponent as WitTextComponent,
     },
 };
 use crate::{
@@ -37,6 +38,7 @@ use puffkin_core::{
 
 pub mod block;
 pub mod cleanup;
+mod container;
 pub mod dialog;
 pub mod enchantment;
 pub mod entity;
@@ -274,6 +276,23 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         change: ReceivedPacketChange,
     ) -> wasmtime::Result<Result<(), String>> {
         self.change_received(&event, change)
+    }
+
+    fn container_details(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<ContainerDetails, ()>> {
+        let event = Arc::clone(self.get(&event)?);
+        Ok(self.details_of_container(&event)?.ok_or(()))
+    }
+
+    fn set_container_results(
+        &mut self,
+        event: Resource<WasmEvent>,
+        results: Vec<Option<Resource<puffkin::plugin::item_stack::ItemStack>>>,
+    ) -> wasmtime::Result<Result<(), String>> {
+        let event = Arc::clone(self.get(&event)?);
+        self.change_container_results(&event, results)
     }
 
     fn crossed_area(

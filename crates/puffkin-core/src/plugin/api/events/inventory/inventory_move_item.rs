@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use puffkin_data::item_stack::ItemStack;
 use puffkin_macros::{Event, cancellable};
 use puffkin_util::math::position::BlockPos;
 
@@ -17,11 +18,8 @@ pub struct InventoryMoveItemEvent {
     /// The destination inventory position.
     pub target_pos: BlockPos,
 
-    /// The registry key of the item moved.
-    pub item_id: String,
-
-    /// The quantity of item moved.
-    pub item_amount: u32,
+    /// What is moved.
+    pub item: ItemStack,
 }
 
 impl InventoryMoveItemEvent {
@@ -30,15 +28,13 @@ impl InventoryMoveItemEvent {
         world: Arc<World>,
         source_pos: BlockPos,
         target_pos: BlockPos,
-        item_id: String,
-        item_amount: u32,
+        item: ItemStack,
     ) -> Self {
         Self {
             world,
             source_pos,
             target_pos,
-            item_id,
-            item_amount,
+            item,
             cancelled: false,
         }
     }

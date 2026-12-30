@@ -157,4 +157,6 @@ pub trait ExperienceContainer: Send + Sync {
     fn has_recipe(&self, item: &Item) -> bool;
     /// Extract and reset accumulated experience, returning the total as an integer
     fn extract_experience(&self, random: &RandomSource) -> i32;
+    /// The experience that [`Self::extract_experience`] would give now, before it is rounded.
+    fn stored_experience(&self) -> f32;
 }

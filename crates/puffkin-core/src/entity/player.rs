@@ -38,6 +38,7 @@ use crate::entity::block_effects::passes_through;
 use crate::entity::passive::abstract_horse::player_jump_pending_scale;
 use crate::placeholder;
 use crate::plugin::api::events::enchantment::{EnchantItemEvent, PrepareItemEnchantEvent};
+use crate::plugin::api::events::inventory::FurnaceExtractEvent;
 use crate::world::scoreboard::{BedrockScoreboard, Scoreboard};
 use crate::world::waypoints::ShownWaypoints;
 use advancement::PlayerAdvancement;
@@ -337,6 +338,7 @@ use puffkin_data::{
     Block, BlockState, BlockStateId, Enchantment, screen::WindowType, tag, translation,
 };
 use puffkin_inventory::beacon_screen_handler::BeaconScreenHandler;
+use puffkin_inventory::furnace_like::furnace_like_screen_handler::FurnaceLikeScreenHandler;
 use puffkin_inventory::mount_screen_handler::MountScreenHandler;
 use puffkin_inventory::player::{
     player_inventory::PlayerInventory, player_screen_handler::PlayerScreenHandler,
@@ -8522,6 +8524,23 @@ impl Player {
         Arc::as_ptr(handler).cast::<()>().addr()
     }
 
+    fn experience_of_open_furnace(&self) -> f32 {
+        let screen_handler = self
+            .current_screen_handler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let screen_handler = screen_handler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        screen_handler
+            .as_any()
+            .downcast_ref::<FurnaceLikeScreenHandler>()
+            .map_or(0.0, |furnace| {
+                furnace.experience_container.stored_experience()
+            })
+    }
+
     pub fn close_handled_screen(&self) {
         let (sync_id, bedrock_window_type) = {
             let current_handler_guard = self
@@ -9278,17 +9297,15 @@ impl Player {
             && let Some(ref stack) = clicked_item
             && !stack.is_empty()
         {
-            let extract_event =
-                crate::plugin::api::events::inventory::furnace_extract::FurnaceExtractEvent::new(
+            self.world().plugin_event(|| {
+                FurnaceExtractEvent::new(
                     self.clone(),
-                    puffkin_util::math::position::BlockPos::new(0, 0, 0),
-                    stack.item.registry_key.to_string(),
-                    stack.item_count as u32,
-                    0.0,
-                );
-            if let Some(server) = self.world().server.upgrade() {
-                server.plugin_manager.fire_blocking(&server, extract_event);
-            }
+                    // A menu of a plugin can look like a furnace without being one.
+                    self.open_container_pos.load().unwrap_or(BlockPos::ZERO),
+                    stack.clone(),
+                    self.experience_of_open_furnace(),
+                )
+            });
         }
 
         if window_type == Some(WindowType::Grindstone)
