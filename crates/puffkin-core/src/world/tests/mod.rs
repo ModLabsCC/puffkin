@@ -1292,6 +1292,42 @@ async fn stale_block_entity_snapshot_cannot_undo_a_save_or_removal()
 }
 
 #[tokio::test]
+async fn a_chest_that_is_being_saved_keeps_its_chunk_unsaved()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::block::entities::{BlockEntity, chest::ChestBlockEntity};
+    use puffkin_data::{item::Item, item_stack::ItemStack};
+    use puffkin_inventory::Inventory;
+    use puffkin_world::chunk::ChunkData;
+    use std::{sync::Arc, time::Instant};
+
+    let folder = tempfile::tempdir()?;
+    let world = crate::test_support::world(&folder);
+    let chunk = ChunkData::empty_sync(0, 0);
+    let chest = Arc::new(ChestBlockEntity::new(BlockPos::new(1, 64, 1)));
+    world.add_block_entity(chest.clone());
+    world.sync_block_entities_to_chunk(&chunk, false);
+    chunk.mark_dirty(false);
+    chest.set_stack(2, ItemStack::new(7, &Item::EMERALD));
+
+    // The save has to wait for the items, after it cleared the chest's own flag.
+    let items = chest.items.write().unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| world.sync_block_entities_to_chunk(&chunk, false));
+        let deadline = Instant::now() + HANG_TIMEOUT;
+        while chest.is_dirty() {
+            assert!(Instant::now() < deadline, "the save never started");
+            std::thread::yield_now();
+        }
+        let unsaved = chunk.is_dirty();
+        drop(items);
+        assert!(unsaved, "an unload would drop the chest without saving it");
+    });
+
+    world.level.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn block_entity_save_refreshes_hopper_and_spawner_countdowns()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::block::entities::{hopper::HopperBlockEntity, mob_spawner::MobSpawnerBlockEntity};
