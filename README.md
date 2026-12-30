@@ -198,6 +198,18 @@ These settings have the same name and meaning as in `voicechat-server.properties
 
 Plugins for Puffkin are WebAssembly components or native libraries, built with its own [plugin API](crates/puffkin-plugin-api). [Your first plugin](https://puffcube.net/puffkin/docs/first-plugin) shows how to start.
 
+Puffkin compiles each WebAssembly plugin at its first start and keeps the result in `plugins/cache`. Several servers can share it instead, so that a new server with big plugins starts as fast as one that has run before:
+
+```sh
+./puffkin --compile-plugins /srv/compiled plugins/*.wasm   # starts no server
+./puffkin --shared-plugin-cache /srv/compiled
+```
+
+- Servers only read the folder. A plugin that is not in there gets compiled as usual.
+- Compiled plugins only work with the same version of Puffkin and on the same kind of processor. Run the command again after an update.
+- **They run without the sandbox for plugins.** Let nobody write to the folder who may not control the servers.
+- Running servers have the files open. Delete or replace them whenever you like, but never write into one, because that can crash the servers. The command above does it right.
+
 ## Bukkit plugins
 
 Put Bukkit, Spigot or Paper plugin jars into `plugins/`. They run on the [Open Bukkit Layer](https://github.com/hthoene/open-bukkit-layer), which implements the plugin API on top of Puffkin inside the same process.

@@ -149,14 +149,18 @@ pub async fn run(options: DedicatedServerOptions) {
         }
     }
 
-    let wasm_loader = Arc::new(WasmPluginLoader::new(WASM_LINKS));
+    let mut wasm_loader = WasmPluginLoader::new(WASM_LINKS);
+    if let Some(folder) = options.shared_plugin_cache {
+        wasm_loader = wasm_loader.with_shared_cache(folder);
+    }
+    let wasm_loader = Arc::new(wasm_loader);
     let native_wit_loader = Arc::new(wasm_loader.native_wit_loader());
     let bukkit_loader = Arc::new(BukkitPluginLoader::new(
         config.advanced.plugins.bukkit.clone(),
         Arc::clone(&wasm_loader),
     ));
     let plugin_loaders: Vec<Arc<dyn PluginLoader>> =
-        vec![wasm_loader, native_wit_loader, bukkit_loader];
+        vec![wasm_loader.clone(), native_wit_loader, bukkit_loader];
 
     let puffkin_server = PuffkinServer::new(
         config.basic,
@@ -184,6 +188,9 @@ pub async fn run(options: DedicatedServerOptions) {
         puffkin_bedrock_skins::register(&puffkin_server.server);
     }
     let plugin_wait_time = puffkin_server.init_plugins().await;
+    drop(tokio::task::spawn_blocking(move || {
+        wasm_loader.remove_unused_compiled();
+    }));
 
     let time_elapsed = time.elapsed().saturating_sub(plugin_wait_time);
 
