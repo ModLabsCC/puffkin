@@ -221,3 +221,46 @@ async fn given_and_taken_recipes_keep_their_number() -> Result<(), Box<dyn std::
     assert!(player.inventory().get_stack(9).is_empty());
     Ok(())
 }
+
+/// What `*` gives and takes includes the recipes of the game, and leaves out the added ones that
+/// the recipe book doesn't show.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn giving_all_recipes_counts_what_it_sends() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
+    let (player, peer) = test_support::java_sound_recipient(&server, &world, "Reader")?;
+    let client = player.client.java().ok_or("missing Java client")?;
+    let mut decoder = TCPNetworkDecoder::new(tokio::io::BufReader::new(peer));
+    server
+        .recipe_manager
+        .add_recipe(DynamicRecipe::Stonecutting(OwnedStonecutterRecipe {
+            recipe_id: "test:cut".to_owned(),
+            group: None,
+            ingredient: OwnedRecipeIngredient::Simple("minecraft:dirt".to_owned()),
+            result: OwnedRecipeResult {
+                item_id: "minecraft:emerald".to_owned(),
+                count: 1,
+                stack: None,
+            },
+        }));
+
+    let run = |command: &str| {
+        let source = CommandSender::Console.into_source(&server);
+        let dispatcher = server.command_dispatcher.load();
+        dispatcher.execute_input(command, &source)
+    };
+    let given = run("recipe give Reader *").map_err(|_| "giving failed")?;
+    let taken = run("recipe take Reader *").map_err(|_| "taking failed")?;
+    assert!(client.try_send_packet(&CKeepAlive::new(1)));
+    let packets =
+        test_support::read_java_packets_through_marker(&mut decoder, CURRENT_MC_VERSION, 1).await?;
+    let sent = packets
+        .iter()
+        .find(|packet| packet.id == RECIPE_BOOK_ADD.0)
+        .ok_or("no recipes sent")?;
+    let sent = sent.payload.as_ref().get_var_int()?.0;
+    assert!(sent > 0);
+    assert_eq!((given, taken), (sent, sent));
+    Ok(())
+}
