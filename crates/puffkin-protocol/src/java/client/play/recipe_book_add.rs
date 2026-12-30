@@ -695,8 +695,10 @@ impl CRecipeBookAdd<'_> {
                     let notification = match crafting {
                         OwnedCraftingRecipe::Shaped {
                             show_notification, ..
+                        }
+                        | OwnedCraftingRecipe::Shapeless {
+                            show_notification, ..
                         } => *show_notification,
-                        OwnedCraftingRecipe::Shapeless { .. } => true,
                     };
                     let flags = entry_flags(self.replace, notification, highlight);
                     write_dynamic_crafting_entry(
@@ -742,7 +744,8 @@ impl CRecipeBookAdd<'_> {
                         }
                     };
 
-                    let flags = entry_flags(self.replace, true, highlight);
+                    let notification = owned_cooking.show_notification;
+                    let flags = entry_flags(self.replace, notification, highlight);
                     write_dynamic_cooking_entry(
                         &mut write,
                         display_id,

@@ -57,6 +57,7 @@ async fn added_recipes_fill_the_furnace_and_the_grid() -> Result<(), Box<dyn std
         recipe_id: "test:cooking".to_owned(),
         category: RecipeCategoryTypes::Misc,
         group: None,
+        show_notification: true,
         ingredient,
         cooking_time: 100,
         experience: 0.0,
@@ -79,6 +80,7 @@ async fn added_recipes_fill_the_furnace_and_the_grid() -> Result<(), Box<dyn std
             recipe_id: Some("test:craft".to_owned()),
             category: RecipeCategoryTypes::Misc,
             group: None,
+            show_notification: true,
             ingredients: vec![ingredient("minecraft:apple")],
             result: result(),
         }),
@@ -150,6 +152,7 @@ async fn given_and_taken_recipes_keep_their_number() -> Result<(), Box<dyn std::
             recipe_id: Some(id.to_owned()),
             category: RecipeCategoryTypes::Misc,
             group: Some(id.to_owned()),
+            show_notification: true,
             ingredients: vec![OwnedRecipeIngredient::Simple(ingredient.to_owned())],
             result: OwnedRecipeResult {
                 item_id: "minecraft:emerald".to_owned(),

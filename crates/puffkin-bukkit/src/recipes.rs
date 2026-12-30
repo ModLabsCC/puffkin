@@ -100,6 +100,7 @@ fn parse(recipe: &Recipe, stack: ItemStack) -> Result<DynamicRecipe> {
             recipe_id: Some(id),
             category: category(recipe.category),
             group,
+            show_notification: true,
             ingredients,
             result,
         }),
