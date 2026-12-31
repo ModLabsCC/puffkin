@@ -20,7 +20,7 @@ interface transfer {
         host: string,
         port: u16,
         /// For the plugins of the other server, up to 64 KiB. Only players who keep their connection
-        /// take it along.
+        /// take it along, and not if a proxy like Velocity switches the server.
         data: list<u8>,
         /// Whether the player connects again even if they could keep their connection.
         new-connection: bool,

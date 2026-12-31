@@ -31,14 +31,14 @@ use puffkin_protocol::{
     RawPacket,
     java::{
         client::play::{
-            CChunkBatchEnd, CChunkData, CLogin, CPlayerPosition, CRemoveEntities, CRemoveMobEffect,
-            CSpawnEntity, CStartConfiguration, CSystemChatMessage, CTransfer, CUnloadChunk,
-            CUpdateMobEffect,
+            CChunkBatchEnd, CChunkData, CCustomPayload, CLogin, CPlayerPosition, CRemoveEntities,
+            CRemoveMobEffect, CSpawnEntity, CStartConfiguration, CSystemChatMessage, CTransfer,
+            CUnloadChunk, CUpdateMobEffect,
         },
-        server::play::{SChunkBatch, SPlayerLoaded},
+        server::play::{SChunkBatch, SCustomPayload, SPlayerLoaded},
     },
     packet::MultiVersionJavaPacket,
-    ser::{NetworkReadExt, ReadingError},
+    ser::{NetworkReadExt, NetworkReadSliceExt, ReadingError},
 };
 use puffkin_util::math::{vector2::Vector2, vector3::Vector3};
 use serde_json::Value;
@@ -60,6 +60,7 @@ use crate::{
 const DATA: &str = "from ";
 const SECRET: &str = "only the servers of this test know it";
 const HOST: &str = "127.0.0.1";
+const PROXY_CHANNEL: &str = "bungeecord:main";
 const NAME: &str = "TransferBot";
 const TICK: Duration = Duration::from_millis(50);
 const WALKED_STEPS: u8 = 20;
@@ -499,6 +500,18 @@ impl Shown {
     }
 }
 
+/// What is in front of a server.
+#[derive(Clone, Copy)]
+enum Front<'a> {
+    #[cfg(target_os = "linux")]
+    Nothing,
+    Relay(&'a Arc<Relay>),
+    /// The server only reaches the others through the relay as well.
+    OnlyRelay(&'a Arc<Relay>),
+    /// The bot takes its part.
+    BungeeCord,
+}
+
 /// A server of the network and the port at which players reach it.
 struct NetworkServer {
     server: Arc<Server>,
@@ -511,9 +524,8 @@ struct NetworkServer {
 impl NetworkServer {
     async fn start(
         name: &'static str,
-        relay: Option<&Arc<Relay>>,
+        front: Front<'_>,
         hardcore: bool,
-        is_led: bool,
         tasks: &TaskTracker,
         cancel: &CancellationToken,
     ) -> Result<Self, String> {
@@ -527,13 +539,22 @@ impl NetworkServer {
         let seamless_transfer = &mut advanced_config.networking.java.seamless_transfer;
         seamless_transfer.enabled = true;
         SECRET.clone_into(&mut seamless_transfer.secret);
-        if let Some(relay) = relay {
-            advanced_config.networking.proxy.enabled = true;
-            if is_led {
+        let proxy = &mut advanced_config.networking.proxy;
+        let relay = match front {
+            #[cfg(target_os = "linux")]
+            Front::Nothing => None,
+            Front::Relay(relay) => Some(relay),
+            Front::OnlyRelay(relay) => {
                 seamless_transfer.through = relay.through.to_string();
+                Some(relay)
             }
-        }
-        advanced_config.networking.proxy.haproxy.enabled = true;
+            Front::BungeeCord => {
+                proxy.bungeecord.enabled = true;
+                None
+            }
+        };
+        proxy.haproxy.enabled = relay.is_some();
+        proxy.enabled = proxy.haproxy.enabled || proxy.bungeecord.enabled;
         let server = Server::new(
             basic_config,
             advanced_config,
@@ -786,18 +807,11 @@ pub async fn run_seamless_transfer_test(summary_lines: &mut Vec<String>) -> Resu
     let relay = Relay::start(&tasks, &cancel)
         .await
         .map_err(|err| err.to_string())?;
+    let front = Front::Relay(&relay);
     let servers = [
-        NetworkServer::start("the lobby", Some(&relay), false, false, &tasks, &cancel).await?,
-        NetworkServer::start("the game", Some(&relay), false, true, &tasks, &cancel).await?,
-        NetworkServer::start(
-            "the hardcore game",
-            Some(&relay),
-            true,
-            false,
-            &tasks,
-            &cancel,
-        )
-        .await?,
+        NetworkServer::start("the lobby", front, false, &tasks, &cancel).await?,
+        NetworkServer::start("the game", Front::OnlyRelay(&relay), false, &tasks, &cancel).await?,
+        NetworkServer::start("the hardcore game", front, true, &tasks, &cancel).await?,
     ];
     let transfers = run_transfers(&relay, &servers, summary_lines);
     let result = timeout(PACKET_TIMEOUT, transfers).await;
@@ -812,9 +826,9 @@ pub async fn run_same_machine_transfer_test(summary_lines: &mut Vec<String>) -> 
     let tasks = TaskTracker::new();
     let cancel = CancellationToken::new();
     let servers = [
-        NetworkServer::start("the lobby", None, false, false, &tasks, &cancel).await?,
-        NetworkServer::start("the game", None, false, false, &tasks, &cancel).await?,
-        NetworkServer::start("the hardcore game", None, true, false, &tasks, &cancel).await?,
+        NetworkServer::start("the lobby", Front::Nothing, false, &tasks, &cancel).await?,
+        NetworkServer::start("the game", Front::Nothing, false, &tasks, &cancel).await?,
+        NetworkServer::start("the hardcore game", Front::Nothing, true, &tasks, &cancel).await?,
     ];
     let transfers = async {
         let [lobby, game, hardcore] = &servers;
@@ -839,6 +853,86 @@ pub async fn run_same_machine_transfer_test(summary_lines: &mut Vec<String>) -> 
     let result = timeout(PACKET_TIMEOUT, transfers).await;
     stop(&servers, tasks, cancel).await;
     result.map_err(|_| "The transfers on one machine took too long".to_owned())?
+}
+
+/// How a server lets a player go who is behind a proxy.
+#[derive(Debug, PartialEq, Eq)]
+enum Request {
+    TransferPacket,
+    ToProxy(Vec<u8>),
+}
+
+/// Answers like `BungeeCord` until the server lets the player go.
+async fn act_as_proxy(bot: &mut HeadlessBot) -> Result<Request, String> {
+    loop {
+        let packet = bot.next_packet().await?;
+        if packet.id == CTransfer::to_id(CURRENT_MC_VERSION) {
+            return Ok(Request::TransferPacket);
+        }
+        let mut message = &packet.payload[..];
+        if packet.id != CCustomPayload::to_id(CURRENT_MC_VERSION)
+            || !message
+                .get_str_borrowed()
+                .is_ok_and(|channel| channel == PROXY_CHANNEL)
+        {
+            continue;
+        }
+        let answer: &[u8] = match message {
+            b"\0\x0aGetServers" => b"\0\x0clobby, arena",
+            b"\0\x08ServerIP\0\x05lobby" => b"\0\x0910.0.0.10\x63\xdd",
+            b"\0\x08ServerIP\0\x05arena" => b"\0\x0910.0.0.10\x63\xde",
+            _ => return Ok(Request::ToProxy(message.to_vec())),
+        };
+        let data = &[message, answer].concat();
+        let channel = PROXY_CHANNEL;
+        bot.send_packet(&SCustomPayload { channel, data }).await?;
+    }
+}
+
+/// Sends a player to a server that their proxy does not know, and then to one that it knows.
+pub async fn run_proxy_switch_test(summary_lines: &mut Vec<String>) -> Result<(), String> {
+    let tasks = TaskTracker::new();
+    let cancel = CancellationToken::new();
+    let servers =
+        [NetworkServer::start("the lobby", Front::BungeeCord, false, &tasks, &cancel).await?];
+    let transfers = async {
+        let [lobby] = &servers;
+        let connect = Request::ToProxy(b"\0\x07Connect\0\x05arena".to_vec());
+        for (port, expected, way) in [
+            (25567, Request::TransferPacket, TransferWay::NewConnection),
+            (25566, connect, TransferWay::Configuration),
+        ] {
+            let request = TransferRequest {
+                host: "10.0.0.10".to_owned(),
+                port,
+                data: Vec::new(),
+                new_connection: false,
+            };
+            let (mut bot, _) = lobby.join_with_bot().await?;
+            let player = lobby.bot()?;
+            let sent = tokio::spawn(async move { player.transfer_with(request).await });
+            let asked = act_as_proxy(&mut bot).await?;
+            if asked != expected {
+                return Err(format!("Expected {expected:?}, but it was {asked:?}"));
+            }
+            drop(bot);
+            let sent = sent.await.map_err(|err| err.to_string())?;
+            let ready = lock(&lobby.plugin.ready).take().map(|(way, _)| way);
+            let keeps_connection = way != TransferWay::NewConnection;
+            if !matches!(sent, Ok(sent) if sent == way) || ready != keeps_connection.then_some(way)
+            {
+                return Err(format!("Expected {way:?}, but it was {sent:?}, {ready:?}"));
+            }
+            while lobby.has_bot() {
+                tokio::time::sleep(TICK).await;
+            }
+            summary_lines.push(format!("[PASS] bot:proxy_switch {way:?}"));
+        }
+        Ok(())
+    };
+    let result = timeout(PACKET_TIMEOUT, transfers).await;
+    stop(&servers, tasks, cancel).await;
+    result.map_err(|_| "The switches of a proxy took too long".to_owned())?
 }
 
 async fn run_transfers(

@@ -11,16 +11,22 @@ use crate::legacy::ids::{clientbound, serverbound::play};
 
 const CURRENT_BRAND: &str = "minecraft:brand";
 const LEGACY_BRAND: &str = "MC|Brand";
+/// Channels that have another name since 1.13, and the one before.
+const RENAMED: [(&str, &str); 2] = [
+    (CURRENT_BRAND, LEGACY_BRAND),
+    ("bungeecord:main", "BungeeCord"),
+];
 
-/// `minecraft:brand` to `MC|Brand` before 1.13, with `u16` length framing on 1.7.
+/// Channels to their names before 1.13, with `u16` length framing on 1.7.
 pub fn from_current(payload: &[u8], version: JavaMinecraftVersion) -> Option<Vec<u8>> {
     if version >= JavaMinecraftVersion::V_1_13 {
         return None;
     }
     let mut reader = payload;
     let channel = reader.get_str_borrowed().ok()?;
-    let legacy_channel = if channel == CURRENT_BRAND {
-        LEGACY_BRAND
+    let renamed = RENAMED.iter().find(|(current, _)| channel == *current);
+    let legacy_channel = if let Some((_, legacy)) = renamed {
+        legacy
     } else if channel.len() <= 20 && !channel.contains(':') {
         channel
     } else {
@@ -36,7 +42,7 @@ pub fn from_current(payload: &[u8], version: JavaMinecraftVersion) -> Option<Vec
     Some(out)
 }
 
-/// `MC|Brand` to `minecraft:brand`, stripping 1.7 `u16` length framing.
+/// Channels to their names since 1.13, stripping 1.7 `u16` length framing.
 pub fn to_current(payload: &[u8], version: JavaMinecraftVersion) -> Option<Vec<u8>> {
     if version >= JavaMinecraftVersion::V_1_13 {
         return None;
@@ -48,8 +54,9 @@ pub fn to_current(payload: &[u8], version: JavaMinecraftVersion) -> Option<Vec<u
         reader = reader.get(..len)?;
     }
     let mapped_storage;
-    let modern_channel = if channel == LEGACY_BRAND {
-        CURRENT_BRAND
+    let renamed = RENAMED.iter().find(|(_, legacy)| channel == *legacy);
+    let modern_channel = if let Some((current, _)) = renamed {
+        current
     } else if channel.contains(':') {
         channel
     } else {
@@ -161,7 +168,6 @@ pub fn play_from_current(payload: &[u8], version: JavaMinecraftVersion) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use puffkin_protocol::ser::NetworkReadSliceExt;
 
     fn payload(channel: &str, data: &[u8]) -> Vec<u8> {
         let mut buf = Vec::new();
@@ -171,12 +177,16 @@ mod tests {
     }
 
     #[test]
-    fn brand_becomes_legacy_before_1_13() {
-        let data = payload(CURRENT_BRAND, b"Puffkin");
-        let out = from_current(&data, JavaMinecraftVersion::V_1_12_2).unwrap();
-        let mut reader = out.as_slice();
-        assert_eq!(reader.get_str_borrowed().unwrap(), LEGACY_BRAND);
-        assert_eq!(reader, b"Puffkin");
+    fn channels_have_other_names_before_1_13() {
+        let version = JavaMinecraftVersion::V_1_12_2;
+        for (current, legacy) in [
+            ("minecraft:brand", "MC|Brand"),
+            ("bungeecord:main", "BungeeCord"),
+        ] {
+            let (current, legacy) = (payload(current, b"data"), payload(legacy, b"data"));
+            assert_eq!(from_current(&current, version), Some(legacy.clone()));
+            assert_eq!(to_current(&legacy, version), Some(current));
+        }
     }
 
     #[test]

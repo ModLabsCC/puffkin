@@ -5,7 +5,8 @@ Java players can go from one Puffkin server to another over the connection they 
 Somebody has to lead the connection to the other server:
 
 - **On one Linux machine,** the two servers do it themselves. Nothing has to be in front of them.
-- **On several machines,** it needs a **relay**: something in front of the servers that passes on the bytes of the players and can lead a connection to another server. It never has to read those bytes. Hosts can [build it into what they already have](#the-interface-of-the-relay).
+- **Behind Velocity or BungeeCord,** the proxy does it, [without any setup](#velocity-and-bungeecord).
+- **On several machines,** without such a proxy, it needs a **relay**: something in front of the servers that passes on the bytes of the players and can lead a connection to another server. It never has to read those bytes. Hosts can [build it into what they already have](#the-interface-of-the-relay).
 
 Where neither is possible, players go with the transfer packet.
 
@@ -51,6 +52,17 @@ enabled = true
 
 Only the relay may reach the Java ports. Puffkin believes the PROXY header of everybody who connects. If the servers cannot reach each other at the host and port of a transfer, they can do it [through the relay](#servers-that-cannot-reach-each-other).
 
+### Velocity and BungeeCord
+
+There is nothing to set up. `transfer` asks the proxy which of its servers has the host and port, and lets it send the player there. So use the address from the settings of the proxy, or another name for the same IP address.
+
+- Players see the screens of the configuration phase for a moment, and packs that both servers have stay loaded. This works for every Java version, and clients before 1.20.2 only load a new world.
+- If the proxy does not know the address, the player goes with the transfer packet.
+- If it cannot reach the server or the server refuses the player, they stay, and the proxy tells them why.
+- In Velocity, `bungee-plugin-message-channel` has to stay on. Without it, every transfer takes 3 seconds longer and goes with the transfer packet.
+
+The rest of this page is about servers without such a proxy, except for what it says about [plugins](#for-plugins).
+
 ## What happens
 
 1. The old server asks the new one, over an encrypted connection, whether the player may come. Bans, the whitelist, the player limit and `AsyncPlayerPreLoginEvent` count like on every login. The new server also starts to load the chunks around the player. They keep playing until the answer.
@@ -59,7 +71,7 @@ Only the relay may reach the Java ports. Puffkin believes the PROXY header of ev
 4. The connection goes to the new server, and the player joins there in the first of the [ways below](#what-players-see) that is possible. A plugin that refuses them in `PlayerLoginEvent` disconnects them, because they have left the old server.
 5. If the connection does not get there, it comes back, and the player joins the old server again.
 
-Bedrock players still go with the transfer packet, and so do players behind Velocity, BungeeCord or Vine and everybody whose target does not answer like a Puffkin server with the same secret. Java clients only know that packet since 1.20.5. The seamless way works from 1.20.2 on.
+Bedrock players still go with the transfer packet, and so do players behind Vine and everybody whose target does not answer like a Puffkin server with the same secret. Java clients only know that packet since 1.20.5. The seamless way works from 1.20.2 on.
 
 ## What players see
 
@@ -101,6 +113,7 @@ let way = player.transfer_with(Transfer::new("game.example.com", 25565).data("ar
 - **After they have arrived,** `on_arrival` runs once the chunks around them are there. It also runs for a player who had to come back.
 - **Data goes along:** up to 64 KiB for the plugins of the new server, such as where the player should appear. `get_arrival` has it from the first event of the player on. Only servers with the secret can send it.
 - **The result** of `transfer_with` is the way the player went, or why they are still here, with the reason the new server gave.
+- **Behind Velocity or BungeeCord,** no data goes along, and `on_arrival` does not run on the new server. It runs on the old one for a player who stays because the proxy could not switch.
 - **The old way** stays possible with `by_new_connection`.
 
 A title with one large black character from a resource pack fills the screen. Titles and sounds go on while the player changes the server, as long as [the world stays](#what-players-see). [A complete plugin](../crates/puffkin-plugin-api/tests/fixture/transfer.rs) is part of the tests.
