@@ -4015,8 +4015,10 @@ impl Player {
                 }
             }
 
-            if tick_count % 10 == 0 && self.hunger_manager.level.load() < 20 {
-                self.hunger_manager.add_hunger(1);
+            if tick_count % 10 == 0 {
+                let level = self.hunger_manager.level.load();
+                self.hunger_manager
+                    .change_level(self, level.saturating_add(1));
             }
         }
 
@@ -7239,19 +7241,9 @@ impl Player {
         self.hunger_manager.level.load()
     }
 
+    /// Sets the food level for a plugin. As in Bukkit, no event is fired for that.
     pub fn set_food_level(&self, food_level: u8) {
-        let mut food_event =
-            crate::plugin::api::events::entity::food_level_change::FoodLevelChangeEvent::new(
-                self.living_entity.entity.entity_id,
-                food_level,
-            );
-        if let Some(server) = self.world().server.upgrade() {
-            food_event = server.plugin_manager.fire_blocking(&server, food_event);
-        }
-        if food_event.cancelled {
-            return;
-        }
-        self.hunger_manager.set_level(food_event.food_level);
+        self.hunger_manager.set_level(food_level);
         self.send_health();
     }
 

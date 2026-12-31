@@ -1,6 +1,9 @@
 use puffkin_macros::{Event, cancellable};
 
-/// An event that occurs when an entity's food level changes.
+/// An event that occurs when the game is about to change the food level of a player: by hunger,
+/// eating, the saturation effect or the peaceful difficulty.
+///
+/// Changes by plugins don't fire it.
 #[cancellable]
 #[derive(Event, Clone)]
 pub struct FoodLevelChangeEvent {
