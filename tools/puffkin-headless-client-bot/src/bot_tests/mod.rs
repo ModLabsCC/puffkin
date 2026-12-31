@@ -3,6 +3,7 @@ mod embedded_stop;
 mod login_and_movement;
 mod passenger_chunk_view;
 mod peaceful_despawn;
+mod seamless_transfer;
 mod status_ping;
 pub mod voice_chat;
 mod world_border;
@@ -42,6 +43,8 @@ pub async fn run_bot_tests(
     passenger_chunk_view::run_passenger_chunk_view_test(server, addr, summary_lines).await?;
 
     voice_chat::run_voice_chat_test(server, addr, voice_relay, summary_lines).await?;
+
+    seamless_transfer::run_seamless_transfer_test(summary_lines).await?;
 
     embedded_stop::run_embedded_stop_test(summary_lines).await?;
 

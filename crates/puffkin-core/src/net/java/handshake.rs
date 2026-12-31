@@ -14,13 +14,7 @@ impl PendingConnection {
         let version = handshake.protocol_version.0 as u32;
         self.server_address = handshake.server_address.to_string();
         self.server_port = handshake.server_port;
-        let client_version = JavaMinecraftVersion::from_protocol(version);
-        self.version.store(client_version);
-        self.translated_by_plugin = client_version != CURRENT_MC_VERSION
-            && server
-                .plugin_manager
-                .java_versions
-                .is_registered(client_version);
+        self.set_version(JavaMinecraftVersion::from_protocol(version), server);
 
         debug!("Handshake: next state is {:?}", &handshake.next_state);
         self.connection_state.store(handshake.next_state);
@@ -35,30 +29,39 @@ impl PendingConnection {
             .await;
             return;
         }
-        if self.connection_state.load() != ConnectionState::Status {
-            let protocol = version;
-            if server
-                .plugin_manager
-                .java_versions
-                .admits_protocol(protocol)
-            {
-                return;
-            }
-            if protocol < LOWEST_SUPPORTED_MC_VERSION.protocol_version() as u32 {
-                self.kick(TextComponent::translate_cross(
-                    translation::java::MULTIPLAYER_DISCONNECT_OUTDATED_CLIENT,
-                    translation::bedrock::DISCONNECTIONSCREEN_OUTDATEDCLIENT,
-                    [TextComponent::text(CURRENT_MC_VERSION.to_string())],
-                ))
-                .await;
-            } else if protocol > CURRENT_MC_VERSION.protocol_version() as u32 {
-                self.kick(TextComponent::translate_cross(
-                    translation::java::MULTIPLAYER_DISCONNECT_OUTDATED_SERVER,
-                    translation::bedrock::DISCONNECTIONSCREEN_OUTDATEDSERVER,
-                    [TextComponent::text(CURRENT_MC_VERSION.to_string())],
-                ))
-                .await;
-            }
+        if self.connection_state.load() != ConnectionState::Status
+            && let Some(reason) = refuses_protocol(server, version)
+        {
+            self.kick(reason).await;
         }
+    }
+
+    pub(super) fn set_version(&mut self, version: JavaMinecraftVersion, server: &Server) {
+        self.version.store(version);
+        self.translated_by_plugin = version != CURRENT_MC_VERSION
+            && server.plugin_manager.java_versions.is_registered(version);
+    }
+}
+
+/// Why clients with this protocol version cannot join, if they cannot.
+pub(super) fn refuses_protocol(server: &Server, protocol: u32) -> Option<TextComponent> {
+    let versions = &server.plugin_manager.java_versions;
+    if versions.admits_protocol(protocol) {
+        return None;
+    }
+    if protocol < LOWEST_SUPPORTED_MC_VERSION.protocol_version() as u32 {
+        Some(TextComponent::translate_cross(
+            translation::java::MULTIPLAYER_DISCONNECT_OUTDATED_CLIENT,
+            translation::bedrock::DISCONNECTIONSCREEN_OUTDATEDCLIENT,
+            [TextComponent::text(CURRENT_MC_VERSION.to_string())],
+        ))
+    } else if protocol > CURRENT_MC_VERSION.protocol_version() as u32 {
+        Some(TextComponent::translate_cross(
+            translation::java::MULTIPLAYER_DISCONNECT_OUTDATED_SERVER,
+            translation::bedrock::DISCONNECTIONSCREEN_OUTDATEDSERVER,
+            [TextComponent::text(CURRENT_MC_VERSION.to_string())],
+        ))
+    } else {
+        None
     }
 }

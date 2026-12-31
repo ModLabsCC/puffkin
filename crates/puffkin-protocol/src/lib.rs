@@ -119,7 +119,7 @@ pub struct SoundEvent {
 type Aes128Cfb8Dec = cfb8::Decryptor<aes::Aes128>;
 
 /// The key and current IV of one direction of an encrypted stream, enough to continue it.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct CipherState {
     pub key: [u8; 16],
     pub iv: [u8; 16],

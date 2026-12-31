@@ -9,7 +9,9 @@ use crate::entity::player::CustomScoreboard;
 use crate::entity::player::simulated_player::SimulatedPlayer;
 use crate::item::registry::ItemRegistry;
 use crate::net::authentication::fetch_mojang_public_keys;
-use crate::net::java::{JavaClient, resource_packs::ResourcePackFolder};
+use crate::net::java::{
+    JavaClient, resource_packs::ResourcePackFolder, seamless_transfer::Arrivals,
+};
 use crate::net::{ClientPlatform, DisconnectReason, EncryptionError, GameProfile, PlayerConfig};
 use crate::plugin::loader::PluginLoader;
 use crate::plugin::player::player_login::PlayerLoginEvent;
@@ -257,10 +259,33 @@ pub struct Server {
     pub resource_packs: std::sync::OnceLock<ResourcePackFolder>,
     /// Set if the settings name packs that players download from somewhere else.
     pub remote_packs: std::sync::OnceLock<crate::net::remote_packs::RemotePacks>,
+    /// Players who another server sends here with their connection.
+    pub(crate) arrivals: Arrivals,
 
     // world stuff which maybe should be put into a struct
     pub level_info: Arc<ArcSwap<LevelData>>,
     world_info_writer: Arc<dyn WorldInfoWriter>,
+}
+
+/// The place of a player who is about to join. It is free again when this is dropped.
+pub struct ReservedSession {
+    server: Arc<Server>,
+    id: Option<uuid::Uuid>,
+}
+
+impl ReservedSession {
+    /// The player has joined. [`Server::remove_player`] ends the session.
+    fn keep(mut self) {
+        self.id = None;
+    }
+}
+
+impl Drop for ReservedSession {
+    fn drop(&mut self) {
+        if let Some(id) = self.id {
+            self.server.close_session(id);
+        }
+    }
 }
 
 impl Server {
@@ -511,6 +536,7 @@ impl Server {
             voice_chat: std::sync::OnceLock::new(),
             resource_packs: std::sync::OnceLock::new(),
             remote_packs: std::sync::OnceLock::new(),
+            arrivals: Arrivals::default(),
         };
         let server = Arc::new(server);
 
@@ -1500,26 +1526,7 @@ impl Server {
         profile: GameProfile,
         config: Option<PlayerConfig>,
     ) -> Option<(Arc<Player>, Arc<World>)> {
-        if let Some((reason, message)) = self.open_session(&client, &profile) {
-            client.try_kick(reason, &message);
-            return None;
-        }
-        let id = profile.id;
-        let joined = self.load_and_admit_player(client, profile, config).await;
-        if joined.is_none() {
-            self.close_session(id);
-        }
-        joined
-    }
-
-    /// Registers a joining player. If they cannot join, returns the reason instead. The login
-    /// handlers check this too, but long before the join and not for every kind of login.
-    fn open_session(
-        &self,
-        client: &ClientPlatform,
-        profile: &GameProfile,
-    ) -> Option<(DisconnectReason, TextComponent)> {
-        let max_players = match client {
+        let max_players = match client.as_ref() {
             ClientPlatform::Java(client) if !client.is_resumed() => {
                 self.advanced_config.networking.java.max_players
             }
@@ -1527,12 +1534,44 @@ impl Server {
             // A resumed client was online before the hot restart already.
             ClientPlatform::Java(_) | ClientPlatform::SimulatedPlayer(_) => 0,
         };
+        match self.reserve_session(max_players, &profile) {
+            Ok(session) => {
+                self.add_player_with_session(session, client, profile, config)
+                    .await
+            }
+            Err((reason, message)) => {
+                client.try_kick(reason, &message);
+                None
+            }
+        }
+    }
+
+    /// [`Self::add_player`] for a player whose place is reserved already.
+    pub(crate) async fn add_player_with_session(
+        self: &Arc<Self>,
+        session: ReservedSession,
+        client: Arc<ClientPlatform>,
+        profile: GameProfile,
+        config: Option<PlayerConfig>,
+    ) -> Option<(Arc<Player>, Arc<World>)> {
+        let joined = self.load_and_admit_player(client, profile, config).await?;
+        session.keep();
+        Some(joined)
+    }
+
+    /// Registers a joining player. If they cannot join, returns the reason instead. The login
+    /// handlers check this too, but long before the join and not for every kind of login.
+    pub(crate) fn reserve_session(
+        self: &Arc<Self>,
+        max_players: u32,
+        profile: &GameProfile,
+    ) -> Result<ReservedSession, (DisconnectReason, TextComponent)> {
         let mut sessions = self
             .sessions
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if max_players > 0 && sessions.len() >= max_players as usize {
-            return Some((
+            return Err((
                 DisconnectReason::ServerFull,
                 TextComponent::translate_cross(
                     translation::java::MULTIPLAYER_DISCONNECT_SERVER_FULL,
@@ -1548,7 +1587,7 @@ impl Server {
             // Simulated players have no session.
             || self.get_player_by_name(&profile.name).is_some()
         {
-            return Some((
+            return Err((
                 DisconnectReason::LoggedInOtherLocation,
                 TextComponent::translate_cross(
                     translation::java::MULTIPLAYER_DISCONNECT_DUPLICATE_LOGIN,
@@ -1558,7 +1597,10 @@ impl Server {
             ));
         }
         sessions.insert(profile.id, profile.name.clone());
-        None
+        Ok(ReservedSession {
+            server: self.clone(),
+            id: Some(profile.id),
+        })
     }
 
     fn close_session(&self, id: uuid::Uuid) {

@@ -47,7 +47,7 @@ use crate::{
         JavaPendingPacketReceivedEvent, JavaPendingPacketSentEvent,
     },
     server::{
-        Server,
+        ReservedSession, Server,
         session_key_exchange::{SessionKeyExchange, StreamKeys},
     },
 };
@@ -121,6 +121,10 @@ pub struct PendingConnection {
     pub socket: Option<i32>,
     /// Set for a player who stays in the world across a hot restart.
     pub resumed: Option<Box<PlaySession>>,
+    /// Where the relay in front of this server takes requests to lead the connection elsewhere.
+    pub relay: Option<String>,
+    /// The place that is kept for a player who another server sent.
+    pub session: Option<ReservedSession>,
     /// For the connection packet events.
     server: Weak<Server>,
 }
@@ -193,6 +197,8 @@ impl PendingConnection {
             velocity_message_id: None,
             socket: None,
             resumed: None,
+            relay: None,
+            session: None,
             server,
         }
     }
@@ -471,7 +477,7 @@ impl PendingConnection {
 
     /// The client's packet in the current format. `None` when the current version has no such
     /// packet or a `JavaConnectionPacketReceivedEvent` was cancelled.
-    async fn translate_incoming(&self, packet: &RawPacket) -> Option<RawPacket> {
+    pub(super) async fn translate_incoming(&self, packet: &RawPacket) -> Option<RawPacket> {
         if let Some(version) = self.translated_version() {
             let state = self.connection_state.load();
             let (id, payload) =
@@ -552,12 +558,14 @@ impl PendingConnection {
         };
 
         match result {
-            Ok(Some(address)) => {
-                debug!("Updated address from HAProxy header for client {}", self.id);
-                self.address = address;
+            Ok(header) => {
+                if let Some(address) = header.address {
+                    debug!("Updated address from HAProxy header for client {}", self.id);
+                    self.address = address;
+                }
+                self.relay = header.relay;
                 true
             }
-            Ok(None) => true,
             Err(err) => {
                 debug!(
                     "Failed to read HAProxy header from client {}: {}",
@@ -673,14 +681,14 @@ impl PendingConnection {
         let mut payload = &packet.payload[..];
         match packet.id {
             0 => {
-                self.handle_handshake(
-                    server,
-                    puffkin_protocol::java::server::handshake::SHandShake::read(
-                        &mut payload,
-                        &CURRENT_MC_VERSION,
-                    )?,
-                )
-                .await;
+                let handshake = puffkin_protocol::java::server::handshake::SHandShake::read(
+                    &mut payload,
+                    &CURRENT_MC_VERSION,
+                )?;
+                if let Some(result) = self.handle_transfer_handshake(server, &handshake).await {
+                    return Ok(result);
+                }
+                self.handle_handshake(server, handshake).await;
                 Ok(None)
             }
             _ => Err(ReadingError::Message(format!(

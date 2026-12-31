@@ -265,10 +265,11 @@ pub async fn serve_java_connection(server: Arc<Server>, mut pending: PendingConn
 /// The part of [`serve_java_connection`] after the configuration phase.
 async fn play_java_connection(
     server: Arc<Server>,
-    pending: PendingConnection,
+    mut pending: PendingConnection,
     profile: GameProfile,
     config: PlayerConfig,
 ) {
+    let session = pending.session.take();
     let mut java_client = JavaClient::from_pending(pending, profile.clone(), config.clone());
     java_client.start_outgoing_packet_task();
     // A resumed client is in its world already.
@@ -276,12 +277,16 @@ async fn play_java_connection(
         java_client.hold_until_login();
     }
 
-    let joined = server.add_player(
-        Arc::new(ClientPlatform::Java(java_client)),
-        profile,
-        Some(config),
-    );
-    if let Some((player, world)) = joined.await {
+    let client = Arc::new(ClientPlatform::Java(java_client));
+    let joined = match session {
+        Some(session) => {
+            server
+                .add_player_with_session(session, client, profile, Some(config))
+                .await
+        }
+        None => server.add_player(client, profile, Some(config)).await,
+    };
+    if let Some((player, world)) = joined {
         let mut placed = false;
         if let ClientPlatform::Java(client) = player.client.as_ref() {
             client.set_player(player.clone());
@@ -300,6 +305,11 @@ async fn play_java_connection(
         // Unregister last: a login that waits for this player to disappear (see
         // `receive_velocity_plugin_response`) must then read the final saved data.
         server.remove_player(&player);
+        if let ClientPlatform::Java(client) = player.client.as_ref()
+            && let Some(departure) = client.take_departure()
+        {
+            departure.finish(&server, client).await;
+        }
     }
 }
 

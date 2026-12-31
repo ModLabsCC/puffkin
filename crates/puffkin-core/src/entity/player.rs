@@ -77,8 +77,9 @@ use puffkin_util::translation::Locale;
 use puffkin_util::version::JavaMinecraftVersion;
 use puffkin_world::chunk::ChunkData;
 use rustc_hash::FxHashSet;
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 #[derive(Clone, Debug)]
@@ -316,7 +317,10 @@ use crate::net::bedrock::play::{
     bedrock_inventory_slot, bedrock_player_inventory_slot,
     item_stack_request::ENCHANT_OPTION_NETWORK_ID, send_bedrock_inventory_slot,
 };
-use crate::net::java::{Enqueued, JavaClient};
+use crate::net::java::{
+    Enqueued, JavaClient,
+    seamless_transfer::{self, NotSent},
+};
 use puffkin_data::HorizontalFacingExt;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::damage::DamageScaling;
@@ -733,11 +737,7 @@ impl PendingTransfer {
     /// For a tracked Java transfer, this waits for the writer to frame the packet.
     /// Await it outside plugin callbacks that the outgoing writer may be waiting on.
     pub async fn finish(self) -> Option<(String, u16)> {
-        let sent = match self.outcome {
-            Enqueued::Dropped => false,
-            Enqueued::Queued => true,
-            Enqueued::Tracked(completion) => completion.await.unwrap_or(false),
-        };
+        let sent = self.outcome.finish().await;
         sent.then_some((self.host, self.port))
     }
 }
@@ -6807,7 +6807,15 @@ impl Player {
         }
 
         let PlayerTransferEvent { host, port, .. } = event;
-        let outcome = self.client.try_enqueue_transfer(&host, port);
+        let outcome = match self.client.java() {
+            Some(client) if seamless_transfer::is_possible(&server, client) => {
+                if client.transferring.swap(true, Ordering::AcqRel) {
+                    return None;
+                }
+                self.transfer_seamlessly(&server, &host, port)
+            }
+            _ => self.client.try_enqueue_transfer(&host, port),
+        };
         if matches!(outcome, Enqueued::Dropped) {
             return None;
         }
@@ -6816,6 +6824,49 @@ impl Player {
             port,
             outcome,
         })
+    }
+
+    /// Sends the player with the connection they have, or with a transfer packet if that is not
+    /// possible after all.
+    fn transfer_seamlessly(
+        self: &Arc<Self>,
+        server: &Arc<Server>,
+        host: &str,
+        port: u16,
+    ) -> Enqueued {
+        let (left, outcome) = oneshot::channel();
+        let (server_clone, player, host) = (server.clone(), self.clone(), host.to_owned());
+        server.spawn_task(async move {
+            let Some(client) = player.client.java() else {
+                return;
+            };
+            let sent = seamless_transfer::send(&server_clone, &player, client, &host, port).await;
+            client.transferring.store(false, Ordering::Release);
+            let _ = left.send(match sent {
+                Ok(()) => true,
+                Err(NotSent::Impossible(reason)) => {
+                    debug!(
+                        "{} needs a new connection to {host}:{port}: {reason}",
+                        player.gameprofile.name
+                    );
+                    player
+                        .client
+                        .try_enqueue_transfer(&host, port)
+                        .finish()
+                        .await
+                }
+                Err(NotSent::Refused(reason)) => {
+                    info!(
+                        "{} stays, {host}:{port} did not let them in: {}",
+                        player.gameprofile.name,
+                        reason.clone().get_text()
+                    );
+                    player.send_system_message(&reason);
+                    false
+                }
+            });
+        });
+        Enqueued::Tracked(outcome)
     }
 
     pub fn kick(&self, reason: DisconnectReason, message: &TextComponent) {

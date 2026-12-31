@@ -35,6 +35,10 @@ pub use packet_limiter::PacketLimiterConfig;
 pub mod book_size;
 pub use book_size::BookSizeConfig;
 
+/// Seamless transfer configuration.
+pub mod seamless_transfer;
+pub use seamless_transfer::SeamlessTransferConfig;
+
 /// Reads and writes an optional value as a string that is empty when unset.
 mod optional_string {
     use serde::{Deserialize, Deserializer, Serializer, de};

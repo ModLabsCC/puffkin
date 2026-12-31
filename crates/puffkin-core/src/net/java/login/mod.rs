@@ -46,5 +46,7 @@ pub mod login_acknowledged;
 pub mod login_start;
 pub mod plugin_response;
 
+pub(crate) use encryption_response::pre_login;
+
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

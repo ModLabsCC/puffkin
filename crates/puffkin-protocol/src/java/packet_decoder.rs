@@ -86,7 +86,7 @@ impl<R: AsyncRead + Unpin> AsyncRead for FrameReader<'_, R> {
 }
 
 /// What a decoder needs to continue the stream of another one.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct DecoderState {
     pub cipher: Option<CipherState>,
     pub compression: Option<CompressionThreshold>,
@@ -155,6 +155,19 @@ impl<R: AsyncRead + Unpin> TCPNetworkDecoder<R> {
         }
         self.compression = state.compression;
         self.frame = state.unread;
+        Ok(())
+    }
+
+    /// Keeps everything until the peer closes its side, for [`DecoderState::unread`]. Fails if that
+    /// is more than `limit` bytes.
+    pub async fn read_until_closed(&mut self, limit: u64) -> std::io::Result<()> {
+        let reader = self
+            .reader
+            .as_mut()
+            .ok_or(std::io::ErrorKind::NotConnected)?;
+        if reader.take(limit).read_to_end(&mut self.frame).await? as u64 == limit {
+            return Err(std::io::ErrorKind::FileTooLarge.into());
+        }
         Ok(())
     }
 

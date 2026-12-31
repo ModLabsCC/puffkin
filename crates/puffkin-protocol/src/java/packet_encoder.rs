@@ -16,7 +16,7 @@ use crate::{
 // raw -> compress -> encrypt
 
 /// What an encoder needs to continue the stream of another one.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct EncoderState {
     pub cipher: Option<CipherState>,
     pub compression: Option<(CompressionThreshold, CompressionLevel)>,

@@ -71,6 +71,7 @@ mod placeholders;
 pub mod play;
 pub mod recipe_helper;
 pub mod resource_packs;
+pub(crate) mod seamless_transfer;
 pub(in crate::net) mod shared_frames;
 pub mod status;
 pub(crate) mod tracked_batch;
@@ -94,10 +95,22 @@ pub enum Enqueued {
     Tracked(oneshot::Receiver<bool>),
 }
 
+impl Enqueued {
+    /// Whether the packet was written. Waits for the writer if it is [`Self::Tracked`].
+    pub async fn finish(self) -> bool {
+        match self {
+            Self::Dropped => false,
+            Self::Queued => true,
+            Self::Tracked(completion) => completion.await.unwrap_or(false),
+        }
+    }
+}
+
 use arc_swap::ArcSwap;
 use client_packs::ClientPack;
 use hand_over::PlaySession;
 use pending::PendingConnection;
+use seamless_transfer::Departure;
 
 use crate::entity::player::Player;
 use crate::net::chunk_sender::{ChunkSendOutcome, DeliveryFailure, EncodedChunk};
@@ -275,12 +288,18 @@ pub struct JavaClient {
     writer_in_transform: Arc<AtomicBool>,
     /// The descriptor of the TCP socket. `None` for an in-memory connection.
     pub socket: Option<i32>,
-    /// Set when the connection leaves this process instead of ending, for a hot restart.
+    /// Set when the connection leaves this server instead of ending.
     detached: Arc<AtomicBool>,
     /// Whether a plugin sent packets the server does not know the effect of.
     pub sent_raw_packets: AtomicBool,
     /// What this client still shows from before a hot restart, until its player has joined.
     pub resumed: std::sync::Mutex<Option<Box<PlaySession>>>,
+    /// See [`PendingConnection::relay`].
+    relay: Option<String>,
+    /// Set when the player leaves for another server that takes over the connection.
+    departure: std::sync::Mutex<Option<Departure>>,
+    /// Whether another server is being asked to take the player.
+    pub(crate) transferring: AtomicBool,
     /// See [`Self::hold_until_login`].
     awaiting_login: AtomicBool,
 }
@@ -339,6 +358,9 @@ impl JavaClient {
             detached: Arc::new(AtomicBool::new(false)),
             sent_raw_packets: AtomicBool::new(false),
             resumed: std::sync::Mutex::new(pending.resumed),
+            relay: pending.relay,
+            departure: std::sync::Mutex::default(),
+            transferring: AtomicBool::new(false),
             awaiting_login: AtomicBool::new(false),
         }
     }
@@ -362,7 +384,21 @@ impl JavaClient {
         self.wait_for_queued(written, false).await;
     }
 
-    /// Whether the connection leaves this process instead of ending.
+    fn leave_with(&self, departure: Departure) {
+        *self
+            .departure
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(departure);
+    }
+
+    pub(crate) fn take_departure(&self) -> Option<Departure> {
+        self.departure
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    }
+
+    /// Whether the connection leaves this server instead of ending.
     pub fn is_detached(&self) -> bool {
         self.detached.load(Ordering::Acquire)
     }
