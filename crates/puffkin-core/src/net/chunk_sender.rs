@@ -415,7 +415,6 @@ impl ChunkSender {
             .saturating_sub(self.awaiting_delivery.len())
     }
 
-    #[cfg(target_os = "linux")]
     pub(crate) fn sent_chunks(&self) -> impl Iterator<Item = &Vector2<i32>> {
         self.sent_chunks.iter()
     }

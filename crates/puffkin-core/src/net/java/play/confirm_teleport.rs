@@ -83,6 +83,7 @@ impl JavaClient {
                         entity.set_rotation(wrap_degrees(confirm.yaw), wrap_degrees(confirm.pitch));
                     }
                     player.is_changing_dimension.store(false, Ordering::Relaxed);
+                    self.finish_arrival(player);
                     // Older clients send no `PlayerLoaded`, reaching the spawn stands in.
                     // Until then their moves can still be from the world they left.
                     if self.version.load() < JavaMinecraftVersion::V_1_21_4 {

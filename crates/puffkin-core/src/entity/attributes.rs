@@ -352,7 +352,11 @@ pub fn apply_attributes(living: &LivingEntity, packed: &[NbtTag]) {
     }
 }
 
-fn java_property(attribute: &Attributes, base_value: f64, modifiers: &[Modifier]) -> JeProperty {
+pub(crate) fn java_property(
+    attribute: &Attributes,
+    base_value: f64,
+    modifiers: &[Modifier],
+) -> JeProperty {
     JeProperty::new(
         VarInt(i32::from(attribute.id)),
         base_value,

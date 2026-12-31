@@ -249,6 +249,11 @@ use weather::Weather;
 pub const MAX_LIGHT_LEVEL: u8 = 15;
 pub const POI_TYPE_TEST_INSTANCE: &str = "minecraft:test_instance";
 const LIGHTNING_ROD_SEARCH_RADIUS: i32 = 128;
+const CLIENT_GAME_RULES: [GameRule; 3] = [
+    GameRule::ReducedDebugInfo,
+    GameRule::ImmediateRespawn,
+    GameRule::LimitedCrafting,
+];
 /// How far a world event reaches, in blocks.
 const WORLD_EVENT_RANGE: f64 = 64.0;
 /// Vanilla `ServerLevel.runBlockEvents` broadcast range.
@@ -1968,40 +1973,45 @@ impl World {
     /// Tells clients about a changed rule that they apply themselves, as vanilla
     /// `MinecraftServer.onGameRuleChanged` does.
     fn send_client_game_rule(&self, rule: &GameRule) {
-        if !matches!(
-            rule,
-            GameRule::ReducedDebugInfo | GameRule::ImmediateRespawn | GameRule::LimitedCrafting
-        ) {
+        if !CLIENT_GAME_RULES.contains(rule) {
             return;
         }
         let Some(server) = self.server.upgrade() else {
             return;
         };
+        for player in server.player_list() {
+            if Arc::ptr_eq(&player.world().level_info, &self.level_info) {
+                self.send_client_game_rule_to(&player, rule);
+            }
+        }
+    }
+
+    fn send_client_game_rule_to(&self, player: &Player, rule: &GameRule) {
         let enabled = matches!(self.get_game_rule(rule), GameRuleValue::Bool(true));
         let value = f32::from(u8::from(enabled));
-        for player in server.player_list() {
-            if !Arc::ptr_eq(&player.world().level_info, &self.level_info) {
-                continue;
+        match rule {
+            GameRule::ReducedDebugInfo => {
+                let status = if enabled {
+                    EntityStatus::ReducedDebugInfo
+                } else {
+                    EntityStatus::FullDebugInfo
+                };
+                player
+                    .try_send_client_packet(&CEntityStatus::new(player.entity_id(), status as i8));
             }
-            match rule {
-                GameRule::ReducedDebugInfo => {
-                    let status = if enabled {
-                        EntityStatus::ReducedDebugInfo
-                    } else {
-                        EntityStatus::FullDebugInfo
-                    };
-                    player.try_send_client_packet(&CEntityStatus::new(
-                        player.entity_id(),
-                        status as i8,
-                    ));
-                }
-                GameRule::ImmediateRespawn => player.try_send_client_packet(&CGameEvent::new(
-                    GameEvent::EnabledRespawnScreen,
-                    value,
-                )),
-                _ => player
-                    .try_send_client_packet(&CGameEvent::new(GameEvent::LimitedCrafting, value)),
+            GameRule::ImmediateRespawn => player
+                .try_send_client_packet(&CGameEvent::new(GameEvent::EnabledRespawnScreen, value)),
+            GameRule::LimitedCrafting => {
+                player.try_send_client_packet(&CGameEvent::new(GameEvent::LimitedCrafting, value));
             }
+            _ => {}
+        }
+    }
+
+    /// The rules that clients apply themselves, for one that did not get them with a login packet.
+    pub(crate) fn send_client_game_rules(&self, player: &Player) {
+        for rule in CLIENT_GAME_RULES {
+            self.send_client_game_rule_to(player, &rule);
         }
     }
 
@@ -5604,9 +5614,17 @@ impl World {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take();
-        if let Some(session) = &session {
+        // After a hot restart, the client still shows this world
+        let stays = (session.as_ref()).is_some_and(|session| session.shown_world.is_none());
+        let has_new_world = session.as_ref().is_none_or(|session| session.starts_over);
+        if let Some(session) = &session
+            && !has_new_world
+        {
             player.continue_play_session(client, server, session);
         } else {
+            if let Some(session) = &session {
+                player.start_over(client, session).await;
+            }
             let (reduced_debug_info, immediate_respawn, limited_crafting) = {
                 let level_info = self.level_info.load();
                 let rules = &level_info.game_rules;
@@ -5667,6 +5685,15 @@ impl World {
                     true,
                 ))
                 .await;
+            if session.is_some() {
+                // The client keeps its player on another login and puts them into the new world
+                // only with this
+                let respawn = CRespawn::new(player.spawn_data(self), CRespawn::KEEP_NOTHING);
+                if let Ok(data) = client.serialize_packet(&respawn) {
+                    client.send_packet_now(data).await;
+                }
+                client.send_server_identity(server);
+            }
         }
         if server.voice_chat.get().is_some() {
             client
@@ -5724,10 +5751,10 @@ impl World {
                 () = client.await_close_interrupt() => return false,
             }
         };
-        let position = if session.is_none() {
-            Self::fire_spawn_location_event(server, player, position).await
-        } else {
+        let position = if stays {
             position
+        } else {
+            Self::fire_spawn_location_event(server, player, position).await
         };
 
         // Load chunks around the real spawn position before teleporting the client there.
@@ -5740,7 +5767,7 @@ impl World {
             return true;
         }
 
-        if session.is_none() {
+        if !stays {
             debug!("Sending player teleport to {}", player.gameprofile.name);
             player.request_teleport(position, yaw, pitch);
         }
@@ -5846,7 +5873,7 @@ impl World {
         player.send_client_information();
 
         // A resumed client may have changed these meanwhile and already sees its chunks.
-        if session.is_none() {
+        if !stays {
             player.send_abilities_update();
 
             // Sync selected slot
@@ -5854,7 +5881,7 @@ impl World {
                 player.get_inventory().get_selected_slot() as i8,
             ));
 
-            if client.version.load() >= JavaMinecraftVersion::V_1_20_2 {
+            if has_new_world && client.version.load() >= JavaMinecraftVersion::V_1_20_2 {
                 // Start waiting for level chunks. Sets the "Loading Terrain" screen (Added in 1.20.2)
                 debug!("Sending waiting chunks to {}", player.gameprofile.name);
                 client
@@ -5897,7 +5924,7 @@ impl World {
             ))
             .await;
 
-        // A resumed client still shows the weather of the previous process.
+        // A resumed client still shows the weather of the previous process or server.
         self.send_weather(player, session.is_some());
 
         // Clients without a configuration phase, and packs that changed since then
@@ -5936,7 +5963,7 @@ impl World {
                 java_client.send_packet_now(data).await;
             }
             if server.advanced_config.recipe.send_recipes {
-                if session.is_none()
+                if !stays
                     && let Ok(data) =
                         java_client.serialize_packet(&CRecipeBookSettings::default_closed())
                 {
@@ -5949,8 +5976,7 @@ impl World {
             }
         }
         let voice_chat = session.as_ref().is_some_and(|session| session.voice_chat);
-        self.announce_player_join(player, server, session.is_none())
-            .await;
+        self.announce_player_join(player, server, !stays).await;
         client.remove_packs_of_previous_server().await;
         if let Some(session) = session {
             player.finish_resuming(client, server, *session);

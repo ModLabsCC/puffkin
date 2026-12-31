@@ -61,6 +61,7 @@ pub type JavaReadHalf = Box<dyn AsyncRead + Send + Sync + Unpin>;
 pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
 
 pub mod chunk_data;
+pub(crate) mod client_configuration;
 pub mod client_packs;
 pub mod hand_over;
 pub mod handshake;
@@ -108,11 +109,11 @@ impl Enqueued {
 
 use arc_swap::ArcSwap;
 use client_packs::ClientPack;
-use hand_over::PlaySession;
+use hand_over::{Arriving, PlaySession};
 use pending::PendingConnection;
 use seamless_transfer::Departure;
 
-use crate::entity::player::Player;
+use crate::entity::{KeptId, player::Player};
 use crate::net::chunk_sender::{ChunkSendOutcome, DeliveryFailure, EncodedChunk};
 use crate::net::placeholders::ClientPlayer;
 use crate::net::{
@@ -292,8 +293,12 @@ pub struct JavaClient {
     detached: Arc<AtomicBool>,
     /// Whether a plugin sent packets the server does not know the effect of.
     pub sent_raw_packets: AtomicBool,
-    /// What this client still shows from before a hot restart, until its player has joined.
+    /// What this client still shows from before a hot restart or from another server, until its
+    /// player has joined.
     pub resumed: std::sync::Mutex<Option<Box<PlaySession>>>,
+    arriving: AtomicCell<Option<Arriving>>,
+    /// Set while the player has an entity ID from another server.
+    kept_id: std::sync::Mutex<Option<KeptId>>,
     /// See [`PendingConnection::relay`].
     relay: Option<String>,
     /// Set when the player leaves for another server that takes over the connection.
@@ -358,6 +363,8 @@ impl JavaClient {
             detached: Arc::new(AtomicBool::new(false)),
             sent_raw_packets: AtomicBool::new(false),
             resumed: std::sync::Mutex::new(pending.resumed),
+            arriving: AtomicCell::new(None),
+            kept_id: std::sync::Mutex::default(),
             relay: pending.relay,
             departure: std::sync::Mutex::default(),
             transferring: AtomicBool::new(false),
@@ -1574,6 +1581,9 @@ impl JavaClient {
         };
         // Older clients' packets are converted by now, or a plugin does it in the event.
         let version = CURRENT_MC_VERSION;
+        if self.is_late(packet.id) {
+            return Ok(());
+        }
 
         let event_payload;
         let (packet_id, mut payload) = if server

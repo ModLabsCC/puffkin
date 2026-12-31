@@ -54,7 +54,7 @@ use crate::{
 
 use super::{
     JavaClient, JavaReadHalf, JavaWriteHalf, client_packs::ClientPack, hand_over::PlaySession,
-    resource_packs::ResourcePackFolder,
+    resource_packs::ResourcePackFolder, seamless_transfer::PreparedChunks,
 };
 
 const BRAND_CHANNEL_PREFIX: &str = "minecraft:brand";
@@ -125,6 +125,8 @@ pub struct PendingConnection {
     pub relay: Option<String>,
     /// The place that is kept for a player who another server sent.
     pub session: Option<ReservedSession>,
+    /// The chunks around them.
+    pub prepared_chunks: Option<PreparedChunks>,
     /// For the connection packet events.
     server: Weak<Server>,
 }
@@ -199,6 +201,7 @@ impl PendingConnection {
             resumed: None,
             relay: None,
             session: None,
+            prepared_chunks: None,
             server,
         }
     }

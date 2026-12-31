@@ -18,9 +18,6 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use puffkin_data::packet::CURRENT_MC_VERSION;
-use puffkin_nbt::deserializer::{NbtReadHelperJava, NbtStreamReader};
-use puffkin_nbt::tag::NbtTag;
-use puffkin_protocol::java::client::config::CUpdateTags;
 use puffkin_protocol::{ConnectionState, Property};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -32,13 +29,12 @@ use uuid::Uuid;
 
 use crate::entity::{Entity, player::Player};
 use crate::net::java::{
-    JavaClient,
-    client_packs::{ClientPack, PackChanges},
+    JavaClient, client_configuration,
     hand_over::{HandedConnection, PlaySession},
     login::pre_login,
     pending::PendingConnection,
 };
-use crate::net::{GameProfile, PacketRateLimiter, PlayerConfig};
+use crate::net::{GameProfile, PacketHandlerResult, PacketRateLimiter, PlayerConfig};
 use crate::server::Server;
 use crate::{play_java_connection, serve_java_connection, stop_server};
 
@@ -276,63 +272,9 @@ fn configuration_fingerprint(server: &Server) -> String {
         hash.update(world.world_key());
         hash.update(world.level.seed.0.to_le_bytes());
     }
-    for feature in server.get_enabled_features() {
-        hash_bytes(&mut hash, feature.as_bytes());
-    }
-    // Datapack registries are in another order in every process, which clients do not notice.
-    let synced = server.datapack_manager.synced_registries();
-    let mut registries: Vec<_> = synced.registries().iter().collect();
-    registries.sort_unstable_by(|a, b| a.registry_id.cmp(&b.registry_id));
-    for registry in registries {
-        hash_bytes(&mut hash, registry.registry_id.as_bytes());
-        for entry in &registry.registry_entries {
-            hash_bytes(&mut hash, entry.entry_id.as_bytes());
-            if let Some(data) = &entry.data {
-                hash_nbt_bytes(&mut hash, data);
-            }
-        }
-    }
-    let tags = puffkin_data::loaded_tags::snapshot();
-    if let Ok(tags) = JavaClient::encode_packet(&CUpdateTags::new(&tags)) {
-        hash.update(tags);
-    }
+    client_configuration::hash_registries(&mut hash, server);
+    client_configuration::hash_tags(&mut hash);
     hex::encode(hash.finalize())
-}
-
-fn hash_bytes(hash: &mut Sha256, bytes: &[u8]) {
-    hash.update(bytes.len().to_le_bytes());
-    hash.update(bytes);
-}
-
-/// Hashes unnamed NBT by content: compounds are serialized in another order in every process.
-fn hash_nbt_bytes(hash: &mut Sha256, bytes: &[u8]) {
-    let mut reader = NbtReadHelperJava::new(NbtStreamReader(io::Cursor::new(bytes)));
-    match NbtTag::deserialize(&mut reader) {
-        Ok(tag) => hash_nbt(hash, &tag),
-        Err(_) => hash_bytes(hash, bytes),
-    }
-}
-
-fn hash_nbt(hash: &mut Sha256, tag: &NbtTag) {
-    hash.update([tag.get_type_id()]);
-    match tag {
-        NbtTag::Compound(compound) => {
-            let mut children: Vec<_> = compound.child_tags.iter().collect();
-            children.sort_unstable_by_key(|(name, _)| *name);
-            hash.update(children.len().to_le_bytes());
-            for (name, child) in children {
-                hash_bytes(hash, name.as_bytes());
-                hash_nbt(hash, child);
-            }
-        }
-        NbtTag::List(children) => {
-            hash.update(children.len().to_le_bytes());
-            for child in children {
-                hash_nbt(hash, child);
-            }
-        }
-        value => hash_bytes(hash, value.to_string().as_bytes()),
-    }
 }
 
 /// The players on their way to the next process.
@@ -355,7 +297,7 @@ impl Departure {
                 .java()
                 .is_some_and(|client| client.version.load() == CURRENT_MC_VERSION)
             {
-                let session = player.leave_for_hot_restart(server).map(Box::new);
+                let session = player.leave_play_session(server, false).map(Box::new);
                 players.push((player, session));
             }
         }
@@ -609,46 +551,24 @@ async fn resume_player(
     mut pending: PendingConnection,
     profile: GameProfile,
     config: PlayerConfig,
-    mut session: Option<Box<PlaySession>>,
+    session: Option<Box<PlaySession>>,
 ) {
     // Plugins load a player's data in this event, and this process has not fired it yet.
     if let Err(reason) = pre_login(&server, &profile, pending.address).await {
         pending.kick(reason).await;
         return;
     }
-    let resource_packs = server
-        .java_resource_packs(
-            CURRENT_MC_VERSION,
-            &pending.server_address,
-            pending.server_port,
-        )
-        .await;
-    let mut packs = pending.resource_packs.clone();
-    let PackChanges { push, pop } =
-        PackChanges::apply(&mut packs, &resource_packs.packs, ClientPack::was_sent);
-    if session.is_some() && !(push.is_empty() && pop.is_empty()) {
-        info!(
-            "The resource packs changed; {} loads the world again",
-            profile.name
-        );
-        session = None;
-    }
-    if session.is_some() {
-        pending.resource_packs = packs;
-        pending.resumed = session;
-        play_java_connection(server, pending, profile, config).await;
-        return;
-    }
-    pending.gameprofile = Some(profile);
-    pending.config = Some(config);
-    let configuring = async {
-        pending.start_configuration().await && pending.configure_again(&server).await.is_none()
-    };
-    tokio::select! {
-        started = configuring => if !started { return },
+    let result = tokio::select! {
+        result = pending.continue_play(&server, profile, config, session) => result,
         () = server.stop_token.cancelled() => return,
+    };
+    match result {
+        Some(PacketHandlerResult::ReadyToPlay(profile, config)) => {
+            play_java_connection(server, pending, profile, config).await;
+        }
+        Some(PacketHandlerResult::Stop) => {}
+        None => serve_java_connection(server, pending).await,
     }
-    serve_java_connection(server, pending).await;
 }
 
 #[cfg(test)]
@@ -656,7 +576,6 @@ mod tests {
     use std::net::Ipv4Addr;
     use std::os::fd::IntoRawFd;
 
-    use puffkin_nbt::{Nbt, compound::NbtCompound};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     use super::*;
@@ -706,24 +625,5 @@ mod tests {
         stream.read_to_end(&mut received).await?;
         assert_eq!(received, [2, 0x2A, 8]);
         Ok(())
-    }
-
-    #[test]
-    fn registry_entries_are_compared_by_content() {
-        fn fingerprint(names: impl Iterator<Item = i32>, last: i32) -> Vec<u8> {
-            let mut effects = NbtCompound::new();
-            for name in names {
-                effects.put_int(&name.to_string(), name);
-            }
-            effects.put_int("last", last);
-            let mut entry = NbtCompound::new();
-            entry.put("effects", NbtTag::List(vec![NbtTag::Compound(effects)]));
-            let mut hash = Sha256::new();
-            hash_nbt_bytes(&mut hash, &Nbt::from(entry).write_unnamed());
-            hash.finalize().to_vec()
-        }
-
-        assert_eq!(fingerprint(0..32, 1), fingerprint((0..32).rev(), 1));
-        assert_ne!(fingerprint(0..32, 1), fingerprint(0..32, 2));
     }
 }

@@ -270,6 +270,7 @@ async fn play_java_connection(
     config: PlayerConfig,
 ) {
     let session = pending.session.take();
+    let prepared_chunks = pending.prepared_chunks.take();
     let mut java_client = JavaClient::from_pending(pending, profile.clone(), config.clone());
     java_client.start_outgoing_packet_task();
     // A resumed client is in its world already.
@@ -292,6 +293,7 @@ async fn play_java_connection(
             client.set_player(player.clone());
             let spawn = world.spawn_java_player(&server.basic_config, &player, &server);
             placed = client.await_spawn(&player, &server, spawn).await;
+            drop(prepared_chunks);
             client.progress_player_packets(&player, &server).await;
 
             // Close when done
@@ -308,7 +310,7 @@ async fn play_java_connection(
         if let ClientPlatform::Java(client) = player.client.as_ref()
             && let Some(departure) = client.take_departure()
         {
-            departure.finish(&server, client).await;
+            departure.finish(&server, &player, client).await;
         }
     }
 }

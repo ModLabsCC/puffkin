@@ -4,7 +4,11 @@ use std::time::Duration;
 use rustc_hash::FxHashMap;
 use tokio::{sync::oneshot, time::timeout};
 
-use crate::net::{GameProfile, PlayerConfig, java::hand_over::HandedConnection};
+use super::PreparedChunks;
+use crate::net::{
+    GameProfile, PlayerConfig,
+    java::hand_over::{HandedConnection, PlaySession},
+};
 use crate::server::{ReservedSession, Server};
 
 /// How long the connection of a player and what belongs to it wait for each other.
@@ -18,8 +22,11 @@ pub(super) struct Arrival {
     pub profile: GameProfile,
     pub config: PlayerConfig,
     pub connection: HandedConnection,
+    /// `None` if the client has to go to the configuration phase.
+    pub play: Option<Box<PlaySession>>,
     /// `None` for a player who comes back because they did not arrive.
     pub session: Option<ReservedSession>,
+    pub chunks: Option<PreparedChunks>,
 }
 
 struct Waiting {

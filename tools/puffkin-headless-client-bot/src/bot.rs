@@ -10,7 +10,7 @@ use puffkin_protocol::{
         client::{
             config::{CFinishConfig, CKnownPacks},
             login::CLoginSuccess,
-            play::{CChunkBatchEnd, CLogin, CPlayerPosition, CStartConfiguration},
+            play::{CChunkBatchEnd, CLogin, CPlayerPosition},
         },
         packet_decoder::TCPNetworkDecoder,
         packet_encoder::TCPNetworkEncoder,
@@ -160,16 +160,26 @@ impl HeadlessBot {
         Ok(bot)
     }
 
-    /// Goes through the configuration phase again when the server asks for it, and joins.
+    /// Goes through the configuration phase again after the server asked for it, and joins.
     pub async fn configure_again(&mut self) -> Result<(), String> {
-        self.start_configuration().await?;
+        self.send_packet(&SConfigurationAcknowledged).await?;
         self.finish_configuration().await
     }
 
-    pub async fn start_configuration(&mut self) -> Result<(), String> {
-        let start_configuration_id = CStartConfiguration::to_id(CURRENT_MC_VERSION);
-        while self.next_packet().await?.id != start_configuration_id {}
-        self.send_packet(&SConfigurationAcknowledged).await
+    /// Goes where the server puts the player.
+    pub async fn confirm_position(&mut self, packet: &RawPacket) -> Result<(), String> {
+        let packet = CPlayerPosition::read(&mut &packet.payload[..], &CURRENT_MC_VERSION)
+            .map_err(|err| format!("Failed to read CPlayerPosition: {err}"))?;
+        self.position = packet.position;
+        self.yaw = packet.yaw;
+        self.pitch = packet.pitch;
+        self.send_packet(&SConfirmTeleport {
+            teleport_id: packet.teleport_id,
+            position: packet.position,
+            yaw: packet.yaw,
+            pitch: packet.pitch,
+        })
+        .await
     }
 
     /// The configuration phase, and the play phase until the player is in the world.
@@ -208,20 +218,7 @@ impl HeadlessBot {
                 })
                 .await?;
             } else if pkt.id == player_pos_id {
-                let mut slice = &pkt.payload[..];
-                let pos_pkt = CPlayerPosition::read(&mut slice, &CURRENT_MC_VERSION)
-                    .map_err(|err| format!("Failed to read CPlayerPosition: {err}"))?;
-                bot.position = pos_pkt.position;
-                bot.yaw = pos_pkt.yaw;
-                bot.pitch = pos_pkt.pitch;
-
-                bot.send_packet(&SConfirmTeleport {
-                    teleport_id: pos_pkt.teleport_id,
-                    position: pos_pkt.position,
-                    yaw: pos_pkt.yaw,
-                    pitch: pos_pkt.pitch,
-                })
-                .await?;
+                bot.confirm_position(&pkt).await?;
                 bot.send_packet(&SPlayerLoaded).await?;
                 saw_initial_pos = true;
             }
