@@ -5,7 +5,10 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
+import wit.blockEntity.BlockEntityType;
 import wit.common.BlockPos;
+import wit.event.Event;
 import wit.world.BlockFlags;
 
 public final class BlockAt implements Block {
@@ -26,6 +29,12 @@ public final class BlockAt implements Block {
         LoadedWorld.placed = material(name);
         LoadedWorld.isChanged = false;
         return block;
+    }
+
+    /** The furnace, brewing stand or hopper that an event is about. */
+    public static BlockAt ofContainer(int event, BlockPos position) {
+        LoadedWorld world = LoadedWorld.of(Event.containerDetails(event).targetWorld);
+        return new BlockAt(world, position.x, position.y, position.z);
     }
 
     /** Ends the time a block is about to be placed, and does what plugins did to it. */
@@ -81,6 +90,32 @@ public final class BlockAt implements Block {
         if (!wit.world.World.setBlockByName(world.handle(), position(), name, flags)) {
             throw new IllegalArgumentException(type + " is not a block");
         }
+    }
+
+    public BlockState getState() {
+        Material type = getType();
+        if (type == Material.FURNACE) {
+            return new FurnaceAt(this);
+        }
+        if (type == Material.BLAST_FURNACE) {
+            return new FurnaceAt.Blast(this);
+        }
+        return type == Material.SMOKER ? new FurnaceAt.Smoking(this) : new StateAt(this);
+    }
+
+    /** The server's number for how the block looks. */
+    int state() {
+        return wit.world.World.getBlockStateId(world.handle(), position());
+    }
+
+    void setState(int state) {
+        wit.world.World.setBlockState(world.handle(), position(), state,
+            BlockFlags.notifyListeners() | BlockFlags.notifyNeighbors());
+    }
+
+    /** Null for a block without values of its own. */
+    BlockEntityType entity() {
+        return wit.world.World.getBlockEntity(world.handle(), position());
     }
 
     public Block getRelative(int x, int y, int z) {

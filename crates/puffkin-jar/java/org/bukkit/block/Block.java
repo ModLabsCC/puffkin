@@ -24,4 +24,6 @@ public interface Block {
     void setType(Material type, boolean applyPhysics);
 
     boolean isEmpty();
+
+    BlockState getState();
 }

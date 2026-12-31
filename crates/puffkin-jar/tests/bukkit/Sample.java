@@ -1,5 +1,6 @@
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.block.Furnace;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -9,6 +10,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.inventory.FurnaceBurnEvent;
+import org.bukkit.event.inventory.FurnaceSmeltEvent;
+import org.bukkit.event.inventory.FurnaceStartSmeltEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -59,6 +63,22 @@ public class Sample extends JavaPlugin implements Listener {
 
     @EventHandler public void breaks(BlockBreakEvent event) {
         event.setCancelled(event.getBlock().getType() == Material.STONE);
+    }
+
+    @EventHandler public void burn(FurnaceBurnEvent event) {
+        event.setBurnTime(event.getBurnTime() * 2);
+    }
+
+    @EventHandler public void start(FurnaceStartSmeltEvent event) {
+        event.setTotalCookTime(event.getTotalCookTime() / 2);
+        if (event.getBlock().getState() instanceof Furnace furnace) {
+            furnace.setBurnTime(Short.MAX_VALUE);
+            furnace.update();
+        }
+    }
+
+    @EventHandler public void smelt(FurnaceSmeltEvent event) {
+        event.setCancelled(event.getBlock().getY() < 0);
     }
 
     @EventHandler public void place(BlockPlaceEvent event) {
