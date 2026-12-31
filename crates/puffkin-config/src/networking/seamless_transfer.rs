@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 /// Sends Java players to other Puffkin servers of a network without a new connection.
@@ -18,6 +20,10 @@ pub struct SeamlessTransferConfig {
     /// connection to the right one. Empty means that they are at the address players go to.
     #[toml(default = Self::default().through)]
     pub through: String,
+    /// A folder that this server and others on the same machine can reach, to pass connections on
+    /// between containers on Linux. Empty if they do not run in containers.
+    #[toml(default = Self::default().socket_folder)]
+    pub socket_folder: PathBuf,
 }
 
 impl SeamlessTransferConfig {

@@ -265,10 +265,24 @@ pub async fn serve_java_connection(server: Arc<Server>, mut pending: PendingConn
 /// The part of [`serve_java_connection`] after the configuration phase.
 async fn play_java_connection(
     server: Arc<Server>,
-    mut pending: PendingConnection,
+    pending: PendingConnection,
     profile: GameProfile,
     config: PlayerConfig,
 ) {
+    let mut joining = Some((pending, profile, config));
+    // Again for a player who did not get to another server
+    while let Some((pending, profile, config)) = joining {
+        joining = Box::pin(play_until_disconnect(&server, pending, profile, config)).await;
+    }
+}
+
+/// Returns the connection if its player joins this server again.
+async fn play_until_disconnect(
+    server: &Arc<Server>,
+    mut pending: PendingConnection,
+    profile: GameProfile,
+    config: PlayerConfig,
+) -> Option<(PendingConnection, GameProfile, PlayerConfig)> {
     let session = pending.session.take();
     let prepared_chunks = pending.prepared_chunks.take();
     let mut java_client = JavaClient::from_pending(pending, profile.clone(), config.clone());
@@ -287,32 +301,29 @@ async fn play_java_connection(
         }
         None => server.add_player(client, profile, Some(config)).await,
     };
-    if let Some((player, world)) = joined {
-        let mut placed = false;
-        if let ClientPlatform::Java(client) = player.client.as_ref() {
-            client.set_player(player.clone());
-            let spawn = world.spawn_java_player(&server.basic_config, &player, &server);
-            placed = client.await_spawn(&player, &server, spawn).await;
-            drop(prepared_chunks);
-            client.progress_player_packets(&player, &server).await;
+    let (player, world) = joined?;
+    let mut placed = false;
+    if let ClientPlatform::Java(client) = player.client.as_ref() {
+        client.set_player(player.clone());
+        let spawn = world.spawn_java_player(&server.basic_config, &player, server);
+        placed = client.await_spawn(&player, server, spawn).await;
+        drop(prepared_chunks);
+        client.progress_player_packets(&player, server).await;
 
-            // Close when done
-            client.close();
-            client.await_tasks().await;
-        }
-        player.remove().await;
-        if placed {
-            player.save_on_disconnect(&server).await;
-        }
-        // Unregister last: a login that waits for this player to disappear (see
-        // `receive_velocity_plugin_response`) must then read the final saved data.
-        server.remove_player(&player);
-        if let ClientPlatform::Java(client) = player.client.as_ref()
-            && let Some(departure) = client.take_departure()
-        {
-            departure.finish(&server, &player, client).await;
-        }
+        // Close when done
+        client.close();
+        client.await_tasks().await;
     }
+    player.remove().await;
+    if placed {
+        player.save_on_disconnect(server).await;
+    }
+    // Unregister last: a login that waits for this player to disappear (see
+    // `receive_velocity_plugin_response`) must then read the final saved data.
+    server.remove_player(&player);
+    let client = player.client.java()?;
+    let departure = client.take_departure()?;
+    departure.finish(server, &player, client).await
 }
 
 fn resolve_some<T: Future, D, F: FnOnce(D) -> T>(

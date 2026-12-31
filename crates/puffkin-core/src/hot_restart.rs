@@ -359,7 +359,7 @@ impl HandedSocket {
         // Dropping the halves would shut the socket down.
         std::mem::forget((reader, writer));
         Some(Self {
-            socket: client.socket?,
+            socket: client.socket.as_ref()?.descriptor,
             connection,
         })
     }

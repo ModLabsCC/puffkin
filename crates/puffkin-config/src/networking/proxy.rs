@@ -24,6 +24,14 @@ pub struct ProxyConfig {
     pub vine: VineConfig,
 }
 
+impl ProxyConfig {
+    /// Whether players come through a proxy that has already logged them in.
+    #[must_use]
+    pub const fn logs_players_in(&self) -> bool {
+        self.enabled && (self.velocity.enabled || self.bungeecord.enabled || self.vine.enabled)
+    }
+}
+
 /// Configuration for `HAProxy` PROXY protocol integration.
 #[derive(Deserialize, Serialize, Default, toml_spanner::Toml)]
 #[serde(default)]

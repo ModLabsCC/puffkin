@@ -265,6 +265,10 @@ hkdf = { version = "0.13", default-features = false }
 hmac = { version = "=0.13.0", default-features = false }
 indexmap = { version = "2.14", default-features = false, features = ["std"] }
 libc = { version = "0.2", default-features = false }
+rustix = { version = "1.1", default-features = false, features = [
+    "std",
+    "net",
+] }
 windows-sys = { version = "0.61.2", default-features = false }
 backtrace = { version = "0.3.77", default-features = false, features = ["std"] }
 framehop = { version = "0.17.3", default-features = false, features = [
