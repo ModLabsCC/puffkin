@@ -68,7 +68,7 @@ impl Plugin {
         let folder = tempfile::tempdir()?;
         // The host caches compiled plugins next to them, and other tests run at the same time.
         let path = folder.path().join("fixture.wasm");
-        std::fs::copy(fixture::build("container_fixture")?, &path)?;
+        fixture::build("container_fixture", &path)?;
         let server = server_with(&folder, Content::EMPTY, |_| ()).await?;
         let manager: &Arc<PluginManager> = &server.plugin_manager;
         let loader = Arc::new(WasmPluginLoader::new(fixture::LINKS));
