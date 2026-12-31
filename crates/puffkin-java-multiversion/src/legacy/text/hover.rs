@@ -79,7 +79,7 @@ fn item(hover: &mut NbtCompound, version: JavaMinecraftVersion) {
 }
 
 /// Whether the client has the item by the same name. Renamed ones have another translation.
-fn client_has_item(item: &Item, version: JavaMinecraftVersion) -> bool {
+pub fn client_has_item(item: &Item, version: JavaMinecraftVersion) -> bool {
     let client_id = remap_item_id_for_version(item.id, version);
     client_id != 0
         && remap_item_id_from_version(client_id, version) == item.id
@@ -96,7 +96,7 @@ fn client_has_item(item: &Item, version: JavaMinecraftVersion) -> bool {
 
 /// The names, lore and enchantments of an item.
 // TODO: the other components; their NBT differs between versions
-fn item_components(components: NbtCompound, version: JavaMinecraftVersion) -> NbtCompound {
+pub fn item_components(components: NbtCompound, version: JavaMinecraftVersion) -> NbtCompound {
     let is_json = version < JavaMinecraftVersion::V_1_21_5;
     let text = |mut text: NbtTag| {
         downgrade(&mut text, version);

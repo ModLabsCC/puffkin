@@ -2,12 +2,16 @@
 
 use std::borrow::Cow;
 
-use super::dimension_type::{self, Root};
+use super::{
+    dialog,
+    dimension_type::{self, Root},
+    nbt::split_network_nbt,
+};
 use crate::legacy::LegacyRegistryNbt;
 use puffkin_data::{custom_dimension, dimension::Dimension};
 use puffkin_protocol::{
     VarInt,
-    ser::{NetworkReadSliceExt, NetworkWriteExt},
+    ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
 use puffkin_util::version::JavaMinecraftVersion;
 
@@ -334,6 +338,9 @@ pub fn registry_data_from_current(
         }),
         Some(Synced::Registries(registries)) => {
             let registry = registries.iter().find(|r| r.id == name)?;
+            if name == "dialog" {
+                return dialogs_from_current(payload, version);
+            }
             let types = if name == "dimension_type" {
                 custom_dimension::types()
             } else {
@@ -357,10 +364,29 @@ pub fn registry_data_from_current(
     }
 }
 
+/// Dialogs of data packs and plugins included. Older clients have the same ones of vanilla, so all
+/// keep their number.
+fn dialogs_from_current(payload: &[u8], version: JavaMinecraftVersion) -> Option<Vec<u8>> {
+    let mut reader = payload;
+    let mut out = Vec::new();
+    out.write_string(reader.get_str_borrowed().ok()?).ok()?;
+    let count = reader.get_var_int().ok()?;
+    out.write_var_int(&count).ok()?;
+    for _ in 0..count.0 {
+        out.write_string(reader.get_str_borrowed().ok()?).ok()?;
+        let has_data = reader.get_bool().ok()?;
+        out.write_bool(has_data).ok()?;
+        if has_data {
+            let dialog = split_network_nbt(&mut reader)?;
+            out.extend(dialog::from_current(dialog, version)?);
+        }
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use puffkin_protocol::ser::NetworkReadExt;
 
     fn registry_payload(id: &str) -> Vec<u8> {
         let mut payload = Vec::new();
@@ -398,6 +424,30 @@ mod tests {
         assert_eq!(reader.get_str_borrowed().unwrap(), "minecraft:axe");
         assert!(reader.get_bool().unwrap());
         assert_eq!(reader.first(), Some(&puffkin_nbt::LIST_ID));
+    }
+
+    /// Tags have the numbers, which older clients get unchanged.
+    #[test]
+    fn dialogs_of_the_server_keep_their_numbers() {
+        let vanilla = current_names("dialog").unwrap();
+        let names = vanilla.iter().map(|name| format!("minecraft:{name}"));
+        let names = names.chain(["test:lobby".to_owned()]).collect::<Vec<_>>();
+        let mut payload = Vec::new();
+        payload.write_string("minecraft:dialog").unwrap();
+        payload.write_var_int(&VarInt(names.len() as i32)).unwrap();
+        for name in &names {
+            payload.write_string(name).unwrap();
+            payload.write_bool(true).unwrap();
+            payload.extend([puffkin_nbt::COMPOUND_ID, puffkin_nbt::END_ID]);
+        }
+
+        let sent = registry_data_from_current(&payload, JavaMinecraftVersion::V_1_21_6);
+        assert_eq!(sent.as_deref(), Some(&payload[..]));
+        let older = registry_data_from_current(&payload, JavaMinecraftVersion::V_1_21_5);
+        assert_eq!(older, None);
+        for version in [JavaMinecraftVersion::V_1_21_6, JavaMinecraftVersion::V_26_3] {
+            assert_eq!(entry_names("dialog", version), Some(vanilla));
+        }
     }
 
     #[test]

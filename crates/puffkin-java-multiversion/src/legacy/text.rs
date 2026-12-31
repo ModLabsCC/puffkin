@@ -17,7 +17,7 @@ use puffkin_util::{
 mod generated {
     include!("../generated/texts.rs");
 }
-mod hover;
+pub mod hover;
 
 /// NBT on the wire since 1.20.3
 #[must_use]
