@@ -1,29 +1,85 @@
 use super::AccessorExt;
 use crate::puffkin::plugin::recipe::HostRecipeManagerWithStore;
 
+use crate::RequireServer;
 use crate::puffkin::plugin::recipe::{
     CookingRecipe as WitCookingRecipe, CookingType as WitCookingType, Host as RecipeHost,
-    HostRecipeManager, Ingredient as WitIngredient, RecipeCategory as WitRecipeCategory,
-    RecipeManager as WitRecipeManager, ShapedRecipe as WitShapedRecipe,
-    ShapelessRecipe as WitShapelessRecipe,
+    HostRecipeManager, Recipe as WitRecipe, RecipeManager as WitRecipeManager,
+    ShapedRecipe as WitShapedRecipe, ShapelessRecipe as WitShapelessRecipe,
 };
 use crate::state::PluginHostState;
-use puffkin_data::recipes::RecipeCategoryTypes;
-use puffkin_protocol::codec::recipe::{
-    DynamicRecipe, OwnedCookingRecipe, OwnedCookingRecipeType, OwnedCraftingRecipe,
-    OwnedRecipeIngredient, OwnedRecipeResult,
+use convert::{
+    RecipeReader, to_cooking_recipe, to_data_category, to_owned_ingredient, to_owned_result,
 };
+use puffkin_data::recipes::RecipeCategoryTypes;
+use puffkin_protocol::codec::recipe::{DynamicRecipe, OwnedCookingRecipe, OwnedCraftingRecipe};
+use puffkin_util::identifier::Identifier;
 use wasmtime::component::{Accessor, HasSelf, Resource};
+
+mod convert;
+
+/// Runs `find` with the name as it is, because `register-shaped` and the like accept any, and then
+/// with its namespace.
+fn find_by_name<T>(name: &str, find: impl Fn(&str) -> Option<T>) -> Option<T> {
+    find(name).or_else(|| find(&Identifier::parse(name).ok()?.to_string()))
+}
 
 impl RecipeHost for PluginHostState {}
 
 impl HostRecipeManager for PluginHostState {
+    fn list_recipes(&mut self, _res: Resource<WitRecipeManager>) -> wasmtime::Result<Vec<String>> {
+        let ids = self.require_server()?.recipe_manager.recipe_ids();
+        Ok(ids.into_iter().collect())
+    }
+
+    fn get_recipe(
+        &mut self,
+        _res: Resource<WitRecipeManager>,
+        id: String,
+    ) -> wasmtime::Result<Option<WitRecipe>> {
+        let manager = &self.require_server()?.recipe_manager;
+        let recipe = find_by_name(&id, |id| manager.recipe(id));
+        recipe.map(|recipe| self.recipe(recipe)).transpose()
+    }
+
+    fn remove_recipe(
+        &mut self,
+        _res: Resource<WitRecipeManager>,
+        id: String,
+    ) -> wasmtime::Result<bool> {
+        let manager = &self.require_server()?.recipe_manager;
+        let remove = |id: &str| manager.remove_recipe(id).then_some(());
+        Ok(find_by_name(&id, remove).is_some())
+    }
+
     fn drop(&mut self, rep: Resource<WitRecipeManager>) -> wasmtime::Result<()> {
         self.drop(rep)
     }
 }
 
 impl HostRecipeManagerWithStore<PluginHostState> for HasSelf<PluginHostState> {
+    async fn set_recipe(
+        accessor: &Accessor<PluginHostState, Self>,
+        _res: Resource<WitRecipeManager>,
+        id: String,
+        recipe: WitRecipe,
+    ) -> wasmtime::Result<Result<(), String>> {
+        let name = Identifier::parse(&id).map(|name| name.to_string());
+        let read = RecipeReader::new(accessor)
+            .read(name.clone().unwrap_or_default(), recipe)
+            .await?;
+        if name.is_err() {
+            return Ok(Err(format!("\"{id}\" is no valid name for a recipe")));
+        }
+        match read {
+            Ok(recipe) => {
+                accessor.server()?.recipe_manager.replace_recipe(recipe);
+                Ok(Ok(()))
+            }
+            Err(error) => Ok(Err(error)),
+        }
+    }
+
     async fn register_shaped(
         accessor: &Accessor<PluginHostState, Self>,
         _res: Resource<WitRecipeManager>,
@@ -48,11 +104,7 @@ impl HostRecipeManagerWithStore<PluginHostState> for HasSelf<PluginHostState> {
                 .map(|(k, ing)| (k.chars().next().unwrap_or(' '), to_owned_ingredient(ing)))
                 .collect(),
             pattern: recipe.pattern,
-            result: OwnedRecipeResult {
-                item_id: result_stack.item.registry_key.to_string(),
-                count: result_stack.item_count,
-                stack: Some(result_stack.clone()),
-            },
+            result: to_owned_result(&result_stack),
         };
 
         let server = accessor.server()?;
@@ -85,11 +137,7 @@ impl HostRecipeManagerWithStore<PluginHostState> for HasSelf<PluginHostState> {
                 .into_iter()
                 .map(to_owned_ingredient)
                 .collect(),
-            result: OwnedRecipeResult {
-                item_id: result_stack.item.registry_key.to_string(),
-                count: result_stack.item_count,
-                stack: Some(result_stack.clone()),
-            },
+            result: to_owned_result(&result_stack),
         };
 
         let server = accessor.server()?;
@@ -121,50 +169,14 @@ impl HostRecipeManagerWithStore<PluginHostState> for HasSelf<PluginHostState> {
             ingredient: to_owned_ingredient(recipe.ingredient),
             cooking_time: recipe.cooking_time as i32,
             experience: recipe.experience,
-            result: OwnedRecipeResult {
-                item_id: result_stack.item.registry_key.to_string(),
-                count: result_stack.item_count,
-                stack: Some(result_stack.clone()),
-            },
-        };
-
-        let dynamic_recipe = match station_type {
-            WitCookingType::Smelting => {
-                DynamicRecipe::Cooking(OwnedCookingRecipeType::Smelting(owned_cooking))
-            }
-            WitCookingType::Blasting => {
-                DynamicRecipe::Cooking(OwnedCookingRecipeType::Blasting(owned_cooking))
-            }
-            WitCookingType::Smoking => {
-                DynamicRecipe::Cooking(OwnedCookingRecipeType::Smoking(owned_cooking))
-            }
-            WitCookingType::Campfire => {
-                DynamicRecipe::Cooking(OwnedCookingRecipeType::CampfireCooking(owned_cooking))
-            }
+            result: to_owned_result(&result_stack),
         };
 
         let server = accessor.server()?;
-        server.recipe_manager.add_recipe(dynamic_recipe);
+        server
+            .recipe_manager
+            .add_recipe(to_cooking_recipe(station_type, owned_cooking));
         Ok(())
-    }
-}
-
-const fn to_data_category(cat: WitRecipeCategory) -> RecipeCategoryTypes {
-    match cat {
-        WitRecipeCategory::Building => RecipeCategoryTypes::Building,
-        WitRecipeCategory::Redstone => RecipeCategoryTypes::Restone,
-        WitRecipeCategory::Equipment => RecipeCategoryTypes::Equipment,
-        WitRecipeCategory::Misc => RecipeCategoryTypes::Misc,
-        WitRecipeCategory::Food => RecipeCategoryTypes::Food,
-        WitRecipeCategory::Blocks => RecipeCategoryTypes::Blocks,
-    }
-}
-
-fn to_owned_ingredient(ing: WitIngredient) -> OwnedRecipeIngredient {
-    match ing {
-        WitIngredient::Item(id) => OwnedRecipeIngredient::Simple(id),
-        WitIngredient::Tag(tag) => OwnedRecipeIngredient::Tagged(tag),
-        WitIngredient::OneOf(items) => OwnedRecipeIngredient::OneOf(items),
     }
 }
 

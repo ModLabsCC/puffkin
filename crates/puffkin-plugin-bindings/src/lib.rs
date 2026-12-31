@@ -202,6 +202,7 @@ define_bindings! {
         "puffkin:plugin/recipe@0.2.1.[method]recipe-manager.register-cooking": async | trappable,
         "puffkin:plugin/recipe@0.2.1.[method]recipe-manager.register-shaped": async | trappable,
         "puffkin:plugin/recipe@0.2.1.[method]recipe-manager.register-shapeless": async | trappable,
+        "puffkin:plugin/recipe@0.2.1.[method]recipe-manager.set-recipe": async | trappable,
         "puffkin:plugin/server@0.2.1.[method]server.get-all-enchantment-ids": async | trappable,
         "puffkin:plugin/server@0.2.1.[method]server.get-enchantment": async | trappable,
         "puffkin:plugin/world@0.2.1.[method]living-entity.set-equipment": async | trappable,

@@ -74,12 +74,46 @@
 //!     ).await.expect("failed to register smelting recipe");
 //! }
 //! ```
+//!
+//! ## Changing the game's recipes
+//!
+//! [`RecipeManager`] also reads, replaces and removes recipes, no matter if they are from the game,
+//! a data pack or a plugin. Players see it at once, and it stays after `/reload`.
+//!
+//! ```rust,ignore
+//! use puffkin_plugin_api::{
+//!     ItemStack, Server,
+//!     recipe::{Recipe, RecipeInput, RecipeKind},
+//! };
+//!
+//! async fn change_recipes(server: &Server) -> Result<(), String> {
+//!     let recipes = server.get_recipe_manager();
+//!
+//!     // Iron ore takes half as long in a furnace.
+//!     let id = "minecraft:iron_ingot_from_smelting_iron_ore";
+//!     if let Some(mut recipe) = recipes.get_recipe(id) {
+//!         if let RecipeKind::Cooking(cooking) = &mut recipe.kind {
+//!             cooking.time /= 2;
+//!         }
+//!         recipes.set_recipe(id.to_owned(), recipe).await?;
+//!     }
+//!
+//!     // Four coal make a diamond.
+//!     let coal = RecipeInput::new("coal").with_count(4);
+//!     let recipe = Recipe::stonecutting(coal, ItemStack::new("diamond", 1));
+//!     recipes.set_recipe("my_plugin:pressed_diamond".to_owned(), recipe).await?;
+//!
+//!     recipes.remove_recipe("minecraft:tnt");
+//!     Ok(())
+//! }
+//! ```
 
 use std::collections::HashMap;
 
 pub use crate::wit::puffkin::plugin::recipe::{
-    CookingRecipe, CookingType, Ingredient as WitIngredient, RecipeCategory, RecipeManager,
-    ShapedRecipe, ShapelessRecipe,
+    BrewingInputs, CookingInput, CookingRecipe, CookingType, Ingredient as WitIngredient,
+    NeededComponents, Recipe, RecipeCategory, RecipeInput, RecipeKind, RecipeManager, ShapedInputs,
+    ShapedRecipe, ShapelessRecipe, SmithingInputs, SmithingTrimInputs,
 };
 use crate::{Context, ItemStack, Server};
 
@@ -222,6 +256,141 @@ impl From<WitIngredient> for Ingredient {
             WitIngredient::Tag(tag) => Self::Tag(tag),
             WitIngredient::OneOf(items) => Self::OneOf(items),
         }
+    }
+}
+
+impl RecipeInput {
+    /// One of the items, no matter which components it has.
+    #[must_use]
+    pub fn new(items: impl Into<Ingredient>) -> Self {
+        Self {
+            items: items.into().into(),
+            count: 1,
+            components: None,
+        }
+    }
+
+    /// Takes that many items from the slot, from 1 to 99.
+    #[must_use]
+    pub const fn with_count(mut self, count: u8) -> Self {
+        self.count = count;
+        self
+    }
+
+    /// Takes only items that have every component of the stack, such as a name. They can have
+    /// others as well.
+    #[must_use]
+    pub fn with_components_of(mut self, stack: impl Into<ItemStack>) -> Self {
+        self.components = Some(NeededComponents::AtLeast(stack.into()));
+        self
+    }
+}
+
+impl<T: Into<Ingredient>> From<T> for RecipeInput {
+    fn from(items: T) -> Self {
+        Self::new(items)
+    }
+}
+
+impl Recipe {
+    const fn of(kind: RecipeKind, output: Option<ItemStack>) -> Self {
+        Self {
+            kind,
+            output,
+            group: None,
+            category: RecipeCategory::Misc,
+            show_notification: true,
+        }
+    }
+
+    /// A crafting recipe with a pattern, such as `[" D ", " D ", " S "]`. The key says what each
+    /// character stands for, and a space is an empty slot.
+    #[must_use]
+    pub fn shaped<'a, I: Into<RecipeInput>>(
+        pattern: impl IntoIterator<Item = &'a str>,
+        key: impl IntoIterator<Item = (char, I)>,
+        output: impl Into<ItemStack>,
+    ) -> Self {
+        let inputs = ShapedInputs {
+            pattern: pattern.into_iter().map(str::to_owned).collect(),
+            key: key
+                .into_iter()
+                .map(|(symbol, input)| (symbol, input.into()))
+                .collect(),
+        };
+        Self::of(RecipeKind::Shaped(inputs), Some(output.into()))
+    }
+
+    /// A crafting recipe with one slot for each input, in any order.
+    #[must_use]
+    pub fn shapeless<I: Into<RecipeInput>>(
+        inputs: impl IntoIterator<Item = I>,
+        output: impl Into<ItemStack>,
+    ) -> Self {
+        let inputs = inputs.into_iter().map(Into::into).collect();
+        Self::of(RecipeKind::Shapeless(inputs), Some(output.into()))
+    }
+
+    /// A recipe that takes as long as most of that station, and gives no experience.
+    #[must_use]
+    pub fn cooking(
+        station: CookingType,
+        input: impl Into<RecipeInput>,
+        output: impl Into<ItemStack>,
+    ) -> Self {
+        let cooking = CookingInput {
+            station,
+            input: input.into(),
+            experience: 0.0,
+            time: usual_cooking_time(station),
+        };
+        Self::of(RecipeKind::Cooking(cooking), Some(output.into()))
+    }
+
+    /// A recipe of the stonecutter.
+    #[must_use]
+    pub fn stonecutting(input: impl Into<RecipeInput>, output: impl Into<ItemStack>) -> Self {
+        let kind = RecipeKind::Stonecutting(input.into());
+        Self::of(kind, Some(output.into()))
+    }
+
+    /// A recipe of the smithing table. The output keeps the components of the base.
+    #[must_use]
+    pub fn smithing(
+        template: impl Into<RecipeInput>,
+        base: impl Into<RecipeInput>,
+        addition: impl Into<RecipeInput>,
+        output: impl Into<ItemStack>,
+    ) -> Self {
+        let inputs = SmithingInputs {
+            template: Some(template.into()),
+            base: base.into(),
+            addition: Some(addition.into()),
+        };
+        Self::of(RecipeKind::SmithingTransform(inputs), Some(output.into()))
+    }
+
+    /// A recipe of the brewing stand, which turns each bottle into the output.
+    #[must_use]
+    pub fn brewing(
+        bottle: impl Into<RecipeInput>,
+        reagent: impl Into<RecipeInput>,
+        output: impl Into<ItemStack>,
+    ) -> Self {
+        let inputs = BrewingInputs {
+            bottle: bottle.into(),
+            potions: None,
+            reagent: reagent.into(),
+        };
+        Self::of(RecipeKind::Brewing(inputs), Some(output.into()))
+    }
+}
+
+const fn usual_cooking_time(station: CookingType) -> u32 {
+    match station {
+        CookingType::Smelting => 200,
+        CookingType::Blasting | CookingType::Smoking => 100,
+        CookingType::Campfire => 600,
     }
 }
 
@@ -645,17 +814,12 @@ impl CookingRecipeBuilder {
         ingredient: impl Into<Ingredient>,
         output: ItemStack,
     ) -> Self {
-        let cooking_time = match cooking_type {
-            CookingType::Smelting => 200,
-            CookingType::Blasting | CookingType::Smoking => 100,
-            CookingType::Campfire => 600,
-        };
         Self {
             id: id.into(),
             cooking_type,
             ingredient: ingredient.into(),
             output,
-            cooking_time,
+            cooking_time: usual_cooking_time(cooking_type),
             experience: 0.0,
             group: None,
             category: None,

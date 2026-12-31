@@ -3,6 +3,8 @@
 // The component exports only link on wasm, so on native targets this example is empty
 #![cfg(target_family = "wasm")]
 
+mod recipes;
+
 use std::sync::{Mutex, OnceLock};
 
 use puffkin_plugin_api::{
@@ -202,6 +204,13 @@ impl Plugin for Fixture {
             return Ok(std::mem::take(&mut *events).join("\n").into());
         }
         let server = SERVER.get().ok_or("the plugin was not loaded")?;
+        let recipes = server.get_recipe_manager();
+        match &*step {
+            b"write recipes back" => return Ok(recipes::write_back(&recipes).await.into()),
+            b"change recipes" => return Ok(recipes::change(&recipes).await?.into()),
+            b"wrong recipes" => return Ok(recipes::mistakes(&recipes).await.into()),
+            _ => {}
+        }
         let world = server.get_all_worlds().remove(0);
         let block_entity = world.get_block_entity(POS).ok_or("there is no container")?;
         let read = match (block_entity, &*step) {

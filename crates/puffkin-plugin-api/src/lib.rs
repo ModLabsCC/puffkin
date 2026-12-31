@@ -169,8 +169,8 @@ pub use persistent_data::PersistentDataHolder;
 pub use potions_wit::PotionType;
 pub use question::Question;
 pub use recipe::{
-    CookingRecipeBuilder, Ingredient, RecipeCategory, RecipeError, RecipeManager,
-    RegistrableRecipe, ShapedRecipeBuilder, ShapelessRecipeBuilder,
+    CookingRecipeBuilder, Ingredient, Recipe, RecipeCategory, RecipeError, RecipeInput, RecipeKind,
+    RecipeManager, RegistrableRecipe, ShapedRecipeBuilder, ShapelessRecipeBuilder,
 };
 pub use screen_text::{ScreenText, TextPart};
 pub use screens_wit::Screen;
