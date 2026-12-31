@@ -160,7 +160,8 @@ const MAX_SIZE: usize = 3;
 
 /// Vanilla `ShapedRecipePattern.shrink`. Returns `None` for patterns vanilla rejects: more than
 /// three rows or columns, rows of different widths, or no ingredients.
-fn shrink(pattern: &[&str]) -> Option<Vec<String>> {
+#[must_use]
+pub fn shrink(pattern: &[&str]) -> Option<Vec<String>> {
     if pattern.len() > MAX_SIZE {
         return None;
     }

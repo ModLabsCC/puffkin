@@ -23,7 +23,7 @@ use puffkin_core::{
     content::Content,
     entity::EntityBase,
     plugin::PluginManager,
-    server::Server,
+    server::{Server, recipe::Cooking},
 };
 use puffkin_data::{
     Block,
@@ -33,9 +33,13 @@ use puffkin_data::{
     item::Item,
     item_stack::ItemStack,
     potion::Potion,
+    recipes::CookingRecipeKind,
 };
 use puffkin_inventory::{
     Inventory,
+    crafting::{
+        crafting_inventory::CraftingInventory, crafting_screen_handler::match_crafting_recipe,
+    },
     generic_container_screen_handler::create_generic_9x3,
     player::player_inventory::PlayerInventory,
     screen_handler::{InventoryPlayer, ScreenHandlerFactory, SharedScreenHandler},
@@ -375,6 +379,102 @@ async fn plugins_see_what_a_drag_does_and_which_block_was_closed() -> Result<(),
         plugin.tell("events").await?,
         "closed 1 64 1 in minecraft:overworld\nclosed no block"
     );
+
+    plugin.server.stop();
+    plugin.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_read_change_and_remove_recipes() -> Result<(), Box<dyn Error>> {
+    let plugin = Plugin::load().await?;
+    let manager = &plugin.server.recipe_manager;
+    let describe = || {
+        let ids = manager.recipe_ids().into_iter();
+        let recipes = ids.map(|id| format!("{:?}", manager.recipe(&id)));
+        recipes.collect::<Vec<_>>()
+    };
+    let first_change = |before: &[String]| {
+        let after = describe();
+        assert_eq!(after.len(), before.len());
+        let mut changes = after.into_iter().zip(before);
+        changes
+            .find(|(after, before)| after != *before)
+            .map(|(after, _)| after)
+    };
+    let of_the_game = describe();
+    assert!(of_the_game.len() > 1000);
+    assert_eq!(plugin.tell("write recipes back").await?, "");
+    assert_eq!(first_change(&of_the_game), None);
+
+    let grid = |stacks: [ItemStack; 2]| {
+        let grid = CraftingInventory::new(2, 2);
+        for (slot, stack) in stacks.into_iter().enumerate() {
+            grid.set_stack(slot, stack);
+        }
+        match_crafting_recipe(&grid, Some(&**manager)).map(|result| result.to_item_stack())
+    };
+    let coal = |count| ItemStack::new(count, &Item::CHARCOAL);
+    let stick = |name: &str| {
+        let mut stick = ItemStack::new(1, &Item::STICK);
+        stick.set_custom_name(name.to_owned());
+        stick
+    };
+    let log = || [ItemStack::new(1, &Item::OAK_LOG), ItemStack::EMPTY.clone()];
+    assert!(grid(log()).is_some());
+    assert_eq!(
+        plugin
+            .tell("change recipes")
+            .await?
+            .lines()
+            .collect::<Vec<_>>(),
+        [
+            r#"["cs"]"#,
+            r#"c = 4 Ingredient::Tag("minecraft:coals") any"#,
+            r#"s = 1 Ingredient::Item("minecraft:stick") 1 stick called Made here"#,
+            "removed [true, false, false]",
+        ]
+    );
+    assert!(grid(log()).is_none());
+    assert!(grid([coal(3), stick("Made here")]).is_none());
+    assert!(grid([coal(4), stick("Made there")]).is_none());
+    let diamonds = grid([coal(4), stick("Made here")]).ok_or("no diamonds")?;
+    assert_eq!(diamonds.item_count, 2);
+    assert_eq!(diamonds.get_hover_name(), "Made here");
+    let raw_iron = ItemStack::new(1, &Item::RAW_IRON);
+    let iron = Cooking::find(
+        Some(
+            &plugin
+                .server
+                .get_world_from_dimension(&Dimension::OVERWORLD),
+        ),
+        &raw_iron,
+        CookingRecipeKind::Smelting,
+    );
+    let iron = iron.ok_or("no iron")?;
+    assert_eq!((iron.time(), iron.result().item_count), (100, 3));
+
+    let before = describe();
+    assert_eq!(
+        plugin
+            .tell("wrong recipes")
+            .await?
+            .lines()
+            .collect::<Vec<_>>(),
+        [
+            r#"there is no item "minecraft:no_such_item""#,
+            "an input takes 1 to 99 items, not 0",
+            "the output is more than one stack",
+            "a recipe has 1 to 9 inputs, not 0",
+            "a pattern needs one to three rows of the same length, up to three characters long",
+            "the pattern has '?', which stands for nothing",
+            "a campfire takes only one item",
+            "the recipe has no output",
+            "the server has rules of its own for such a recipe",
+            r#""Not a name" is no valid name for a recipe"#,
+        ]
+    );
+    assert_eq!(first_change(&before), None);
 
     plugin.server.stop();
     plugin.server.shutdown().await;

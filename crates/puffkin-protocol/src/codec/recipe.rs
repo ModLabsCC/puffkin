@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use puffkin_data::recipes::RecipeCategoryTypes;
+use puffkin_data::recipes::{RecipeCategoryTypes, RecipeIngredientTypes, RecipeResultStruct};
 
 use puffkin_data::tag::Taggable;
 use puffkin_data::{item::Item, item_stack::ItemStack};
@@ -28,6 +28,18 @@ pub enum IngredientComponents {
     Of(ItemStack),
     /// Exactly those of one of these stacks, which also has to be the same item.
     Exact(Vec<ItemStack>),
+}
+
+impl From<&RecipeIngredientTypes> for OwnedRecipeIngredient {
+    fn from(ingredient: &RecipeIngredientTypes) -> Self {
+        match ingredient {
+            RecipeIngredientTypes::Simple(id) => Self::Simple((*id).to_owned()),
+            RecipeIngredientTypes::Tagged(tag) => Self::Tagged((*tag).to_owned()),
+            RecipeIngredientTypes::OneOf(ids) => {
+                Self::OneOf(ids.iter().map(|id| (*id).to_owned()).collect())
+            }
+        }
+    }
 }
 
 impl std::fmt::Debug for StackIngredient {
@@ -102,6 +114,16 @@ pub struct OwnedRecipeResult {
     pub count: u8,
     /// The whole result, for recipes that set data components on it.
     pub stack: Option<ItemStack>,
+}
+
+impl From<&RecipeResultStruct> for OwnedRecipeResult {
+    fn from(result: &RecipeResultStruct) -> Self {
+        Self {
+            item_id: result.id.to_owned(),
+            count: result.count,
+            stack: Some(result.into()),
+        }
+    }
 }
 
 impl std::fmt::Debug for OwnedRecipeResult {

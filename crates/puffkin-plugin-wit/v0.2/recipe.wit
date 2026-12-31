@@ -74,8 +74,113 @@ interface recipe {
         campfire,
     }
 
-    /// Common interface for registering recipes.
+    /// Which data components the items of a recipe need.
+    variant needed-components {
+        /// Every component that is set or removed on this stack. The items can have others as well.
+        at-least(item-stack),
+        /// Exactly the components of one of these stacks. The items also have to be of its type.
+        exactly(list<item-stack>),
+    }
+
+    /// What a recipe takes from one slot.
+    record recipe-input {
+        items: ingredient,
+        /// How many of them it takes, from 1 to 99.
+        count: u8,
+        components: option<needed-components>,
+    }
+
+    record shaped-inputs {
+        /// Up to three rows with up to three characters each. A space is an empty slot.
+        pattern: list<string>,
+        /// What each other character of the pattern stands for.
+        key: list<tuple<char, recipe-input>>,
+    }
+
+    record cooking-input {
+        station: cooking-type,
+        /// A campfire takes only one item.
+        input: recipe-input,
+        /// The experience for each result.
+        experience: f32,
+        /// How long it takes, in ticks.
+        time: u32,
+    }
+
+    record smithing-inputs {
+        /// Without a template, its slot has to be empty.
+        template: option<recipe-input>,
+        /// The item that keeps its components.
+        base: recipe-input,
+        /// Without an addition, its slot has to be empty.
+        addition: option<recipe-input>,
+    }
+
+    record smithing-trim-inputs {
+        template: recipe-input,
+        base: recipe-input,
+        addition: recipe-input,
+        /// The armor trim pattern, like "minecraft:sentry".
+        pattern: string,
+    }
+
+    record brewing-inputs {
+        /// Taken from each bottle slot, always one item.
+        bottle: recipe-input,
+        /// The bottle has to be one of these potions, like "minecraft:awkward". None if it can be
+        /// any item without a potion as well.
+        potions: option<list<string>>,
+        reagent: recipe-input,
+    }
+
+    /// Where a recipe is made and what of.
+    variant recipe-kind {
+        shaped(shaped-inputs),
+        /// One slot for each of up to nine inputs, in any order.
+        shapeless(list<recipe-input>),
+        cooking(cooking-input),
+        stonecutting(recipe-input),
+        smithing-transform(smithing-inputs),
+        /// Puts a pattern on armor. It has no output of its own.
+        smithing-trim(smithing-trim-inputs),
+        brewing(brewing-inputs),
+        /// A recipe that has rules of its own, such as dyeing armor or copying books. The server
+        /// only gives it out. It has no output of its own.
+        special,
+    }
+
+    record recipe {
+        kind: recipe-kind,
+        /// What one use makes. For smithing, the base gives it its other components.
+        output: option<item-stack>,
+        /// Recipes of one group share a button in the recipe book.
+        group: option<string>,
+        category: recipe-category,
+        /// Whether players see a message when they unlock it.
+        show-notification: bool,
+    }
+
+    /// The recipes of the game, of data packs and of plugins.
     resource recipe-manager {
+        /// The names of all recipes that players can use now.
+        list-recipes: func() -> list<string>;
+
+        /// Reads a recipe, also one of the game. None if there is no such recipe.
+        get-recipe: func(id: string) -> option<recipe>;
+
+        /// Adds a recipe, or replaces every recipe of that name, also one of the game. It stays
+        /// after `/reload`, and players see it at once.
+        ///
+        /// A recipe that asks for a count or for components is tried before those of the game.
+        ///
+        /// Fails and changes nothing if the recipe cannot work, for example because an item does
+        /// not exist.
+        set-recipe: async func(id: string, recipe: recipe) -> result<_, string>;
+
+        /// Removes a recipe, also one of the game. It stays away after `/reload`, and players see
+        /// it at once. False if there is no such recipe.
+        remove-recipe: func(id: string) -> bool;
+
         /// Registers a shaped crafting recipe.
         register-shaped: async func(id: string, recipe: shaped-recipe);
         
