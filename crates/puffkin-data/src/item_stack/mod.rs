@@ -715,7 +715,7 @@ impl ItemStack {
     }
 
     #[allow(deprecated, reason = "puffkin-data cannot depend on puffkin-macros")]
-    fn named_player_head(&self) -> Option<puffkin_util::text::TextComponent> {
+    pub(crate) fn named_player_head(&self) -> Option<puffkin_util::text::TextComponent> {
         use puffkin_util::text::TextComponent;
 
         if self.item != &Item::PLAYER_HEAD {

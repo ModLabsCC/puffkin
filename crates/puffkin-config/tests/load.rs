@@ -1,7 +1,8 @@
 use std::fs;
 
-use puffkin_config::{LoadConfiguration, PuffkinConfig};
+use puffkin_config::{LoadConfiguration, PuffkinConfig, item_text::ItemTextLook};
 use puffkin_util::GameMode;
+use puffkin_util::text::color::{Color, NamedColor, RGBColor};
 
 #[test]
 fn missing_values_are_written_without_resetting_explicit_settings()
@@ -108,5 +109,33 @@ level = "six"
         puffkin_config::chunk::Compression::ZLib
     ));
     assert_eq!(unchanged, source);
+    Ok(())
+}
+
+#[test]
+fn item_text_takes_names_and_codes_of_colors() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let source = r##"
+[item_text]
+lore_color = "#a0a8b8"
+lore_italic = "very"
+
+[item_text.rarity]
+common = "reset"
+uncommon = "mauve"
+rare = "dark_red"
+"##;
+    fs::write(dir.path().join("puffkin.toml"), source)?;
+    let config = PuffkinConfig::load(dir.path()).advanced.item_text;
+    assert_eq!(config.style, ItemTextLook::Clean);
+    assert_eq!(
+        config.lore_color,
+        Color::Rgb(RGBColor::new(0xa0, 0xa8, 0xb8))
+    );
+    assert!(!config.lore_italic);
+    let rarity = config.rarity;
+    let named = [rarity.common, rarity.uncommon, rarity.rare];
+    let expected = [NamedColor::White, NamedColor::Yellow, NamedColor::DarkRed];
+    assert_eq!(named, expected.map(Color::Named));
     Ok(())
 }

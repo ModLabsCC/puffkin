@@ -9,6 +9,7 @@ use puffkin_data::data_component_impl::{
 };
 use puffkin_data::item::{BedrockItem, Item, JavaToBedrockItemMapping};
 use puffkin_data::item_stack::ItemStack;
+use puffkin_data::item_text::{self, ItemTextStyle};
 use puffkin_data::potion::Potion;
 use puffkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperBedrockLe, tag::NbtTag};
 use puffkin_util::text::TextComponent;
@@ -304,8 +305,9 @@ pub fn bedrock_enchantment_id(name: &str) -> Option<i16> {
 }
 
 const OPAQUE: i32 = 0xFF << 24;
-/// The client writes names of stacks in italics, which Java only does for custom names.
-const NAME_PREFIX: &str = "§r";
+/// The client writes names of stacks in italics, which Java only does for custom names, and
+/// descriptions in italics and purple.
+const STYLE_RESET: &str = "§r";
 
 /// The name of an item that isn't the one of its base, which the client uses otherwise.
 fn own_item_name(stack: &ItemStack) -> Option<&ItemNameImpl> {
@@ -317,9 +319,9 @@ fn own_item_name(stack: &ItemStack) -> Option<&ItemNameImpl> {
 
 /// Converts the item's name, lore, enchantments, dye and trim to Bedrock item NBT. Bedrock clients
 /// can't translate the texts themselves.
-fn bedrock_item_nbt(stack: &ItemStack, locale: Locale) -> Nbt {
+fn bedrock_item_nbt(stack: &ItemStack, locale: Locale, style: Option<&ItemTextStyle>) -> Nbt {
     // Strings of this NBT cannot be longer. All texts share it, as an item can have 256 lines.
-    let mut room = usize::from(u16::MAX) - NAME_PREFIX.len();
+    let mut room = usize::from(u16::MAX) - STYLE_RESET.len();
     let mut legacy_text = |text: &TextComponent| {
         if room == 0 {
             return String::new();
@@ -335,13 +337,20 @@ fn bedrock_item_nbt(stack: &ItemStack, locale: Locale) -> Nbt {
     let mut root = NbtCompound::new();
 
     let mut display = NbtCompound::new();
-    if let Some(custom_name) = stack.get_data_component::<CustomNameImpl>() {
-        display.put_string("Name", legacy_text(&custom_name.name));
-    } else if let Some(name) = own_item_name(stack) {
-        display.put_string(
-            "Name",
-            format!("{NAME_PREFIX}{}", legacy_text(&name.text())),
-        );
+    let custom_name = stack.get_data_component::<CustomNameImpl>();
+    let name = custom_name.map_or_else(
+        || own_item_name(stack).map(|name| Cow::Owned(name.text())),
+        |custom| Some(Cow::Borrowed(&custom.name)),
+    );
+    if let Some(name) = name {
+        let styled = style.and_then(|style| style.name(stack, &name));
+        let prefix = if custom_name.is_some() && styled.is_none() {
+            ""
+        } else {
+            STYLE_RESET
+        };
+        let name = legacy_text(styled.as_ref().unwrap_or(&name));
+        display.put_string("Name", format!("{prefix}{name}"));
     }
     let enchantments = stack
         .get_data_component::<EnchantmentsImpl>()
@@ -363,7 +372,13 @@ fn bedrock_item_nbt(stack: &ItemStack, locale: Locale) -> Nbt {
     let lore = lore.iter().flat_map(|lore| &lore.lines).map(Cow::Borrowed);
     let lines: Vec<_> = added
         .chain(lore)
-        .map(|line| NbtTag::String(legacy_text(&line).into()))
+        .map(|line| match style {
+            Some(style) => {
+                let line = legacy_text(&style.lore_line(line.into_owned()));
+                NbtTag::String(format!("{STYLE_RESET}{line}").into())
+            }
+            None => NbtTag::String(legacy_text(&line).into()),
+        })
         .collect();
     if !lines.is_empty() {
         display.put_list("Lore", lines);
@@ -420,7 +435,7 @@ impl NetworkItemDescriptor {
                     stack_size: stack.item_count as u16,
                     aux_value: bedrock_aux_value(stack, mapping),
                     block_runtime_id: VarInt::from(mapping.bedrock_block_state),
-                    nbt_data: bedrock_item_nbt(stack, locale),
+                    nbt_data: bedrock_item_nbt(stack, locale, item_text::style()),
                     place_on_blocks: Vec::default(),
                     destroy_blocks: Vec::default(),
                     shield_blocking_tick: 0,
@@ -535,7 +550,7 @@ impl ItemStackWrapper {
                     stack_size: stack.item_count as u16,
                     aux_value: bedrock_aux_value(stack, mapping),
                     block_runtime_id: VarInt::from(mapping.bedrock_block_state),
-                    nbt_data: bedrock_item_nbt(stack, locale),
+                    nbt_data: bedrock_item_nbt(stack, locale, item_text::style()),
                     place_on_blocks: Vec::default(),
                     destroy_blocks: Vec::default(),
                     shield_blocking_tick: 0,
@@ -1008,6 +1023,7 @@ fn read_user_data(
 #[cfg(test)]
 mod tests {
     use puffkin_data::{Enchantment, custom_item};
+    use puffkin_util::text::color::{Color, NamedColor};
 
     use super::*;
 
@@ -1102,6 +1118,66 @@ mod tests {
         assert_eq!(name(&stack).as_deref(), Some("§rRuby"));
         stack.set_custom_name("Mine".to_owned());
         assert_eq!(name(&stack).as_deref(), Some("Mine"));
+    }
+
+    #[test]
+    fn texts_of_items_get_the_style_that_they_leave_open() {
+        let [white, yellow, aqua, gray, red] = [
+            NamedColor::White,
+            NamedColor::Yellow,
+            NamedColor::Aqua,
+            NamedColor::Gray,
+            NamedColor::Red,
+        ]
+        .map(Color::Named);
+        let style = ItemTextStyle {
+            lore_color: gray,
+            lore_italic: false,
+            custom_name_italic: false,
+            rarity_colors: [white, yellow, aqua, red],
+        };
+        let texts = |stack: &ItemStack, style| {
+            let nbt = bedrock_item_nbt(stack, Locale::EnUs, style).root_tag;
+            let display = nbt.get_compound("display").unwrap();
+            let lines = display.get_list("Lore").unwrap().iter();
+            let lines = lines.map(|line| line.extract_string().unwrap().to_owned());
+            let name = display.get_string("Name").unwrap().to_owned();
+            std::iter::once(name).chain(lines).collect::<Vec<_>>()
+        };
+
+        let mut egg = ItemStack::new(1, &Item::DRAGON_EGG);
+        egg.set_custom_name("Mine".to_owned());
+        let part = TextComponent::text("part").color(red);
+        egg.set_data_component(LoreImpl {
+            lines: vec![
+                TextComponent::text("plain"),
+                TextComponent::text("own").color(red).italic(),
+                TextComponent::text("a ")
+                    .add_child(part)
+                    .add_child(TextComponent::text(" b")),
+                TextComponent::text("§credor§r not"),
+            ],
+        });
+        assert_eq!(
+            texts(&egg, None),
+            [
+                "Mine",
+                "plain",
+                "§c§oown",
+                "a §cpart§r b§r",
+                "§credor§r not"
+            ]
+        );
+        assert_eq!(
+            texts(&egg, Some(&style)),
+            [
+                "§r§cMine",
+                "§r§7plain",
+                "§r§c§oown",
+                "§r§7a §cpart§r§7 b§r",
+                "§r§7§credor§r§7 not",
+            ]
+        );
     }
 
     #[test]

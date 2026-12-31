@@ -30,9 +30,16 @@ use crate::{
 use arc_swap::ArcSwap;
 use connection_cache::{CachedBranding, CachedStatus};
 use key_store::KeyStore;
-use puffkin_config::{AdvancedConfiguration, BasicConfiguration, LoadConfiguration, PuffkinConfig};
+use puffkin_config::{
+    AdvancedConfiguration, BasicConfiguration, ItemTextConfig, LoadConfiguration, PuffkinConfig,
+    item_text::ItemTextLook,
+};
 use puffkin_data::world::RAW;
-use puffkin_data::{dimension::Dimension, translation};
+use puffkin_data::{
+    dimension::Dimension,
+    item_text::{self, ItemTextStyle},
+    translation,
+};
 use puffkin_profiler::scope::{self, Phase, WorldId};
 use puffkin_util::permission::PermissionManager;
 use puffkin_util::text::color::NamedColor;
@@ -290,6 +297,19 @@ impl Drop for ReservedSession {
     }
 }
 
+fn set_item_text_style(config: &ItemTextConfig) {
+    if config.style == ItemTextLook::Vanilla {
+        return;
+    }
+    let rarity = config.rarity;
+    item_text::set_style(ItemTextStyle {
+        lore_color: config.lore_color,
+        lore_italic: config.lore_italic,
+        custom_name_italic: config.custom_name_italic,
+        rarity_colors: [rarity.common, rarity.uncommon, rarity.rare, rarity.epic],
+    });
+}
+
 impl Server {
     /// Boxed, so its code is only generated here and not in every program that starts a server.
     pub fn new(
@@ -327,6 +347,7 @@ impl Server {
         crate::command::set_broadcast_console_to_ops(
             advanced_config.commands.broadcast_console_to_ops,
         );
+        set_item_text_style(&advanced_config.item_text);
 
         let world_path = basic_config.get_world_path();
 

@@ -23,6 +23,7 @@ use crate::data_component_impl::{
 };
 use crate::item::Item;
 use crate::item_stack::ItemStack;
+use crate::item_text::{self, ItemTextStyle};
 
 /// The components of a stack that differ from its item. None for a removed one.
 pub type ComponentPatch = Vec<(DataComponent, Option<Box<dyn DataComponentImpl>>)>;
@@ -40,8 +41,13 @@ pub struct CustomItem {
 /// The custom data that tells which custom item a client holds.
 const CLIENT_MARKER: &str = "puffkin:custom_item";
 
-/// The custom data that keeps the components in which clients see the names of other items.
+/// The custom data that keeps the components in which clients see the names of other items, or
+/// another text.
 const CLIENT_NAMES: &str = "puffkin:components";
+/// Comes before the name of a component there that the stack only has for clients.
+const ADDED: char = '+';
+/// Comes before the name of a component there that the stack doesn't have, but its item does.
+const REMOVED: char = '!';
 
 /// The item that stands for one nothing defines (any more). Its custom data keeps that one under
 /// the same name, so that players get it back.
@@ -194,6 +200,25 @@ fn texts_in(component: &mut dyn DataComponentImpl) -> Vec<&mut TextComponent> {
     }
 }
 
+/// Keeps how a component was, so that [`ItemStack::from_client`] can bring it back.
+pub(crate) fn remember(patch: &ComponentPatch, id: DataComponent, before: &mut NbtCompound) {
+    let name = id.to_name();
+    match patch.iter().find(|(other, _)| *other == id) {
+        Some((_, Some(value))) => before.put(name, value.write_data()),
+        Some((_, None)) => before.put_compound(&format!("{REMOVED}{name}"), NbtCompound::new()),
+        None => before.put_compound(&format!("{ADDED}{name}"), NbtCompound::new()),
+    }
+}
+
+/// Puts what [`remember`] kept into the custom data. What was there before is even older.
+fn keep(before: NbtCompound, data: &mut NbtCompound) {
+    let mut before = before;
+    if let Some(earlier) = data.get_compound(CLIENT_NAMES) {
+        before.child_tags.extend(earlier.child_tags.clone());
+    }
+    data.put_compound(CLIENT_NAMES, before);
+}
+
 /// Lets components name the bases of custom items, and returns the data of those that changed.
 fn show_names(patch: &mut ComponentPatch) -> NbtCompound {
     let mut before = NbtCompound::new();
@@ -320,7 +345,11 @@ fn show_item(
     Some((stack.item.full_name(), components))
 }
 
-fn set(patch: &mut ComponentPatch, id: DataComponent, value: Option<Box<dyn DataComponentImpl>>) {
+pub(crate) fn set(
+    patch: &mut ComponentPatch,
+    id: DataComponent,
+    value: Option<Box<dyn DataComponentImpl>>,
+) {
     match patch.iter_mut().find(|(other, _)| *other == id) {
         Some((_, old)) => *old = value,
         None => patch.push((id, value)),
@@ -498,16 +527,27 @@ impl ItemStack {
     /// The stack as a client knows it, which has no custom items.
     #[must_use]
     pub fn for_client(&self) -> Cow<'_, Self> {
+        self.for_client_with(item_text::style())
+    }
+
+    fn for_client_with(&self, style: Option<&ItemTextStyle>) -> Cow<'_, Self> {
         let custom = self.item.custom;
-        if custom.is_none() && !self.patch.iter().any(|(id, _)| NAMING_ITEMS.contains(id)) {
+        let style = style.filter(|style| custom.is_some() || style.may_change(self));
+        if custom.is_none()
+            && style.is_none()
+            && !self.patch.iter().any(|(id, _)| NAMING_ITEMS.contains(id))
+        {
             return Cow::Borrowed(self);
         }
         let mut patch = custom.map_or_else(Vec::new, |custom| custom.patch.clone());
         for (id, value) in &self.patch {
             set(&mut patch, *id, value.clone());
         }
-        let named = show_names(&mut patch);
-        if custom.is_none() && named.is_empty() {
+        let mut before = show_names(&mut patch);
+        if let Some(style) = style {
+            style.apply(self, &mut patch, &mut before);
+        }
+        if custom.is_none() && before.is_empty() {
             return Cow::Borrowed(self);
         }
         let mut stack = Self {
@@ -520,8 +560,8 @@ impl ItemStack {
         if custom.is_some() {
             data.put_string(CLIENT_MARKER, self.item.registry_key.to_owned());
         }
-        if !named.is_empty() {
-            data.put_compound(CLIENT_NAMES, named);
+        if !before.is_empty() {
+            keep(before, &mut data);
         }
         set(
             &mut stack.patch,
@@ -560,10 +600,7 @@ impl ItemStack {
             return changed;
         }
         let mut data = self.custom_data_compound().cloned().unwrap_or_default();
-        if let Some(earlier) = data.get_compound(CLIENT_NAMES) {
-            before.child_tags.extend(earlier.child_tags.clone());
-        }
-        data.put_compound(CLIENT_NAMES, before);
+        keep(before, &mut data);
         self.set_data_component(CustomDataImpl::new(data));
         true
     }
@@ -606,7 +643,7 @@ impl ItemStack {
         stack
     }
 
-    /// Brings back the components that [`show_names`] and [`Self::change_shown_texts`] changed.
+    /// Brings back the components that [`remember`] and [`Self::change_shown_texts`] kept.
     fn restore_names(&mut self) {
         let Some(mut data) = self.custom_data_compound().cloned() else {
             return;
@@ -615,7 +652,12 @@ impl ItemStack {
             return;
         };
         for id in NAMING_ITEMS.into_iter().chain(TEXTS) {
-            if let Some(value) = named
+            let was = |state: char| named.get(&format!("{state}{}", id.to_name())).is_some();
+            if was(ADDED) {
+                self.patch.retain(|(other, _)| *other != id);
+            } else if was(REMOVED) {
+                set(&mut self.patch, id, None);
+            } else if let Some(value) = named
                 .get(id.to_name())
                 .and_then(|value| read_data(id, value))
             {
@@ -634,9 +676,11 @@ impl ItemStack {
 mod tests {
     use super::*;
     use crate::data_component_impl::{
-        CustomNameImpl, FoodImpl, IDSet, LockImpl, Rarity, RarityImpl, RepairableImpl,
+        CustomNameImpl, FoodImpl, IDSet, LockImpl, PotionContentsImpl, Rarity, RarityImpl,
+        RepairableImpl,
     };
     use crate::item_stack::ItemStack;
+    use puffkin_util::text::color::{Color, NamedColor};
 
     fn boxed<T: DataComponentImpl + 'static>(value: T) -> Option<Box<dyn DataComponentImpl>> {
         Some(Box::new(value))
@@ -657,6 +701,137 @@ mod tests {
             (DataComponent::Food, None),
         ];
         add(id, &Item::APPLE, patch, None).unwrap()
+    }
+
+    const CLEAN: ItemTextStyle = ItemTextStyle {
+        lore_color: Color::Named(NamedColor::Gray),
+        lore_italic: false,
+        custom_name_italic: true,
+        rarity_colors: [
+            Color::Named(NamedColor::White),
+            Color::Named(NamedColor::Yellow),
+            Color::Named(NamedColor::Aqua),
+            Color::Named(NamedColor::LightPurple),
+        ],
+    };
+
+    fn named(text: &str) -> CustomNameImpl {
+        CustomNameImpl {
+            name: TextComponent::text(text.to_owned()),
+        }
+    }
+
+    /// What a client gets for a stack. The stack has to come back from it as it is.
+    fn shown(stack: &ItemStack, style: &ItemTextStyle) -> ItemStack {
+        let shown = stack.for_client_with(Some(style)).into_owned();
+        assert!(shown.clone().from_client().are_equal(stack));
+        shown
+    }
+
+    #[test]
+    fn descriptions_get_the_style_that_they_leave_open() {
+        let gray = |text: &'static str| TextComponent::text(text).color(CLEAN.lore_color);
+        let mut upright = gray("plain");
+        upright.0.style.italic = Some(false);
+        let mut red = TextComponent::text("red").color_named(NamedColor::Red);
+        let mut leaning = TextComponent::text("leaning").italic();
+        let part = TextComponent::text("plain").add_child(red.clone());
+        let mut stack = ItemStack::new(1, &Item::STONE);
+        stack.set_data_component(LoreImpl {
+            lines: vec![
+                TextComponent::text("plain"),
+                red.clone(),
+                leaning.clone(),
+                part,
+            ],
+        });
+
+        let lines = |stack: &ItemStack| {
+            let lore = stack.get_data_component::<LoreImpl>();
+            lore.map(|lore| lore.lines.clone()).unwrap_or_default()
+        };
+        let styled_part = upright.clone().add_child(red.clone());
+        red.0.style.italic = Some(false);
+        leaning.0.style.color = Some(CLEAN.lore_color);
+        let styled = [upright, red, leaning, styled_part];
+        assert_eq!(lines(&shown(&stack, &CLEAN)), styled);
+
+        // Placeholders change it once more
+        let mut twice = stack.for_client_with(Some(&CLEAN)).into_owned();
+        assert!(twice.change_shown_texts(&mut |text| {
+            *text = TextComponent::text("filled");
+            true
+        }));
+        assert!(
+            twice
+                .for_client_with(Some(&CLEAN))
+                .into_owned()
+                .from_client()
+                .are_equal(&stack)
+        );
+
+        stack.set_data_component(LoreImpl {
+            lines: styled.to_vec(),
+        });
+        assert!(matches!(
+            stack.for_client_with(Some(&CLEAN)),
+            Cow::Borrowed(_)
+        ));
+    }
+
+    #[test]
+    fn items_without_a_description_are_sent_as_they_are() {
+        let mut sword = ItemStack::new(1, &Item::DIAMOND_SWORD);
+        sword.set_data_component(named("Dawn"));
+        sword.set_data_component(MaxDamageImpl { max_damage: 9 });
+        for stack in [ItemStack::new(64, &Item::STONE), sword] {
+            assert!(matches!(
+                stack.for_client_with(Some(&CLEAN)),
+                Cow::Borrowed(_)
+            ));
+        }
+    }
+
+    #[test]
+    fn names_get_the_color_of_their_rarity() {
+        let red = Color::Named(NamedColor::Red);
+        let mut style = CLEAN;
+        style.custom_name_italic = false;
+        style.rarity_colors[Rarity::Rare as usize] = red;
+        let color = |stack: &ItemStack| {
+            let shown = shown(stack, &style);
+            let name = shown.translated_name();
+            assert_eq!(name.clone().get_text(), stack.translated_name().get_text());
+            (name.0.style.color, name.0.style.italic)
+        };
+
+        let mut sword = ItemStack::new(1, &Item::WOODEN_SWORD);
+        assert_eq!(color(&sword), (None, None));
+        // It is rare now
+        sword.enchant(&crate::Enchantment::SHARPNESS, 1);
+        assert_eq!(color(&sword), (Some(red), None));
+        sword.set_data_component(named("Dawn"));
+        assert_eq!(color(&sword), (Some(red), Some(false)));
+        let mut apple = ItemStack::new(1, &Item::APPLE);
+        apple.set_data_component(named("Red"));
+        assert_eq!(color(&apple), (None, Some(false)));
+
+        // The client looks at the potion instead of the item name
+        style.rarity_colors[Rarity::Common as usize] = red;
+        let mut potion = ItemStack::new(1, &Item::SPLASH_POTION);
+        potion.set_data_component(PotionContentsImpl {
+            potion_id: Some(crate::potion::Potion::LONG_SWIFTNESS.id.into()),
+            custom_color: None,
+            custom_effects: Vec::new(),
+            custom_name: None,
+        });
+        let shown = shown(&potion, &style);
+        let name = &shown.get_data_component::<CustomNameImpl>().unwrap().name;
+        assert_eq!(name.clone().get_text(), "Splash Potion of Swiftness");
+        assert_eq!(
+            (name.0.style.color, name.0.style.italic),
+            (Some(red), Some(false))
+        );
     }
 
     #[test]

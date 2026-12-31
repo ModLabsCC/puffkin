@@ -4,7 +4,7 @@ mod entities;
 
 use std::{env, error::Error, fs, path::Path, sync::Arc};
 
-use puffkin_config::{AdvancedConfiguration, BasicConfiguration};
+use puffkin_config::{AdvancedConfiguration, BasicConfiguration, item_text::ItemTextLook};
 use puffkin_core::{block::entities::BlockEntity, data::VanillaData, server::Server, world::World};
 use puffkin_data::{Block, dimension::Dimension, item::Item, item_stack::ItemStack};
 use puffkin_util::{
@@ -164,6 +164,7 @@ async fn main() -> Result<()> {
     advanced.networking.bedrock.enabled = false;
     advanced.networking.management.enabled = false;
     advanced.plugins.enabled = false;
+    advanced.item_text.style = ItemTextLook::Vanilla;
     let server = Server::new(
         basic,
         advanced,

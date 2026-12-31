@@ -27,6 +27,8 @@ The numbers here use Soulshale's commit `7afe047eb17fe6fc0657e24a7785d0de122b76e
 
 These runs are from 2026-12-27. Scores and what commands say are compared since then, so 650 of Soulshale's own scenarios match in gameplay and not 672 as before. In 80 of Soulshale's scenarios the first wrong position is a player who was recorded without a client. Vanilla moves such a player by itself, and our server leaves the movement to the client on purpose. In 13 of them nothing else differs.
 
+Descriptions of items are gray and upright instead of purple and italic, also on purpose. The setting `style = "vanilla"` under `[item_text]` in `puffkin.toml` turns that off, and the replay runs with it.
+
 ## Vanilla's code by category
 
 This is the gameplay level. The report also has the strict one.
