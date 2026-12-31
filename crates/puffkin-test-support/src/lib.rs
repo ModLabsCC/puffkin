@@ -284,7 +284,7 @@ pub async fn wait_for_entities(
     world: &World,
     chunk: Vector2<i32>,
 ) -> Result<(), tokio::time::error::Elapsed> {
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(HANG_TIMEOUT, async {
         while !world.level.live_entity_chunk_positions().contains(&chunk) {
             tokio::task::yield_now().await;
         }
