@@ -1,12 +1,13 @@
 /// Containers that plugins add, such as a crucible that melts two metals into a third one.
 ///
-/// A plugin says what a kind of container is like, and puts it on blocks. The server does the
-/// rest: it saves what is in it, shows it to everybody who looks inside, lets hoppers in and works
+/// A plugin says what a kind of container is like, and puts it on blocks or entities. The server does
+/// the rest: it saves what is in it, shows it to everybody who looks inside, lets hoppers in and works
 /// off the recipes. While the plugin is missing, the items stay there, but nobody gets at them.
 @since(version = 0.2.1)
 interface containers {
     use block-entity.{sides};
     use common.{block-pos, nbt-tree};
+    use entity.{entity};
     use inventory.{inventory};
     use item-stack.{item-stack};
     use player.{player};
@@ -115,8 +116,10 @@ interface containers {
     /// A container in a world.
     resource placed-container {
         kind: func() -> string;
-        /// The block it is on.
+        /// The block it is on. None if it is on an entity.
         position: func() -> option<tuple<%world, block-pos>>;
+        /// The entity it is on. None if it is on a block.
+        get-entity: func() -> option<entity>;
         get-inventory: func() -> inventory;
         get-work: func() -> container-work;
         /// In a container without recipes, only the fuel counts down by itself, so the plugin can show
@@ -126,9 +129,9 @@ interface containers {
         get-viewers: func() -> list<player>;
         /// Shows it to a player, as if they clicked on it. False if it did not open.
         open: async func(player: borrow<player>) -> bool;
-        /// Whether it is gone, for example because somebody mined the block.
+        /// Whether it is gone, for example because somebody mined the block or killed the entity.
         is-removed: func() -> bool;
-        /// Takes it off the block, which stays. Its items fall out, or are gone. False if there was none.
+        /// Takes it off the block or entity, which stays. Its items fall out, or are gone. False if there was none.
         remove: async func(drop-items: bool) -> bool;
 
         /// Saves something with the container, for this and other plugins.
@@ -149,6 +152,17 @@ interface containers {
 
     /// The container that a plugin put on a block.
     get-container: func(world-ref: borrow<%world>, position: block-pos) -> option<placed-container>;
+
+    /// Puts a container on an entity, or returns the one that is there if it is of the same kind.
+    ///
+    /// A click on the entity opens it. A sneaking player uses the entity itself. The container goes
+    /// where the entity goes. Its items fall out when the entity dies or is removed.
+    ///
+    /// Fails for players, and for entities with a container of their own, such as a chest minecart.
+    place-container-on-entity: func(entity: borrow<entity>, kind: string) -> result<placed-container, string>;
+
+    /// The container that a plugin put on an entity.
+    get-entity-container: func(entity: borrow<entity>) -> option<placed-container>;
 
     record container-start {
         recipe: string,

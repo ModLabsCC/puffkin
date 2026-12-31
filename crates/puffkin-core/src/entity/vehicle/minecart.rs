@@ -298,7 +298,10 @@ impl AbstractMinecart {
     /// Vanilla `getRedstoneSignalFromContainer` of a container cart, `None` for other carts.
     #[must_use]
     pub fn container_signal(&self) -> Option<u8> {
-        let container = self.container()?;
+        let Some(container) = self.container() else {
+            let container = self.vehicle.entity.get_custom_container()?;
+            return Some(container.comparator_signal());
+        };
         self.unpack_container_loot(container);
         Some(u8::try_from(container.redstone_signal()).unwrap_or(u8::MAX))
     }
@@ -641,11 +644,13 @@ impl EntityBase for AbstractMinecart {
     }
 
     fn has_container_inventory(&self) -> bool {
-        self.container().is_some()
+        self.container().is_some() || self.vehicle.entity.get_custom_container().is_some()
     }
 
     fn get_container_inventory(&self) -> Option<Arc<dyn Inventory>> {
-        let container = self.container()?;
+        let Some(container) = self.container() else {
+            return Some(self.vehicle.entity.get_custom_container()?);
+        };
         self.unpack_container_loot(container);
         Some(container.clone() as Arc<dyn Inventory>)
     }

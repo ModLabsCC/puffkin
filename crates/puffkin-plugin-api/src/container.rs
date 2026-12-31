@@ -34,6 +34,13 @@
 //! registered on every start. While the plugin is missing, nobody can open its containers, and nothing
 //! goes in or out.
 //!
+//! # Entities
+//!
+//! [`place_on`] puts a container on an entity, such as a mob, an armor stand or an interaction entity in
+//! front of a display. A click opens it, and a sneaking player uses the entity itself. It goes where the
+//! entity goes and is saved with it. When the entity dies or is removed, the items fall out. Hoppers find
+//! it like a chest minecart, but comparators only read it on a minecart above a detector rail.
+//!
 //! # Screens
 //!
 //! Players only have the screens of the game, and these can be used:
@@ -63,8 +70,8 @@ pub use crate::host::containers::{
 };
 
 use crate::{
-    Event, Ingredient, ItemStack, PersistentDataHolder, Player, RecipeInput, Result, Screen, Sides,
-    TextComponent, World,
+    Entity, Event, Ingredient, ItemStack, PersistentDataHolder, Player, RecipeInput, Result,
+    Screen, Sides, TextComponent, World,
     common::{BlockPos, NbtTree},
     events,
     host::containers::{self as host, ContainerAction, ContainerEvents},
@@ -540,6 +547,23 @@ pub fn place(world: &World, position: BlockPos, kind: &str) -> Result<PlacedCont
 #[must_use]
 pub fn get(world: &World, position: BlockPos) -> Option<PlacedContainer> {
     host::get_container(world, position)
+}
+
+/// Puts a container on an entity, or returns the one that is there if it is of the same kind.
+///
+/// A click on the entity opens it. A sneaking player uses the entity itself.
+///
+/// # Errors
+/// There is no such kind, or the entity is a player, has a container of its own, such as a chest
+/// minecart, or is gone.
+pub fn place_on(entity: &Entity, kind: &str) -> Result<PlacedContainer> {
+    host::place_container_on_entity(entity, kind)
+}
+
+/// The container that a plugin put on an entity.
+#[must_use]
+pub fn get_on(entity: &Entity) -> Option<PlacedContainer> {
+    host::get_entity_container(entity)
 }
 
 impl PersistentDataHolder for PlacedContainer {

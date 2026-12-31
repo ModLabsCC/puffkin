@@ -558,11 +558,13 @@ impl EntityBase for BoatEntity {
     }
 
     fn has_container_inventory(&self) -> bool {
-        self.inventory.is_some()
+        self.inventory.is_some() || self.vehicle.entity.get_custom_container().is_some()
     }
 
     fn get_container_inventory(&self) -> Option<Arc<dyn Inventory>> {
-        let container = self.inventory.as_ref()?;
+        let Some(container) = &self.inventory else {
+            return Some(self.vehicle.entity.get_custom_container()?);
+        };
         if container.has_loot_table() {
             let world = self.vehicle.entity.world.load();
             container.unpack_loot(&crate::world::loot::LootContextParameters {

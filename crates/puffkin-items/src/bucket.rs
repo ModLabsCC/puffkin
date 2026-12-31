@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use puffkin_core::block::registry::BlockActionResult;
+use puffkin_core::custom_container::SAVED_IN_ENTITY;
 use puffkin_core::{
     block::fluid::place_source_water,
     entity::{EntityBase, player::Player, r#type::from_type},
@@ -148,6 +149,7 @@ fn fill_mob_bucket_stack(
         "FallDistance",
         "Dimension",
         "PortalCooldown",
+        SAVED_IN_ENTITY,
     ] {
         nbt.child_tags.remove(key);
     }

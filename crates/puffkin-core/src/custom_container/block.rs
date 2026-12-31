@@ -206,10 +206,7 @@ impl World {
         position: BlockPos,
         kind: &str,
     ) -> Result<Arc<CustomContainer>, String> {
-        let kind = self.container_kinds.find(kind);
-        if kind.kind().is_none() {
-            return Err(format!("there is no kind of container \"{}\"", kind.name));
-        }
+        let kind = self.container_kinds.find_running(kind)?;
         let state = self
             .get_block_state_id_if_loaded(&position)
             .ok_or_else(|| format!("the chunk at {position} is not loaded"))?;
@@ -221,14 +218,7 @@ impl World {
             return Err(format!("{} has a container of its own", block.name));
         }
         if let Some(container) = self.get_custom_container(&position) {
-            return if container.kind_name() == &*kind.name {
-                Ok(container)
-            } else {
-                Err(format!(
-                    "the block at {position} has a container already: \"{}\"",
-                    container.kind_name()
-                ))
-            };
+            return container.if_of_kind(&kind, format_args!("block at {position}"));
         }
         let container = Arc::new(CustomContainer::new(&kind));
         self.add_block_entity(Arc::new(CustomContainerBlockEntity {
@@ -284,7 +274,7 @@ impl World {
     }
 
     /// Everything that was in a container falls out of it.
-    fn drop_items(self: &Arc<Self>, position: &BlockPos, items: Vec<ItemStack>) {
+    pub(super) fn drop_items(self: &Arc<Self>, position: &BlockPos, items: Vec<ItemStack>) {
         let [x, y, z] = [position.0.x, position.0.y, position.0.z].map(f64::from);
         for stack in items {
             self.scatter_stack(x, y, z, stack);

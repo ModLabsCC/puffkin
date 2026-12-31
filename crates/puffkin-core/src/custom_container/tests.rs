@@ -1,26 +1,31 @@
 use std::sync::Arc;
 
 use puffkin_data::dimension::Dimension;
+use puffkin_data::entity::EntityType;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::screen::WindowType;
 use puffkin_data::{Block, BlockDirection};
 use puffkin_inventory::slot_rules::Faces;
 use puffkin_inventory::{Clearable, Inventory};
-use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_protocol::codec::recipe::{OwnedRecipeIngredient, StackIngredient};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::text::TextComponent;
 use puffkin_world::world::BlockFlags;
+use rustc_hash::FxHashSet;
+use uuid::Uuid;
 
 use super::kind::closed;
 use super::{
     ContainerHolder, ContainerKind, ContainerKinds, ContainerPlace, ContainerRecipe,
-    CustomContainer, RecipePart, SlotKind, SlotRole, Work, lock,
+    CustomContainer, RecipePart, SAVED_IN_ENTITY, SlotKind, SlotRole, Work, lock,
 };
+use crate::entity::EntityBase;
+use crate::entity::r#type::{change_entity_data, from_type};
+use crate::entity::vehicle::minecart::AbstractMinecart;
 use crate::server::Server;
-use crate::test_support::{server, world};
+use crate::test_support::{server, world, world_in_dimension};
 use crate::world::World;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -98,12 +103,6 @@ fn place(world: &Arc<World>) -> ContainerPlace {
         world: world.clone(),
         holder: ContainerHolder::Block(POS),
     }
-}
-
-fn saved(container: &CustomContainer) -> NbtCompound {
-    let mut nbt = NbtCompound::new();
-    container.write_nbt(&mut nbt);
-    nbt
 }
 
 #[tokio::test]
@@ -237,7 +236,7 @@ async fn containers_are_the_same_after_a_restart() -> TestResult {
         ..Work::default()
     };
     assert_eq!(container.work(), progress);
-    let before = saved(&container);
+    let before = container.to_nbt();
     server.shutdown().await;
 
     // The plugin is missing the first time.
@@ -246,7 +245,7 @@ async fn containers_are_the_same_after_a_restart() -> TestResult {
         assert_eq!(world.get_block_state_id(&POS), cauldron);
         assert!(world.get_block_entity(&POS).is_some());
         let container = world.get_custom_container(&POS).ok_or("no container")?;
-        assert_eq!(saved(&container), before);
+        assert_eq!(container.to_nbt(), before);
         assert_eq!(container.data("example", "owner"), Some(NbtTag::Int(7)));
         for _ in 0..2 {
             container.tick(&place(&world));
@@ -254,7 +253,7 @@ async fn containers_are_the_same_after_a_restart() -> TestResult {
         if has_plugin {
             assert_eq!(counts(&container), [0, 0, 0, 4]);
         } else {
-            assert_eq!(saved(&container), before);
+            assert_eq!(container.to_nbt(), before);
             let copper = ItemStack::new(1, &Item::COPPER_INGOT);
             assert!(!container.is_valid_slot_for(1, &copper));
             assert_eq!(container.slot_rule(0), Some(closed()));
@@ -266,12 +265,137 @@ async fn containers_are_the_same_after_a_restart() -> TestResult {
     let (server, world) = start(&folder, false).await?;
     world.set_block_state(&POS, Block::AIR.default_state.id, BlockFlags::NOTIFY_ALL);
     assert!(world.get_block_entity(&POS).is_none());
+    assert_eq!(dropped(&world), [(4, &Item::GOLD_INGOT)]);
+    server.shutdown().await;
+    Ok(())
+}
+
+fn spawn(world: &Arc<World>, entity_type: &'static EntityType) -> Arc<dyn EntityBase> {
+    let entity = from_type(entity_type, POS.to_centered_f64(), world, Uuid::new_v4());
+    world.add_entity_silent(entity.clone());
+    entity
+}
+
+fn container_of(
+    world: &World,
+    entity: &Arc<dyn EntityBase>,
+) -> Result<Arc<CustomContainer>, &'static str> {
+    let entity = world.get_entity_by_uuid(entity.get_entity().entity_uuid);
+    let entity = entity.ok_or("the entity is gone")?;
+    let container = entity.get_entity().get_custom_container();
+    container.ok_or("it has no container")
+}
+
+fn dropped(world: &World) -> Vec<(u8, &'static Item)> {
     let entities = world.entities.load();
     let dropped = entities.iter().filter_map(|entity| {
         let stack = lock(entity.get_item_entity()?.get_item_stack()).clone();
         Some((stack.item_count, stack.item))
     });
-    assert_eq!(dropped.collect::<Vec<_>>(), [(4, &Item::GOLD_INGOT)]);
-    server.shutdown().await;
+    dropped.collect()
+}
+
+#[tokio::test]
+async fn a_container_goes_where_its_entity_goes() -> TestResult {
+    let folders = [tempfile::tempdir()?, tempfile::tempdir()?];
+    let world = world(&folders[0]);
+    let nether = world_in_dimension(&folders[1], Dimension::THE_NETHER);
+    for world in [&world, &nether] {
+        let kinds = &world.container_kinds;
+        kinds.register("example", kind(vec![bronze()])?)?;
+    }
+    let chunk = POS.chunk_position();
+    world.level.mark_chunks_as_newly_watched(&[chunk]);
+    let entities = world.level.get_entity_chunk(chunk).await;
+    world.activate_entity_chunk(&entities);
+    let active = std::iter::once(chunk).collect();
+
+    let cart = spawn(&world, &EntityType::MINECART);
+    let container = world.place_container_on(cart.as_ref(), NAME)?;
+    let again = world.place_container_on(cart.as_ref(), NAME)?;
+    assert!(Arc::ptr_eq(&container, &again));
+    container.set_stack(0, ItemStack::new(7, &Item::COPPER_INGOT));
+    container.set_stack(1, ItemStack::new(1, &Item::IRON_INGOT));
+    for _ in 0..3 {
+        world.tick_containers_on_entities(&active);
+    }
+    assert_eq!(container.work().spent, 3);
+    world.tick_containers_on_entities(&FxHashSet::default());
+    assert_eq!(container.work().spent, 3);
+    let before = container.to_nbt();
+
+    // Its chunk unloads and loads again.
+    let unwatched = world.level.mark_chunks_as_not_watched([chunk]);
+    world.remove_entities_in_chunks(&unwatched).await;
+    assert!(world.entities.load().is_empty());
+    assert!(container.remove_stack(0).is_empty());
+    let entities = world.level.get_entity_chunk(chunk).await;
+    world.activate_entity_chunk(&entities);
+    let loaded = container_of(&world, &cart)?;
+    assert_eq!(loaded.to_nbt(), before);
+
+    // It goes through a portal.
+    let cart = world.get_entity_by_uuid(cart.get_entity().entity_uuid);
+    let cart = cart.ok_or("the minecart is gone")?;
+    cart.teleport(POS.to_centered_f64(), None, None, nether.clone());
+    assert!(world.entities.load().is_empty());
+    assert!(loaded.remove_stack(0).is_empty());
+    let moved = container_of(&nether, &cart)?;
+    assert_eq!(moved.to_nbt(), before);
+    for _ in 0..2 {
+        nether.tick_containers_on_entities(&active);
+    }
+    assert_eq!(counts(&moved), [4, 0, 0, 4]);
+
+    let cart = nether.get_entity_by_uuid(cart.get_entity().entity_uuid);
+    nether.discard_entity(cart.ok_or("the minecart is gone")?.as_ref());
+    let items = [(4, &Item::COPPER_INGOT), (4, &Item::GOLD_INGOT)];
+    assert_eq!(dropped(&nether), items);
+    assert!(dropped(&world).is_empty());
+
+    world.level.shutdown().await;
+    nether.level.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn commands_change_the_container_of_an_entity() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let world = world(&folder);
+    world
+        .container_kinds
+        .register("example", kind(vec![bronze()])?)?;
+    let chest = spawn(&world, &EntityType::CHEST_MINECART);
+    assert!(world.place_container_on(chest.as_ref(), NAME).is_err());
+
+    let cart = spawn(&world, &EntityType::MINECART);
+    let container = world.place_container_on(cart.as_ref(), NAME)?;
+    container.set_stack(0, ItemStack::new(64, &Item::COPPER_INGOT));
+    // Somebody can look into it, so it only becomes another one if something is different.
+    change_entity_data(cart.as_ref(), |data| data.put_bool("Silent", true));
+    assert!(Arc::ptr_eq(&container, &container_of(&world, &cart)?));
+    // 14 * 1/4 + 1, for one of the four slots.
+    let cart_as_seen = cart.cast_any().downcast_ref::<AbstractMinecart>();
+    let signal = cart_as_seen.and_then(AbstractMinecart::container_signal);
+    assert_eq!(signal, Some(4));
+
+    change_entity_data(cart.as_ref(), |data| {
+        let Some(NbtTag::Compound(saved)) = data.child_tags.get_mut(SAVED_IN_ENTITY) else {
+            return;
+        };
+        saved.child_tags.remove("Items");
+    });
+    let emptied = container_of(&world, &cart)?;
+    assert!(container.is_removed());
+    assert!(emptied.is_empty());
+    emptied.set_stack(0, ItemStack::new(1, &Item::COPPER_INGOT));
+    change_entity_data(cart.as_ref(), |data| {
+        data.child_tags.remove(SAVED_IN_ENTITY);
+    });
+    assert!(emptied.is_removed());
+    assert!(container_of(&world, &cart).is_err());
+    assert!(dropped(&world).is_empty());
+
+    world.level.shutdown().await;
     Ok(())
 }

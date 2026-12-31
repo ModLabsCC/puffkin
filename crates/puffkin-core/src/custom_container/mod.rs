@@ -4,6 +4,7 @@
 //! shows them to everybody who looks inside, lets hoppers in and works off the recipes.
 
 mod block;
+mod entity;
 mod event;
 mod kind;
 mod recipe;
@@ -13,6 +14,7 @@ mod tests;
 mod work;
 
 use std::any::Any;
+use std::fmt::Display;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{
     Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard,
@@ -26,6 +28,8 @@ use puffkin_nbt::tag::NbtTag;
 
 pub use block::CustomContainerBlockEntity;
 pub(crate) use block::stays_on;
+pub(crate) use entity::ContainerCarriers;
+pub use entity::SAVED_IN_ENTITY;
 pub use event::{
     ContainerAction, ContainerEvent, ContainerEvents, ContainerHolder, ContainerListener,
     ContainerPlace, SlotChange,
@@ -63,6 +67,7 @@ pub struct CustomContainer {
     metadata: ContainerMetadata,
     changes: BlockEntityChanges,
     is_removed: AtomicBool,
+    is_on_entity: bool,
 }
 
 struct Known {
@@ -91,6 +96,7 @@ impl CustomContainer {
             metadata,
             changes: BlockEntityChanges::new(),
             is_removed: AtomicBool::new(false),
+            is_on_entity: false,
         }
     }
 
@@ -111,6 +117,13 @@ impl CustomContainer {
             lock(&container.data).clone_from(data);
         }
         container
+    }
+
+    #[must_use]
+    pub fn to_nbt(&self) -> NbtCompound {
+        let mut nbt = NbtCompound::new();
+        self.write_nbt(&mut nbt);
+        nbt
     }
 
     pub fn write_nbt(&self, nbt: &mut NbtCompound) {
@@ -192,6 +205,19 @@ impl CustomContainer {
     #[must_use]
     pub const fn metadata(&self) -> &ContainerMetadata {
         &self.metadata
+    }
+
+    /// Itself, if it is of this kind. `holder` is what it is on.
+    fn if_of_kind(
+        self: Arc<Self>,
+        kind: &KindName,
+        holder: impl Display,
+    ) -> Result<Arc<Self>, String> {
+        if self.kind_name == kind.name {
+            return Ok(self);
+        }
+        let there = &self.kind_name;
+        Err(format!("the {holder} has a container already: \"{there}\""))
     }
 
     /// Everybody who looks into it.
@@ -448,7 +474,8 @@ impl Inventory for CustomContainer {
     }
 
     fn change_count(&self) -> Option<u32> {
-        Some(self.count())
+        // A hopper that waits for the next change would not see that the entity is gone.
+        (!self.is_on_entity).then(|| self.count())
     }
 
     fn is_valid_slot_for(&self, slot: usize, stack: &ItemStack) -> bool {

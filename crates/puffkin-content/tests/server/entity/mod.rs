@@ -1,6 +1,7 @@
 mod ai;
 mod bucketable;
 mod cross_dimension_teleport_tests;
+mod custom_container;
 mod dimension_tests;
 mod living;
 mod mob;

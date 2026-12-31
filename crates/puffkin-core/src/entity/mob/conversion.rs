@@ -48,7 +48,9 @@ pub fn convert_to(
     convert_single(from, to, params);
     after_conversion(to);
     let leash_holder = from_entity.get_leash_holder();
-    world.spawn_entity(converted.clone());
+    if world.spawn_entity(converted.clone()) {
+        from_entity.hand_over_custom_container(converted.get_entity());
+    }
     if let Some(holder) = leash_holder {
         converted.get_entity().attach_leash(&holder);
     }

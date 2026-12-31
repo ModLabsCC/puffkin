@@ -305,6 +305,18 @@ impl ContainerKinds {
         is_any
     }
 
+    /// The kind of this name.
+    ///
+    /// # Errors
+    /// Its plugin doesn't run.
+    pub(super) fn find_running(&self, name: &str) -> Result<Arc<KindName>, String> {
+        let kind = self.find(name);
+        if kind.kind().is_none() {
+            return Err(format!("there is no kind of container \"{name}\""));
+        }
+        Ok(kind)
+    }
+
     /// The kind of this name, whether or not its plugin runs.
     #[must_use]
     pub fn find(&self, name: &str) -> Arc<KindName> {

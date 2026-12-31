@@ -199,7 +199,9 @@ impl SimulatedPlayer {
             .ok_or_else(|| "Server stopped".to_string())?;
         let inventory = self.player.inventory();
         let mut stack = inventory.get_stack_in_hand(hand);
-        let handled = target.interact_with_hand(&self.player, &mut stack, hand);
+        let handled = (self.player)
+            .use_container_on(&target)
+            .or_else(|| target.interact_with_hand(&self.player, &mut stack, hand));
         let interacted = handled.unwrap_or_else(|| target.interact(&self.player, &mut stack));
         if !interacted {
             server

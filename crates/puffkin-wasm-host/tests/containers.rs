@@ -614,6 +614,10 @@ async fn plugins_add_containers_of_their_own() -> Result<(), Box<dyn Error>> {
     assert_eq!(tell("open").await?, "false");
     assert_eq!(run(1), [2, 1, 5]);
     tell("register").await?;
+    assert_eq!(
+        tell("entity").await?,
+        "true false true, nothing, 2 iron_ingot, nothing\na player can't have a container"
+    );
     assert_eq!(tell("remove").await?, "[true, false] true");
     assert!(world.get_custom_container(&POS).is_none());
     assert_eq!(world.get_block(&POS), &Block::CAULDRON);
