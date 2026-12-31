@@ -494,6 +494,13 @@ macro_rules! impl_inventory_for_cooking {
                 self.changes.mark_changed();
             }
 
+            fn slot_rules(
+                &self,
+                slot: usize,
+            ) -> Option<(&puffkin_inventory::slot_rules::SlotRules, usize)> {
+                Some((&self.metadata.slot_rules, slot))
+            }
+
             fn change_count(&self) -> Option<u32> {
                 Some(self.changes.count())
             }

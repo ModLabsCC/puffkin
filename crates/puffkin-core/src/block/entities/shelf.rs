@@ -3,6 +3,7 @@ use crate::block::entities::BlockEntityChanges;
 use crate::world::{World, game_event::GameEventContext};
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::item_stack::ItemStack;
+use puffkin_inventory::slot_rules::SlotRules;
 use puffkin_inventory::{Clearable, Inventory};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
@@ -16,6 +17,7 @@ pub struct ShelfBlockEntity {
     pub items: RwLock<[ItemStack; Self::INVENTORY_SIZE]>,
     pub align_items_to_bottom: AtomicBool,
     pub changes: BlockEntityChanges,
+    slot_rules: SlotRules,
     world: OnceLock<Weak<World>>,
 }
 
@@ -30,6 +32,7 @@ impl BlockEntity for ShelfBlockEntity {
             "align_items_to_bottom",
             self.align_items_to_bottom.load(Ordering::Relaxed),
         );
+        self.slot_rules.write_nbt(nbt);
     }
 
     fn from_nbt(nbt: &puffkin_nbt::compound::NbtCompound, position: BlockPos) -> Self
@@ -40,6 +43,7 @@ impl BlockEntity for ShelfBlockEntity {
         *shelf.align_items_to_bottom.get_mut() = nbt
             .get_numeric_byte("align_items_to_bottom")
             .is_some_and(|value| value != 0);
+        shelf.slot_rules = SlotRules::from_nbt(nbt);
         puffkin_inventory::sync_read_items_from_nbt(
             nbt,
             shelf
@@ -133,6 +137,7 @@ impl ShelfBlockEntity {
             items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
             align_items_to_bottom: AtomicBool::new(false),
             changes: BlockEntityChanges::new(),
+            slot_rules: SlotRules::new(),
             world: OnceLock::new(),
         }
     }
@@ -249,6 +254,10 @@ impl Inventory for ShelfBlockEntity {
 
     fn mark_dirty(&self) {
         self.mark_dirty_with_event(Some(GameEvent::BlockActivate));
+    }
+
+    fn slot_rules(&self, slot: usize) -> Option<(&SlotRules, usize)> {
+        Some((&self.slot_rules, slot))
     }
 
     fn as_any(&self) -> &dyn Any {

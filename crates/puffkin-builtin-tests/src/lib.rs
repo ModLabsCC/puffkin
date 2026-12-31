@@ -438,6 +438,10 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:hopper_locked_by_redstone_stops_transfer", containers_and_hoppers_extended::test_hopper_locked_by_redstone_stops_transfer);
         register_test_function("puffkin:hopper_unlocks_when_redstone_removed", containers_and_hoppers_extended::test_hopper_unlocked_resumes_transfer);
         register_test_function("puffkin:hopper_feeds_furnace_top_and_side", containers_and_hoppers_extended::test_hopper_feeds_furnace_top_and_side);
+        register_test_function("puffkin:hoppers_follow_the_rules_of_a_furnace", containers_and_hoppers_extended::test_hoppers_follow_the_rules_of_a_furnace);
+        register_test_function("puffkin:droppers_keep_what_their_rules_hold", containers_and_hoppers_extended::test_droppers_keep_what_their_rules_hold);
+        register_test_function("puffkin:hopper_with_rules_filters_items", containers_and_hoppers_extended::test_hopper_with_rules_filters_items);
+        register_test_function("puffkin:hopper_follows_the_rules_of_a_double_chest", containers_and_hoppers_extended::test_hopper_follows_the_rules_of_a_double_chest);
         register_test_function("puffkin:blast_furnace_smelts_raw_iron", containers_and_hoppers_extended::test_blast_furnace_smelts_raw_iron);
         register_test_function("puffkin:smoker_cooks_raw_beef", containers_and_hoppers_extended::test_smoker_cooks_raw_beef);
         register_test_function("puffkin:crafter_crafts_iron_ingot_from_nuggets", containers_and_hoppers_extended::test_crafter_crafts_iron_ingot_from_nuggets);

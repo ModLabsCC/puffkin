@@ -13,6 +13,7 @@ use crate::block::common::chests::unpack_loot_table;
 use crate::block::viewer::{ViewerCountListener, ViewerCountTracker, ViewerCountTrackerExt};
 use crate::world::loot::ContainerLoot;
 use crate::world::{BlockFlags, World};
+use puffkin_inventory::slot_rules::SlotRules;
 use puffkin_inventory::{Clearable, Inventory, sync_write_items_to_nbt};
 
 use super::BlockEntity;
@@ -335,6 +336,10 @@ impl Inventory for BarrelBlockEntity {
 
     fn mark_dirty(&self) {
         self.changes.mark_changed();
+    }
+
+    fn slot_rules(&self, slot: usize) -> Option<(&SlotRules, usize)> {
+        Some((&self.metadata.slot_rules, slot))
     }
 
     fn change_count(&self) -> Option<u32> {

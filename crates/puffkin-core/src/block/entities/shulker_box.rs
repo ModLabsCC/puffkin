@@ -16,6 +16,7 @@ use crate::world::loot::ContainerLoot;
 use crate::world::{BlockFlags, World};
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::{FacingExt, block_properties::ShulkerBoxProperties};
+use puffkin_inventory::slot_rules::SlotRules;
 use puffkin_inventory::{Clearable, Inventory, sync_write_items_to_nbt};
 
 use super::pending_loot::PendingLoot;
@@ -460,6 +461,10 @@ impl Inventory for ShulkerBoxBlockEntity {
 
     fn mark_dirty(&self) {
         self.changes.mark_changed();
+    }
+
+    fn slot_rules(&self, slot: usize) -> Option<(&SlotRules, usize)> {
+        Some((&self.metadata.slot_rules, slot))
     }
 
     fn change_count(&self) -> Option<u32> {

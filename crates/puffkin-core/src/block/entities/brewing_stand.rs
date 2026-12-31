@@ -18,6 +18,7 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::potion_brewing::BREWING_RECIPES;
 use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
+use puffkin_inventory::slot_rules::SlotRules;
 use puffkin_inventory::{Inventory, sync_read_items_from_nbt, sync_write_items_to_nbt};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::recipe::{DynamicRecipe, OwnedBrewingRecipe, OwnedRecipeIngredient};
@@ -421,6 +422,10 @@ impl puffkin_inventory::Inventory for BrewingStandBlockEntity {
 
     fn mark_dirty(&self) {
         self.changes.mark_changed();
+    }
+
+    fn slot_rules(&self, slot: usize) -> Option<(&SlotRules, usize)> {
+        Some((&self.metadata.slot_rules, slot))
     }
 
     fn as_any(&self) -> &dyn Any {

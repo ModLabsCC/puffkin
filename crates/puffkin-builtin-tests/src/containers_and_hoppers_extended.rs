@@ -1,11 +1,13 @@
 use puffkin_data::{
-    Block, BlockStateId,
+    Block, BlockDirection, BlockStateId,
     block_properties::{
-        ChestLikeProperties, ChestType, CrafterLikeProperties, FacingHopper, FurnaceLikeProperties,
-        HopperLikeProperties, HorizontalFacing, Orientation, RedstoneWireLikeProperties,
+        ChestLikeProperties, ChestType, CrafterLikeProperties, DispenserLikeProperties, Facing,
+        FacingHopper, FurnaceLikeProperties, HopperLikeProperties, HorizontalFacing, Orientation,
+        RedstoneWireLikeProperties,
     },
 };
 use puffkin_gametest::{GameTestContext, GameTestError, GameTestResult};
+use puffkin_inventory::slot_rules::{Faces, SlotAccess, SlotRule};
 use puffkin_nbt::NbtCompound;
 use puffkin_util::{
     GameMode, Hand,
@@ -216,6 +218,237 @@ pub async fn test_hopper_feeds_furnace_top_and_side(test: GameTestContext) -> Ga
                 lit,
                 "Expected furnace fed by top (input) and side (fuel) hoppers to ignite",
             )
+        })
+        .then_succeed();
+    Ok(())
+}
+
+/// What `set-slot-rule` of the plugin interface does.
+fn set_slot_rule(
+    test: &GameTestContext,
+    container: &BlockPos,
+    slot: usize,
+    insert: SlotAccess,
+    extract: SlotAccess,
+) -> GameTestResult<()> {
+    let missing = || GameTestError::World("The container has no place for rules".to_string());
+    let entity = server_world(test)?
+        .get_block_entity(&test.absolute_pos(container))
+        .ok_or_else(missing)?;
+    let inventory = entity.clone().get_inventory().ok_or_else(missing)?;
+    let (rules, slot) = inventory.slot_rules(slot).ok_or_else(missing)?;
+    rules.set(slot, Some(SlotRule { insert, extract }));
+    entity.changes().ok_or_else(missing)?.mark_unsaved();
+    Ok(())
+}
+
+fn only(faces: Faces, item: &str) -> SlotAccess {
+    SlotAccess {
+        faces,
+        items: Some([item.to_string()].into()),
+    }
+}
+
+const TOP: Faces = Faces::NONE.with(BlockDirection::Up);
+const BOTTOM: Faces = Faces::NONE.with(BlockDirection::Down);
+const CLOSED: SlotAccess = SlotAccess {
+    faces: Faces::NONE,
+    items: None,
+};
+
+/// The other way round than usual: ore and fuel come from above, and nothing from the side. Only
+/// gold goes out at the bottom.
+pub async fn test_hoppers_follow_the_rules_of_a_furnace(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(5, 5, 5).await?;
+    test.build_floor(5, 4, &Block::STONE).await?;
+    let furnace = BlockPos::new(2, 2, 1);
+    let (above, beside, below) = (
+        BlockPos::new(2, 3, 1),
+        BlockPos::new(1, 2, 1),
+        BlockPos::new(2, 1, 1),
+    );
+    test.set_block_default(&furnace, &Block::FURNACE).await?;
+    set_slot_rule(&test, &furnace, 0, only(TOP, "minecraft:raw_iron"), CLOSED)?;
+    set_slot_rule(&test, &furnace, 1, only(TOP, "#minecraft:coals"), CLOSED)?;
+    set_slot_rule(
+        &test,
+        &furnace,
+        2,
+        CLOSED,
+        only(BOTTOM, "minecraft:gold_ingot"),
+    )?;
+    test.set_container_item(&furnace, 2, "minecraft:iron_ingot", 1)
+        .await?;
+    for (hopper, facing) in [
+        (above, FacingHopper::Down),
+        (beside, FacingHopper::East),
+        (below, FacingHopper::Down),
+    ] {
+        test.set_block(&hopper, hopper_state(facing, true)).await?;
+    }
+    test.set_container_item(&beside, 0, "minecraft:coal", 1)
+        .await?;
+    for (slot, item) in ["minecraft:dirt", "minecraft:charcoal", "minecraft:raw_iron"]
+        .into_iter()
+        .enumerate()
+    {
+        test.set_container_item(&above, slot, item, 1).await?;
+    }
+
+    test.start_sequence()
+        .then_idle(30)
+        .then_execute(move |test| async move {
+            let lit = FurnaceLikeProperties::from_state_id(test.block_state_id(&furnace).await).lit;
+            test.assert_true(lit, "Expected both ore and fuel to come from above")?;
+            test.assert_container_contains_count(&above, "minecraft:dirt", 1)
+                .await?;
+            test.assert_container_contains_count(&beside, "minecraft:coal", 1)
+                .await?;
+            test.assert_container_empty(&below).await?;
+            // The hopper waits by now and has to notice that something else is there.
+            test.set_container_item(&furnace, 2, "minecraft:gold_ingot", 1)
+                .await
+        })
+        .then_idle(10)
+        .then_execute(move |test| async move {
+            test.assert_container_contains_count(&below, "minecraft:gold_ingot", 1)
+                .await
+        })
+        .then_succeed();
+    Ok(())
+}
+
+/// A hopper with rules of its own is a filter, both for a chest above it and for items on it.
+pub async fn test_hopper_with_rules_filters_items(test: GameTestContext) -> GameTestResult<()> {
+    test.set_dimensions(4, 5, 4).await?;
+    test.build_floor(4, 4, &Block::STONE).await?;
+    let (barrel, hopper, chest) = (
+        BlockPos::new(1, 1, 1),
+        BlockPos::new(1, 2, 1),
+        BlockPos::new(1, 3, 1),
+    );
+    test.set_block_default(&barrel, &Block::BARREL).await?;
+    test.set_block(&hopper, hopper_state(FacingHopper::Down, true))
+        .await?;
+    let coal = || only(TOP, "minecraft:coal");
+    // The first slot keeps what it has.
+    set_slot_rule(&test, &hopper, 0, coal(), CLOSED)?;
+    for slot in 1..5 {
+        set_slot_rule(&test, &hopper, slot, coal(), only(BOTTOM, "minecraft:coal"))?;
+    }
+    test.set_container_item(&hopper, 0, "minecraft:stick", 1)
+        .await?;
+    test.set_block_default(&chest, &Block::CHEST).await?;
+    test.set_container_item(&chest, 0, "minecraft:dirt", 2)
+        .await?;
+    test.set_container_item(&chest, 1, "minecraft:coal", 2)
+        .await?;
+
+    test.start_sequence()
+        .then_idle(30)
+        .then_execute(move |test| async move {
+            test.assert_container_contains_count(&barrel, "minecraft:coal", 2)
+                .await?;
+            test.assert_container_contains_count(&hopper, "minecraft:stick", 1)
+                .await?;
+            test.assert_container_contains_count(&chest, "minecraft:dirt", 2)
+                .await?;
+            test.set_block_default(&chest, &Block::AIR).await?;
+            for item in ["minecraft:coal", "minecraft:emerald"] {
+                test.spawn_item_at(item, 1, Vector3::new(1.5, 3.2, 1.5))
+                    .await?;
+            }
+            Ok(())
+        })
+        .then_idle(30)
+        .then_execute(move |test| async move {
+            test.assert_container_contains_count(&barrel, "minecraft:coal", 3)
+                .await?;
+            test.assert_container_contains_count(&barrel, "minecraft:emerald", 0)
+                .await
+        })
+        .then_succeed();
+    Ok(())
+}
+
+/// Droppers and dispensers only let go of what the rules of their own slots allow.
+pub async fn test_droppers_keep_what_their_rules_hold(test: GameTestContext) -> GameTestResult<()> {
+    const SLOTS: usize = 9;
+    test.set_dimensions(5, 4, 5).await?;
+    test.build_floor(5, 5, &Block::STONE).await?;
+    let (dropper, barrel) = (BlockPos::new(1, 1, 1), BlockPos::new(1, 2, 1));
+    let dispenser = BlockPos::new(1, 1, 3);
+    for (pos, block) in [(dropper, &Block::DROPPER), (dispenser, &Block::DISPENSER)] {
+        let mut props = DispenserLikeProperties::default(block);
+        props.facing = Facing::Up;
+        test.set_block(&pos, props.to_state_id(block)).await?;
+        for slot in 0..SLOTS {
+            set_slot_rule(&test, &pos, slot, CLOSED, CLOSED)?;
+            test.set_container_item(&pos, slot, "minecraft:diamond", 1)
+                .await?;
+        }
+    }
+    test.set_block_default(&barrel, &Block::BARREL).await?;
+    let up = SlotAccess {
+        faces: TOP,
+        items: None,
+    };
+    set_slot_rule(&test, &dropper, SLOTS - 1, CLOSED, up)?;
+    test.set_container_item(&dropper, SLOTS - 1, "minecraft:coal", 1)
+        .await?;
+    for pos in [dropper, dispenser] {
+        test.set_block_default(&pos.offset(Vector3::new(1, 0, 0)), &Block::REDSTONE_BLOCK)
+            .await?;
+    }
+
+    test.start_sequence()
+        .then_idle(10)
+        .then_execute(move |test| async move {
+            test.assert_container_contains_count(&barrel, "minecraft:coal", 1)
+                .await?;
+            for (pos, diamonds) in [(barrel, 0), (dropper, 8), (dispenser, 9)] {
+                test.assert_container_contains_count(&pos, "minecraft:diamond", diamonds)
+                    .await?;
+            }
+            Ok(())
+        })
+        .then_succeed();
+    Ok(())
+}
+
+/// Each half of a double chest has its own rules.
+pub async fn test_hopper_follows_the_rules_of_a_double_chest(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(6, 5, 5).await?;
+    test.build_floor(6, 5, &Block::STONE).await?;
+    let halves = [
+        (BlockPos::new(2, 1, 3), ChestType::Left),
+        (BlockPos::new(3, 1, 3), ChestType::Right),
+    ];
+    for (pos, r#type) in halves {
+        let half = chest_half(&test, &Block::CHEST, r#type).await?;
+        test.set_block(&pos, half).await?;
+    }
+    let [(left, _), (right, _)] = halves;
+    // Hoppers fill the right half first.
+    for slot in 0..27 {
+        set_slot_rule(&test, &right, slot, CLOSED, CLOSED)?;
+    }
+    let hopper = BlockPos::new(3, 2, 3);
+    test.set_block(&hopper, hopper_state(FacingHopper::Down, true))
+        .await?;
+    test.set_container_item(&hopper, 0, "minecraft:coal", 1)
+        .await?;
+
+    test.start_sequence()
+        .then_idle(10)
+        .then_execute(move |test| async move {
+            test.assert_container_empty(&hopper).await?;
+            test.assert_container_contains_count(&left, "minecraft:coal", 1)
+                .await
         })
         .then_succeed();
     Ok(())

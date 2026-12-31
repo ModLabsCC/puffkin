@@ -6,6 +6,7 @@ use puffkin_data::data_component_impl::{
     ContainerImpl, ContainerLootImpl, DataComponentImpl, PotDecorationsImpl,
 };
 use puffkin_data::item_stack::ItemStack;
+use puffkin_inventory::slot_rules::SlotRules;
 use puffkin_inventory::{Clearable, Inventory};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
@@ -21,6 +22,7 @@ pub struct DecoratedPotBlockEntity {
     pub loot_table: Mutex<Option<String>>,
     pub loot_table_seed: AtomicI64,
     pub changes: BlockEntityChanges,
+    slot_rules: SlotRules,
 }
 
 // TODO vanilla `getTheItem`/`setTheItem`/`splitTheItem` unpack the loot table on every slot access.
@@ -58,6 +60,7 @@ impl BlockEntity for DecoratedPotBlockEntity {
             loot_table: Mutex::new(loot_table),
             loot_table_seed: AtomicI64::new(loot_table_seed),
             changes: BlockEntityChanges::new(),
+            slot_rules: SlotRules::from_nbt(nbt),
         }
     }
 
@@ -84,6 +87,7 @@ impl BlockEntity for DecoratedPotBlockEntity {
         {
             nbt.put_compound("item", it_nbt);
         }
+        self.slot_rules.write_nbt(nbt);
     }
 
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
@@ -208,6 +212,7 @@ impl DecoratedPotBlockEntity {
             loot_table: Mutex::new(None),
             loot_table_seed: AtomicI64::new(0),
             changes: BlockEntityChanges::new(),
+            slot_rules: SlotRules::new(),
         }
     }
 
@@ -432,6 +437,10 @@ impl Inventory for DecoratedPotBlockEntity {
 
     fn mark_dirty(&self) {
         self.changes.mark_changed();
+    }
+
+    fn slot_rules(&self, slot: usize) -> Option<(&SlotRules, usize)> {
+        Some((&self.slot_rules, slot))
     }
 
     fn as_any(&self) -> &dyn Any {

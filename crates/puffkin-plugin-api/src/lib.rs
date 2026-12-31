@@ -153,7 +153,7 @@ pub use game_events_wit::GameEvent;
 pub use hologram::{Hologram, HologramLine, SpawnedHologram};
 pub use host::game_rules::{GameRule, GameRuleValue};
 pub use host::world::{ChunkBuffer, GenerationPhase};
-pub use inventory::{Inventory, PlayerInventory};
+pub use inventory::{Inventory, PlayerInventory, Sides, SlotAccess, SlotRule};
 pub use item::{IntoItemKey, Item, ItemClick, ItemStackExt, ItemUse};
 pub use melody::{Melody, PlayingMelody};
 pub use menu::{Menu, MenuClick, MenuItem, MenuView};

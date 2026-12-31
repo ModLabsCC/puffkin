@@ -276,8 +276,10 @@ impl BlockBehaviour for DispenserBlock {
                 return;
             };
 
-            if let Some((slot_index, mut item)) = dispenser.get_random_slot(args.world.random()) {
-                let props = DispenserLikeProperties::from_state_id(state.id);
+            let props = DispenserLikeProperties::from_state_id(state.id);
+            if let Some((slot_index, mut item)) =
+                dispenser.get_random_slot(args.world.random(), props.facing.to_block_direction())
+            {
                 let ctx = DispenseContext {
                     world: args.world,
                     position: args.position,

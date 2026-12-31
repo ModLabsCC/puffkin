@@ -6,6 +6,7 @@ use puffkin_data::Block;
 use puffkin_data::block_properties::CrafterLikeProperties;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_inventory::crafting::recipes::RecipeInputInventory;
+use puffkin_inventory::slot_rules::SlotRules;
 use puffkin_inventory::{
     Clearable, Inventory, PropertyDelegate, sync_read_items_from_nbt, sync_write_items_to_nbt,
 };
@@ -494,6 +495,10 @@ impl Inventory for CrafterBlockEntity {
 
     fn mark_dirty(&self) {
         self.changes.mark_changed();
+    }
+
+    fn slot_rules(&self, slot: usize) -> Option<(&SlotRules, usize)> {
+        Some((&self.metadata.slot_rules, slot))
     }
 
     fn change_count(&self) -> Option<u32> {

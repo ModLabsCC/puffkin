@@ -21,6 +21,30 @@ interface block-entity {
         has-custom-data: func(namespace: string, key: string) -> bool;
     }
 
+    /// The sides of a block.
+    flags sides {
+        bottom,
+        top,
+        north,
+        south,
+        west,
+        east,
+    }
+
+    /// Through which sides something moves, and what.
+    record slot-access {
+        sides: sides,
+        /// Names of items such as `minecraft:coal`, and of tags such as `#minecraft:coals`. Every item if none.
+        items: option<list<string>>,
+    }
+
+    /// What hoppers, droppers, crafters and the like may do with a slot. A hopper above a container
+    /// puts items in through the top, and one below takes them out through the bottom.
+    record slot-rule {
+        insert: slot-access,
+        extract: slot-access,
+    }
+
     resource container-block-entity {
         get-block-entity: func() -> block-entity;
         /// Returns the generic inventory handle for this container.
@@ -31,6 +55,17 @@ interface block-entity {
         set-stack: async func(slot: u32, stack: option<item-stack>);
         remove-stack: func(slot: u32) -> option<item-stack>;
         clear: func();
+        /// The rule that a plugin made for this slot. Without one, the block decides.
+        get-slot-rule: func(slot: u32) -> option<slot-rule>;
+        /// Decides instead of the block, or lets the block decide again. The rule is saved with the
+        /// block, also when the plugin is gone, and does not apply to players.
+        ///
+        /// Only what fits a slot gets in, such as fuel in a furnace. The rules of hoppers, droppers and
+        /// dispensers also apply to what they move themselves: items leave through the side that the
+        /// block points to, and a hopper takes them in through the top.
+        ///
+        /// Fails if there is no such slot, item or tag, and for containers that hoppers cannot use.
+        set-slot-rule: func(slot: u32, rule: option<slot-rule>) -> result<_, string>;
     }
 
     resource command-block-entity {

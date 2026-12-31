@@ -23,6 +23,7 @@ use crate::block::entities::BlockEntity;
 use crate::entity::Entity;
 use crate::entity::item::ItemEntity;
 use crate::world::World;
+use puffkin_inventory::slot_rules::SlotRules;
 use puffkin_inventory::{Clearable, Inventory};
 
 const RECORD_ITEM_NBT_KEY: &str = "RecordItem";
@@ -61,6 +62,7 @@ pub struct JukeboxBlockEntity {
     song_player: Mutex<SongPlayer>,
     playlist_position: AtomicCell<Option<i32>>,
     changes: BlockEntityChanges,
+    slot_rules: SlotRules,
 }
 
 impl BlockEntity for JukeboxBlockEntity {
@@ -100,6 +102,7 @@ impl BlockEntity for JukeboxBlockEntity {
             song_player: Mutex::new(song_player),
             playlist_position: AtomicCell::new(nbt.get_int(PLAYLIST_POSITION_NBT_KEY)),
             changes: BlockEntityChanges::new(),
+            slot_rules: SlotRules::from_nbt(nbt),
         }
     }
 
@@ -115,6 +118,7 @@ impl BlockEntity for JukeboxBlockEntity {
         if let Some(position) = self.playlist_position.load() {
             nbt.put_int(PLAYLIST_POSITION_NBT_KEY, position);
         }
+        self.slot_rules.write_nbt(nbt);
     }
 
     fn is_ticking(&self) -> bool {
@@ -208,6 +212,7 @@ impl JukeboxBlockEntity {
             song_player: Mutex::new(SongPlayer::default()),
             playlist_position: AtomicCell::new(None),
             changes: BlockEntityChanges::new(),
+            slot_rules: SlotRules::new(),
         }
     }
 
@@ -575,6 +580,10 @@ impl Inventory for JukeboxBlockEntity {
 
     fn mark_dirty(&self) {
         self.changes.mark_changed();
+    }
+
+    fn slot_rules(&self, slot: usize) -> Option<(&SlotRules, usize)> {
+        Some((&self.slot_rules, slot))
     }
 
     fn as_any(&self) -> &dyn Any {

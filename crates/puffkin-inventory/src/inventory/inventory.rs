@@ -1,3 +1,4 @@
+use crate::slot_rules::SlotRules;
 use puffkin_data::BlockDirection;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
@@ -151,6 +152,18 @@ pub trait Inventory: Send + Sync + Clearable {
         _direction: BlockDirection,
     ) -> bool {
         true
+    }
+
+    /// The rules that `slot` belongs to, and its number in them. `None` if there can be none for
+    /// this container.
+    fn slot_rules(&self, _slot: usize) -> Option<(&SlotRules, usize)> {
+        None
+    }
+
+    /// Whether a plugin decided about any of the slots. Look at each slot's rule only then.
+    fn has_slot_rules(&self) -> bool {
+        self.slot_rules(0)
+            .is_some_and(|(rules, _)| !rules.are_unused())
     }
 
     fn as_any(&self) -> &dyn Any;

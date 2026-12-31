@@ -11,6 +11,7 @@ use crate::world::World;
 use crate::world::loot::ContainerLoot;
 use puffkin_data::BlockStateId;
 use puffkin_inventory::Inventory;
+use puffkin_inventory::slot_rules::SlotRules;
 
 pub mod barrel;
 pub mod beacon;
@@ -327,6 +328,7 @@ fn block_entity_type_ids() -> &'static rustc_hash::FxHashMap<&'static str, u32> 
 pub struct ContainerMetadata {
     pub custom_name: std::sync::Mutex<Option<puffkin_util::text::TextComponent>>,
     pub lock: std::sync::Mutex<Option<puffkin_data::data_component_impl::LockImpl>>,
+    pub slot_rules: SlotRules,
 }
 
 // NbtPredicate accepts compounds but vanilla saves custom_data predicates as SNBT.
@@ -443,6 +445,7 @@ impl ContainerMetadata {
         Self {
             custom_name: std::sync::Mutex::new(custom_name),
             lock: std::sync::Mutex::new(lock),
+            slot_rules: SlotRules::from_nbt(nbt),
         }
     }
 
@@ -464,6 +467,7 @@ impl ContainerMetadata {
         {
             nbt.put("lock", lock.write_data());
         }
+        self.slot_rules.write_nbt(nbt);
     }
 
     pub fn apply_item_components(&self, stack: &ItemStack) {

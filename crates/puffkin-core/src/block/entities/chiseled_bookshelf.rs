@@ -19,6 +19,7 @@ use crate::{
     block::entities::BlockEntity,
     world::{BlockFlags, World},
 };
+use puffkin_inventory::slot_rules::SlotRules;
 use puffkin_inventory::{Clearable, Inventory};
 
 pub struct ChiseledBookshelfBlockEntity {
@@ -27,6 +28,7 @@ pub struct ChiseledBookshelfBlockEntity {
     pub items: RwLock<[ItemStack; Self::INVENTORY_SIZE]>,
     pub last_interacted_slot: AtomicI8,
     pub changes: BlockEntityChanges,
+    slot_rules: SlotRules,
 }
 
 const LAST_INTERACTED_SLOT: &str = "last_interacted_slot";
@@ -50,6 +52,7 @@ impl BlockEntity for ChiseledBookshelfBlockEntity {
             items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
             last_interacted_slot: AtomicI8::new(-1),
             changes: BlockEntityChanges::new(),
+            slot_rules: SlotRules::from_nbt(nbt),
         };
         puffkin_inventory::sync_read_items_from_nbt(
             nbt,
@@ -73,6 +76,7 @@ impl BlockEntity for ChiseledBookshelfBlockEntity {
             LAST_INTERACTED_SLOT,
             i32::from(self.last_interacted_slot.load(Ordering::Relaxed)),
         );
+        self.slot_rules.write_nbt(nbt);
     }
 
     fn get_inventory(self: Arc<Self>) -> Option<Arc<dyn Inventory>> {
@@ -143,6 +147,7 @@ impl ChiseledBookshelfBlockEntity {
             items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
             last_interacted_slot: AtomicI8::new(-1),
             changes: BlockEntityChanges::new(),
+            slot_rules: SlotRules::new(),
         }
     }
 
@@ -347,6 +352,10 @@ impl Inventory for ChiseledBookshelfBlockEntity {
 
     fn mark_dirty(&self) {
         self.changes.mark_changed();
+    }
+
+    fn slot_rules(&self, slot: usize) -> Option<(&SlotRules, usize)> {
+        Some((&self.slot_rules, slot))
     }
 
     fn as_any(&self) -> &dyn Any {

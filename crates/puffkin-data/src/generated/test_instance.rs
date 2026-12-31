@@ -279,6 +279,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:dropper_transfers_into_hopper_and_barrel" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/dropper_transfers_into_hopper_and_barrel.json"
         )),
+        "puffkin:droppers_keep_what_their_rules_hold" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/droppers_keep_what_their_rules_hold.json"
+        )),
         "puffkin:end_portal_frame_and_respawn_anchor_comparators" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/end_portal_frame_and_respawn_anchor_comparators.json"
         )),
@@ -378,6 +381,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:hopper_feeds_furnace_top_and_side" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/hopper_feeds_furnace_top_and_side.json"
         )),
+        "puffkin:hopper_follows_the_rules_of_a_double_chest" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/hopper_follows_the_rules_of_a_double_chest.json"
+        )),
         "puffkin:hopper_locked_by_redstone_stops_transfer" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/hopper_locked_by_redstone_stops_transfer.json"
         )),
@@ -398,6 +404,12 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         )),
         "puffkin:hopper_unlocks_when_redstone_removed" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/hopper_unlocks_when_redstone_removed.json"
+        )),
+        "puffkin:hopper_with_rules_filters_items" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/hopper_with_rules_filters_items.json"
+        )),
+        "puffkin:hoppers_follow_the_rules_of_a_furnace" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/hoppers_follow_the_rules_of_a_furnace.json"
         )),
         "puffkin:impulse_command_block_setblock_on_power" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/impulse_command_block_setblock_on_power.json"
@@ -1223,6 +1235,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:doors_trapdoors_fence_gates_redstone",
         "puffkin:dropper_drops_bucket_as_item_entity",
         "puffkin:dropper_transfers_into_hopper_and_barrel",
+        "puffkin:droppers_keep_what_their_rules_hold",
         "puffkin:end_portal_frame_and_respawn_anchor_comparators",
         "puffkin:end_portal_frame_ring",
         "puffkin:experience_add_negative_levels",
@@ -1256,6 +1269,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:honey_pushed_sideways_drags_entities",
         "puffkin:hopper_chain_three_hoppers_to_chest",
         "puffkin:hopper_feeds_furnace_top_and_side",
+        "puffkin:hopper_follows_the_rules_of_a_double_chest",
         "puffkin:hopper_locked_by_redstone_stops_transfer",
         "puffkin:hopper_pulls_from_chest_above",
         "puffkin:hopper_pulls_item_entity_from_above",
@@ -1263,6 +1277,8 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:hopper_takes_an_item_from_its_bowl",
         "puffkin:hopper_transfers_to_chest",
         "puffkin:hopper_unlocks_when_redstone_removed",
+        "puffkin:hopper_with_rules_filters_items",
+        "puffkin:hoppers_follow_the_rules_of_a_furnace",
         "puffkin:impulse_command_block_setblock_on_power",
         "puffkin:inline_environment",
         "puffkin:iron_bars_and_glass_pane_connections",
