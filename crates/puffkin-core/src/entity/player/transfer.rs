@@ -43,7 +43,7 @@ pub struct TransferRequest {
     pub host: String,
     pub port: u16,
     /// For the plugins of the other server, up to 64 KiB, see [`TransferArrival`]. Only a player who
-    /// keeps their connection can take it along.
+    /// keeps their connection can take it along, and not if a proxy switches the server.
     pub data: Vec<u8>,
     /// Whether the client connects again even if it could keep its connection.
     pub new_connection: bool,

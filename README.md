@@ -124,7 +124,7 @@ A server counts as crashed when a single tick takes longer than a minute, like i
 
 ## From one server to another
 
-Java players of a network can go to another Puffkin server over the connection they already have, without a new login and without loading the same packs again. If the worlds have the same name and type, there is no loading screen either. Plugins can cover the switch with an animation of their own. Between servers on one Linux machine, this needs nothing but a shared secret. On several machines, it needs something in front of them that can lead a connection elsewhere. [How to set it up, and what a host has to build](docs/seamless-transfer.md)
+Java players of a network can go to another Puffkin server over the connection they already have, without a new login and without loading the same packs again. If the worlds have the same name and type, there is no loading screen either. Plugins can cover the switch with an animation of their own. Behind Velocity or BungeeCord, this needs no setup, but players see a loading screen. Between servers on one Linux machine, it needs nothing but a shared secret. On several machines, it needs something in front of them that can lead a connection elsewhere. [How to set it up, and what a host has to build](docs/seamless-transfer.md)
 
 Without it, players go with the transfer packet of the game.
 

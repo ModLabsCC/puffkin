@@ -56,7 +56,10 @@ use crate::{
         KeptId,
         player::{Player, TransferArrival, TransferError, TransferWay},
     },
-    net::{GameProfile, PacketHandlerResult, PacketRateLimiter, PlayerConfig, can_not_join},
+    net::{
+        GameProfile, PacketHandlerResult, PacketRateLimiter, PlayerConfig, can_not_join,
+        proxy::switch,
+    },
     plugin::events::player::{PlayerTransferArriveEvent, PlayerTransferReadyEvent},
     server::{ReservedSession, Server},
 };
@@ -220,12 +223,13 @@ async fn first_packet(host: &str, port: u16, player: impl Display) -> Vec<u8> {
 
 /// Whether this player's connection can go to another server.
 pub fn is_possible(server: &Server, client: &JavaClient) -> bool {
-    config(server).is_some()
-        && (client.relay.is_some() || same_machine::can_give(server, client))
-        // Older clients have no configuration phase
-        && client.version.load() >= JavaMinecraftVersion::V_1_20_2
-        // Players who leave because the server stops have no time to wait
-        && !server.stop_token.is_cancelled()
+    let has_way = switch::is_in_front(server)
+        || config(server).is_some()
+            && (client.relay.is_some() || same_machine::can_give(server, client))
+            // Older clients have no configuration phase
+            && client.version.load() >= JavaMinecraftVersion::V_1_20_2;
+    // Players who leave because the server stops have no time to wait
+    has_way && !server.stop_token.is_cancelled()
 }
 
 /// Sends a player to another server. They keep playing until that one agrees and plugins let go.
@@ -237,33 +241,17 @@ pub async fn send(
     port: u16,
     data: Vec<u8>,
 ) -> Result<TransferWay, NotSent> {
+    if switch::is_in_front(server) {
+        return switch::switch(server, player, client, host, port, data).await;
+    }
     let impossible = |reason: &dyn ToString| NotSent::Impossible(reason.to_string());
     let config = config(server).ok_or_else(|| impossible(&"It is not enabled"))?;
     let prepare = async {
         let (mut departure, way) = ask(server, config, player, client, host, port).await?;
-        let event = PlayerTransferReadyEvent::new(player.clone(), host.to_owned(), port, way, data);
-        let handled = timeout(HOLD_LIMIT, server.plugin_manager.fire(server, event)).await;
-        let event = handled.map_err(|_| {
-            let name = &player.gameprofile.name;
-            warn!("{name} stays, a plugin held them for more than {HOLD_LIMIT:?}");
-            NotSent::Stays(TransferError::Cancelled)
-        })?;
-        if event.cancelled {
-            return Err(NotSent::Stays(TransferError::Cancelled));
-        }
-        if event.data.len() > MAX_DATA_BYTES {
-            let (name, len) = (&player.gameprofile.name, event.data.len());
-            warn!("{name} stays, a plugin gave them {len} bytes instead of up to {MAX_DATA_BYTES}");
-            return Err(NotSent::Stays(TransferError::Failed));
-        }
-        departure.data = event.data;
+        departure.data = hold(server, player, host, port, way, data).await?;
         Ok((departure, way))
     };
-    let (departure, way) = tokio::select! {
-        prepared = prepare => prepared?,
-        () = server.stop_token.cancelled() => return Err(impossible(&"The server stops")),
-        () = client.await_close_interrupt() => return Err(impossible(&"The player left")),
-    };
+    let (departure, way) = unless_gone(server, client, prepare).await?;
     client.leave_with(departure);
     tokio::select! {
         // `leave` does it in the next tick
@@ -274,6 +262,47 @@ pub async fn send(
         Ok(way)
     } else {
         Err(impossible(&"The player left"))
+    }
+}
+
+/// Waits until plugins let a player go whom another server waits for. Returns what goes along.
+pub async fn hold(
+    server: &Arc<Server>,
+    player: &Arc<Player>,
+    host: &str,
+    port: u16,
+    way: TransferWay,
+    data: Vec<u8>,
+) -> Result<Vec<u8>, NotSent> {
+    let event = PlayerTransferReadyEvent::new(player.clone(), host.to_owned(), port, way, data);
+    let handled = timeout(HOLD_LIMIT, server.plugin_manager.fire(server, event)).await;
+    let name = &player.gameprofile.name;
+    let event = handled.map_err(|_| {
+        warn!("{name} stays, a plugin held them for more than {HOLD_LIMIT:?}");
+        NotSent::Stays(TransferError::Cancelled)
+    })?;
+    if event.cancelled {
+        return Err(NotSent::Stays(TransferError::Cancelled));
+    }
+    if event.data.len() > MAX_DATA_BYTES {
+        let len = event.data.len();
+        warn!("{name} stays, a plugin gave them {len} bytes instead of up to {MAX_DATA_BYTES}");
+        return Err(NotSent::Stays(TransferError::Failed));
+    }
+    Ok(event.data)
+}
+
+/// Gives up on `prepare` once the player or this server is gone.
+pub async fn unless_gone<T>(
+    server: &Server,
+    client: &JavaClient,
+    prepare: impl Future<Output = Result<T, NotSent>>,
+) -> Result<T, NotSent> {
+    let impossible = |reason: &str| Err(NotSent::Impossible(reason.to_owned()));
+    tokio::select! {
+        prepared = prepare => prepared,
+        () = server.stop_token.cancelled() => impossible("The server stops"),
+        () = client.await_close_interrupt() => impossible("The player left"),
     }
 }
 

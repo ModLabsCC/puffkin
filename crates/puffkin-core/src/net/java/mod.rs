@@ -121,6 +121,7 @@ use crate::entity::{
 };
 use crate::net::chunk_sender::{ChunkSendOutcome, DeliveryFailure, EncodedChunk};
 use crate::net::placeholders::ClientPlayer;
+use crate::net::proxy::switch;
 use crate::net::{
     ClientPlatform, GameProfile, PacketRateLimiter, PlayerConfig, decrement_pending_bytes,
 };
@@ -315,6 +316,8 @@ pub struct JavaClient {
     departure: std::sync::Mutex<Option<Departure>>,
     /// Whether another server is being asked to take the player.
     pub(crate) transferring: AtomicBool,
+    /// Gets what the proxy in front of this server answers.
+    proxy_answers: std::sync::Mutex<Option<UnboundedSender<Bytes>>>,
     /// See [`Self::hold_until_login`].
     awaiting_login: AtomicBool,
 }
@@ -380,6 +383,7 @@ impl JavaClient {
             relay: pending.relay,
             departure: std::sync::Mutex::default(),
             transferring: AtomicBool::new(false),
+            proxy_answers: std::sync::Mutex::default(),
             awaiting_login: AtomicBool::new(false),
         }
     }
@@ -408,6 +412,26 @@ impl JavaClient {
             .departure
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(departure);
+    }
+
+    /// What the proxy in front of this server says from now on.
+    pub(crate) fn listen_to_proxy(&self) -> UnboundedReceiver<Bytes> {
+        let (sender, answers) = tokio::sync::mpsc::unbounded_channel();
+        *self
+            .proxy_answers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sender);
+        answers
+    }
+
+    fn receive_from_proxy(&self, answer: &[u8]) {
+        let mut listener = self
+            .proxy_answers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *listener = listener
+            .take()
+            .filter(|listener| listener.send(Bytes::copy_from_slice(answer)).is_ok());
     }
 
     pub(crate) fn take_departure(&self) -> Option<Departure> {
@@ -1949,6 +1973,9 @@ impl JavaClient {
                 if payload.data.len() > limit {
                     let problem = format!("payload on channel {}", payload.channel);
                     return Err(ReadingError::TooLarge(problem).into());
+                }
+                if payload.channel == switch::CHANNEL {
+                    self.receive_from_proxy(payload.data);
                 }
                 let channel_str = payload.channel.to_string();
                 let event = PlayerCustomPayloadEvent::new(

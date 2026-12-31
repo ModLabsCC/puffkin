@@ -53,7 +53,7 @@ impl Transfer {
 
     /// Gives the player something for the plugins of the other server, up to 64 KiB
     ///
-    /// It gets lost if the player has to connect again
+    /// It gets lost if the player has to connect again or a proxy like Velocity switches the server
     #[must_use]
     pub fn data(mut self, data: impl Into<Vec<u8>>) -> Self {
         self.data = data.into();
