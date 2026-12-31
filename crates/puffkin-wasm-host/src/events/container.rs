@@ -1,4 +1,4 @@
-//! The world and the items of the events of furnaces, brewing stands and hoppers.
+//! The world and the items of the events of furnaces, brewing stands, hoppers and drags.
 
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ use puffkin_core::{
         inventory::{
             BrewEvent, BrewingStandFuelEvent, FurnaceBurnEvent, FurnaceExtractEvent,
             FurnaceSmeltEvent, FurnaceStartSmeltEvent, HopperInventorySearchEvent,
-            InventoryMoveItemEvent, InventoryPickupItemEvent,
+            InventoryDragEvent, InventoryMoveItemEvent, InventoryPickupItemEvent,
         },
     },
     world::World,
@@ -20,7 +20,10 @@ use wasmtime::component::Resource;
 
 use super::{SharedEvent, lock_event};
 use crate::{
-    puffkin::plugin::{event::ContainerDetails, item_stack::ItemStack as ItemStackHandle},
+    puffkin::plugin::{
+        event::{ContainerDetails, DragDetails, DragKind, DraggedSlot},
+        item_stack::ItemStack as ItemStackHandle,
+    },
     state::PluginHostState,
 };
 
@@ -105,16 +108,56 @@ impl PluginHostState {
         }))
     }
 
+    pub(super) fn details_of_drag(
+        &mut self,
+        event: &SharedEvent,
+    ) -> wasmtime::Result<Result<Option<DragDetails>, ()>> {
+        let (button, result) = {
+            let event = lock_event(event);
+            let Some(event) = event
+                .as_ref()
+                .and_then(QueuedEvent::read::<InventoryDragEvent>)
+            else {
+                return Ok(Err(()));
+            };
+            (event.button, event.result.clone())
+        };
+        let Some(result) = result else {
+            return Ok(Ok(None));
+        };
+        let mut slots = Vec::with_capacity(result.slots.len());
+        for (slot, stack) in result.slots {
+            slots.push(DraggedSlot {
+                slot: slot as u32,
+                item: self.add(Arc::new(Mutex::new(stack)))?,
+            });
+        }
+        Ok(Ok(Some(DragDetails {
+            kind: match (button >> 2) & 3 {
+                0 => DragKind::Split,
+                1 => DragKind::OneEach,
+                _ => DragKind::Clone,
+            },
+            slots,
+            cursor: self.add_stack(result.cursor)?,
+        })))
+    }
+
+    fn add_stack(
+        &mut self,
+        stack: ItemStack,
+    ) -> wasmtime::Result<Option<Resource<ItemStackHandle>>> {
+        let stack = (!stack.is_empty()).then(|| Arc::new(Mutex::new(stack)));
+        stack.map(|stack| self.add(stack)).transpose()
+    }
+
     fn add_stacks(
         &mut self,
         stacks: Vec<ItemStack>,
     ) -> wasmtime::Result<Vec<Option<Resource<ItemStackHandle>>>> {
         stacks
             .into_iter()
-            .map(|stack| {
-                let stack = (!stack.is_empty()).then(|| Arc::new(Mutex::new(stack)));
-                stack.map(|stack| self.add(stack)).transpose()
-            })
+            .map(|stack| self.add_stack(stack))
             .collect()
     }
 

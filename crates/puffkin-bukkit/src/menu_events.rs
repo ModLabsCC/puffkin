@@ -11,7 +11,7 @@ use puffkin_core::{
 };
 use puffkin_data::{item_stack::ItemStack, screen::WindowType};
 use puffkin_inventory::screen_handler::ClickType;
-use soulshale_abi::events::{click, drag_type, event, menu_flag};
+use soulshale_abi::events::{click, event, menu_flag};
 use soulshale_plugin_host::GameEvent;
 
 use crate::{
@@ -23,10 +23,6 @@ use crate::{
 
 /// The off hand's number among the hotbar keys.
 const OFF_HAND_KEY: i64 = 40;
-
-/// The step of a drag that ends it, and the bits of the packet's button that name it.
-const DRAG_END: i8 = 2;
-const DRAG_STEP_BITS: i8 = 3;
 
 const fn menu_type(window: Option<WindowType>) -> &'static str {
     let Some(window) = window else {
@@ -106,11 +102,7 @@ impl Forward for InventoryCloseEvent {
         if !bridge.game.closing.load(Ordering::Relaxed) {
             flags |= menu_flag::CLIENT;
         }
-        let at = self
-            .player
-            .open_container_pos
-            .load()
-            .map(|pos| [pos.0.x, pos.0.y, pos.0.z]);
+        let at = self.block_pos.map(|pos| [pos.0.x, pos.0.y, pos.0.z]);
         let mut fired = GameEvent {
             kind: event::INVENTORY_CLOSE,
             entity: self.player.gameprofile.id.as_u128(),
@@ -121,7 +113,7 @@ impl Forward for InventoryCloseEvent {
             flags,
             ..GameEvent::default()
         };
-        bridge.fire(&self.player.world(), &mut fired);
+        bridge.fire(&self.world, &mut fired);
     }
 }
 
@@ -167,65 +159,37 @@ impl Forward for InventoryClickEvent {
     }
 }
 
-/// What a drag of `cursor` over `slots` puts into them, and what stays on the cursor.
-fn dragged(cursor: &ItemStack, slots: &[ItemStack], drag: u32) -> (Vec<ItemStack>, ItemStack) {
-    let mut rest = cursor.clone();
-    let results = slots
-        .iter()
-        .map(|slot| {
-            let max = cursor.get_max_stack_size();
-            let share = match drag {
-                drag_type::SPLIT => {
-                    cursor.item_count / u8::try_from(slots.len()).unwrap_or(u8::MAX).max(1)
-                }
-                drag_type::ONE_EACH => 1,
-                _ => max,
-            };
-            let before = if slot.is_empty() { 0 } else { slot.item_count };
-            let count = before.saturating_add(share).min(max);
-            if drag != drag_type::CLONE {
-                rest.decrement(count.saturating_sub(before));
-            }
-            cursor.copy_with_count(count)
-        })
-        .collect();
-    (results, rest)
-}
-
 impl Forward for InventoryDragEvent {
     fn forward(&mut self, bridge: &Bridge) {
-        if self.button & DRAG_STEP_BITS != DRAG_END {
+        let Some(result) = &self.result else {
+            return;
+        };
+        if result.slots.is_empty() {
             return;
         }
-        let drag = u32::from((self.button >> 2).unsigned_abs());
-        let (window, slots, stacks, cursor) = {
+        let (window, cursor) = {
             let menu = menu(&self.player);
             let menu = menu.lock().unwrap_or_else(PoisonError::into_inner);
-            let behaviour = menu.get_behaviour();
-            let slots = behaviour.drag_slots.clone();
-            let stacks: Vec<_> = slots
-                .iter()
-                .filter_map(|slot| behaviour.slots.get(*slot as usize))
-                .map(|slot| slot.get_cloned_stack())
-                .collect();
-            let cursor = behaviour
+            let cursor = menu
+                .get_behaviour()
                 .cursor_stack
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .clone();
-            (menu.window_type(), slots, stacks, cursor)
+            (menu.window_type(), cursor)
         };
-        if slots.is_empty() || slots.len() != stacks.len() || cursor.is_empty() {
-            return;
+        let (numbers, mut stacks): (Vec<_>, Vec<_>) = result
+            .slots
+            .iter()
+            .map(|(slot, stack)| (slot.to_string(), stack.clone()))
+            .unzip();
+        if !result.cursor.is_empty() {
+            stacks.push(result.cursor.clone());
         }
-        let (mut results, rest) = dragged(&cursor, &stacks, drag);
-        if !rest.is_empty() {
-            results.push(rest);
-        }
-        let numbers: Vec<_> = slots.iter().map(u32::to_string).collect();
+        let drag = u32::from((self.button >> 2 & 3).unsigned_abs());
         let (slots, item, cursor) = (
             format!("[{}]", numbers.join(",")),
-            items::list_text(&results),
+            items::list_text(&stacks),
             items::text(&cursor),
         );
         let mut fired = GameEvent {
@@ -241,33 +205,5 @@ impl Forward for InventoryDragEvent {
         };
         bridge.fire(&self.player.world(), &mut fired);
         self.cancelled = fired.cancelled;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use puffkin_data::item::Item;
-
-    use super::*;
-
-    fn counts(cursor: u8, slots: &[u8], drag: u32) -> (Vec<u8>, u8) {
-        let slots: Vec<_> = slots
-            .iter()
-            .map(|count| match count {
-                0 => ItemStack::EMPTY.clone(),
-                count => ItemStack::new(*count, &Item::STONE),
-            })
-            .collect();
-        let (results, rest) = dragged(&ItemStack::new(cursor, &Item::STONE), &slots, drag);
-        let rest = if rest.is_empty() { 0 } else { rest.item_count };
-        (results.iter().map(|stack| stack.item_count).collect(), rest)
-    }
-
-    #[test]
-    fn a_drag_shares_the_cursor_and_keeps_what_does_not_fit() {
-        assert_eq!(counts(10, &[0, 0, 5], drag_type::SPLIT), (vec![3, 3, 8], 1));
-        assert_eq!(counts(10, &[63, 0], drag_type::SPLIT), (vec![64, 5], 4));
-        assert_eq!(counts(10, &[0, 7], drag_type::ONE_EACH), (vec![1, 8], 8));
-        assert_eq!(counts(1, &[0, 7], drag_type::CLONE), (vec![64, 64], 1));
     }
 }

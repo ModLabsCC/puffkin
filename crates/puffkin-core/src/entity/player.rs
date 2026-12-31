@@ -8623,18 +8623,17 @@ impl Player {
             (wt, menu, payment)
         };
 
-        let world = self.living_entity.entity.world.load();
-        let server = world.server.upgrade();
-        if let Some(server) = server
-            && let Some(player_arc) = world.get_player_by_uuid(self.gameprofile.id)
-        {
-            let event =
+        let world = self.world();
+        if let Some(player) = world.get_player_by_uuid(self.gameprofile.id) {
+            world.plugin_event(|| {
                 crate::plugin::api::events::player::inventory_close::InventoryCloseEvent::new(
-                    &player_arc,
+                    player,
+                    world.clone(),
+                    self.open_container_pos.load(),
                     window_type,
                     menu,
-                );
-            server.plugin_manager.fire_blocking(&server, event);
+                )
+            });
         }
 
         // A screen that an `InventoryCloseEvent` handler opened stays open.
@@ -9334,20 +9333,28 @@ impl Player {
             }
         }
 
-        if packet.mode == SlotActionType::QuickCraft {
-            let mut drag_event =
+        if packet.mode == SlotActionType::QuickCraft
+            && self.world().cancelled_by_plugin(|| {
+                let screen_handler = self
+                    .current_screen_handler
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone();
+                let result = screen_handler
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .get_behaviour()
+                    .drag_result(packet.button.into(), self.as_ref());
                 crate::plugin::api::events::inventory::inventory_drag::InventoryDragEvent::new(
                     self.clone(),
                     packet.button,
                     menu,
-                );
-            if let Some(server) = self.world().server.upgrade() {
-                drag_event = server.plugin_manager.fire_blocking(&server, drag_event);
-            }
-            if drag_event.cancelled {
-                cancel_screen();
-                return;
-            }
+                    result,
+                )
+            })
+        {
+            cancel_screen();
+            return;
         }
 
         let screen_handler_arc = self

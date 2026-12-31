@@ -78,6 +78,9 @@ use tracing::warn;
 /// Slot index indicating a click outside the inventory.
 const SLOT_INDEX_OUTSIDE: i32 = -999;
 
+/// The step of a drag that ends it, in the lower two bits of its button.
+const DRAG_END: i32 = 2;
+
 /// A tracked property for container UI elements.
 ///
 /// Properties are used to synchronize UI state like furnace progress bars,
@@ -901,9 +904,7 @@ pub trait ScreenHandler: Send + Sync {
             let drag_type = button & 3;
             let drag_button = (button >> 2) & 3;
             let behaviour = self.get_behaviour_mut();
-            // Vanilla `isValidQuickcraftType`: 2 is the middle button of creative players.
-            let is_valid = drag_button < 2 || drag_button == 2 && player.has_infinite_materials();
-            if drag_type == 0 || !is_valid {
+            if drag_type == 0 || !is_valid_drag_button(drag_button, player) {
                 behaviour.drag_slots.clear();
             } else if drag_type == 1 {
                 if slot_index < 0 {
@@ -927,8 +928,7 @@ pub trait ScreenHandler: Send + Sync {
                 {
                     behaviour.drag_slots.push(slot_index as u32);
                 }
-            } else if drag_type == 2 && !behaviour.drag_slots.is_empty() {
-                // process drag end
+            } else if drag_type == DRAG_END {
                 if behaviour.drag_slots.len() == 1 {
                     let slot = behaviour.drag_slots[0] as i32;
                     behaviour.drag_slots.clear();
@@ -937,44 +937,15 @@ pub trait ScreenHandler: Send + Sync {
                     return;
                 }
 
-                let mut cursor_stack = behaviour
-                    .cursor_stack
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let slots_count = behaviour.drag_slots.len();
-                let source_max = cursor_stack.get_max_stack_size();
-                let place_count = match drag_button {
-                    0 => usize::from(cursor_stack.item_count) / slots_count,
-                    1 => 1,
-                    _ => usize::from(source_max),
-                };
-                let mut remaining = i32::from(cursor_stack.item_count);
-                for &slot_index in &behaviour.drag_slots {
-                    let slot_index = slot_index as usize;
-                    let Some(slot) = behaviour.slots.get(slot_index) else {
-                        continue;
-                    };
-                    let stack = slot.get_stack();
-                    if can_quick_replace(&stack, &cursor_stack)
-                        && slot.can_insert(&cursor_stack)
-                        && (drag_button == 2 || usize::from(cursor_stack.item_count) >= slots_count)
-                        && behaviour.can_put_in_slot(slot_index)
-                    {
-                        // An oversized stack in the slot is cut to the limit, the cursor gets the rest.
-                        let max = source_max.min(slot.get_max_item_count_for_stack(&cursor_stack));
-                        let count = (place_count + usize::from(stack.item_count))
-                            .min(usize::from(max)) as u8;
-                        remaining -= i32::from(count) - i32::from(stack.item_count);
-                        slot.set_stack(cursor_stack.copy_with_count(count));
+                if let Some(result) = behaviour.drag_result(button, player) {
+                    for (index, stack) in result.slots {
+                        behaviour.slots[index].set_stack(stack);
                     }
+                    *behaviour
+                        .cursor_stack
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = result.cursor;
                 }
-
-                *cursor_stack = if remaining > 0 {
-                    cursor_stack.copy_with_count(remaining.min(i32::from(u8::MAX)) as u8)
-                } else {
-                    ItemStack::EMPTY.clone()
-                };
-                drop(cursor_stack);
                 behaviour.drag_slots.clear();
             }
         } else if action_type == SlotActionType::Throw {
@@ -1421,6 +1392,11 @@ pub trait ScreenHandler: Send + Sync {
     }
 }
 
+/// Vanilla `AbstractContainerMenu.isValidQuickcraftType`: 2 is the middle button of creative players.
+fn is_valid_drag_button(drag_button: i32, player: &dyn InventoryPlayer) -> bool {
+    drag_button < 2 || drag_button == 2 && player.has_infinite_materials()
+}
+
 /// Vanilla `AbstractContainerMenu.canItemQuickReplace`, ignoring how many items are carried.
 fn can_quick_replace(stack: &ItemStack, carried: &ItemStack) -> bool {
     stack.is_empty()
@@ -1497,6 +1473,15 @@ pub struct ScreenHandlerBehaviour {
     pub container_slots: usize,
 }
 
+/// What a drag does when it ends.
+#[derive(Clone)]
+pub struct DragResult {
+    /// The slots that get something, with everything that is in them afterwards.
+    pub slots: Vec<(usize, ItemStack)>,
+    /// What stays on the cursor.
+    pub cursor: ItemStack,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClickType {
     Left,
@@ -1534,6 +1519,61 @@ impl ScreenHandlerBehaviour {
             free_slots: Vec::new(),
             container_slots: 0,
         }
+    }
+
+    /// What a drag step with this button does to the slots and the cursor. `None` if it leaves them
+    /// alone, like every step but the last one.
+    ///
+    /// A drag over a single slot becomes a click with the same result, except for a right click
+    /// with a bundle.
+    #[must_use]
+    pub fn drag_result(&self, button: i32, player: &dyn InventoryPlayer) -> Option<DragResult> {
+        let drag_button = (button >> 2) & 3;
+        let slots_count = self.drag_slots.len();
+        if button & 3 != DRAG_END
+            || slots_count == 0
+            || slots_count == 1 && drag_button == 2
+            || !is_valid_drag_button(drag_button, player)
+        {
+            return None;
+        }
+        let cursor_stack = self
+            .cursor_stack
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let source_max = cursor_stack.get_max_stack_size();
+        let place_count = match drag_button {
+            0 => usize::from(cursor_stack.item_count) / slots_count,
+            1 => 1,
+            _ => usize::from(source_max),
+        };
+        let mut remaining = i32::from(cursor_stack.item_count);
+        let mut slots = Vec::with_capacity(slots_count);
+        for &slot_index in &self.drag_slots {
+            let slot_index = slot_index as usize;
+            let Some(slot) = self.slots.get(slot_index) else {
+                continue;
+            };
+            let stack = slot.get_stack();
+            if can_quick_replace(&stack, &cursor_stack)
+                && slot.can_insert(&cursor_stack)
+                && (drag_button == 2 || usize::from(cursor_stack.item_count) >= slots_count)
+                && self.can_put_in_slot(slot_index)
+            {
+                // An oversized stack in the slot is cut to the limit, the cursor gets the rest.
+                let max = source_max.min(slot.get_max_item_count_for_stack(&cursor_stack));
+                let count =
+                    (place_count + usize::from(stack.item_count)).min(usize::from(max)) as u8;
+                remaining -= i32::from(count) - i32::from(stack.item_count);
+                slots.push((slot_index, cursor_stack.copy_with_count(count)));
+            }
+        }
+        let cursor = if remaining > 0 {
+            cursor_stack.copy_with_count(remaining.min(i32::from(u8::MAX)) as u8)
+        } else {
+            ItemStack::EMPTY.clone()
+        };
+        Some(DragResult { slots, cursor })
     }
 
     fn can_put_in_slot(&self, index: usize) -> bool {
@@ -1703,6 +1743,48 @@ mod tests {
         assert_eq!(counts, [3, 1, 1, 0]);
         let cursor = menu.get_behaviour().cursor_stack.lock().unwrap().item_count;
         assert_eq!(cursor, 1);
+    }
+
+    #[test]
+    fn a_drag_shares_the_cursor_and_keeps_what_does_not_fit() {
+        const LEFT: i32 = 0;
+        const RIGHT: i32 = 1;
+        let dragged = |cursor: u8, before: &[u8], button: i32| {
+            let stone = |count: &u8| match count {
+                0 => ItemStack::EMPTY.clone(),
+                count => ItemStack::new(*count, &Item::STONE),
+            };
+            let slots: Vec<_> = before.iter().map(stone).collect();
+            let (mut menu, chest, player) = chest_menu(&slots, stone(&cursor));
+            let mut click = |slot, step| {
+                let button = button << 2 | step;
+                let result = menu.get_behaviour().drag_result(button, &player);
+                menu.on_slot_click(slot, button, SlotActionType::QuickCraft, &player);
+                result
+            };
+            assert!(click(-999, 0).is_none());
+            for slot in 0..slots.len() as i32 {
+                assert!(click(slot, 1).is_none());
+            }
+            let result = click(-999, 2).unwrap();
+            for (slot, stack) in &result.slots {
+                assert!(chest.get_stack(*slot).are_equal(stack), "slot {slot}");
+            }
+            let cursor = menu.get_behaviour().cursor_stack.lock().unwrap().item_count;
+            assert_eq!(cursor, result.cursor.item_count);
+            let counts: Vec<_> = result
+                .slots
+                .iter()
+                .map(|(_, stack)| stack.item_count)
+                .collect();
+            (counts, cursor)
+        };
+        assert_eq!(dragged(10, &[0, 0, 5], LEFT), (vec![3, 3, 8], 1));
+        assert_eq!(dragged(10, &[63, 0], LEFT), (vec![64, 5], 4));
+        assert_eq!(dragged(10, &[0, 7], RIGHT), (vec![1, 8], 8));
+        // The game clicks a single slot instead.
+        assert_eq!(dragged(10, &[60], LEFT), (vec![64], 6));
+        assert_eq!(dragged(10, &[60], RIGHT), (vec![61], 9));
     }
 
     /// Vanilla `isValidQuickcraftType`: only 0 to 2 are mouse buttons, and 2 is for creative.

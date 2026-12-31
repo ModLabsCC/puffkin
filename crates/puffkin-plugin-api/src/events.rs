@@ -49,7 +49,8 @@ use std::{
 };
 
 pub use crate::host::event::{
-    ContainerDetails, Event, EventPriority, EventType, TeleportCause, TeleportDetails,
+    ClosedBlock, ContainerDetails, DragDetails, DragKind, DraggedSlot, Event, EventPriority,
+    EventType, TeleportCause, TeleportDetails,
 };
 use crate::{
     Context, Server,
@@ -196,6 +197,33 @@ impl EventRef<'_, BrewEvent> {
     /// registered as a notification
     pub fn set_results(&self, results: [Option<ItemStack>; 3]) -> Result<(), String> {
         self.event.set_container_results(results.into())
+    }
+}
+
+impl EventRef<'_, InventoryDragEvent> {
+    /// Reads which slots get what, and what stays on the cursor
+    ///
+    /// The event happens for each step of a drag. Only the last step changes slots, for all others
+    /// this is [`None`]. A drag over a single slot is a click for the game, so a right click with a
+    /// bundle still takes an item out of the bundle
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EventAccessError`] when the event is over
+    pub fn details(&self) -> Result<Option<DragDetails>, EventAccessError> {
+        self.event.drag_details().map_err(|()| EventAccessError)
+    }
+}
+
+impl EventRef<'_, InventoryCloseEvent> {
+    /// Reads which block's window the player closed. [`None`] for windows without a block, such as
+    /// those of plugins and minecarts
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EventAccessError`] when the event is over
+    pub fn block(&self) -> Result<Option<ClosedBlock>, EventAccessError> {
+        self.event.closed_block().map_err(|()| EventAccessError)
     }
 }
 
