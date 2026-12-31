@@ -22,10 +22,12 @@ use crate::puffkin::{
 };
 use crate::{
     containers,
+    context::from_wit_priority,
     plugin::{Callback, WasmPlugin},
     state::PluginHostState,
 };
 use puffkin_core::plugin::events::{
+    block::AnvilDamageEvent,
     inventory::InventoryDragEvent,
     player::{
         InventoryClickEvent, InventoryCloseEvent, PlayerCrossAreaEvent, PlayerTeleportEvent,
@@ -71,6 +73,16 @@ impl puffkin::plugin::event::Host for PluginHostState {
             return Ok(());
         };
         self.register_event_handler(&context, handler_id, event_type, event_priority, blocking)
+    }
+
+    fn register_anvil_damage_handler(
+        &mut self,
+        handler_id: u32,
+        event_priority: WasmEventPriority,
+        blocking: bool,
+    ) -> wasmtime::Result<()> {
+        let priority = from_wit_priority(event_priority);
+        self.register_with_priority::<AnvilDamageEvent>(handler_id, priority, blocking)
     }
 
     fn unregister_handler(&mut self, handler_id: u32) -> wasmtime::Result<()> {
@@ -572,6 +584,7 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         get_block_redstone,
         set_block_redstone
     );
+    impl_event_getter_setter!(AnvilDamageEvent, get_anvil_damage, set_anvil_damage);
     impl_event_getter_setter!(
         puffkin_core::plugin::events::block::BlockBreakEvent,
         get_block_break,
@@ -2055,11 +2068,19 @@ impl PluginHostState {
         handler_id: u32,
         blocking: bool,
     ) -> wasmtime::Result<()> {
+        self.register_with_priority::<E>(handler_id, EventPriority::Normal, blocking)
+    }
+
+    fn register_with_priority<E: Payload + 'static>(
+        &self,
+        handler_id: u32,
+        priority: EventPriority,
+        blocking: bool,
+    ) -> wasmtime::Result<()> {
         let Some(context) = self.active_context() else {
             return Ok(());
         };
         let name = E::get_name_static();
-        let priority = EventPriority::Normal;
         let handler = self.event_handler(&context, handler_id, name, priority, blocking)?;
         let handler: Arc<dyn DynEventHandler> = Arc::new(handler);
         context.register_event_dyn(name, &handler);

@@ -409,6 +409,7 @@ use crate::data::SaveJSONConfiguration;
 use crate::log_at_level;
 use crate::net::{ClientPlatform, GameProfile};
 use crate::net::{DeliveryFailure, DisconnectReason, PlayerConfig};
+use crate::plugin::api::events::block::anvil_damage::AnvilDamageCause;
 use crate::plugin::api::events::entity::horse_jump::HorseJumpEvent;
 use crate::plugin::api::gui::menu_id;
 use crate::plugin::player::exp_change::PlayerExpChangeEvent;
@@ -11738,42 +11739,29 @@ impl InventoryPlayer for Player {
     }
 
     fn use_anvil(&self) {
-        if let Some(pos) = self.open_container_pos.load() {
-            let world = self.world();
-            let state = world.get_block_state(&pos);
-            let block = puffkin_data::Block::from_state_id(state.id);
-            if block.has_tag(&puffkin_data::tag::Block::MINECRAFT_ANVIL) {
-                if !self.has_infinite_materials() && self.get_entity().random.next_f32() < 0.12 {
-                    if let Some(new_state) = anvil::damage(state.id) {
-                        world.set_block_state(
-                            &pos,
-                            new_state,
-                            puffkin_world::world::BlockFlags::NOTIFY_ALL,
-                        );
-                        world.sync_world_event(
-                            puffkin_data::world::WorldEvent::SoundAnvilUsed,
-                            pos,
-                            0,
-                        );
-                    } else {
-                        world.set_block_state(
-                            &pos,
-                            puffkin_data::BlockStateId::AIR,
-                            puffkin_world::world::BlockFlags::NOTIFY_ALL,
-                        );
-                        world.sync_world_event(
-                            puffkin_data::world::WorldEvent::SoundAnvilBroken,
-                            pos,
-                            0,
-                        );
-                    }
-                } else {
-                    world.sync_world_event(puffkin_data::world::WorldEvent::SoundAnvilUsed, pos, 0);
-                }
-            } else {
-                world.sync_world_event(puffkin_data::world::WorldEvent::SoundAnvilUsed, pos, 0);
+        let Some(pos) = self.open_container_pos.load() else {
+            return;
+        };
+        let world = self.world();
+        let state_id = world.get_block_state_id(&pos);
+        let mut sound = puffkin_data::world::WorldEvent::SoundAnvilUsed;
+        if state_id
+            .to_block()
+            .has_tag(&puffkin_data::tag::Block::MINECRAFT_ANVIL)
+            && !self.has_infinite_materials()
+            && self.get_entity().random.next_f32() < 0.12
+        {
+            let player = world.get_player_by_uuid(self.gameprofile.id);
+            let damaged = anvil::damage(&world, pos, state_id, player, AnvilDamageCause::Used);
+            if damaged != state_id {
+                world
+                    .set_block_state_if(&pos, damaged, BlockFlags::NOTIFY_ALL, |id| id == state_id);
+            }
+            if damaged == BlockStateId::AIR {
+                sound = puffkin_data::world::WorldEvent::SoundAnvilBroken;
             }
         }
+        world.sync_world_event(sound, pos, 0);
     }
 
     fn use_grindstone(&self, xp_amount: i32) {

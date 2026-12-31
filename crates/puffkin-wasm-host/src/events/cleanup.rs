@@ -211,6 +211,15 @@ impl CleanupEvent for wit_event::BlockRedstoneEvent {
     }
 }
 
+impl CleanupEvent for wit_event::AnvilDamageEvent {
+    fn cleanup_event(&self, state: &mut PluginHostState) {
+        cleanup_world(state, &self.target_world);
+        if let Some(player) = &self.player {
+            cleanup_player(state, player);
+        }
+    }
+}
+
 impl CleanupEvent for wit_event::BlockBreakEvent {
     fn cleanup_event(&self, state: &mut PluginHostState) {
         cleanup_world(state, &self.target_world);

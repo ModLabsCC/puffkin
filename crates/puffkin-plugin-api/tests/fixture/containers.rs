@@ -14,9 +14,9 @@ use puffkin_plugin_api::{
     block_entity::BlockEntityType,
     common::BlockPos,
     events::{
-        BrewEvent, ContainerEvent, EventHandler, EventPriority, EventRef, FurnaceBurnEvent,
-        FurnaceSmeltEvent, InventoryCloseEvent, InventoryDragEvent, InventoryMoveItemEvent,
-        PlayerDropItemEvent,
+        AnvilDamageCause, AnvilDamageEvent, BrewEvent, ContainerEvent, EventHandler, EventPriority,
+        EventRef, FurnaceBurnEvent, FurnaceSmeltEvent, InventoryCloseEvent, InventoryDragEvent,
+        InventoryMoveItemEvent, PlayerDropItemEvent,
     },
     item_stack::ItemStack,
     register_plugin,
@@ -62,8 +62,8 @@ impl<E: ContainerEvent> EventHandler<E> for Observer {
             return;
         };
         let described = format!(
-            "{:?} in {}: {} -> {}",
-            E::EVENT_TYPE,
+            "{} in {}: {} -> {}",
+            E::NAME,
             details.target_world.get_dimension(),
             describe(&details.items).await,
             describe(&details.results).await
@@ -222,6 +222,22 @@ impl Plugin for Fixture {
             context.register_event_handler::<InventoryDragEvent, _>(MenuObserver, last, true);
             context.register_event_handler::<InventoryCloseEvent, _>(MenuObserver, last, true);
             context.register_event_handler::<PlayerDropItemEvent, _>(Keeper, last, true);
+            return Ok(IpcMessage::default());
+        }
+        if &*step == b"look after anvils" {
+            context.listen_mut::<AnvilDamageEvent>(async |_server, damage| match damage.cause {
+                AnvilDamageCause::Used => {
+                    damage.cancelled = damage
+                        .player
+                        .as_ref()
+                        .is_some_and(|player| player.get_name() == "Alex");
+                }
+                // It takes no damage, but falls apart when it is nearly broken
+                AnvilDamageCause::Fell if damage.new_state_id != 0 => {
+                    damage.new_state_id = damage.old_state_id;
+                }
+                AnvilDamageCause::Fell => {}
+            });
             return Ok(IpcMessage::default());
         }
         if &*step == b"events" {

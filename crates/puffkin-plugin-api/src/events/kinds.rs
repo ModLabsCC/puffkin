@@ -12,8 +12,13 @@
 //!
 //! If a record changes in a way that flips this, the compiler reports a mismatch on its line and the
 //! line needs to swap sections.
+//!
+//! - Own registration: every event that is newer than the enum `event-type`, which can't get more
+//!   cases. Instead of a case, the line names the function that registers a handler. These are all
+//!   passed by value.
 
-use super::{Event, EventAccessError, EventKind, EventType};
+use super::{Event, EventAccessError, EventKind, EventPriority, EventType};
+use crate::Context;
 
 event_kinds! {
     by_value {
@@ -304,5 +309,8 @@ event_kinds! {
         LingeringPotionSplashEvent => LingeringPotionSplash, get_lingering_potion_splash, set_lingering_potion_splash;
         PotionSplashEvent => PotionSplash, get_potion_splash, set_potion_splash;
         RaidStopEvent => RaidStop, get_raid_stop, set_raid_stop;
+    }
+    own_registration {
+        AnvilDamageEvent => register_anvil_damage_handler, get_anvil_damage, set_anvil_damage;
     }
 }

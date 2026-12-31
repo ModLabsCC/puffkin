@@ -278,6 +278,27 @@ interface event {
         cancelled: bool
     }
 
+    enum anvil-damage-cause {
+        /// Somebody took an item out of it.
+        used,
+        /// It fell, whether or not it hit somebody.
+        fell,
+    }
+
+    /// An anvil is about to be damaged. If it's cancelled, the anvil stays as it is.
+    record anvil-damage-event {
+        target-world: %world,
+        /// Where the anvil stands, or where it is while it falls.
+        block-pos: block-pos,
+        old-state-id: u16,
+        /// What the anvil becomes. 0 is air, so it breaks.
+        new-state-id: u16,
+        /// Who used it. None for one that fell.
+        player: option<player>,
+        cause: anvil-damage-cause,
+        cancelled: bool,
+    }
+
     record block-break-event {
         target-world: %world,
         player: option<player>,
@@ -2428,6 +2449,10 @@ interface event {
     /// Registers an event handler like `context.register-event`, but at any time.
     register-handler: func(handler-id: u32, event-type: event-type, event-priority: event-priority, blocking: bool);
 
+    /// Registers a handler for `anvil-damage-event`. It has no `event-type`, because another case
+    /// there would break plugins that are already compiled.
+    register-anvil-damage-handler: func(handler-id: u32, event-priority: event-priority, blocking: bool);
+
     /// Stops calling the handler that was registered with this ID.
     unregister-handler: func(handler-id: u32);
 
@@ -2560,6 +2585,10 @@ interface event {
 
         get-block-redstone: func() -> result<block-redstone-event>;
         set-block-redstone: func(data: block-redstone-event) -> result;
+
+        /// For handlers from `register-anvil-damage-handler`.
+        get-anvil-damage: func() -> result<anvil-damage-event>;
+        set-anvil-damage: func(data: anvil-damage-event) -> result;
 
         get-block-break: func() -> result<block-break-event>;
         set-block-break: func(data: block-break-event) -> result;

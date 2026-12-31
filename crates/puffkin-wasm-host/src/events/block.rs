@@ -9,6 +9,7 @@ use crate::{
         from_wasm_block_position, to_wasm_block_name, to_wasm_block_position,
     },
     puffkin::plugin::event::{
+        AnvilDamageCause as AnvilDamageCauseData, AnvilDamageEvent as AnvilDamageEventData,
         BellResonateEvent as BellResonateEventData, BellRingEvent as BellRingEventData,
         BlockBreakEvent as BlockBreakEventData, BlockBrushEvent as BlockBrushEventData,
         BlockBurnEvent as BlockBurnEventData, BlockCanBuildEvent as BlockCanBuildEventData,
@@ -42,6 +43,7 @@ use crate::{
     },
 };
 use puffkin_core::plugin::block::{
+    anvil_damage::{AnvilDamageCause, AnvilDamageEvent},
     bell_resonate::BellResonateEvent,
     bell_ring::BellRingEvent,
     block_break::BlockBreakEvent,
@@ -114,6 +116,49 @@ impl ToFromWasmEvent for BlockRedstoneEvent {
             block_pos: from_wasm_block_position(data.block_pos),
             old_current: data.old_current,
             new_current: data.new_current,
+            cancelled: data.cancelled,
+        }
+    }
+}
+
+impl ToFromWasmEvent for AnvilDamageEvent {
+    type Wit = AnvilDamageEventData;
+
+    fn to_wasm_event(&self, state: &mut PluginHostState) -> Self::Wit {
+        let target_world = state
+            .add(self.world.clone())
+            .expect("failed to add world resource");
+        let player = self.player.as_ref().map(|player| {
+            state
+                .add(player.clone())
+                .expect("failed to add player resource")
+        });
+
+        Self::Wit {
+            target_world,
+            block_pos: to_wasm_block_position(self.block_pos),
+            old_state_id: self.old_state_id.as_u16(),
+            new_state_id: self.new_state_id.as_u16(),
+            player,
+            cause: match self.cause {
+                AnvilDamageCause::Used => AnvilDamageCauseData::Used,
+                AnvilDamageCause::Fell => AnvilDamageCauseData::Fell,
+            },
+            cancelled: self.cancelled,
+        }
+    }
+
+    fn from_wasm_event(data: Self::Wit, state: &mut PluginHostState) -> Self {
+        Self {
+            world: consume_world(state, &data.target_world),
+            block_pos: from_wasm_block_position(data.block_pos),
+            old_state_id: BlockStateId::new_or_air(data.old_state_id),
+            new_state_id: BlockStateId::new_or_air(data.new_state_id),
+            player: data.player.map(|player| consume_player(state, &player)),
+            cause: match data.cause {
+                AnvilDamageCauseData::Used => AnvilDamageCause::Used,
+                AnvilDamageCauseData::Fell => AnvilDamageCause::Fell,
+            },
             cancelled: data.cancelled,
         }
     }
