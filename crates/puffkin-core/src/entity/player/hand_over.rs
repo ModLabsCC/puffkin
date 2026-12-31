@@ -27,6 +27,12 @@ use crate::net::java::{
 };
 use crate::server::Server;
 
+/// Clients only handle a few light updates per frame, but all of them once this many wait: see
+/// `ClientLevel.pollLightUpdates`.
+const LIGHT_UPDATES_AT_ONCE: usize = 1000;
+/// A chunk coordinate outside of every world, for unloads that only count as light updates.
+const NO_CHUNK: i32 = 2_000_000;
+
 impl Player {
     /// Takes over what the client knows from the previous process or server. Replaces the login
     /// packet of a new player, after which the client would rebuild its world.
@@ -82,9 +88,6 @@ impl Player {
     /// Makes room for another world in the one that the client shows, and sends what it otherwise
     /// only learns when it joins.
     fn replace_shown_world(&self, client: &JavaClient, server: &Server, session: &PlaySession) {
-        for &(x, z) in &session.chunks {
-            client.try_send_packet(&CUnloadChunk::new(x, z));
-        }
         if session.wants_tags {
             let tags = puffkin_data::loaded_tags::snapshot();
             client.try_send_packet(&CUpdateTagsPlay::new(&tags));
@@ -96,6 +99,21 @@ impl Player {
         ));
         self.world().send_client_game_rules(self);
         self.is_changing_dimension.store(true, Ordering::Relaxed);
+    }
+
+    /// Removes the other world that the client still shows. Until the client is somewhere else, the
+    /// player falls through it.
+    pub(crate) fn unload_shown_world(client: &JavaClient, session: &PlaySession) {
+        for &(x, z) in &session.chunks {
+            client.try_send_packet(&CUnloadChunk::new(x, z));
+        }
+        // The light of the new chunks waits behind the removal of the old one, and until then they are
+        // dark
+        if let Ok(unload) = JavaClient::encode_packet(&CUnloadChunk::new(NO_CHUNK, NO_CHUNK)) {
+            for _ in 0..LIGHT_UPDATES_AT_ONCE {
+                client.try_enqueue_packet_data_unobserved(unload.clone());
+            }
+        }
     }
 
     /// Prepares the client for a new world without the configuration phase.
