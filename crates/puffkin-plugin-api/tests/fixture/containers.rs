@@ -8,7 +8,8 @@ mod recipes;
 use std::sync::{Mutex, OnceLock};
 
 use puffkin_plugin_api::{
-    Context, IpcMessage, Plugin, PluginId, PluginMetadata, Result, Server,
+    Context, IpcMessage, Plugin, PluginId, PluginMetadata, Result, Server, Sides, SlotAccess,
+    SlotRule,
     block_entity::BlockEntityType,
     common::BlockPos,
     events::{
@@ -222,6 +223,31 @@ impl Plugin for Fixture {
                 furnace.set_cooking_total_time(81);
                 furnace.set_stored_experience(7.5);
                 format!("{before:?}")
+            }
+            (BlockEntityType::FurnaceBlockEntity(furnace), b"set rules") => {
+                let ore = SlotAccess::through(Sides::TOP).only(["minecraft:raw_iron"]);
+                let fuel =
+                    SlotAccess::through(Sides::around() | Sides::TOP).only(["#coals", "stick"]);
+                let furnace = furnace.get_container();
+                let set = |slot, insert| {
+                    let extract = SlotAccess::closed();
+                    furnace.set_slot_rule(slot, Some(&SlotRule { insert, extract }))
+                };
+                set(0, ore.clone())?;
+                set(1, fuel)?;
+                let mistakes = [
+                    set(3, ore.clone()),
+                    set(0, ore.clone().only(["minecraft:ore"])),
+                    set(0, ore.only(["#minecraft:ore"])),
+                ];
+                let rules: Vec<_> = (0..4).map(|slot| furnace.get_slot_rule(slot)).collect();
+                format!("{rules:?}\n{mistakes:?}")
+            }
+            (BlockEntityType::FurnaceBlockEntity(furnace), b"remove rules") => {
+                let furnace = furnace.get_container();
+                furnace.set_slot_rule(0, None)?;
+                furnace.set_slot_rule(1, None)?;
+                format!("{:?}", furnace.get_slot_rule(0))
             }
             (BlockEntityType::FurnaceBlockEntity(furnace), b"put out") => {
                 furnace.set_lit_time_remaining(0);

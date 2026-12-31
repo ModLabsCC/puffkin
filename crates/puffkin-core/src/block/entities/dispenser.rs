@@ -1,6 +1,8 @@
 use crate::block::entities::BlockEntity;
 use crate::block::entities::BlockEntityChanges;
+use puffkin_data::BlockDirection;
 use puffkin_data::item_stack::ItemStack;
+use puffkin_inventory::slot_rules::SlotRules;
 use puffkin_inventory::{Clearable, Inventory, sync_write_items_to_nbt};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
@@ -170,7 +172,12 @@ impl DispenserBlockEntity {
         }
     }
 
-    pub fn get_random_slot(&self, random: &RandomSource) -> Option<(usize, ItemStack)> {
+    /// Any slot with an item that may leave through `face`.
+    pub fn get_random_slot(
+        &self,
+        random: &RandomSource,
+        face: BlockDirection,
+    ) -> Option<(usize, ItemStack)> {
         self.loot.unpack_on_access(self);
         let items = self
             .items
@@ -179,7 +186,7 @@ impl DispenserBlockEntity {
         let mut selected = None;
         let mut replace_odds = 1;
         for (i, stack) in items.iter().enumerate() {
-            if stack.is_empty() {
+            if stack.is_empty() || self.metadata.slot_rules.hold_back(i, stack, face) {
                 continue;
             }
             if random.next_bounded_i32(replace_odds) == 0 {
@@ -268,6 +275,10 @@ impl Inventory for DispenserBlockEntity {
         self.changes.mark_changed();
     }
 
+    fn slot_rules(&self, slot: usize) -> Option<(&SlotRules, usize)> {
+        Some((&self.metadata.slot_rules, slot))
+    }
+
     fn change_count(&self) -> Option<u32> {
         Some(self.changes.count())
     }
@@ -307,7 +318,11 @@ mod tests {
 
         let dispenser = DispenserBlockEntity::from_nbt(&saved, BlockPos::ZERO);
         dispenser.set_world(Arc::downgrade(&world));
-        assert!(dispenser.get_random_slot(world.random()).is_some());
+        assert!(
+            dispenser
+                .get_random_slot(world.random(), BlockDirection::North)
+                .is_some()
+        );
         assert!(!dispenser.has_loot_table());
         let mut saved = NbtCompound::new();
         dispenser.write_nbt(&mut saved);

@@ -18,6 +18,7 @@ use puffkin_data::tag;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockId, BlockState, BlockStateId};
 use puffkin_inventory::double::DoubleInventory;
+use puffkin_inventory::slot_rules::{SlotRule, SlotRules};
 use puffkin_inventory::{Clearable, Inventory};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
@@ -453,21 +454,30 @@ impl HopperBlockEntity {
 
     /// Vanilla `getSlots`: a `WorldlyContainer` names the slots of a face, any other container
     /// offers all of its slots.
+    ///
+    /// With rules of a plugin it is all of them as well, because any slot can have a rule for the
+    /// face.
     fn slot_count(container: &dyn Inventory, direction: BlockDirection) -> usize {
-        if container.is_sided() {
+        if container.is_sided() && !container.has_slot_rules() {
             container.get_slots_for_face(direction).len()
         } else {
             container.size()
         }
     }
 
-    /// The `n`th slot of [`Self::slot_count`].
+    /// The `n`th slot of [`Self::slot_count`]. Those that the container names for the face come
+    /// first.
     fn slot_at(container: &dyn Inventory, direction: BlockDirection, n: usize) -> usize {
-        if container.is_sided() {
-            container.get_slots_for_face(direction)[n]
-        } else {
-            n
+        if !container.is_sided() {
+            return n;
         }
+        let named = container.get_slots_for_face(direction);
+        named.get(n).copied().unwrap_or_else(|| {
+            (0..container.size())
+                .filter(|slot| !named.contains(slot))
+                .nth(n - named.len())
+                .unwrap_or(n)
+        })
     }
 
     /// Vanilla `isFullContainer`.
@@ -480,6 +490,20 @@ impl HopperBlockEntity {
             .all(|n| is_full(&container.get_stack(Self::slot_at(container, direction, n))))
     }
 
+    /// What a plugin decided about the slot, if anything.
+    fn slot_rule(container: &dyn Inventory, slot: usize) -> Option<SlotRule> {
+        if !container.has_slot_rules() {
+            return None;
+        }
+        let (rules, slot) = container.slot_rules(slot)?;
+        rules.get(slot)
+    }
+
+    /// Whether the container itself offers the slot at the face.
+    fn is_offered(container: &dyn Inventory, slot: usize, direction: BlockDirection) -> bool {
+        !container.has_slot_rules() || container.get_slots_for_face(direction).contains(&slot)
+    }
+
     /// Vanilla `canPlaceItemInContainer`.
     fn can_place_item_in_container(
         container: &dyn Inventory,
@@ -487,9 +511,18 @@ impl HopperBlockEntity {
         slot: usize,
         direction: Option<BlockDirection>,
     ) -> bool {
-        container.is_valid_slot_for(slot, stack)
-            && (!container.is_sided()
-                || container.can_place_item_through_face(slot, stack, direction))
+        if !container.is_valid_slot_for(slot, stack) {
+            return false;
+        }
+        if let Some(rule) = Self::slot_rule(container, slot) {
+            // Only what a hopper picks up itself has no direction, and that comes from above.
+            return rule
+                .insert
+                .allows(stack, direction.unwrap_or(BlockDirection::Up));
+        }
+        !container.is_sided()
+            || (direction.is_none_or(|face| Self::is_offered(container, slot, face))
+                && container.can_place_item_through_face(slot, stack, direction))
     }
 
     /// Vanilla `canTakeItemFromContainer`.
@@ -500,8 +533,15 @@ impl HopperBlockEntity {
         slot: usize,
         direction: BlockDirection,
     ) -> bool {
-        from.can_transfer_to(into, slot, stack)
-            && (!from.is_sided() || from.can_take_item_through_face(slot, stack, direction))
+        if !from.can_transfer_to(into, slot, stack) {
+            return false;
+        }
+        if let Some(rule) = Self::slot_rule(from, slot) {
+            return rule.extract.allows(stack, direction);
+        }
+        !from.is_sided()
+            || (Self::is_offered(from, slot, direction)
+                && from.can_take_item_through_face(slot, stack, direction))
     }
 
     /// Vanilla `suckInItems` from a container: the first slot of its bottom face that gives an item.
@@ -769,7 +809,7 @@ impl HopperBlockEntity {
         }
         for slot in 0..Self::INVENTORY_SIZE {
             let item = self.get_stack(slot);
-            if item.is_empty() {
+            if item.is_empty() || self.metadata.slot_rules.hold_back(slot, &item, direction) {
                 continue;
             }
             if world.cancelled_by_plugin(|| {
@@ -1005,6 +1045,10 @@ impl Inventory for HopperBlockEntity {
 
     fn mark_dirty(&self) {
         self.changes.mark_changed();
+    }
+
+    fn slot_rules(&self, slot: usize) -> Option<(&SlotRules, usize)> {
+        Some((&self.metadata.slot_rules, slot))
     }
 
     fn change_count(&self) -> Option<u32> {

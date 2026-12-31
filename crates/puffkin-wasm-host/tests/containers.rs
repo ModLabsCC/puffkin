@@ -11,7 +11,7 @@ mod fixture;
 use std::{
     error::Error,
     iter::once,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, atomic::Ordering},
 };
 
 use puffkin_core::{
@@ -151,8 +151,7 @@ async fn plugins_change_the_values_of_containers() -> Result<(), Box<dyn Error>>
     stand.set_stack(3, ItemStack::new(1, &Item::NETHER_WART));
     assert_eq!(plugin.tell("brew").await?, "1 0");
     let restarted = BrewingStandBlockEntity::from_nbt(&saved(&*stand), POS);
-    let total =
-        |value: &std::sync::atomic::AtomicI32| value.load(std::sync::atomic::Ordering::Relaxed);
+    let total = |value: &std::sync::atomic::AtomicI32| value.load(Ordering::Relaxed);
     assert_eq!(total(&restarted.total_brew_time), 800);
     assert_eq!(total(&restarted.total_fuel), 50);
     stand.tick(&world);
@@ -280,6 +279,59 @@ async fn plugins_change_what_containers_make() -> Result<(), Box<dyn Error>> {
         "EventType::InventoryMoveItem in minecraft:overworld: \
          1 honey_bottle called Made here -> "
     );
+
+    plugin.server.stop();
+    plugin.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_decide_what_hoppers_do_with_a_slot() -> Result<(), Box<dyn Error>> {
+    let plugin = Plugin::load().await?;
+    let world = plugin
+        .server
+        .get_world_from_dimension(&Dimension::OVERWORLD);
+    let place = |pos: &BlockPos, block: &Block, entity: Arc<dyn BlockEntity>| {
+        world.set_block_state(pos, block.default_state.id, BlockFlags::empty());
+        world.add_block_entity(entity);
+    };
+    let furnace = Arc::new(FurnaceBlockEntity::new(POS));
+    let hopper = Arc::new(HopperBlockEntity::new(POS.up()));
+    place(&POS, &Block::FURNACE, furnace.clone());
+    place(&POS.up(), &Block::HOPPER, hopper.clone());
+    // Once more than it has something to move, so that it also waits for the next change.
+    let run_hopper = || {
+        for _ in 0..4 {
+            hopper.cooldown_time.store(0, Ordering::Relaxed);
+            hopper.tick(&world);
+        }
+        [0, 1].map(|slot| furnace.get_stack(slot).item)
+    };
+
+    assert_eq!(
+        plugin.tell("set rules").await?,
+        "[Some(SlotRule { insert: SlotAccess { sides: Sides { bits: 2 }, \
+         items: Some([\"minecraft:raw_iron\"]) }, \
+         extract: SlotAccess { sides: Sides { bits: 0 }, items: None } }), \
+         Some(SlotRule { insert: SlotAccess { sides: Sides { bits: 62 }, \
+         items: Some([\"#coals\", \"stick\"]) }, \
+         extract: SlotAccess { sides: Sides { bits: 0 }, items: None } }), None, None]\n\
+         [Err(\"there is no slot 3, only 3 slots\"), \
+         Err(\"there is no item or tag \\\"minecraft:ore\\\"\"), \
+         Err(\"there is no item or tag \\\"#minecraft:ore\\\"\")]"
+    );
+    hopper.set_stack(0, ItemStack::new(2, &Item::POTATO));
+    hopper.set_stack(1, ItemStack::new(1, &Item::STICK));
+    assert_eq!(run_hopper(), [&Item::AIR, &Item::STICK]);
+    let with_rules = saved(&*furnace);
+    assert!(with_rules.has("puffkin:slot_rules"));
+    let restarted = FurnaceBlockEntity::from_nbt(&with_rules, POS);
+    assert_eq!(saved(&restarted), with_rules);
+
+    // The hopper waits, and has to notice that it can go on.
+    assert_eq!(plugin.tell("remove rules").await?, "None");
+    assert_eq!(run_hopper(), [&Item::POTATO, &Item::STICK]);
+    assert!(!saved(&*furnace).has("puffkin:slot_rules"));
 
     plugin.server.stop();
     plugin.server.shutdown().await;

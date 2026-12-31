@@ -11,6 +11,7 @@
 use std::{any::Any, sync::Arc};
 
 use crate::inventory::{Clearable, Inventory};
+use crate::slot_rules::SlotRules;
 use puffkin_data::item_stack::ItemStack;
 
 /// A composite inventory combining two inventories.
@@ -138,6 +139,18 @@ impl Inventory for DoubleInventory {
         } else {
             self.first.can_transfer_to(hopper_inventory, slot, stack)
         }
+    }
+
+    fn slot_rules(&self, slot: usize) -> Option<(&SlotRules, usize)> {
+        if slot >= self.first.size() {
+            self.second.slot_rules(slot - self.first.size())
+        } else {
+            self.first.slot_rules(slot)
+        }
+    }
+
+    fn has_slot_rules(&self) -> bool {
+        self.first.has_slot_rules() || self.second.has_slot_rules()
     }
 
     fn as_any(&self) -> &dyn Any {

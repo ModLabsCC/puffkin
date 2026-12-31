@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:droppers_keep_what_their_rules_hold",
+  "max_ticks": 100,
+  "setup_ticks": 0
+}

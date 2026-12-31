@@ -183,9 +183,11 @@ impl BlockBehaviour for DropperBlock {
                 return;
             };
 
-            if let Some((slot_index, item)) = dropper.get_random_slot(args.world.random()) {
-                let props = DispenserLikeProperties::from_state_id(state.id);
-                let direction = props.facing.to_block_direction();
+            let props = DispenserLikeProperties::from_state_id(state.id);
+            let direction = props.facing.to_block_direction();
+            if let Some((slot_index, item)) =
+                dropper.get_random_slot(args.world.random(), direction)
+            {
                 let target_pos = args.position.offset(direction.to_offset());
 
                 if let Some(container) =

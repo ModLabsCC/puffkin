@@ -41,7 +41,8 @@ use crate::puffkin::{
             JukeboxBlockEntity, LecternBlockEntity, MapBlockEntity, MobSpawnerBlockEntity,
             PistonBlockEntity, PotentSulfurBlockEntity, SculkCatalystBlockEntity,
             SculkSensorBlockEntity, SculkShriekerBlockEntity, ShelfBlockEntity,
-            ShulkerBoxBlockEntity, SignBlockEntity, SignText, SkullBlockEntity, SmokerBlockEntity,
+            ShulkerBoxBlockEntity, Sides, SignBlockEntity, SignText, SkullBlockEntity,
+            SlotAccess as WitSlotAccess, SlotRule as WitSlotRule, SmokerBlockEntity,
             StructureBlockBlockEntity, TestBlockBlockEntity, TestInstanceBlockBlockEntity,
             TrappedChestBlockEntity, TrialSpawnerBlockEntity, VaultBlockEntity,
         },
@@ -54,6 +55,10 @@ use crate::state::{self, FromResource};
 use puffkin_core::block::entities::BlockEntity as InternalBlockEntity;
 use puffkin_core::block::entities::furnace_like_block_entity::CookingBlockEntityBase;
 use puffkin_core::block::entities::sign::{DyeColor as InternalDyeColor, Text as InternalText};
+use puffkin_data::BlockDirection;
+use puffkin_data::item::Item;
+use puffkin_data::tag::Taggable;
+use puffkin_inventory::slot_rules::{Faces, SlotAccess, SlotRule};
 
 impl puffkin::plugin::block_entity::Host for PluginHostState {}
 
@@ -249,6 +254,58 @@ impl HostBlockEntity for PluginHostState {
     }
 }
 
+const SIDES: [(Sides, BlockDirection); 6] = [
+    (Sides::BOTTOM, BlockDirection::Down),
+    (Sides::TOP, BlockDirection::Up),
+    (Sides::NORTH, BlockDirection::North),
+    (Sides::SOUTH, BlockDirection::South),
+    (Sides::WEST, BlockDirection::West),
+    (Sides::EAST, BlockDirection::East),
+];
+
+fn from_wasm_slot_access(access: WitSlotAccess) -> Result<SlotAccess, String> {
+    for name in access.items.iter().flatten() {
+        let is_known = name.strip_prefix('#').map_or_else(
+            || Item::from_registry_key(name).is_some(),
+            |tag| Item::get_tag_values(tag).is_some(),
+        );
+        if !is_known {
+            return Err(format!("there is no item or tag \"{name}\""));
+        }
+    }
+    Ok(SlotAccess {
+        faces: SIDES
+            .into_iter()
+            .filter(|(side, _)| access.sides.contains(*side))
+            .fold(Faces::NONE, |faces, (_, face)| faces.with(face)),
+        items: access.items.map(Into::into),
+    })
+}
+
+fn from_wasm_slot_rule(rule: WitSlotRule) -> Result<SlotRule, String> {
+    Ok(SlotRule {
+        insert: from_wasm_slot_access(rule.insert)?,
+        extract: from_wasm_slot_access(rule.extract)?,
+    })
+}
+
+fn to_wasm_slot_access(access: &SlotAccess) -> WitSlotAccess {
+    WitSlotAccess {
+        sides: SIDES
+            .into_iter()
+            .filter(|(_, face)| access.faces.contains(*face))
+            .fold(Sides::empty(), |sides, (side, _)| sides | side),
+        items: access.items.as_deref().map(<[String]>::to_vec),
+    }
+}
+
+fn to_wasm_slot_rule(rule: &SlotRule) -> WitSlotRule {
+    WitSlotRule {
+        insert: to_wasm_slot_access(&rule.insert),
+        extract: to_wasm_slot_access(&rule.extract),
+    }
+}
+
 fn get_container_from_be(
     state: &mut PluginHostState,
     res: &Resource<impl FromResource<Internal = Arc<impl InternalBlockEntity>>>,
@@ -324,6 +381,43 @@ impl HostContainerBlockEntity for PluginHostState {
         inventory.clear();
         inventory.mark_dirty();
         Ok(())
+    }
+
+    fn get_slot_rule(
+        &mut self,
+        res: Resource<ContainerBlockEntity>,
+        slot: u32,
+    ) -> wasmtime::Result<Option<WitSlotRule>> {
+        let rules = self.get(&res)?.inventory.slot_rules(slot as usize);
+        Ok(rules
+            .and_then(|(rules, slot)| rules.get(slot))
+            .map(|rule| to_wasm_slot_rule(&rule)))
+    }
+
+    fn set_slot_rule(
+        &mut self,
+        res: Resource<ContainerBlockEntity>,
+        slot: u32,
+        rule: Option<WitSlotRule>,
+    ) -> wasmtime::Result<Result<(), String>> {
+        let container = self.get(&res)?;
+        let size = container.inventory.size();
+        let index = slot as usize;
+        if index >= size {
+            return Ok(Err(format!("there is no slot {slot}, only {size} slots")));
+        }
+        let Some((rules, index)) = container.inventory.slot_rules(index) else {
+            return Ok(Err("hoppers cannot use this container".to_owned()));
+        };
+        let rule = match rule.map(from_wasm_slot_rule).transpose() {
+            Ok(rule) => rule,
+            Err(error) => return Ok(Err(error)),
+        };
+        rules.set(index, rule);
+        if let Some(changes) = container.provider.changes() {
+            changes.mark_unsaved();
+        }
+        Ok(Ok(()))
     }
 
     fn drop(&mut self, rep: Resource<ContainerBlockEntity>) -> wasmtime::Result<()> {
