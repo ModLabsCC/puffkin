@@ -49,6 +49,7 @@ pub mod hologram;
 pub mod inventory;
 pub mod item;
 pub mod item_looks;
+pub mod java_dialog;
 mod keys;
 pub mod logging;
 pub mod melody;
@@ -208,15 +209,6 @@ pub use worldgen::{ChunkGenerator, GeneratorManager, register_chunk_generator};
 pub mod advancement {
     pub use crate::wit::puffkin::plugin::advancement::{
         AdvancementDisplay, AdvancementInfo, AdvancementProgress, FrameType,
-    };
-}
-
-/// Java dialog WIT API re-exports.
-pub mod java_dialog {
-    pub use crate::wit::puffkin::plugin::java_dialogs::{
-        Action, ActionButton, AfterAction, CustomClickAction, Dialog, DialogBody, DialogInput,
-        DialogInputBool, DialogInputNumberRange, DialogInputSingleOption, DialogInputText,
-        DialogType, Link, LinkLabel, LinkType,
     };
 }
 

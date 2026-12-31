@@ -261,6 +261,16 @@ Plugins can change how items look to each player with [`item_looks`](crates/puff
 - Not changed are items in item frames and in the hands of others, what a trade costs, and the icons of advancements and dialogs.
 - Bedrock players see it too, except in trades and recipes. Their game has no frames and always shows the lines of the game. A color for the name of an item needs the English language there, unless the plugin also sets the name.
 
+## Menus on a key
+
+Since 1.21.6, Java Edition has a key for quick actions, which is G unless the player changed it. A plugin decides with [`set_quick_actions`](crates/puffkin-plugin-api/src/java_dialog.rs) what it opens for each player, and `set_pause_screen_additions` does the same for a button on the pause screen.
+
+- They open dialogs, which come from a data pack or which the plugin registers while the server starts. A game only learns dialogs when it joins, so later ones are refused.
+- What the key opens can change at any time, without joining again. It stays until the player leaves.
+- The game opens these dialogs by itself and doesn't tell the server. The plugin hears about it when the player presses a button.
+- For [a switch without a loading screen](#from-one-server-to-another), both servers need the same dialogs with the same names.
+- Nothing happens for Bedrock players and for older games. `has_quick_actions_key` tells the plugin who has the key.
+
 ## Schematics
 
 Operators can place files from Litematica (`.litematic`) and WorldEdit (`.schem`) without a mod or plugin. Put them into the folder `schematics` next to `puffkin.toml`. New files need no restart.

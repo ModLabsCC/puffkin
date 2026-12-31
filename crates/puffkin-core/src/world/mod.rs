@@ -5640,6 +5640,8 @@ impl World {
             && !has_new_world
         {
             player.continue_play_session(client, server, session);
+            // A plugin may have set them before
+            player.send_own_dialog_tags();
         } else {
             if let Some(session) = &session {
                 player.start_over(client, session).await;

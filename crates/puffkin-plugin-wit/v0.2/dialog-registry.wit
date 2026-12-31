@@ -1,0 +1,25 @@
+/// Dialogs that Java players know by name and can open by themselves.
+@since(version = 0.2.1)
+interface dialog-registry {
+    use java-dialogs.{dialog};
+    use player.{player};
+
+    /// Adds a dialog with a name such as `myplugin:menu/lobby`, or changes the one with this name.
+    ///
+    /// Clients learn the dialogs when they join and never again. So this fails once a player has
+    /// joined, unless it is the same dialog as before.
+    register: func(name: string, dialog: dialog) -> result<_, string>;
+
+    /// Changes what the key for quick actions opens for this player until they leave. With several
+    /// dialogs it is a list of them, and without any it does nothing. The dialogs can also be those of
+    /// data packs. Fails if there is no dialog with one of the names.
+    set-quick-actions: func(player: borrow<player>, dialogs: list<string>) -> result<_, string>;
+
+    /// Like `set-quick-actions`, for the button that the pause screen has for dialogs. Without any
+    /// dialog it leads to the links of the server, if there are some.
+    set-pause-screen-additions: func(player: borrow<player>, dialogs: list<string>) -> result<_, string>;
+
+    /// Whether the player has this key and this button. Java players do since 1.21.6, Bedrock players
+    /// don't. Nothing happens for those without.
+    has-quick-actions-key: func(player: borrow<player>) -> bool;
+}

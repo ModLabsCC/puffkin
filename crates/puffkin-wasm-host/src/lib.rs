@@ -51,6 +51,7 @@ pub mod concurrent_store;
 mod containers;
 pub mod context;
 pub mod datapack;
+mod dialog_registry;
 pub mod display;
 pub mod enchantment;
 pub mod entity;
@@ -1208,6 +1209,7 @@ link_interfaces!(
     damage_types,
     data_components,
     datapack,
+    dialog_registry,
     display,
     enchantments,
     entity,

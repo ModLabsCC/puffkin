@@ -39,6 +39,11 @@ path = "tests/fixture/placeholder.rs"
 crate-type = ["cdylib"]
 
 [[example]]
+name = "dialog_fixture"
+path = "tests/fixture/dialogs.rs"
+crate-type = ["cdylib"]
+
+[[example]]
 name = "item_look_fixture"
 path = "tests/fixture/item_looks.rs"
 crate-type = ["cdylib"]

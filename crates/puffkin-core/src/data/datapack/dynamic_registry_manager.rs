@@ -12,12 +12,16 @@ use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_data::registry::{Registry, RegistryEntryData};
 use puffkin_data::tag::RegistryKey;
 use puffkin_nbt::Nbt;
+use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::deserializer::{NbtReadHelperJava, NbtStreamReader};
 use puffkin_util::version::JavaMinecraftVersion;
 
 use super::biome_loader::{Worldgen, WorldgenDefinitions};
 use super::dynamic_registry_loader::{for_clients, json_to_registry_nbt_bytes};
 use super::{biome_loader, dimension_type, enchantment_loader};
+
+/// The registry of the dialogs that clients can open by themselves.
+pub const DIALOGS: &str = "minecraft:dialog";
 
 /// Represents a single dynamic registry holding all its entries in canonical network order.
 #[derive(Clone, Debug, Default)]
@@ -93,6 +97,18 @@ impl DynamicRegistry {
             },
             |stripped| self.id_to_index.contains_key(stripped),
         )
+    }
+
+    /// Whether `entry` is in this registry. The order of its fields changes from one encoding to
+    /// the next.
+    fn has_same_entry(&self, entry: &RegistryEntryData) -> bool {
+        let decode = |data: &[u8]| {
+            let mut cursor = std::io::Cursor::new(data);
+            let mut reader = NbtReadHelperJava::new(NbtStreamReader(&mut cursor));
+            Nbt::read_unnamed(&mut reader).ok()
+        };
+        let known = self.get_entry_data(&entry.entry_id).and_then(decode);
+        known.is_some() && known == entry.data.as_deref().and_then(decode)
     }
 
     #[must_use]
@@ -507,15 +523,8 @@ impl DynamicRegistryManager {
 
         let entry = enchantment_loader::client_entry(name, definition);
         if registry.contains(name) {
-            // The order of the fields changes from one encoding to the next.
-            let decode = |data: &[u8]| {
-                let mut cursor = std::io::Cursor::new(data);
-                let mut reader = NbtReadHelperJava::new(NbtStreamReader(&mut cursor));
-                Nbt::read_unnamed(&mut reader).ok()
-            };
-            let registered = registry.get_entry_data(name).and_then(decode);
             // A plugin that is loaded again brings the same one.
-            return if registered == entry.data.as_deref().and_then(decode) {
+            return if registry.has_same_entry(&entry) {
                 Ok(())
             } else {
                 Err(format!("there already is another enchantment {name}"))
@@ -541,6 +550,45 @@ impl DynamicRegistryManager {
         *registry = DynamicRegistry::new(enchantment_loader::REGISTRY.to_owned(), entries);
         self.has_runtime_entries.store(true, Ordering::Relaxed);
         Enchantment::load(Enchantment::all().copied().chain([enchantment]).collect());
+        Ok(())
+    }
+
+    /// Adds the dialog `name` to those of the data packs, or changes the one with this name.
+    pub fn register_dialog(&self, name: &str, dialog: NbtCompound) -> Result<(), String> {
+        let data = Nbt::from(dialog).write_unnamed().to_vec();
+        let entry = RegistryEntryData {
+            entry_id: name.to_owned(),
+            data: Some(for_clients(data.into_boxed_slice())),
+        };
+        let mut registries = self
+            .registries
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut order = self
+            .synced_order
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Checked under the write lock, see `get_synced_registries_for_client`.
+        if self.sent_to_client.load(Ordering::SeqCst) {
+            // A plugin that is loaded again brings the same one.
+            return match registries.get(DIALOGS) {
+                Some(registry) if registry.has_same_entry(&entry) => Ok(()),
+                Some(registry) if registry.contains(name) => Err(format!(
+                    "a player has joined already and knows another dialog {name}. Restart the \
+                     server to change it"
+                )),
+                _ => Err(
+                    "a player has joined already. Register dialogs while the server starts"
+                        .to_owned(),
+                ),
+            };
+        }
+        // Tags have 16 bits for each number.
+        let max_raw_id = u16::MAX.into();
+        let data = entry.data.unwrap_or_default();
+        Self::insert_entry(&mut registries, &mut order, DIALOGS, name, data, max_raw_id)
+            .ok_or("this server has too many dialogs")?;
+        self.has_runtime_entries.store(true, Ordering::Relaxed);
         Ok(())
     }
 
@@ -919,6 +967,30 @@ mod tests {
     }
 
     #[test]
+    fn dialogs_can_change_until_a_client_knows_them() {
+        let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
+        let count = manager.get_registry_entries(DIALOGS).len();
+        let register = |name: &str, title: &str| {
+            let mut dialog = NbtCompound::new();
+            dialog.put("title", title);
+            dialog.put("type", "minecraft:notice");
+            manager.register_dialog(name, dialog)
+        };
+
+        for title in ["Draft", "Lobby"] {
+            assert_eq!(register("test:lobby", title), Ok(()));
+        }
+        assert_eq!(manager.get_registry_entries(DIALOGS).len(), count + 1);
+        let id = manager.get_raw_id(DIALOGS, "test:lobby");
+        assert_eq!(id, u32::try_from(count).ok());
+
+        let _ = manager.get_synced_registries_for_client();
+        assert_eq!(register("test:lobby", "Lobby"), Ok(()));
+        assert!(register("test:lobby", "Draft").is_err());
+        assert!(register("test:late", "Lobby").is_err());
+    }
+
+    #[test]
     fn dynamic_registry_manager_applies_custom_entries() {
         let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
         let base_count = manager
@@ -981,7 +1053,7 @@ mod tests {
         let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
         manager
             .apply_custom_registries(
-                HashMap::from([("minecraft:dialog".to_owned(), dialogs)]),
+                HashMap::from([(DIALOGS.to_owned(), dialogs)]),
                 RegistryContents {
                     enchantments: HashMap::from([("test:shine".to_owned(), enchantment)]),
                     ..RegistryContents::default()
@@ -991,7 +1063,7 @@ mod tests {
             )
             .unwrap();
         for (registry, entry) in [
-            ("minecraft:dialog", "test:shop"),
+            (DIALOGS, "test:shop"),
             (enchantment_loader::REGISTRY, "test:shine"),
         ] {
             let data = manager.get_entry_data(registry, entry).unwrap();

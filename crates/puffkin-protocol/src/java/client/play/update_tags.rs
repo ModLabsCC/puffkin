@@ -7,6 +7,7 @@ use crate::codec::var_int::VarInt;
 use puffkin_data::{
     loaded_tags::Snapshot, packet::clientbound::play::UPDATE_TAGS, tag::RegistryKey,
 };
+use puffkin_macros::java_packet;
 use puffkin_util::version::JavaMinecraftVersion;
 
 pub struct CUpdateTagsPlay<'a> {
@@ -96,24 +97,47 @@ impl ClientPacket for CUpdateTagsPlay<'_> {
 
         write.write_list(
             &self.tags.network_tags(*version),
-            |p, (registry_key, values)| {
-                p.write_string(&format!("minecraft:{}", registry_key.identifier_string()))?;
-
-                p.write_var_int(&values.len().try_into().map_err(|_| {
-                    WritingError::Message(format!(
-                        "{} isn't representable as a VarInt",
-                        values.len()
-                    ))
-                })?)?;
-
-                for (key, ids) in values {
-                    // This is technically a `ResourceLocation` but same thing
-                    p.write_string_bounded(key, u16::MAX as usize)?;
-                    p.write_list(ids, |p, &id| p.write_var_int(&VarInt::from(id)))?;
-                }
-
-                Ok(())
-            },
+            |p, (registry_key, values)| write_registry_tags(p, *registry_key, values),
         )
     }
+}
+
+/// Replaces the tags of one registry. The client keeps those of the others.
+#[java_packet(UPDATE_TAGS)]
+pub struct CUpdateRegistryTags<'a> {
+    pub registry: RegistryKey,
+    /// Name and members of each tag.
+    pub tags: &'a [(&'a str, &'a [u16])],
+}
+
+impl<'a> CUpdateRegistryTags<'a> {
+    #[must_use]
+    pub const fn new(registry: RegistryKey, tags: &'a [(&'a str, &'a [u16])]) -> Self {
+        Self { registry, tags }
+    }
+}
+
+impl ClientPacket for CUpdateRegistryTags<'_> {
+    fn write_packet_data(
+        &self,
+        mut write: impl Write,
+        _version: &JavaMinecraftVersion,
+    ) -> Result<(), WritingError> {
+        write.write_var_int(&VarInt(1))?;
+        write_registry_tags(&mut write, self.registry, self.tags)
+    }
+}
+
+/// The tags of one registry, as in each packet with tags since 1.17.
+pub fn write_registry_tags(
+    write: &mut impl Write,
+    registry: RegistryKey,
+    tags: &[(&str, &[u16])],
+) -> Result<(), WritingError> {
+    write.write_string(&format!("minecraft:{}", registry.identifier_string()))?;
+    write.write_list(tags, |write, (name, ids)| {
+        // This is technically a `ResourceLocation` but same thing
+        write.write_string_bounded(name, u16::MAX as usize)?;
+        write.write_list(ids, |write, &id| write.write_var_int(&VarInt::from(id)))
+    })
 }

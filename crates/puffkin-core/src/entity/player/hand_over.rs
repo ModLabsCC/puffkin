@@ -2,15 +2,15 @@ use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
 
 use bytes::Bytes;
-use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_data::{loaded_tags, packet::CURRENT_MC_VERSION, tag::RegistryKey};
 use puffkin_inventory::screen_handler::ScreenHandler;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::java::client::play::{
     BosseventAction, CBossEvent, CGameEvent, CItemCooldown, CPlayClearDialog, CPlayerInfoUpdate,
     CPostEffects, CRemoveEntities, CRemoveMobEffect, CRemovePlayerInfo, CSetCamera,
     CSetChunkCacheRadius, CSetEntityMetadata, CSetSimulationDistance, CTabList, CUnloadChunk,
-    CUpdateAdvancements, CUpdateAttributes, CUpdateTagsPlay, CWaypoint, GameEvent,
-    Player as PlayerInfo, PlayerAction, PlayerInfoFlags,
+    CUpdateAdvancements, CUpdateAttributes, CUpdateRegistryTags, CUpdateTagsPlay, CWaypoint,
+    GameEvent, Player as PlayerInfo, PlayerAction, PlayerInfoFlags,
 };
 use puffkin_protocol::java::server::play::SPlayerInput;
 use puffkin_protocol::{ClientPacket, RawPacket};
@@ -89,7 +89,7 @@ impl Player {
     /// only learns when it joins.
     fn replace_shown_world(&self, client: &JavaClient, server: &Server, session: &PlaySession) {
         if session.wants_tags {
-            let tags = puffkin_data::loaded_tags::snapshot();
+            let tags = loaded_tags::snapshot();
             client.try_send_packet(&CUpdateTagsPlay::new(&tags));
         }
         client.send_server_identity(server);
@@ -352,6 +352,14 @@ impl Player {
         }
         if !self.get_post_effects().is_empty() {
             packets.extend(encode(&CPostEffects::new(&[])));
+        }
+        if self.has_own_dialog_tags() {
+            let loaded = loaded_tags::snapshot();
+            let tags = loaded.all(RegistryKey::Dialog);
+            packets.extend(encode(&CUpdateRegistryTags::new(
+                RegistryKey::Dialog,
+                &tags,
+            )));
         }
         let empty = TextComponent::empty();
         packets.extend(encode(&CTabList::new(&empty, &empty)));
