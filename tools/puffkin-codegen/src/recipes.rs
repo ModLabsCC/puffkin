@@ -249,8 +249,8 @@ pub struct StonecuttingRecipeStruct {
     result: RecipeResultStruct,
 }
 
-impl ToTokens for StonecuttingRecipeStruct {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
+impl StonecuttingRecipeStruct {
+    fn tokens_with_id(&self, recipe_id: &str) -> TokenStream {
         let group = if let Some(group) = &self.group {
             quote! { Some(#group) }
         } else {
@@ -259,13 +259,14 @@ impl ToTokens for StonecuttingRecipeStruct {
         let ingredient = self.ingredient.to_token_stream();
         let result = self.result.to_token_stream();
 
-        tokens.extend(quote! {
+        quote! {
             StonecutterRecipe {
+                recipe_id: #recipe_id,
                 group: #group,
                 ingredient: #ingredient,
                 result: #result,
             }
-        });
+        }
     }
 }
 
@@ -425,8 +426,8 @@ pub struct CraftingShapedRecipeStruct {
     result: RecipeResultStruct,
 }
 
-impl ToTokens for CraftingShapedRecipeStruct {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
+impl CraftingShapedRecipeStruct {
+    fn tokens_with_id(&self, recipe_id: &str) -> TokenStream {
         let category = match &self.category {
             Some(category) => category.to_token_stream(),
             None => RecipeCategoryTypes::Misc.to_token_stream(),
@@ -448,8 +449,9 @@ impl ToTokens for CraftingShapedRecipeStruct {
         let pattern = shrink(&self.pattern);
         let result = self.result.to_token_stream();
 
-        tokens.extend(quote! {
+        quote! {
             CraftingRecipeTypes::CraftingShaped {
+                recipe_id: #recipe_id,
                 category: #category,
                 group: #group,
                 show_notification: #show_notification,
@@ -457,7 +459,7 @@ impl ToTokens for CraftingShapedRecipeStruct {
                 pattern: &[#(#pattern),*],
                 result: #result,
             }
-        });
+        }
     }
 }
 
@@ -474,8 +476,8 @@ pub struct CraftingShapelessRecipeStruct {
     result: RecipeResultStruct,
 }
 
-impl ToTokens for CraftingShapelessRecipeStruct {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
+impl CraftingShapelessRecipeStruct {
+    fn tokens_with_id(&self, recipe_id: &str) -> TokenStream {
         let category = match &self.category {
             Some(category) => category.to_token_stream(),
             None => RecipeCategoryTypes::Misc.to_token_stream(),
@@ -492,14 +494,15 @@ impl ToTokens for CraftingShapelessRecipeStruct {
             .collect::<Vec<_>>();
         let result = self.result.to_token_stream();
 
-        tokens.extend(quote! {
+        quote! {
             CraftingRecipeTypes::CraftingShapeless {
+                recipe_id: #recipe_id,
                 category: #category,
                 group: #group,
                 ingredients: &[#(#ingredients),*],
                 result: #result,
             }
-        });
+        }
     }
 }
 
@@ -524,8 +527,8 @@ pub struct CraftingTransmuteRecipeStruct {
     result: RecipeResultStruct,
 }
 
-impl ToTokens for CraftingTransmuteRecipeStruct {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
+impl CraftingTransmuteRecipeStruct {
+    fn tokens_with_id(&self, recipe_id: &str) -> TokenStream {
         let category = match &self.category {
             Some(category) => category.to_token_stream(),
             None => RecipeCategoryTypes::Misc.to_token_stream(),
@@ -543,8 +546,9 @@ impl ToTokens for CraftingTransmuteRecipeStruct {
         let add_material_count_to_result = self.add_material_count_to_result;
         let result = self.result.to_token_stream();
 
-        tokens.extend(quote! {
+        quote! {
             CraftingRecipeTypes::CraftingTransmute {
+                recipe_id: #recipe_id,
                 category: #category,
                 group: #group,
                 input: #input,
@@ -553,7 +557,7 @@ impl ToTokens for CraftingTransmuteRecipeStruct {
                 add_material_count_to_result: #add_material_count_to_result,
                 result: #result,
             }
-        });
+        }
     }
 }
 
@@ -564,18 +568,19 @@ pub struct CraftingDecoratedPotStruct {
     category: Option<RecipeCategoryTypes>,
 }
 
-impl ToTokens for CraftingDecoratedPotStruct {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
+impl CraftingDecoratedPotStruct {
+    fn tokens_with_id(&self, recipe_id: &str) -> TokenStream {
         let category = match &self.category {
             Some(category) => category.to_token_stream(),
             None => RecipeCategoryTypes::Misc.to_token_stream(),
         };
 
-        tokens.extend(quote! {
+        quote! {
             CraftingRecipeTypes::CraftingDecoratedPot {
+                recipe_id: #recipe_id,
                 category: #category,
             }
-        });
+        }
     }
 }
 
@@ -784,16 +789,16 @@ pub fn build() -> TokenStream {
                 cooking_recipes.push(campfire_token);
             }
             RecipeTypes::CraftingShaped(recipe) => {
-                crafting_recipes.push(recipe.to_token_stream());
+                crafting_recipes.push(recipe.tokens_with_id(&recipe_id));
             }
             RecipeTypes::CraftingShapeless(recipe) => {
-                crafting_recipes.push(recipe.to_token_stream());
+                crafting_recipes.push(recipe.tokens_with_id(&recipe_id));
             }
             RecipeTypes::CraftingTransmute(recipe) => {
-                crafting_recipes.push(recipe.to_token_stream());
+                crafting_recipes.push(recipe.tokens_with_id(&recipe_id));
             }
             RecipeTypes::CraftingDecoratedPot(recipe) => {
-                crafting_recipes.push(recipe.to_token_stream());
+                crafting_recipes.push(recipe.tokens_with_id(&recipe_id));
             }
             RecipeTypes::Smelting(recipe) => {
                 let mut common_cooking_token = TokenStream::new();
@@ -822,18 +827,21 @@ pub fn build() -> TokenStream {
                 cooking_recipes.push(smoking_token);
             }
             RecipeTypes::Stonecutting(recipe) => {
-                stonecutting_recipes.push(recipe.to_token_stream());
+                stonecutting_recipes.push(recipe.tokens_with_id(&recipe_id));
             }
             RecipeTypes::CraftingDye(r) => {
                 let target = r.target.to_token_stream();
                 let dye = r.dye.to_token_stream();
                 let result = r.result.to_token_stream();
                 crafting_recipes.push(quote! {
-                    CraftingRecipeTypes::CraftingSpecial(SpecialCraftingRecipe::Dye {
-                        target: #target,
-                        dye: #dye,
-                        result: #result,
-                    })
+                    CraftingRecipeTypes::CraftingSpecial {
+                        recipe_id: #recipe_id,
+                        recipe: SpecialCraftingRecipe::Dye {
+                            target: #target,
+                            dye: #dye,
+                            result: #result,
+                        },
+                    }
                 });
             }
             RecipeTypes::CraftingImbue(r) => {
@@ -841,11 +849,14 @@ pub fn build() -> TokenStream {
                 let material = r.material.to_token_stream();
                 let result = r.result.to_token_stream();
                 crafting_recipes.push(quote! {
-                    CraftingRecipeTypes::CraftingSpecial(SpecialCraftingRecipe::Imbue {
-                        source: #source,
-                        material: #material,
-                        result: #result,
-                    })
+                    CraftingRecipeTypes::CraftingSpecial {
+                        recipe_id: #recipe_id,
+                        recipe: SpecialCraftingRecipe::Imbue {
+                            source: #source,
+                            material: #material,
+                            result: #result,
+                        },
+                    }
                 });
             }
             RecipeTypes::CraftingSpecialShieldDecoration(r) => {
@@ -853,21 +864,27 @@ pub fn build() -> TokenStream {
                 let target = r.target.to_token_stream();
                 let result = r.result.to_token_stream();
                 crafting_recipes.push(quote! {
-                    CraftingRecipeTypes::CraftingSpecial(SpecialCraftingRecipe::ShieldDecoration {
-                        banner: #banner,
-                        target: #target,
-                        result: #result,
-                    })
+                    CraftingRecipeTypes::CraftingSpecial {
+                        recipe_id: #recipe_id,
+                        recipe: SpecialCraftingRecipe::ShieldDecoration {
+                            banner: #banner,
+                            target: #target,
+                            result: #result,
+                        },
+                    }
                 });
             }
             RecipeTypes::CraftingSpecialBannerDuplicate(r) => {
                 let banner = r.banner.to_token_stream();
                 let result = r.result.to_token_stream();
                 crafting_recipes.push(quote! {
-                    CraftingRecipeTypes::CraftingSpecial(SpecialCraftingRecipe::BannerDuplicate {
-                        banner: #banner,
-                        result: #result,
-                    })
+                    CraftingRecipeTypes::CraftingSpecial {
+                        recipe_id: #recipe_id,
+                        recipe: SpecialCraftingRecipe::BannerDuplicate {
+                            banner: #banner,
+                            result: #result,
+                        },
+                    }
                 });
             }
             RecipeTypes::CraftingSpecialBookCloning(r) => {
@@ -878,12 +895,15 @@ pub fn build() -> TokenStream {
                     .map_or((0i32, 1i32), |b| b.to_i32_range(0, 2));
                 let result = r.result.to_token_stream();
                 crafting_recipes.push(quote! {
-                    CraftingRecipeTypes::CraftingSpecial(SpecialCraftingRecipe::BookCloning {
-                        source: #source,
-                        material: #material,
-                        allowed_generations: (#min_gen, #max_gen),
-                        result: #result,
-                    })
+                    CraftingRecipeTypes::CraftingSpecial {
+                        recipe_id: #recipe_id,
+                        recipe: SpecialCraftingRecipe::BookCloning {
+                            source: #source,
+                            material: #material,
+                            allowed_generations: (#min_gen, #max_gen),
+                            result: #result,
+                        },
+                    }
                 });
             }
             RecipeTypes::CraftingSpecialFireworkStar(r) => {
@@ -901,14 +921,17 @@ pub fn build() -> TokenStream {
                 let dye = r.dye.to_token_stream();
                 let result = r.result.to_token_stream();
                 crafting_recipes.push(quote! {
-                    CraftingRecipeTypes::CraftingSpecial(SpecialCraftingRecipe::FireworkStar {
-                        shapes: &[#(#shapes),*],
-                        trail: #trail,
-                        twinkle: #twinkle,
-                        fuel: #fuel,
-                        dye: #dye,
-                        result: #result,
-                    })
+                    CraftingRecipeTypes::CraftingSpecial {
+                        recipe_id: #recipe_id,
+                        recipe: SpecialCraftingRecipe::FireworkStar {
+                            shapes: &[#(#shapes),*],
+                            trail: #trail,
+                            twinkle: #twinkle,
+                            fuel: #fuel,
+                            dye: #dye,
+                            result: #result,
+                        },
+                    }
                 });
             }
             RecipeTypes::CraftingSpecialFireworkStarFade(r) => {
@@ -916,11 +939,14 @@ pub fn build() -> TokenStream {
                 let dye = r.dye.to_token_stream();
                 let result = r.result.to_token_stream();
                 crafting_recipes.push(quote! {
-                    CraftingRecipeTypes::CraftingSpecial(SpecialCraftingRecipe::FireworkStarFade {
-                        target: #target,
-                        dye: #dye,
-                        result: #result,
-                    })
+                    CraftingRecipeTypes::CraftingSpecial {
+                        recipe_id: #recipe_id,
+                        recipe: SpecialCraftingRecipe::FireworkStarFade {
+                            target: #target,
+                            dye: #dye,
+                            result: #result,
+                        },
+                    }
                 });
             }
             RecipeTypes::CraftingSpecialFireworkRocket(r) => {
@@ -929,12 +955,15 @@ pub fn build() -> TokenStream {
                 let star = r.star.to_token_stream();
                 let result = r.result.to_token_stream();
                 crafting_recipes.push(quote! {
-                    CraftingRecipeTypes::CraftingSpecial(SpecialCraftingRecipe::FireworkRocket {
-                        shell: #shell,
-                        fuel: #fuel,
-                        star: #star,
-                        result: #result,
-                    })
+                    CraftingRecipeTypes::CraftingSpecial {
+                        recipe_id: #recipe_id,
+                        recipe: SpecialCraftingRecipe::FireworkRocket {
+                            shell: #shell,
+                            fuel: #fuel,
+                            star: #star,
+                            result: #result,
+                        },
+                    }
                 });
             }
             RecipeTypes::CraftingSpecialMapExtending(r) => {
@@ -942,16 +971,22 @@ pub fn build() -> TokenStream {
                 let material = r.material.to_token_stream();
                 let result = r.result.to_token_stream();
                 crafting_recipes.push(quote! {
-                    CraftingRecipeTypes::CraftingSpecial(SpecialCraftingRecipe::MapExtending {
-                        map: #map,
-                        material: #material,
-                        result: #result,
-                    })
+                    CraftingRecipeTypes::CraftingSpecial {
+                        recipe_id: #recipe_id,
+                        recipe: SpecialCraftingRecipe::MapExtending {
+                            map: #map,
+                            material: #material,
+                            result: #result,
+                        },
+                    }
                 });
             }
             RecipeTypes::CraftingSpecialRepairItem => {
                 crafting_recipes.push(quote! {
-                    CraftingRecipeTypes::CraftingSpecial(SpecialCraftingRecipe::RepairItem)
+                    CraftingRecipeTypes::CraftingSpecial {
+                        recipe_id: #recipe_id,
+                        recipe: SpecialCraftingRecipe::RepairItem,
+                    }
                 });
             }
             RecipeTypes::CraftingSpecial => {}
@@ -1020,6 +1055,7 @@ pub fn build() -> TokenStream {
         #[derive(Clone, Debug, Serialize)]
         pub enum CraftingRecipeTypes {
             CraftingShaped {
+                recipe_id: &'static str,
                 category: RecipeCategoryTypes,
                 group: Option<&'static str>,
                 show_notification: bool,
@@ -1028,12 +1064,14 @@ pub fn build() -> TokenStream {
                 result: RecipeResultStruct,
             },
             CraftingShapeless {
+                recipe_id: &'static str,
                 category: RecipeCategoryTypes,
                 group: Option<&'static str>,
                 ingredients: &'static [RecipeIngredientTypes],
                 result: RecipeResultStruct,
             },
             CraftingTransmute {
+                recipe_id: &'static str,
                 category: RecipeCategoryTypes,
                 group: Option<&'static str>,
                 input: RecipeIngredientTypes,
@@ -1043,9 +1081,26 @@ pub fn build() -> TokenStream {
                 result: RecipeResultStruct,
             },
             CraftingDecoratedPot {
+                recipe_id: &'static str,
                 category: RecipeCategoryTypes,
             },
-            CraftingSpecial(SpecialCraftingRecipe),
+            CraftingSpecial {
+                recipe_id: &'static str,
+                recipe: SpecialCraftingRecipe,
+            },
+        }
+
+        impl CraftingRecipeTypes {
+            #[must_use]
+            pub const fn recipe_id(&self) -> &'static str {
+                match self {
+                    Self::CraftingShaped { recipe_id, .. }
+                    | Self::CraftingShapeless { recipe_id, .. }
+                    | Self::CraftingTransmute { recipe_id, .. }
+                    | Self::CraftingDecoratedPot { recipe_id, .. }
+                    | Self::CraftingSpecial { recipe_id, .. } => recipe_id,
+                }
+            }
         }
 
         #[allow(dead_code)]
@@ -1068,6 +1123,19 @@ pub fn build() -> TokenStream {
             Smoking(CookingRecipe),
             CampfireCooking(CookingRecipe),
         }
+
+        impl CookingRecipeType {
+            #[must_use]
+            pub const fn recipe(&self) -> &CookingRecipe {
+                match self {
+                    Self::Blasting(recipe)
+                    | Self::Smelting(recipe)
+                    | Self::Smoking(recipe)
+                    | Self::CampfireCooking(recipe) => recipe,
+                }
+            }
+        }
+
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
         pub enum CookingRecipeKind {
             Blasting,
@@ -1112,6 +1180,7 @@ pub fn build() -> TokenStream {
 
         #[derive(Clone, Debug, Serialize)]
         pub struct StonecutterRecipe {
+            pub recipe_id: &'static str,
             pub group: Option<&'static str>,
             pub ingredient: RecipeIngredientTypes,
             pub result: RecipeResultStruct,
@@ -1202,17 +1271,6 @@ pub fn build() -> TokenStream {
             }
         }
 
-        #[must_use]
-        pub fn get_smithing_trim_recipe(
-            template: &Item,
-            base: &Item,
-            addition: &Item,
-        ) -> Option<&'static SmithingTrimRecipe> {
-            RECIPES_SMITHING_TRIM
-                .iter()
-                .find(|recipe| recipe.matches(template, base, addition))
-        }
-
         #[derive(Clone, Debug, Serialize)]
         pub struct SmithingTransformRecipe {
             pub recipe_id: &'static str,
@@ -1229,17 +1287,6 @@ pub fn build() -> TokenStream {
                     && self.base.match_item(base)
                     && self.addition.match_item(addition)
             }
-        }
-
-        #[must_use]
-        pub fn get_smithing_transform_recipe(
-            template: &Item,
-            base: &Item,
-            addition: &Item,
-        ) -> Option<&'static SmithingTransformRecipe> {
-            RECIPES_SMITHING_TRANSFORM
-                .iter()
-                .find(|recipe| recipe.matches(template, base, addition))
         }
 
         /// Returns the trim material registry key for a given item, if it is a valid trim material.
@@ -1261,11 +1308,13 @@ pub fn build() -> TokenStream {
             }
         }
 
-        #[must_use]
-        pub fn get_cooking_recipe_with_ingredient(ingredient: &Item, recipe_type: CookingRecipeKind) -> Option<&'static CookingRecipe> {
+        pub fn cooking_recipes_with_ingredient(
+            ingredient: &Item,
+            recipe_type: CookingRecipeKind,
+        ) -> impl Iterator<Item = &'static CookingRecipe> {
             RECIPES_COOKING
                 .iter()
-                .find_map(|recipe| match (recipe, &recipe_type) {
+                .filter_map(move |recipe| match (recipe, &recipe_type) {
                     (CookingRecipeType::Blasting(cooking_recipe), CookingRecipeKind::Blasting)
                     | (CookingRecipeType::Smelting(cooking_recipe), CookingRecipeKind::Smelting)
                     | (CookingRecipeType::Smoking(cooking_recipe), CookingRecipeKind::Smoking)

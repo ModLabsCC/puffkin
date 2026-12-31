@@ -16,26 +16,39 @@ use puffkin_protocol::codec::recipe::{
 };
 use serde_json::Value;
 
-pub fn parse_recipe(namespace: &str, name: &str, json_str: &str) -> Option<DynamicRecipe> {
-    let value: Value = serde_json::from_str(json_str).ok()?;
-    let recipe_id = format!("{namespace}:{name}");
+fn recipe_type(value: &Value) -> Option<&str> {
     let raw_type = value.get("type")?.as_str()?;
-    let recipe_type = raw_type.strip_prefix("minecraft:").unwrap_or(raw_type);
+    Some(raw_type.strip_prefix("minecraft:").unwrap_or(raw_type))
+}
 
-    match recipe_type {
-        "crafting_shaped" => parse_shaped(recipe_id, &value).map(DynamicRecipe::Crafting),
-        "crafting_shapeless" => parse_shapeless(recipe_id, &value).map(DynamicRecipe::Crafting),
-        "crafting_transmute" => parse_transmute(recipe_id, &value).map(DynamicRecipe::Crafting),
-        "crafting_dye" => parse_dye(recipe_id, &value).map(DynamicRecipe::Crafting),
+/// Whether recipes of this type only do a part of what vanilla's do, such as dyeing without
+/// mixing colors. The game's own recipe with the same id does all of it.
+pub(super) fn is_approximated(value: &Value) -> bool {
+    recipe_type(value).is_some_and(|recipe_type| {
+        matches!(
+            recipe_type,
+            "crafting_transmute" | "crafting_dye" | "crafting_decorated_pot" | "crafting_imbue"
+        ) || recipe_type.starts_with("crafting_special_")
+    })
+}
+
+pub(super) fn parse_recipe(namespace: &str, name: &str, value: &Value) -> Option<DynamicRecipe> {
+    let recipe_id = format!("{namespace}:{name}");
+
+    match recipe_type(value)? {
+        "crafting_shaped" => parse_shaped(recipe_id, value).map(DynamicRecipe::Crafting),
+        "crafting_shapeless" => parse_shapeless(recipe_id, value).map(DynamicRecipe::Crafting),
+        "crafting_transmute" => parse_transmute(recipe_id, value).map(DynamicRecipe::Crafting),
+        "crafting_dye" => parse_dye(recipe_id, value).map(DynamicRecipe::Crafting),
         "crafting_decorated_pot" => {
-            parse_decorated_pot(recipe_id, &value).map(DynamicRecipe::Crafting)
+            parse_decorated_pot(recipe_id, value).map(DynamicRecipe::Crafting)
         }
-        "crafting_imbue" => parse_imbue(recipe_id, &value).map(DynamicRecipe::Crafting),
-        "stonecutting" => parse_stonecutting(recipe_id, &value).map(DynamicRecipe::Stonecutting),
+        "crafting_imbue" => parse_imbue(recipe_id, value).map(DynamicRecipe::Crafting),
+        "stonecutting" => parse_stonecutting(recipe_id, value).map(DynamicRecipe::Stonecutting),
         "smithing_transform" => {
-            parse_smithing_transform(recipe_id, &value).map(DynamicRecipe::SmithingTransform)
+            parse_smithing_transform(recipe_id, value).map(DynamicRecipe::SmithingTransform)
         }
-        "smithing_trim" => parse_smithing_trim(recipe_id, &value).map(DynamicRecipe::SmithingTrim),
+        "smithing_trim" => parse_smithing_trim(recipe_id, value).map(DynamicRecipe::SmithingTrim),
         s if s.starts_with("crafting_special_") => {
             let category = parse_category(value.get("category"));
             Some(DynamicRecipe::SpecialCrafting(OwnedSpecialCraftingRecipe {
@@ -43,15 +56,15 @@ pub fn parse_recipe(namespace: &str, name: &str, json_str: &str) -> Option<Dynam
                 category,
             }))
         }
-        "smelting" => parse_cooking(recipe_id, &value, 200)
+        "smelting" => parse_cooking(recipe_id, value, 200)
             .map(|c| DynamicRecipe::Cooking(OwnedCookingRecipeType::Smelting(c))),
-        "blasting" => parse_cooking(recipe_id, &value, 100)
+        "blasting" => parse_cooking(recipe_id, value, 100)
             .map(|c| DynamicRecipe::Cooking(OwnedCookingRecipeType::Blasting(c))),
-        "smoking" => parse_cooking(recipe_id, &value, 100)
+        "smoking" => parse_cooking(recipe_id, value, 100)
             .map(|c| DynamicRecipe::Cooking(OwnedCookingRecipeType::Smoking(c))),
-        "campfire_cooking" => parse_cooking(recipe_id, &value, 600)
+        "campfire_cooking" => parse_cooking(recipe_id, value, 600)
             .map(|c| DynamicRecipe::Cooking(OwnedCookingRecipeType::CampfireCooking(c))),
-        "brewing" => parse_brewing(recipe_id, &value).map(DynamicRecipe::Brewing),
+        "brewing" => parse_brewing(recipe_id, value).map(DynamicRecipe::Brewing),
         _ => None,
     }
 }
@@ -585,9 +598,14 @@ fn parse_smithing_trim(recipe_id: String, value: &Value) -> Option<OwnedSmithing
 mod tests {
     use puffkin_data::packet::CURRENT_MC_VERSION;
     use puffkin_protocol::ClientPacket;
+    use puffkin_protocol::codec::recipe::Recipes;
     use puffkin_protocol::java::client::play::{CRecipeBookGive, added_display_ids};
 
     use super::*;
+
+    fn parse_recipe(namespace: &str, name: &str, json: &str) -> Option<DynamicRecipe> {
+        super::parse_recipe(namespace, name, &serde_json::from_str(json).ok()?)
+    }
 
     #[test]
     fn smithing_rejects_invalid_result_components() {
@@ -900,10 +918,13 @@ mod tests {
         const HIGHLIGHT: u8 = 2;
         let flags = |recipe: &serde_json::Value| {
             let recipe = parse_recipe("test", "quiet", &recipe.to_string()).unwrap();
-            let added = [recipe];
-            let ids = added_display_ids(&added, |_| true);
+            let recipes = Recipes {
+                added: vec![recipe],
+                ..Default::default()
+            };
+            let ids = added_display_ids(&recipes.added, |_| true);
             let mut packet = Vec::new();
-            CRecipeBookGive::new(&added, &ids)
+            CRecipeBookGive::new(&recipes, &ids)
                 .write_packet_data(&mut packet, &CURRENT_MC_VERSION)
                 .unwrap();
             // The flags of the only recipe, before whether it replaces the others

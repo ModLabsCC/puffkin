@@ -17,7 +17,7 @@ use puffkin_data::data_component_impl::{
     BundleContentsImpl, ChargedProjectilesImpl, ContainerImpl, ProvidesTrimMaterialImpl, TrimImpl,
 };
 use puffkin_data::item_stack::{ItemStack, MAX_NBT_COUNT};
-use puffkin_data::recipes::{get_smithing_transform_recipe, get_smithing_trim_recipe};
+use puffkin_data::recipes::{RECIPES_SMITHING_TRANSFORM, RECIPES_SMITHING_TRIM};
 use puffkin_data::screen::WindowType;
 use puffkin_data::statistic::StatisticCategory;
 use puffkin_data::trim_material::TrimMaterial;
@@ -99,7 +99,7 @@ impl SmithingTableScreenHandler {
         // SmithingMenu captures the filters at open, but assembles from live recipes.
         let recipes = recipe_provider
             .as_deref()
-            .map_or_else(Vec::new, RecipeProvider::get_dynamic_recipes);
+            .map_or_else(Arc::default, RecipeProvider::recipes);
         let input_sets = [
             RecipePropertySet::SmithingTemplate,
             RecipePropertySet::SmithingBase,
@@ -294,11 +294,17 @@ impl SmithingOutputSlot {
             return None;
         }
 
+        let recipes = self
+            .recipe_provider
+            .as_deref()
+            .map_or_else(Arc::default, RecipeProvider::recipes);
         // Splitting the last item leaves its type on a zero-count stack.
         let complete = !template.is_empty() && !addition.is_empty();
         if complete
-            && let Some(recipe) =
-                get_smithing_transform_recipe(template.item, base.item, addition.item)
+            && let Some(recipe) = RECIPES_SMITHING_TRANSFORM.iter().find(|recipe| {
+                recipe.matches(template.item, base.item, addition.item)
+                    && recipes.has_built_in(recipe.recipe_id)
+            })
         {
             let mut result = ItemStack::from(&recipe.result);
             for (id, value) in recipe.result.components {
@@ -307,27 +313,25 @@ impl SmithingOutputSlot {
             return Some((recipe.recipe_id.to_owned(), Self::transform(base, result)));
         }
         // Datapack transforms historically take priority over built-in trims.
-        let builtin_trim = complete
-            .then(|| get_smithing_trim_recipe(template.item, base.item, addition.item))
-            .flatten();
+        let builtin_trim = RECIPES_SMITHING_TRIM.iter().find(|recipe| {
+            complete
+                && recipe.matches(template.item, base.item, addition.item)
+                && recipes.has_built_in(recipe.recipe_id)
+        });
 
         let matches = |ingredient: &Option<OwnedRecipeIngredient>, stack: &ItemStack| {
             ingredient.as_ref().map_or(stack.is_empty(), |i| {
                 !stack.is_empty() && i.match_item(stack.item)
             })
         };
-        let recipes = self
-            .recipe_provider
-            .as_deref()
-            .map_or_else(Vec::new, RecipeProvider::get_dynamic_recipes);
-        for recipe in recipes {
+        for recipe in &recipes.added {
             match recipe {
                 DynamicRecipe::SmithingTransform(r)
                     if matches(&r.template, template)
                         && r.base.match_item(base.item)
                         && matches(&r.addition, addition) =>
                 {
-                    return Some((r.recipe_id, Self::transform(base, r.result)));
+                    return Some((r.recipe_id.clone(), Self::transform(base, r.result.clone())));
                 }
                 DynamicRecipe::SmithingTrim(r)
                     if builtin_trim.is_none()
@@ -336,7 +340,10 @@ impl SmithingOutputSlot {
                         && r.base.match_item(base.item)
                         && r.addition.match_item(addition.item) =>
                 {
-                    return Some((r.recipe_id, Self::apply_trim(base, addition, r.pattern)));
+                    return Some((
+                        r.recipe_id.clone(),
+                        Self::apply_trim(base, addition, r.pattern),
+                    ));
                 }
                 _ => {}
             }
@@ -546,8 +553,11 @@ mod tests {
     struct Recipes(Mutex<Vec<DynamicRecipe>>);
 
     impl RecipeProvider for Recipes {
-        fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe> {
-            self.0.lock().unwrap().clone()
+        fn recipes(&self) -> Arc<puffkin_protocol::codec::recipe::Recipes> {
+            Arc::new(puffkin_protocol::codec::recipe::Recipes {
+                added: self.0.lock().unwrap().clone(),
+                ..Default::default()
+            })
         }
     }
 

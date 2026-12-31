@@ -6,6 +6,7 @@ use puffkin_core::item::{ItemBehaviour, ItemMetadata};
 use puffkin_data::data_component_impl::{CustomDataImpl, RecipesImpl};
 use puffkin_data::item::Item;
 use puffkin_data::statistic::StatisticCategory;
+use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 use puffkin_inventory::player::player_inventory::PlayerInventory;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_protocol::codec::recipe::DynamicRecipe;
@@ -84,12 +85,12 @@ impl ItemBehaviour for KnowledgeBookItem {
         let Some(server) = player.world().server.upgrade() else {
             return BlockActionResult::Fail;
         };
-        let all_recipes = server.recipe_manager.get_dynamic_recipes_internal();
+        let all_recipes = server.recipe_manager.recipes();
         let mut given = Vec::with_capacity(recipe_ids.len());
 
         for recipe_id in &recipe_ids {
             let stripped_target = recipe_id.strip_prefix("minecraft:").unwrap_or(recipe_id);
-            if let Some(found) = all_recipes.iter().find(|r| {
+            if let Some(found) = all_recipes.added.iter().find(|r| {
                 let id = dynamic_recipe_id(r);
                 id == recipe_id || id.strip_prefix("minecraft:").unwrap_or(id) == stripped_target
             }) {
@@ -100,7 +101,7 @@ impl ItemBehaviour for KnowledgeBookItem {
             }
         }
 
-        let display_ids = added_display_ids(&all_recipes, |recipe| {
+        let display_ids = added_display_ids(&all_recipes.added, |recipe| {
             given.iter().any(|given| std::ptr::eq(*given, recipe))
         });
         if !display_ids.is_empty() {

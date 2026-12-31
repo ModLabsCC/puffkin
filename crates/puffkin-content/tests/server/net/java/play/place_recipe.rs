@@ -6,10 +6,13 @@ use puffkin_data::data_component_impl::RecipesImpl;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::packet::CURRENT_MC_VERSION;
-use puffkin_data::packet::clientbound::play::{RECIPE_BOOK_ADD, RECIPE_BOOK_REMOVE};
+use puffkin_data::packet::clientbound::play::{
+    RECIPE_BOOK_ADD, RECIPE_BOOK_REMOVE, UPDATE_RECIPES,
+};
 use puffkin_data::recipes::RecipeCategoryTypes;
 use puffkin_data::{Block, BlockDirection};
 use puffkin_inventory::Inventory;
+use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 use puffkin_items::knowledge_book::KnowledgeBookItem;
 use puffkin_protocol::ClientPacket;
 use puffkin_protocol::codec::recipe::{
@@ -17,7 +20,9 @@ use puffkin_protocol::codec::recipe::{
     OwnedRecipeIngredient, OwnedRecipeResult, OwnedStonecutterRecipe,
 };
 use puffkin_protocol::codec::var_int::VarInt;
-use puffkin_protocol::java::client::play::{CKeepAlive, CRecipeBookAdd, CRecipeBookRemove};
+use puffkin_protocol::java::client::play::{
+    CKeepAlive, CRecipeBookAdd, CRecipeBookGive, CRecipeBookRemove,
+};
 use puffkin_protocol::java::packet_decoder::TCPNetworkDecoder;
 use puffkin_protocol::java::server::play::{SPlaceRecipe, SUseItemOn};
 use puffkin_protocol::ser::{NetworkReadExt, WritingError};
@@ -222,6 +227,40 @@ async fn given_and_taken_recipes_keep_their_number() -> Result<(), Box<dyn std::
         },
     );
     assert!(player.inventory().get_stack(9).is_empty());
+    Ok(())
+}
+
+/// Many changes in one tick, such as of a plugin that starts, are sent once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn players_get_the_recipes_again_after_a_change() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
+    server.tick();
+    let (player, peer) = test_support::java_sound_recipient(&server, &world, "Reader")?;
+    let client = player.client.java().ok_or("missing Java client")?;
+    let mut decoder = TCPNetworkDecoder::new(tokio::io::BufReader::new(peer));
+
+    let recipes = &server.recipe_manager;
+    for id in ["minecraft:oak_planks", "minecraft:glass"] {
+        assert!(recipes.remove_recipe(id));
+    }
+    for _ in 0..2 {
+        server.tick();
+    }
+    assert!(client.try_send_packet(&CKeepAlive::new(1)));
+
+    let mut book = Vec::new();
+    CRecipeBookGive::all(&recipes.recipes(), true)
+        .write_packet_data(&mut book, &CURRENT_MC_VERSION)?;
+    let packets =
+        test_support::read_java_packets_through_marker(&mut decoder, CURRENT_MC_VERSION, 1).await?;
+    let of = |id: i32| packets.iter().filter(move |packet| packet.id == id);
+    let books: Vec<_> = of(RECIPE_BOOK_ADD.0)
+        .map(|packet| &packet.payload[..])
+        .collect();
+    assert!(books == [&book[..]], "sent {} recipe books", books.len());
+    assert_eq!(of(UPDATE_RECIPES.0).count(), 1);
     Ok(())
 }
 

@@ -946,8 +946,8 @@ fn recipe_matches(
                 remaining_items: None,
             })
         }
-        GenericRecipe::Vanilla(CraftingRecipeTypes::CraftingSpecial(special)) => {
-            match_special_recipe(special, count, inventory)
+        GenericRecipe::Vanilla(CraftingRecipeTypes::CraftingSpecial { recipe, .. }) => {
+            match_special_recipe(recipe, count, inventory)
         }
         GenericRecipe::Dynamic(OwnedCraftingRecipe::Shaped {
             pattern,
@@ -1052,40 +1052,27 @@ pub fn match_crafting_recipe(
     let input_width = bottom_x + 1 - top_x;
     let input_height = bottom_y + 1 - top_y;
 
-    for recipe in RECIPES_CRAFTING {
-        if let Some(result) = recipe_matches(
-            GenericRecipe::Vanilla(recipe),
+    let recipes = provider.map_or_else(Arc::default, RecipeProvider::recipes);
+    let matches = |recipe| {
+        recipe_matches(
+            recipe,
             input_height,
             input_width,
             top_x,
             top_y,
             count,
             &input,
-        ) {
-            return Some(result);
-        }
-    }
-
-    if let Some(provider) = provider {
-        let dynamic = provider.get_dynamic_recipes();
-        for recipe in &dynamic {
-            if let DynamicRecipe::Crafting(crafting) = recipe
-                && let Some(result) = recipe_matches(
-                    GenericRecipe::Dynamic(crafting),
-                    input_height,
-                    input_width,
-                    top_x,
-                    top_y,
-                    count,
-                    &input,
-                )
-            {
-                return Some(result);
-            }
-        }
-    }
-
-    None
+        )
+    };
+    let built_in = RECIPES_CRAFTING.iter().find_map(|recipe| {
+        matches(GenericRecipe::Vanilla(recipe)).filter(|_| recipes.has_built_in(recipe.recipe_id()))
+    });
+    built_in.or_else(|| {
+        recipes.added.iter().find_map(|recipe| match recipe {
+            DynamicRecipe::Crafting(recipe) => matches(GenericRecipe::Dynamic(recipe)),
+            _ => None,
+        })
+    })
 }
 
 impl ResultSlot {

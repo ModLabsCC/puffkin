@@ -10,10 +10,11 @@ use puffkin_core::command::suggestion::provider::{SuggestionProvider, Suggestion
 use puffkin_core::command::suggestion::suggestions::SuggestionsBuilder;
 use puffkin_core::entity::EntityBase;
 use puffkin_data::translation;
+use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 use puffkin_protocol::codec::recipe::DynamicRecipe;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::java::client::play::{
-    CRecipeBookAdd, CRecipeBookGive, CRecipeBookRemove, added_display_ids, displayed_recipes,
+    CRecipeBookGive, CRecipeBookRemove, added_display_ids, displayed_recipes,
 };
 use puffkin_util::PermissionLvl;
 use puffkin_util::identifier::Identifier;
@@ -58,10 +59,8 @@ impl SuggestionProvider for RecipeSuggestionProvider {
         mut builder: SuggestionsBuilder,
     ) -> SuggestionProviderResult {
         if let Some(server) = &context.source.server {
-            let recipes = server.recipe_manager.get_dynamic_recipes_internal();
-            for recipe in recipes {
-                let id = get_recipe_id(&recipe);
-                builder = builder.suggest(id);
+            for recipe in &server.recipe_manager.recipes().added {
+                builder = builder.suggest(get_recipe_id(recipe));
             }
         }
         builder.build()
@@ -87,13 +86,14 @@ impl CommandExecutor for RecipeGiveExecutor {
             .as_ref()
             .ok_or_else(|| recipe_not_found(&recipe_str))?;
 
-        let all_recipes = server.recipe_manager.get_dynamic_recipes_internal();
+        let all_recipes = server.recipe_manager.recipes();
 
         let is_all = recipe_str == "*";
         let recipe_count = if is_all {
             displayed_recipes(&all_recipes).count()
         } else {
             all_recipes
+                .added
                 .iter()
                 .filter(|recipe| is_named(recipe, &recipe_str))
                 .count()
@@ -103,10 +103,11 @@ impl CommandExecutor for RecipeGiveExecutor {
             return Err(recipe_not_found(&recipe_str));
         }
 
-        let display_ids = added_display_ids(&all_recipes, |recipe| is_named(recipe, &recipe_str));
+        let display_ids =
+            added_display_ids(&all_recipes.added, |recipe| is_named(recipe, &recipe_str));
         for player in &targets {
             if is_all {
-                player.try_send_client_packet(&CRecipeBookAdd::new(false, &all_recipes));
+                player.try_send_client_packet(&CRecipeBookGive::all(&all_recipes, false));
             } else if !display_ids.is_empty() {
                 player.try_send_client_packet(&CRecipeBookGive::new(&all_recipes, &display_ids));
             }
@@ -158,16 +159,16 @@ impl CommandExecutor for RecipeTakeExecutor {
             .as_ref()
             .ok_or_else(|| recipe_not_found(&recipe_str))?;
 
-        let all_recipes = server.recipe_manager.get_dynamic_recipes_internal();
+        let all_recipes = server.recipe_manager.recipes();
 
         let is_all = recipe_str == "*";
 
         let recipe_ids_to_remove: Vec<VarInt> = if is_all {
-            (0..displayed_recipes(&all_recipes).count())
-                .map(|id| VarInt(id as i32))
+            displayed_recipes(&all_recipes)
+                .map(|(id, _)| VarInt(id))
                 .collect()
         } else {
-            added_display_ids(&all_recipes, |recipe| is_named(recipe, &recipe_str))
+            added_display_ids(&all_recipes.added, |recipe| is_named(recipe, &recipe_str))
         };
 
         if recipe_ids_to_remove.is_empty() {

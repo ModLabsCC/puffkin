@@ -38,11 +38,13 @@ use puffkin_world::world_info::data_files::read_world_gen_settings;
 use puffkin_world::world_info::saved_height;
 use tracing::{debug, error, info, warn};
 
+use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 use puffkin_protocol::codec::synced_registries::SyncedRegistries;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::java::client::login::CEncryptionRequest;
 use puffkin_protocol::java::client::play::{
-    CChangeDifficulty, CPlayerInfoUpdate, Player as PlayerInfoEntry, PlayerAction, PlayerInfoFlags,
+    CChangeDifficulty, CPlayerInfoUpdate, CRecipeBookGive, CUpdateRecipes,
+    Player as PlayerInfoEntry, PlayerAction, PlayerInfoFlags,
 };
 use puffkin_protocol::{BClientPacket, ClientPacket, java::client::config::CPluginMessage};
 use puffkin_util::Difficulty;
@@ -1289,32 +1291,35 @@ impl Server {
         self.datapack_manager
             .load_all(&world_path, &enabled_packs, &self.recipe_manager);
         self.broadcast_tags();
-        self.send_recipes();
     }
 
-    /// Sends every player the recipe book again after the added recipes changed.
-    pub fn send_recipes(&self) {
-        let dynamic_recipes = self.recipe_manager.get_dynamic_recipes_internal();
-        let update_recipes = recipe::encode_update_recipes(&dynamic_recipes).ok();
-        for player in self.player_list() {
-            if let crate::net::ClientPlatform::Java(java_client) = player.client.as_ref() {
-                if let Some(recipes) = &update_recipes
-                    && let Ok(data) = java_client.serialize_packet(
-                        &puffkin_protocol::java::client::play::CUpdateRecipes::new(recipes),
-                    )
-                {
-                    java_client.try_enqueue_packet(data);
+    /// Sends every player the recipes again if they changed since the last tick.
+    fn send_changed_recipes(&self) {
+        if !self.recipe_manager.take_changed() {
+            return;
+        }
+        let players = self.player_list();
+        if players.is_empty() {
+            return;
+        }
+        let recipes = self.recipe_manager.recipes();
+        let update_recipes = recipe::encode_update_recipes(&recipes).ok();
+        for player in players {
+            match player.client.as_ref() {
+                ClientPlatform::Java(client) => {
+                    if let Some(data) = &update_recipes {
+                        client.try_send_packet(&CUpdateRecipes::new(data));
+                    }
+                    if self.advanced_config.recipe.send_recipes {
+                        client.try_send_packet(&CRecipeBookGive::all(&recipes, true));
+                    }
                 }
-                if !self.advanced_config.recipe.send_recipes {
-                    continue;
+                ClientPlatform::Bedrock(client) => {
+                    if let Some(data) = client.serialize_recipes(&recipes) {
+                        client.try_enqueue_packet(data);
+                    }
                 }
-                let add_packet = puffkin_protocol::java::client::play::CRecipeBookAdd::new(
-                    true,
-                    &dynamic_recipes,
-                );
-                if let Ok(data) = java_client.serialize_packet(&add_packet) {
-                    java_client.try_enqueue_packet(data);
-                }
+                ClientPlatform::SimulatedPlayer(_) => {}
             }
         }
     }
@@ -2398,6 +2403,7 @@ impl Server {
                 self.sync_game_time();
                 self.tick_players_and_network();
             }
+            self.send_changed_recipes();
             self.tick_player_list();
             self.flush_pending_block_updates();
             Self::resume_player_flushes(&suspended);

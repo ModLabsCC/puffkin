@@ -3,7 +3,7 @@ use std::hint::black_box;
 use criterion::{Criterion, criterion_group, criterion_main};
 use puffkin_data::{
     item::Item,
-    recipes::{CookingRecipeKind, get_cooking_recipe_with_ingredient},
+    recipes::{CookingRecipeKind, cooking_recipes_with_ingredient},
 };
 
 fn recipe_matching(c: &mut Criterion) {
@@ -16,10 +16,10 @@ fn recipe_matching(c: &mut Criterion) {
     ] {
         group.bench_function(name, |b| {
             b.iter(|| {
-                black_box(get_cooking_recipe_with_ingredient(
-                    black_box(item),
-                    CookingRecipeKind::Smelting,
-                ))
+                black_box(
+                    cooking_recipes_with_ingredient(black_box(item), CookingRecipeKind::Smelting)
+                        .next(),
+                )
             });
         });
     }

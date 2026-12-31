@@ -1,7 +1,9 @@
-use puffkin_protocol::codec::recipe::DynamicRecipe;
+use std::sync::Arc;
+
+use puffkin_protocol::codec::recipe::Recipes;
 
 pub trait RecipeProvider: Send + Sync {
-    fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe>;
+    fn recipes(&self) -> Arc<Recipes>;
 }
 
 #[derive(Clone, Copy)]

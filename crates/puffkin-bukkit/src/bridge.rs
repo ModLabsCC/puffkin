@@ -2,7 +2,7 @@
 
 use std::{
     path::Path,
-    sync::{Arc, Weak, atomic::Ordering},
+    sync::{Arc, Weak},
 };
 
 use puffkin_config::plugins::BukkitConfig;
@@ -204,9 +204,6 @@ impl Bridge {
             }
         }
         self.host.expire_permissions(tick);
-        if self.game.recipes_changed.swap(false, Ordering::Relaxed) {
-            self.game.server.send_recipes();
-        }
         // Taking the late commands clears their mark. `register` finds them in the full list.
         let late = self.host.late_command_trees().is_some();
         if self.host.take_commands_rebuild() || late {

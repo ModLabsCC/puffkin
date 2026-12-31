@@ -54,8 +54,6 @@ pub struct GameServer {
     pub closing: AtomicBool,
     pub views: Views,
     pub drafts: Drafts,
-    /// Whether the players have to get the recipes again.
-    pub recipes_changed: AtomicBool,
     /// The chunks plugins keep loaded, by world index.
     pub chunk_tickets: Mutex<HashSet<(u32, Vector2<i32>)>>,
 }
@@ -94,7 +92,6 @@ impl GameServer {
             closing: AtomicBool::new(false),
             views: Views::default(),
             drafts: Drafts::default(),
-            recipes_changed: AtomicBool::new(false),
             chunk_tickets: Mutex::default(),
         }
     }
