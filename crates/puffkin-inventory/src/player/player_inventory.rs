@@ -664,6 +664,25 @@ impl Inventory for PlayerInventory {
         }
     }
 
+    fn update_stack(&self, slot: usize, update: &mut dyn FnMut(&mut ItemStack) -> bool) -> bool {
+        if slot < Self::MAIN_SIZE {
+            return crate::update_locked_stack(&self.main_inventory, slot, update);
+        }
+        let Some(slot) = self.equipment_slots.get(&slot) else {
+            return false;
+        };
+        let mut equipment = self
+            .entity_equipment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut stack = equipment.get(slot);
+        let changed = update(&mut stack);
+        if changed {
+            equipment.put(slot, stack);
+        }
+        changed
+    }
+
     fn mark_dirty(&self) {}
 
     fn as_any(&self) -> &dyn Any {
@@ -748,6 +767,26 @@ mod tests {
             assert!(inventory.replace_slot_if_unchanged(slot, &edited, ItemStack::EMPTY.clone()));
             assert!(inventory.get_slot(slot).is_empty());
         }
+    }
+
+    #[test]
+    fn update_stack_changes_every_kind_of_slot() {
+        let inv = create_test_inventory();
+        let off_hand = PlayerInventory::OFF_HAND_SLOT;
+        for slot in [0, 35, off_hand] {
+            inv.set_stack(slot, ItemStack::new(5, &Item::ARROW));
+            assert!(inv.update_stack(slot, &mut |stack| {
+                stack.decrement(2);
+                true
+            }));
+            assert_eq!(inv.get_stack(slot).item_count, 3, "slot {slot}");
+        }
+        assert!(!inv.update_stack(off_hand, &mut |stack| {
+            stack.decrement(1);
+            false
+        }));
+        assert_eq!(inv.get_stack(off_hand).item_count, 3);
+        assert!(!inv.update_stack(1000, &mut |_| true));
     }
 
     #[test]
