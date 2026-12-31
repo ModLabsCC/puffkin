@@ -601,13 +601,7 @@ pub fn may_interact(projectile: &dyn EntityBase, world: &World, pos: &BlockPos) 
         return true;
     };
     if let Some(player) = owner.get_player(world) {
-        let x = f64::from(pos.0.x);
-        let z = f64::from(pos.0.z);
-        return world.may_change_block(rule::BREAK, &player, pos)
-            && world
-                .worldborder
-                .lock()
-                .is_ok_and(|border| border.is_within_bounds(x, z, 0.0));
+        return world.may_change_block(rule::BREAK, &player, pos);
     }
     owner.uuid().is_none()
         || owner.get(world).is_none()

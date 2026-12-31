@@ -182,7 +182,7 @@ The report has the first difference of every scenario. These are sorted by topic
 - **Breaking blocks:** the `block_drops` game rule for a delayed break, attributes on an instant break, infested stone, and turtle eggs.
 - **Containers:** vanilla schedules a recheck every 5 ticks while a barrel, chest or ender chest is open.
 - **Players:** pushes and water currents, riptide movement, the position in bed, a bed at the world border.
-- **Items:** buckets at the world border, boats, a resting trident, projectiles hit by projectiles, `loot_set_components`.
+- **Items:** boats, a resting trident, projectiles hit by projectiles, `loot_set_components`.
 - **Experience orbs** never merge.
 - **New mobs** from blocks, spawners, buckets and eggs turn their head with the body. In vanilla only the body turns, and the head keeps its random direction.
 - **Pushing** counts twice between a mob in a ticking chunk and one just outside.

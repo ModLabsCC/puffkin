@@ -7705,7 +7705,7 @@ impl Player {
             return false;
         };
         let (block, state) = world.get_block_and_state(position);
-        if state.is_air() {
+        if state.is_air() || !world.is_inside_border(position) {
             return false;
         }
 

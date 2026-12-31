@@ -1260,6 +1260,15 @@ impl World {
         )
     }
 
+    /// Vanilla `WorldBorder.isWithinBounds(BlockPos)`.
+    #[must_use]
+    pub fn is_inside_border(&self, position: &BlockPos) -> bool {
+        self.worldborder
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(f64::from(position.0.x), f64::from(position.0.z))
+    }
+
     #[must_use]
     pub fn is_in_spawn_protection(&self, player: &Player, position: &BlockPos) -> bool {
         let level_info = self.level_info.load();
