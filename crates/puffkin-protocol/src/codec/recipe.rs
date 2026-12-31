@@ -155,14 +155,26 @@ pub enum OwnedCookingRecipeType {
     CampfireCooking(OwnedCookingRecipe),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct OwnedBrewingRecipe {
     pub recipe_id: String,
     pub input: OwnedRecipeIngredient,
-    pub input_potion: Option<String>,
+    /// The input has to be one of these potions. None if it can be any or no potion.
+    pub input_potions: Option<Vec<String>>,
     pub reagent: OwnedRecipeIngredient,
-    pub output_item: String,
-    pub output_potion: Option<String>,
+    pub output: ItemStack,
+}
+
+impl std::fmt::Debug for OwnedBrewingRecipe {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OwnedBrewingRecipe")
+            .field("recipe_id", &self.recipe_id)
+            .field("input", &self.input)
+            .field("input_potions", &self.input_potions)
+            .field("reagent", &self.reagent)
+            .field("output_item", &self.output.item.registry_key)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone, Debug)]

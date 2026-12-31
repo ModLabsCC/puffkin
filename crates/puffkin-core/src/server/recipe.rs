@@ -141,8 +141,9 @@ impl Brewing {
                     && recipes.has_built_in(recipe.recipe_id)
             })
         };
-        let is_potion = |name: &str| {
-            potion_from_name(name).is_some_and(|needed| potion == Some(needed.id.into()))
+        let is_potion = |name: &String| {
+            let needed = Potion::from_name(name.strip_prefix("minecraft:").unwrap_or(name));
+            needed.is_some_and(|needed| potion == Some(needed.id.into()))
         };
         recipes.find(
             || built_in().map(Self::BuiltIn),
@@ -152,8 +153,10 @@ impl Brewing {
                 };
                 (recipe.input.matches(bottle)
                     && recipe.reagent.matches(ingredient)
-                    && recipe.input_potion.as_deref().is_none_or(is_potion)
-                    && Item::from_registry_key(&recipe.output_item).is_some())
+                    && recipe
+                        .input_potions
+                        .as_ref()
+                        .is_none_or(|potions| potions.iter().any(is_potion)))
                 .then(|| Self::Added(recipe.clone()))
             },
         )
@@ -168,36 +171,23 @@ impl Brewing {
         }
     }
 
-    /// The bottle afterwards, which keeps its other effects.
+    /// The bottle afterwards.
     #[must_use]
-    pub fn brew(&self, bottle: &ItemStack) -> ItemStack {
-        let (item, potion) = match self {
-            Self::BuiltIn(recipe) => (recipe.to_item(), Some(recipe.to_potion())),
-            Self::Added(recipe) => (
-                Item::from_registry_key(&recipe.output_item).unwrap_or(&Item::AIR),
-                recipe.output_potion.as_deref().and_then(potion_from_name),
-            ),
-        };
-        let mut contents = bottle
-            .get_data_component::<PotionContentsImpl>()
-            .cloned()
-            .unwrap_or_else(|| PotionContentsImpl {
-                potion_id: None,
-                custom_color: None,
-                custom_effects: Vec::new(),
-                custom_name: None,
-            });
-        if let Some(potion) = potion {
-            contents.potion_id = Some(potion.id.into());
+    pub fn result(&self) -> ItemStack {
+        match self {
+            Self::BuiltIn(recipe) => {
+                let mut result = ItemStack::new(1, recipe.to_item());
+                result.set_data_component(PotionContentsImpl {
+                    potion_id: Some(recipe.to_potion().id.into()),
+                    custom_color: None,
+                    custom_effects: Vec::new(),
+                    custom_name: None,
+                });
+                result
+            }
+            Self::Added(recipe) => recipe.output.clone(),
         }
-        let mut brewed = ItemStack::new(1, item);
-        brewed.set_data_component(contents);
-        brewed
     }
-}
-
-fn potion_from_name(name: &str) -> Option<&'static Potion> {
-    Potion::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
 }
 
 fn recipes_of(world: Option<&World>) -> Arc<Recipes> {

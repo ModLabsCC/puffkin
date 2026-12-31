@@ -125,10 +125,9 @@ pub async fn test_brewing_stand_takes_what_a_recipe_asks_for(
     let recipe = OwnedBrewingRecipe {
         recipe_id: "puffkin_test:brewing".to_owned(),
         input: test_ingredient(&Item::GLASS_BOTTLE, 1),
-        input_potion: None,
+        input_potions: None,
         reagent: test_ingredient(&Item::HONEY_BOTTLE, 2),
-        output_item: "minecraft:experience_bottle".to_owned(),
-        output_potion: None,
+        output: ItemStack::new(1, &Item::EXPERIENCE_BOTTLE),
     };
     add_test_recipe(&test, DynamicRecipe::Brewing(recipe))?;
 
