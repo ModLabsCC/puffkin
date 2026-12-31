@@ -335,6 +335,9 @@ impl Context {
         self.unregister_worldgen_overlays();
         self.stop_areas();
         self.stop_containers();
+        if let Some(voice_chat) = self.server.voice_chat.get() {
+            voice_chat.forget_plugin(&self.metadata.name);
+        }
     }
 
     fn unregister_commands(&self) {

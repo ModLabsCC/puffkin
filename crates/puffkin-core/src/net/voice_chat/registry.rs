@@ -1,18 +1,23 @@
 use std::{
     collections::HashMap,
     net::SocketAddr,
-    sync::Arc,
+    sync::{Arc, Weak},
     time::{Duration, Instant},
 };
 
 use puffkin_protocol::voice_chat::{GroupType, channel::PlayerState, datagram::Secret};
 use uuid::Uuid;
 
-use crate::net::packet_limiter::PacketRateLimiter;
+use crate::{
+    entity::player::Player, net::packet_limiter::PacketRateLimiter,
+    plugin::api::events::player::VoiceChatChange,
+};
 
 /// Keep-alives a client can miss before its connection times out.
 const MISSED_KEEP_ALIVES: u32 = 10;
 const NOTICE_INTERVAL: Duration = Duration::from_secs(30);
+/// Without sound for this long, a player no longer speaks. The packet that says so can get lost.
+const SPEECH_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// A speaking client sends 50 packets per second.
 const MAX_AUDIO_RATE: f64 = 100.0;
@@ -23,8 +28,8 @@ const MESSAGE_WINDOW: f64 = 5.0;
 /// How a receiver hears a sender.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
-    /// Everywhere, because both are in the same group.
-    Group,
+    /// Everywhere, because both are in the same group or in a channel of a plugin.
+    Direct,
     /// Only nearby.
     Proximity,
 }
@@ -65,6 +70,33 @@ pub enum Notice {
     Listen,
 }
 
+/// A channel of a plugin. It exists while somebody is in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Channel {
+    /// The name of the plugin.
+    pub owner: String,
+    /// Unique among the channels of the plugin.
+    pub name: String,
+}
+
+/// What a player does in a [`Channel`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChannelRole {
+    pub speaks: bool,
+    pub listens: bool,
+    /// Whether a player who speaks here is only heard in channels, and not by those nearby or in
+    /// their group.
+    pub is_private: bool,
+}
+
+/// What plugins have to be told about a player.
+#[derive(Debug)]
+pub struct Change {
+    pub id: Uuid,
+    pub player: Weak<Player>,
+    pub kind: VoiceChatChange,
+}
+
 struct Session {
     secret: Arc<Secret>,
     address: Option<SocketAddr>,
@@ -86,7 +118,11 @@ impl Session {
 struct VoicePlayer {
     /// Tells apart two connections of the same player.
     entity_id: i32,
+    player: Weak<Player>,
     state: PlayerState,
+    channels: Vec<(Channel, ChannelRole)>,
+    /// The plugins that muted this player.
+    muted_by: Vec<String>,
     compatible: bool,
     permissions: VoicePermissions,
     speak_notice: Option<Instant>,
@@ -99,6 +135,27 @@ struct VoicePlayer {
     session: Option<Session>,
 }
 
+impl VoicePlayer {
+    /// Whether the player can speak and hear, apart from permissions.
+    const fn is_connected(&self) -> bool {
+        !self.state.disabled && !self.state.disconnected
+    }
+
+    /// Whether `receiver` listens in a channel in which this player speaks.
+    fn speaks_in_channel_of(&self, receiver: &Self) -> bool {
+        let mut spoken = self.channels.iter().filter(|(_, role)| role.speaks);
+        spoken.any(|(channel, _)| {
+            let mut heard = receiver.channels.iter().filter(|(_, role)| role.listens);
+            heard.any(|(other, _)| other == channel)
+        })
+    }
+
+    fn is_private(&self) -> bool {
+        let mut roles = self.channels.iter().map(|(_, role)| role);
+        roles.any(|role| role.speaks && role.is_private)
+    }
+}
+
 /// Who is connected to voice chat, and who hears whom.
 pub struct VoiceRegistry {
     timeout: Duration,
@@ -106,6 +163,9 @@ pub struct VoiceRegistry {
     message_rate: f64,
     players: HashMap<Uuid, VoicePlayer>,
     groups: HashMap<Uuid, Group>,
+    /// Who speaks, and when their last sound arrived.
+    speaking: HashMap<Uuid, Instant>,
+    changes: Vec<Change>,
 }
 
 impl VoiceRegistry {
@@ -115,13 +175,25 @@ impl VoiceRegistry {
             message_rate,
             players: HashMap::new(),
             groups: HashMap::new(),
+            speaking: HashMap::new(),
+            changes: Vec::new(),
         }
     }
 
     /// Returns the group that is empty now if this replaces an older connection.
-    pub fn add_player(&mut self, id: Uuid, entity_id: i32, name: String) -> Option<Uuid> {
+    pub fn add_player(
+        &mut self,
+        id: Uuid,
+        entity_id: i32,
+        name: String,
+        player: Weak<Player>,
+    ) -> Option<Uuid> {
+        if self.is_connected(id) {
+            self.connection_changed(id, false);
+        }
         let player = VoicePlayer {
             entity_id,
+            player,
             state: PlayerState {
                 id,
                 name,
@@ -129,6 +201,8 @@ impl VoiceRegistry {
                 disconnected: true,
                 group: None,
             },
+            channels: Vec::new(),
+            muted_by: Vec::new(),
             compatible: false,
             permissions: VoicePermissions {
                 speak: true,
@@ -159,6 +233,9 @@ impl VoiceRegistry {
     pub fn remove_player(&mut self, id: Uuid, entity_id: i32) -> Option<Option<Uuid>> {
         if self.players.get(&id)?.entity_id != entity_id {
             return None;
+        }
+        if self.is_connected(id) {
+            self.connection_changed(id, false);
         }
         let player = self.players.remove(&id)?;
         Some(self.remove_if_empty(player.state.group))
@@ -211,9 +288,126 @@ impl VoiceRegistry {
 
     /// Returns whether the state changed.
     pub fn set_disabled(&mut self, id: Uuid, disabled: bool) -> bool {
+        let Some(player) = self.players.get_mut(&id) else {
+            return false;
+        };
+        if std::mem::replace(&mut player.state.disabled, disabled) == disabled {
+            return false;
+        }
+        if !player.state.disconnected {
+            self.connection_changed(id, !disabled);
+        }
+        true
+    }
+
+    pub fn is_connected(&self, id: Uuid) -> bool {
+        self.players.get(&id).is_some_and(VoicePlayer::is_connected)
+    }
+
+    fn connection_changed(&mut self, id: Uuid, is_connected: bool) {
+        if is_connected {
+            self.note(id, VoiceChatChange::Connected);
+        } else {
+            self.stop_speaking(id);
+            self.note(id, VoiceChatChange::Disconnected);
+        }
+    }
+
+    fn note(&mut self, id: Uuid, kind: VoiceChatChange) {
+        if let Some(player) = self.players.get(&id) {
+            let player = player.player.clone();
+            self.changes.push(Change { id, player, kind });
+        }
+    }
+
+    /// What happened since the last call, in order.
+    pub fn take_changes(&mut self) -> Vec<Change> {
+        std::mem::take(&mut self.changes)
+    }
+
+    /// Remembers that sound of the player arrived which others may hear.
+    pub fn speak(&mut self, id: Uuid, now: Instant) {
+        if self.is_connected(id) && self.speaking.insert(id, now).is_none() {
+            self.note(id, VoiceChatChange::StartedSpeaking);
+        }
+    }
+
+    pub fn stop_speaking(&mut self, id: Uuid) {
+        if self.speaking.remove(&id).is_some() {
+            self.note(id, VoiceChatChange::StoppedSpeaking);
+        }
+    }
+
+    pub fn is_speaking(&self, id: Uuid) -> bool {
+        self.speaking.contains_key(&id)
+    }
+
+    pub fn is_anyone_speaking(&self) -> bool {
+        !self.speaking.is_empty()
+    }
+
+    /// Ends the speech of those whose sound stopped arriving.
+    pub fn expire_speech(&mut self, now: Instant) {
+        let mut silent = Vec::new();
+        for (id, last_sound) in &self.speaking {
+            if now.saturating_duration_since(*last_sound) >= SPEECH_TIMEOUT {
+                silent.push(*id);
+            }
+        }
+        for id in silent {
+            self.stop_speaking(id);
+        }
+    }
+
+    pub fn set_muted(&mut self, plugin: &str, id: Uuid, muted: bool) {
+        let Some(player) = self.players.get_mut(&id) else {
+            return;
+        };
+        player.muted_by.retain(|other| other != plugin);
+        if muted {
+            player.muted_by.push(plugin.to_owned());
+            self.stop_speaking(id);
+        }
+    }
+
+    pub fn is_muted(&self, id: Uuid) -> bool {
+        (self.players.get(&id)).is_some_and(|player| !player.muted_by.is_empty())
+    }
+
+    /// Puts a player into a channel, or changes what they do there.
+    pub fn join_channel(&mut self, channel: Channel, id: Uuid, role: ChannelRole) {
+        if let Some(player) = self.players.get_mut(&id) {
+            player.channels.retain(|(other, _)| *other != channel);
+            player.channels.push((channel, role));
+        }
+    }
+
+    /// Returns whether the player was in the channel.
+    pub fn leave_channel(&mut self, channel: &Channel, id: Uuid) -> bool {
         self.players.get_mut(&id).is_some_and(|player| {
-            std::mem::replace(&mut player.state.disabled, disabled) != disabled
+            let before = player.channels.len();
+            player.channels.retain(|(other, _)| other != channel);
+            player.channels.len() != before
         })
+    }
+
+    pub fn channel_members(&self, channel: &Channel) -> Vec<Weak<Player>> {
+        let is_member = |player: &&VoicePlayer| {
+            let mut channels = player.channels.iter();
+            channels.any(|(other, _)| other == channel)
+        };
+        let members = self.players.values().filter(is_member);
+        members.map(|player| player.player.clone()).collect()
+    }
+
+    /// Ends the channels and mutes of a plugin.
+    pub fn forget_plugin(&mut self, plugin: &str) {
+        for player in self.players.values_mut() {
+            player
+                .channels
+                .retain(|(channel, _)| channel.owner != plugin);
+            player.muted_by.retain(|other| other != plugin);
+        }
     }
 
     /// Returns `None` if the group is invalid. The inner value is the group that is empty now.
@@ -316,10 +510,12 @@ impl VoiceRegistry {
         }
         player.state.disconnected = false;
         if session.last_seen.replace(now).is_some() {
-            Some(Check::AlreadyConnected)
-        } else {
-            Some(Check::Connected)
+            return Some(Check::AlreadyConnected);
         }
+        if !player.state.disabled {
+            self.connection_changed(id, true);
+        }
+        Some(Check::Connected)
     }
 
     pub fn is_connected_from(&self, id: Uuid, from: SocketAddr) -> bool {
@@ -344,6 +540,7 @@ impl VoiceRegistry {
     /// Drops the sessions of silent players and returns those players.
     pub fn expire(&mut self, now: Instant) -> Vec<Uuid> {
         let mut expired = Vec::new();
+        let mut disconnected = Vec::new();
         for (id, player) in &mut self.players {
             let is_silent = player
                 .session
@@ -351,10 +548,16 @@ impl VoiceRegistry {
                 .and_then(|session| session.last_seen)
                 .is_some_and(|last_seen| now.saturating_duration_since(last_seen) >= self.timeout);
             if is_silent {
+                if player.is_connected() {
+                    disconnected.push(*id);
+                }
                 player.session = None;
                 player.state.disconnected = true;
                 expired.push(*id);
             }
+        }
+        for id in disconnected {
+            self.connection_changed(id, false);
         }
         expired
     }
@@ -377,15 +580,19 @@ impl VoiceRegistry {
         if sender == receiver {
             return None;
         }
-        let (sender, receiver) = (self.state(sender)?, self.state(receiver)?);
-        if [sender, receiver]
-            .iter()
-            .any(|state| state.disabled || state.disconnected)
-        {
+        let (sender, receiver) = (self.players.get(&sender)?, self.players.get(&receiver)?);
+        if !sender.is_connected() || !receiver.is_connected() {
             return None;
         }
+        if sender.speaks_in_channel_of(receiver) {
+            return Some(Route::Direct);
+        }
+        if sender.is_private() {
+            return None;
+        }
+        let (sender, receiver) = (&sender.state, &receiver.state);
         if sender.group.is_some() && sender.group == receiver.group {
-            return Some(Route::Group);
+            return Some(Route::Direct);
         }
         let leaves_group = self
             .group_type(sender)
@@ -473,7 +680,7 @@ mod tests {
     fn connected() -> VoiceRegistry {
         let mut registry = empty();
         for (index, id) in [ANNA, BEN, CARA].into_iter().enumerate() {
-            registry.add_player(id, index as i32, format!("player{index}"));
+            registry.add_player(id, index as i32, format!("player{index}"), Weak::new());
             connect(
                 &mut registry,
                 id,
@@ -514,7 +721,7 @@ mod tests {
             registry.create_group(ANNA, group).unwrap();
             registry.join_group(BEN, id, None);
 
-            assert_eq!(registry.route(ANNA, BEN), Some(Route::Group));
+            assert_eq!(registry.route(ANNA, BEN), Some(Route::Direct));
             assert_eq!(registry.route(ANNA, CARA), from_group, "{group_type:?}");
             assert_eq!(registry.route(CARA, ANNA), into_group, "{group_type:?}");
         }
@@ -523,15 +730,15 @@ mod tests {
         assert_eq!(registry.route(ANNA, BEN), None);
         assert!(registry.set_disabled(BEN, false));
 
-        registry.add_player(BEN, 9, "Ben".to_string());
+        registry.add_player(BEN, 9, "Ben".to_string(), Weak::new());
         assert_eq!(registry.route(ANNA, BEN), None, "not connected");
     }
 
     #[test]
     fn late_cleanup_keeps_the_new_connection() {
         let mut registry = empty();
-        registry.add_player(ANNA, 1, "Anna".to_string());
-        registry.add_player(ANNA, 2, "Anna".to_string());
+        registry.add_player(ANNA, 1, "Anna".to_string(), Weak::new());
+        registry.add_player(ANNA, 2, "Anna".to_string(), Weak::new());
         connect(&mut registry, ANNA, address(1), Instant::now());
 
         assert_eq!(registry.remove_player(ANNA, 1), None);
@@ -561,7 +768,7 @@ mod tests {
     #[test]
     fn authentication_needs_matching_id_and_key() {
         let mut registry = empty();
-        registry.add_player(ANNA, 1, "Anna".to_string());
+        registry.add_player(ANNA, 1, "Anna".to_string(), Weak::new());
         registry.start_session(ANNA, Arc::new(Secret::from_bytes(KEY).unwrap()));
 
         assert!(!registry.authenticate(ANNA, (ANNA, [8; 16]), address(1)));
@@ -576,7 +783,7 @@ mod tests {
     fn silent_session_expires_and_can_restart() {
         let start = Instant::now();
         let mut registry = empty();
-        registry.add_player(ANNA, 1, "Anna".to_string());
+        registry.add_player(ANNA, 1, "Anna".to_string(), Weak::new());
         connect(&mut registry, ANNA, address(1), start);
         assert!(!registry.state(ANNA).unwrap().disconnected);
 
@@ -632,7 +839,10 @@ mod tests {
         let id = group.id;
         registry.create_group(ANNA, group);
 
-        assert_eq!(registry.add_player(ANNA, 9, "Anna".to_string()), Some(id));
+        assert_eq!(
+            registry.add_player(ANNA, 9, "Anna".to_string(), Weak::new()),
+            Some(id)
+        );
         assert_eq!(registry.groups().count(), 0);
     }
 
@@ -685,6 +895,174 @@ mod tests {
         assert_eq!(registry.create_group(ANNA, spaced), Some(None));
     }
 
+    fn channel(name: &str) -> Channel {
+        Channel {
+            owner: "radio".to_owned(),
+            name: name.to_owned(),
+        }
+    }
+
+    const BOTH: ChannelRole = ChannelRole {
+        speaks: true,
+        listens: true,
+        is_private: false,
+    };
+
+    #[test]
+    fn channels_reach_only_those_who_listen_in_them() {
+        let mut registry = connected();
+        let isolated = group(GroupType::Isolated, None);
+        registry.create_group(CARA, isolated).unwrap();
+        assert_eq!(registry.route(ANNA, CARA), None);
+
+        let speaks = ChannelRole {
+            listens: false,
+            ..BOTH
+        };
+        let listens = ChannelRole {
+            speaks: false,
+            ..BOTH
+        };
+        registry.join_channel(channel("news"), ANNA, speaks);
+        registry.join_channel(channel("news"), CARA, listens);
+        registry.join_channel(channel("other"), BEN, BOTH);
+        assert_eq!(registry.route(ANNA, CARA), Some(Route::Direct));
+        assert_eq!(registry.route(CARA, ANNA), None, "only listens");
+        assert_eq!(registry.route(ANNA, BEN), Some(Route::Proximity));
+
+        // The role changes instead of adding a second one.
+        registry.join_channel(channel("news"), CARA, speaks);
+        assert_eq!(registry.route(ANNA, CARA), None);
+        assert_eq!(registry.channel_members(&channel("news")).len(), 2);
+
+        registry.join_channel(channel("news"), CARA, listens);
+        registry.set_disabled(CARA, true);
+        assert_eq!(registry.route(ANNA, CARA), None, "turned off");
+        registry.set_disabled(CARA, false);
+        assert!(registry.leave_channel(&channel("news"), ANNA));
+        assert!(!registry.leave_channel(&channel("news"), ANNA));
+        assert_eq!(registry.route(ANNA, CARA), None);
+    }
+
+    #[test]
+    fn private_channels_keep_out_the_group_and_those_nearby() {
+        let mut registry = connected();
+        let miners = group(GroupType::Normal, None);
+        let id = miners.id;
+        registry.create_group(ANNA, miners).unwrap();
+        registry.join_group(BEN, id, None);
+        let private = ChannelRole {
+            is_private: true,
+            ..BOTH
+        };
+        registry.join_channel(channel("call"), ANNA, private);
+        assert_eq!(registry.route(ANNA, BEN), None);
+        assert_eq!(registry.route(ANNA, CARA), None);
+        assert_eq!(registry.route(BEN, ANNA), Some(Route::Direct));
+
+        registry.join_channel(channel("call"), CARA, private);
+        assert_eq!(registry.route(ANNA, CARA), Some(Route::Direct));
+
+        let listens = ChannelRole {
+            speaks: false,
+            ..private
+        };
+        registry.join_channel(channel("call"), ANNA, listens);
+        assert_eq!(registry.route(ANNA, BEN), Some(Route::Direct));
+    }
+
+    #[test]
+    fn a_plugin_only_ends_its_own_channels_and_mutes() {
+        let mut registry = connected();
+        for id in [ANNA, BEN] {
+            registry.join_channel(channel("call"), id, BOTH);
+        }
+        for plugin in ["radio", "radio", "guard"] {
+            registry.set_muted(plugin, ANNA, true);
+        }
+        registry.set_muted("radio", ANNA, false);
+        assert!(registry.is_muted(ANNA));
+
+        registry.forget_plugin("guard");
+        assert!(!registry.is_muted(ANNA));
+        assert_eq!(registry.route(ANNA, BEN), Some(Route::Direct));
+        registry.forget_plugin("radio");
+        assert_eq!(registry.route(ANNA, BEN), Some(Route::Proximity));
+
+        registry.set_muted("guard", ANNA, true);
+        registry.add_player(ANNA, 9, "Anna".to_string(), Weak::new());
+        assert!(!registry.is_muted(ANNA), "joined again");
+    }
+
+    fn changes(registry: &mut VoiceRegistry) -> Vec<(Uuid, VoiceChatChange)> {
+        let changes = registry.take_changes().into_iter();
+        changes.map(|change| (change.id, change.kind)).collect()
+    }
+
+    #[test]
+    fn speech_ends_with_silence_or_when_the_player_cannot_speak() {
+        use VoiceChatChange::{Disconnected, StartedSpeaking, StoppedSpeaking};
+
+        let start = Instant::now();
+        let mut registry = connected();
+        changes(&mut registry);
+
+        registry.speak(ANNA, start);
+        registry.speak(ANNA, start + Duration::from_millis(400));
+        registry.expire_speech(start + Duration::from_millis(899));
+        assert!(registry.is_speaking(ANNA));
+        assert_eq!(changes(&mut registry), [(ANNA, StartedSpeaking)]);
+        registry.expire_speech(start + Duration::from_millis(900));
+        assert!(!registry.is_anyone_speaking());
+        assert_eq!(changes(&mut registry), [(ANNA, StoppedSpeaking)]);
+
+        registry.speak(ANNA, start);
+        registry.set_muted("guard", ANNA, true);
+        registry.speak(BEN, start);
+        registry.set_disabled(BEN, true);
+        registry.speak(BEN, start);
+        assert_eq!(
+            changes(&mut registry),
+            [
+                (ANNA, StartedSpeaking),
+                (ANNA, StoppedSpeaking),
+                (BEN, StartedSpeaking),
+                (BEN, StoppedSpeaking),
+                (BEN, Disconnected),
+            ]
+        );
+    }
+
+    #[test]
+    fn plugins_learn_once_who_can_take_part() {
+        use VoiceChatChange::{Connected, Disconnected};
+
+        let start = Instant::now();
+        let mut registry = empty();
+        registry.add_player(ANNA, 1, "Anna".to_string(), Weak::new());
+        registry.set_disabled(ANNA, true);
+        connect(&mut registry, ANNA, address(1), start);
+        assert!(!registry.is_connected(ANNA), "turned off");
+        assert_eq!(changes(&mut registry), []);
+
+        registry.set_disabled(ANNA, false);
+        assert!(registry.is_connected(ANNA));
+        registry.expire(start + Duration::from_secs(10));
+        assert_eq!(
+            changes(&mut registry),
+            [(ANNA, Connected), (ANNA, Disconnected)]
+        );
+
+        connect(&mut registry, ANNA, address(1), start);
+        registry.add_player(ANNA, 2, "Anna".to_string(), Weak::new());
+        registry.remove_player(ANNA, 1);
+        registry.remove_player(ANNA, 2);
+        assert_eq!(
+            changes(&mut registry),
+            [(ANNA, Connected), (ANNA, Disconnected)]
+        );
+    }
+
     #[test]
     fn notices_repeat_after_30_seconds() {
         let now = Instant::now();
@@ -699,8 +1077,8 @@ mod tests {
     fn players_without_the_mod_are_reported_once() {
         let limit = Duration::from_secs(10);
         let mut registry = empty();
-        registry.add_player(ANNA, 1, "Anna".to_string());
-        registry.add_player(BEN, 2, "Ben".to_string());
+        registry.add_player(ANNA, 1, "Anna".to_string(), Weak::new());
+        registry.add_player(BEN, 2, "Ben".to_string(), Weak::new());
         registry.set_compatible(BEN);
 
         assert!(registry.take_overdue(limit, Instant::now()).is_empty());
@@ -708,7 +1086,7 @@ mod tests {
         assert_eq!(registry.take_overdue(limit, later), [ANNA]);
         assert!(registry.take_overdue(limit, later).is_empty());
 
-        registry.add_player(ANNA, 3, "Anna".to_string());
+        registry.add_player(ANNA, 3, "Anna".to_string(), Weak::new());
         assert_eq!(registry.take_overdue(limit, Instant::now() + limit), [ANNA]);
     }
 
@@ -716,7 +1094,7 @@ mod tests {
     fn messages_are_limited_unless_turned_off() {
         let accepted = |rate| {
             let mut registry = VoiceRegistry::new(Duration::from_secs(1), rate);
-            registry.add_player(ANNA, 1, "Anna".to_string());
+            registry.add_player(ANNA, 1, "Anna".to_string(), Weak::new());
             (0..200).filter(|_| registry.allow_message(ANNA)).count()
         };
         assert!((80..90).contains(&accepted(16.0)));

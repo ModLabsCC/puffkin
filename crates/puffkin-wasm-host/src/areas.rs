@@ -1,17 +1,10 @@
 use std::sync::Arc;
 
-use puffkin_core::{
-    plugin::{
-        BoxFuture, DynEventHandler, EventPriority, Payload, QueuedEvent,
-        events::player::PlayerCrossAreaEvent,
-    },
-    server::Server,
-    world::areas::Area,
-};
+use puffkin_core::{plugin::events::player::PlayerCrossAreaEvent, world::areas::Area};
 use wasmtime::component::Resource;
 
 use crate::{
-    events::{WasmPluginEventHandler, from_wasm_position, to_wasm_position},
+    events::{from_wasm_position, to_wasm_position},
     puffkin::plugin::{
         areas::{Area as WitArea, AreaCrossing, Host},
         common::Position,
@@ -104,22 +97,15 @@ impl Host for PluginHostState {
         handler_id: u32,
         entering: bool,
     ) -> wasmtime::Result<()> {
-        let Some(context) = self.active_context() else {
-            return Ok(());
-        };
-        let name = PlayerCrossAreaEvent::get_name_static();
-        let priority = EventPriority::Normal;
-        let handler: Arc<dyn DynEventHandler> = Arc::new(CrossingHandler {
-            handler: self.event_handler(&context, handler_id, name, priority, false)?,
-            entering,
-        });
-        context.register_event_dyn(name, &handler);
-        Ok(())
+        let owner = self.owner()?.to_owned();
+        self.register_filtered(handler_id, move |crossing: &PlayerCrossAreaEvent| {
+            crossing.entered == entering && crossing.area.owner == owner
+        })
     }
 }
 
 impl PluginHostState {
-    fn owner(&self) -> wasmtime::Result<&str> {
+    pub(crate) fn owner(&self) -> wasmtime::Result<&str> {
         let name = self.name.as_deref();
         name.ok_or_else(|| wasmtime::Error::msg("Plugin state uninitialized"))
     }
@@ -164,42 +150,5 @@ fn to_wit_area(area: &Area) -> WitArea {
         members: area.members.iter().map(WitUuid::to_wit).collect(),
         permission: area.permission,
         is_saved: area.is_saved,
-    }
-}
-
-/// Is only called for the areas of its own plugin.
-struct CrossingHandler {
-    handler: WasmPluginEventHandler,
-    entering: bool,
-}
-
-impl DynEventHandler for CrossingHandler {
-    fn handle_dyn<'a>(&'a self, server: &'a Arc<Server>, event: QueuedEvent) -> BoxFuture<'a, ()> {
-        let is_wanted = event
-            .read::<PlayerCrossAreaEvent>()
-            .is_some_and(|crossing| {
-                crossing.entered == self.entering && crossing.area.owner == self.handler.source
-            });
-        if is_wanted {
-            self.handler.handle_dyn(server, event)
-        } else {
-            Box::pin(std::future::ready(()))
-        }
-    }
-
-    fn is_blocking(&self) -> bool {
-        self.handler.is_blocking()
-    }
-
-    fn get_priority(&self) -> &EventPriority {
-        self.handler.get_priority()
-    }
-
-    fn source(&self) -> Option<&str> {
-        self.handler.source()
-    }
-
-    fn handler_id(&self) -> Option<u32> {
-        self.handler.handler_id()
     }
 }

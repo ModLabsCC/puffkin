@@ -75,6 +75,7 @@ pub mod player_transfer;
 pub mod player_unleash_entity;
 pub mod player_unregister_channel;
 pub mod player_velocity;
+pub mod player_voice_chat;
 
 pub use async_player_chat::*;
 pub use async_player_pre_login::*;
@@ -153,6 +154,7 @@ pub use player_transfer::*;
 pub use player_unleash_entity::*;
 pub use player_unregister_channel::*;
 pub use player_velocity::*;
+pub use player_voice_chat::*;
 
 use std::sync::Arc;
 

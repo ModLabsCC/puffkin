@@ -15,6 +15,7 @@ interface event {
     use areas.{area-crossing};
     use placeholders.{placeholder-request};
     use containers.{container-event, container-output};
+    use voice-chat.{voice-event};
 
     variant serverbound-packet {
         java(java-serverbound-packet),
@@ -2470,6 +2471,9 @@ interface event {
 
         /// For handlers from `areas.register-crossing-handler`.
         crossed-area: func() -> result<area-crossing>;
+
+        /// For handlers from `voice-chat.register-handler`.
+        voice-event: func() -> result<voice-event>;
 
         /// For handlers from `placeholders.register`.
         placeholder-request: func() -> result<placeholder-request>;
