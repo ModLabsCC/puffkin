@@ -61,7 +61,8 @@ impl JavaClient {
             if self.drop_spam_count.load(Ordering::Relaxed) < DROP_SPAM_THRESHOLD {
                 self.drop_spam_count
                     .fetch_add(DROP_SPAM_INCREMENT_STEP, Ordering::Relaxed);
-                player.drop_item(item_stack);
+                let screen_handler: SharedScreenHandler = player.player_screen_handler.clone();
+                player.drop_thrown(&screen_handler, [(item_stack, Player::NO_SLOT)]);
             } else {
                 warn!(
                     "Player {} was dropping items too fast in creative mode, ignoring.",

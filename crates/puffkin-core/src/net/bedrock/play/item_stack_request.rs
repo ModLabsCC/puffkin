@@ -3,6 +3,7 @@ use super::*;
 use crate::custom_container::shown_container;
 use puffkin_data::screen::WindowType;
 use puffkin_inventory::mount_screen_handler::MountScreenHandler;
+use puffkin_inventory::screen_handler::SLOT_INDEX_OUTSIDE;
 use puffkin_inventory::{
     anvil::anvil_screen_handler::AnvilScreenHandler, beacon_screen_handler::BeaconScreenHandler,
     cartography_table_screen_handler::CartographyTableScreenHandler,
@@ -91,6 +92,7 @@ impl BedrockClient {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
+        let mut thrown = Vec::new();
         let (responses, inventory_updated) = {
             let mut screen_handler = current_screen_handler
                 .lock()
@@ -429,8 +431,10 @@ impl BedrockClient {
                             }
                             let count = count.min(source_stack.item_count);
                             if count > 0 {
-                                let dropped_stack = source_stack.copy_with_count(count);
-                                player.drop_item(dropped_stack);
+                                thrown.push((
+                                    source_stack.copy_with_count(count),
+                                    click_slot(&*screen_handler, &source),
+                                ));
 
                                 source_stack.decrement(count);
                                 let source_stack = if source_stack.is_empty() {
@@ -1001,7 +1005,19 @@ impl BedrockClient {
                 storage_item: NetworkItemStackDescriptor::default(),
             });
         }
+        // After the response, which says that all of this is gone.
+        player.drop_thrown(&current_screen_handler, thrown);
     }
+}
+
+/// The slot that a click on a Java screen would name.
+fn click_slot(screen_handler: &dyn ScreenHandler, source: &ItemStackRequestSlotInfo) -> i32 {
+    let container = source.container_name.container_name;
+    if container == ContainerName::Cursor {
+        return SLOT_INDEX_OUTSIDE;
+    }
+    map_bedrock_container_slot(screen_handler, container, source.slot_id)
+        .map_or(Player::NO_SLOT, |slot| slot as i32)
 }
 
 /// Whether the open screen has no such slot. Such requests are rejected whole, before any stack

@@ -44,7 +44,7 @@ use puffkin_data::{Advancement, Block, BlockDirection, translation};
 use puffkin_inventory::InventoryError;
 use puffkin_inventory::merchant::merchant_screen_handler::MerchantScreenHandler;
 use puffkin_inventory::player::player_inventory::PlayerInventory;
-use puffkin_inventory::screen_handler::{InventoryPlayer, ScreenHandler};
+use puffkin_inventory::screen_handler::{InventoryPlayer, ScreenHandler, SharedScreenHandler};
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::java::client::play::{
