@@ -130,12 +130,10 @@ impl BlockBehaviour for TNTBlock {
         }
 
         if Self::prime_by(args.world, args.position, Some(args.player.get_entity())) {
-            if args.player.gamemode.load() != GameMode::Creative {
-                if item_id == Item::FLINT_AND_STEEL.id {
-                    let _ = args.item_stack.damage_item(1, args.world.random());
-                } else {
-                    args.item_stack.decrement(1);
-                }
+            if item_id == Item::FLINT_AND_STEEL.id {
+                let _ = args.player.damage_item_stack(args.item_stack, 1);
+            } else if args.player.gamemode.load() != GameMode::Creative {
+                args.item_stack.decrement(1);
             }
             BlockActionResult::Success
         } else if !args.world.level_info.load().game_rules.tnt_explodes {
