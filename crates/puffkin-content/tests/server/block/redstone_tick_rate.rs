@@ -16,9 +16,14 @@ use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 use crate::test_support::{load_entities, server_with};
 
 const FLOOR: i32 = 64;
-/// A tick of a second leaves enough time for every extra step.
-const SLOW_GAME: f32 = 1.0;
-/// Ticks this short are over before an extra step could start, because of [`SPENT`].
+/// How much of a tick is left for extra steps.
+enum Time {
+    /// A sprint has no limit, however slow the machine is.
+    Unlimited,
+    /// The tick is over before one could start, because of [`SPENT`].
+    Over,
+}
+/// The ticks per second for [`Time::Over`].
 const FAST_GAME: f32 = 10000.0;
 /// How long ago every tick began, so that it doesn't depend on the machine what fits into one.
 const SPENT: Duration = Duration::from_millis(1);
@@ -26,7 +31,7 @@ const SPENT: Duration = Duration::from_millis(1);
 async fn test_server(
     folder: &tempfile::TempDir,
     hide_tick_rate: bool,
-    game_rate: f32,
+    time: Time,
     redstone_rate: i64,
     fast_machines: bool,
 ) -> (Arc<Server>, Arc<World>) {
@@ -38,7 +43,12 @@ async fn test_server(
     })
     .await
     .expect("the test server must start");
-    server.tick_rate_manager.set_tick_rate(&server, game_rate);
+    match time {
+        Time::Unlimited => {
+            server.tick_rate_manager.request_game_to_sprint(&server, 1);
+        }
+        Time::Over => server.tick_rate_manager.set_tick_rate(&server, FAST_GAME),
+    }
     let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
     // As if it came from a saved world, because a hidden rule can't be changed.
     server.level_info.rcu(|info| {
@@ -80,11 +90,10 @@ fn repeater(facing: HorizontalFacing, delay: u8) -> puffkin_data::BlockStateId {
 }
 
 /// How many game ticks a signal needs through ten repeaters of two ticks each.
-async fn ticks_through_repeaters(hide_tick_rate: bool, game_rate: f32, redstone_rate: i64) -> u32 {
+async fn ticks_through_repeaters(hide_tick_rate: bool, time: Time, redstone_rate: i64) -> u32 {
     const REPEATERS: i32 = 10;
     let folder = tempfile::tempdir().unwrap();
-    let (server, world) =
-        test_server(&folder, hide_tick_rate, game_rate, redstone_rate, true).await;
+    let (server, world) = test_server(&folder, hide_tick_rate, time, redstone_rate, true).await;
     for x in 1..=REPEATERS {
         set_state(&world, x, FLOOR, 8, repeater(HorizontalFacing::West, 1));
     }
@@ -111,8 +120,14 @@ fn ticks_until(server: &Arc<Server>, is_done: impl Fn() -> bool) -> u32 {
 /// through five hoppers, and a dropper that drops an item.
 async fn ticks_of_machines(redstone_rate: i64, fast_machines: bool) -> [u32; 3] {
     let folder = tempfile::tempdir().unwrap();
-    let (server, world) =
-        test_server(&folder, false, SLOW_GAME, redstone_rate, fast_machines).await;
+    let (server, world) = test_server(
+        &folder,
+        false,
+        Time::Unlimited,
+        redstone_rate,
+        fast_machines,
+    )
+    .await;
 
     let mut piston = PistonProperties::default(&Block::PISTON);
     piston.facing = Facing::East;
@@ -166,19 +181,31 @@ async fn machines_follow_the_redstone_tick_rate_unless_turned_off() {
 
 #[tokio::test]
 async fn repeaters_follow_the_redstone_tick_rate() {
-    assert_eq!(ticks_through_repeaters(false, SLOW_GAME, 20).await, 20);
-    assert_eq!(ticks_through_repeaters(false, SLOW_GAME, 40).await, 10);
-    assert_eq!(ticks_through_repeaters(false, SLOW_GAME, 200).await, 2);
+    assert_eq!(
+        ticks_through_repeaters(false, Time::Unlimited, 20).await,
+        20
+    );
+    assert_eq!(
+        ticks_through_repeaters(false, Time::Unlimited, 40).await,
+        10
+    );
+    assert_eq!(
+        ticks_through_repeaters(false, Time::Unlimited, 200).await,
+        2
+    );
 }
 
 #[tokio::test]
 async fn a_hidden_redstone_tick_rate_has_no_effect() {
-    assert_eq!(ticks_through_repeaters(true, SLOW_GAME, 200).await, 20);
+    assert_eq!(
+        ticks_through_repeaters(true, Time::Unlimited, 200).await,
+        20
+    );
 }
 
 #[tokio::test]
 async fn extra_redstone_steps_never_delay_the_game() {
-    assert_eq!(ticks_through_repeaters(false, FAST_GAME, 200).await, 20);
+    assert_eq!(ticks_through_repeaters(false, Time::Over, 200).await, 20);
 }
 
 /// A clock that vanilla's torches survive: the torch goes out every 12 ticks, five times in the
@@ -186,7 +213,7 @@ async fn extra_redstone_steps_never_delay_the_game() {
 #[tokio::test]
 async fn torches_do_not_burn_out_at_a_higher_rate() {
     let folder = tempfile::tempdir().unwrap();
-    let (server, world) = test_server(&folder, false, SLOW_GAME, 40, true).await;
+    let (server, world) = test_server(&folder, false, Time::Unlimited, 40, true).await;
     for (x, z) in [(6, 7), (5, 7), (5, 6)] {
         place(&world, x, FLOOR, z, &Block::REDSTONE_WIRE);
     }
