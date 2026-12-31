@@ -15,7 +15,7 @@ mod scoreboard;
 mod spawner;
 mod tnt_bench;
 
-use crate::test_support::{wait_for_entities, wait_until};
+use crate::test_support::{HANG_TIMEOUT, wait_for_entities, wait_until};
 use puffkin_core::block::common::daylight_detector;
 use puffkin_core::plugin::server::packet::PacketSentEvent;
 use puffkin_core::plugin::{BoxFuture, EventRwHandler};
@@ -1560,7 +1560,7 @@ async fn autosave_writes_loaded_entities_to_disk() -> Result<(), Box<dyn std::er
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .world_age = world.level.autosave_ticks as i64 - 1;
     world.tick_environment();
-    wait_until(std::time::Duration::from_secs(5), || {
+    wait_until(HANG_TIMEOUT, || {
         let records = chunk
             .data
             .lock()
