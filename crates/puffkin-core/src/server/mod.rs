@@ -2485,12 +2485,7 @@ impl Server {
 
             let mut phase = scope::time(world.profiler_id, Phase::Packets);
             let players = world.players.load();
-            world
-                .random
-                .for_each(&players, |player| player.process_inbound_packets());
-            for player in world.players_in_credits.load().iter() {
-                player.process_inbound_packets();
-            }
+            world.process_inbound_packets(&players);
             // Vanilla's `ServerChunkCache.tick` and light engine run while frozen too.
             phase.switch(Phase::Environment);
             world.update_active_chunks();

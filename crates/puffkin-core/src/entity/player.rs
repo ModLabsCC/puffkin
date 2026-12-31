@@ -3438,9 +3438,9 @@ impl Player {
         }
     }
 
-    pub fn process_inbound_packets(&self) {
-        const MAX_PACKETS_PER_TICK: usize = 64;
-
+    /// Handles what the client sent. With `stop_at_container`, it leaves the rest for
+    /// [`Self::handle_inbound_packets`] as soon as the player has a container open.
+    pub fn process_inbound_packets(&self, stop_at_container: bool) {
         // Both callers run this after the world's block-update flush. Acknowledge the previous
         // tick's predictions here so Java clients receive the authoritative block states before
         // resolving those predictions. Sending the ACK from the packet loop would make doors and
@@ -3449,6 +3449,11 @@ impl Player {
         if let ClientPlatform::Java(client) = self.client.as_ref() {
             self.send_block_change_ack(client);
         }
+        self.handle_inbound_packets(stop_at_container);
+    }
+
+    pub fn handle_inbound_packets(&self, stop_at_container: bool) {
+        const MAX_PACKETS_PER_TICK: usize = 64;
 
         if self.inbound_packets.is_empty() {
             return;
@@ -3466,7 +3471,9 @@ impl Player {
 
         let mut count = 0;
 
-        while let Some(mut packet) = self.inbound_packets.pop() {
+        while !(stop_at_container && self.has_open_container())
+            && let Some(mut packet) = self.inbound_packets.pop()
+        {
             if self.client.closed() {
                 break;
             }

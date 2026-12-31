@@ -3029,6 +3029,25 @@ impl World {
         }
     }
 
+    /// Handles what the clients of all players sent, for most of them in parallel.
+    ///
+    /// Players with an open container come last and one after the other. A click reads a slot before
+    /// it changes it, so two players could take the same items out of a chest otherwise.
+    pub(crate) fn process_inbound_packets(&self, players: &[Arc<Player>]) {
+        let is_parallel = !self.random.is_in_order();
+        self.random.for_each(players, |player| {
+            player.process_inbound_packets(is_parallel);
+        });
+        if is_parallel {
+            for player in players.iter().filter(|player| player.has_open_container()) {
+                player.handle_inbound_packets(false);
+            }
+        }
+        for player in self.players_in_credits.load().iter() {
+            player.process_inbound_packets(false);
+        }
+    }
+
     #[expect(clippy::too_many_lines)]
     pub fn tick(self: &Arc<Self>, server: &Arc<Server>) {
         let start = std::time::Instant::now();
@@ -3042,12 +3061,7 @@ impl World {
         // tick advances time and runs scheduled ticks, and so before any player ticks.
         phase.switch(Phase::Packets);
         let t_packets = std::time::Instant::now();
-        self.random.for_each(&self.players.load(), |player| {
-            player.process_inbound_packets();
-        });
-        for player in self.players_in_credits.load().iter() {
-            player.process_inbound_packets();
-        }
+        self.process_inbound_packets(&self.players.load());
         let packet_elapsed = t_packets.elapsed();
         phase.switch(Phase::Environment);
         self.level.set_fast_machines(self.has_fast_machines());
