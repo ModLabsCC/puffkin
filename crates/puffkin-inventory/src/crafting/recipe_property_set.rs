@@ -178,6 +178,7 @@ fn add_items<'a>(items: &mut BTreeSet<u16>, ids: impl IntoIterator<Item = &'a st
 #[cfg(test)]
 mod tests {
     use super::*;
+    use puffkin_data::item_stack::ItemStack;
     use puffkin_protocol::codec::recipe::OwnedBrewingRecipe;
 
     #[test]
@@ -228,10 +229,9 @@ mod tests {
         let brewing = DynamicRecipe::Brewing(OwnedBrewingRecipe {
             recipe_id: "test:brewing".into(),
             input: OwnedRecipeIngredient::Simple("minecraft:honey_bottle".into()),
-            input_potion: None,
+            input_potions: None,
             reagent: OwnedRecipeIngredient::Simple("minecraft:stick".into()),
-            output_item: "minecraft:potion".into(),
-            output_potion: None,
+            output: ItemStack::new(1, &Item::POTION),
         });
         let recipes = Recipes {
             added: vec![brewing],

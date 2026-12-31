@@ -170,8 +170,9 @@ impl BrewingStandBlockEntity {
             .map(|bottle| Brewing::find(world, bottle, ingredient));
         let counts = recipes.iter().flatten().map(Brewing::ingredient_count);
         let consumed = counts.max().unwrap_or(1);
-        let brewed: [_; Self::BOTTLES] =
-            std::array::from_fn(|slot| Some(recipes[slot].as_ref()?.brew(&bottles[slot])));
+        let brewed: [_; Self::BOTTLES] = recipes
+            .each_ref()
+            .map(|recipe| Some(recipe.as_ref()?.result()));
         let mut results: [ItemStack; Self::BOTTLES] =
             std::array::from_fn(|slot| brewed[slot].as_ref().unwrap_or(&bottles[slot]).clone());
 
