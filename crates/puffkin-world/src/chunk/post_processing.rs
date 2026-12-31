@@ -8,6 +8,12 @@ use super::{CHUNK_WIDTH, ChunkData, io::Dirtiable};
 
 const TAG: &str = "PostProcessing";
 
+/// Vanilla `ProtoChunk.packOffsetCoordinates`.
+const fn pack(pos: &BlockPos) -> NbtTag {
+    let packed = pos.0.x & 15 | (pos.0.y & 15) << 4 | (pos.0.z & 15) << 8;
+    NbtTag::Short(packed as i16)
+}
+
 /// Saves the positions of each section in the order they were marked.
 pub fn store(tags: &mut NbtCompound, marked: &[BlockPos], min_y: i32, height: u16) {
     if marked.is_empty() {
@@ -16,9 +22,7 @@ pub fn store(tags: &mut NbtCompound, marked: &[BlockPos], min_y: i32, height: u1
     let mut sections = vec![Vec::new(); usize::from(height) / CHUNK_WIDTH];
     for pos in marked {
         let section = (pos.0.y - min_y) as usize / CHUNK_WIDTH;
-        // Vanilla `ProtoChunk.packOffsetCoordinates`.
-        let packed = pos.0.x & 15 | (pos.0.y & 15) << 4 | (pos.0.z & 15) << 8;
-        sections[section].push(NbtTag::Short(packed as i16));
+        sections[section].push(pack(pos));
     }
     tags.put_list(TAG, sections.into_iter().map(NbtTag::List).collect());
 }
@@ -63,6 +67,31 @@ impl ChunkData {
             .flatten()
             .filter_map(NbtTag::extract_list)
             .any(|marked| !marked.is_empty())
+    }
+
+    /// Marks one more position, unless it already is.
+    pub fn mark_for_post_processing(&self, pos: BlockPos) {
+        let section = (pos.0.y - self.section.min_y) as usize / CHUNK_WIDTH;
+        let mut tags = self
+            .preserved_tags
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if tags
+            .get_list(TAG)
+            .is_none_or(|sections| sections.len() != self.section.count)
+        {
+            tags.put_list(TAG, vec![NbtTag::List(Vec::new()); self.section.count]);
+        }
+        let Some(NbtTag::List(sections)) = tags.child_tags.get_mut(TAG) else {
+            return;
+        };
+        if let Some(NbtTag::List(marked)) = sections.get_mut(section)
+            && !marked.contains(&pack(&pos))
+        {
+            marked.push(pack(&pos));
+            drop(tags);
+            self.mark_dirty(true);
+        }
     }
 
     /// Takes those positions in the order vanilla looks at them.

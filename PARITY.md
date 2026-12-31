@@ -27,6 +27,8 @@ The numbers here use Soulshale's commit `7afe047eb17fe6fc0657e24a7785d0de122b76e
 
 These runs are from 2026-12-27. Scores and what commands say are compared since then, so 650 of Soulshale's own scenarios match in gameplay and not 672 as before. In 80 of Soulshale's scenarios the first wrong position is a player who was recorded without a client. Vanilla moves such a player by itself, and our server leaves the movement to the client on purpose. In 13 of them nothing else differs.
 
+Descriptions of items are gray and upright instead of purple and italic, also on purpose. The setting `style = "vanilla"` under `[item_text]` in `puffkin.toml` turns that off, and the replay runs with it.
+
 ## Vanilla's code by category
 
 This is the gameplay level. The report also has the strict one.
@@ -182,7 +184,7 @@ The report has the first difference of every scenario. These are sorted by topic
 - **Breaking blocks:** the `block_drops` game rule for a delayed break, attributes on an instant break, infested stone, and turtle eggs.
 - **Containers:** vanilla schedules a recheck every 5 ticks while a barrel, chest or ender chest is open.
 - **Players:** pushes and water currents, riptide movement, the position in bed, a bed at the world border.
-- **Items:** buckets at the world border, boats, a resting trident, projectiles hit by projectiles, `loot_set_components`.
+- **Items:** boats, a resting trident, projectiles hit by projectiles, `loot_set_components`.
 - **Experience orbs** never merge.
 - **New mobs** from blocks, spawners, buckets and eggs turn their head with the body. In vanilla only the body turns, and the head keeps its random direction.
 - **Pushing** counts twice between a mob in a ticking chunk and one just outside.

@@ -565,8 +565,8 @@ mod tests {
     #[tokio::test]
     async fn players_see_items_in_their_language() -> TestResult {
         let languages = [
-            ("en_US", Locale::EnUs, ["Ticket", "Seat 5"]),
-            ("de_DE", Locale::DeDe, ["Fahrkarte", "Platz 5"]),
+            ("en_US", Locale::EnUs, ["Ticket", "§r§7Seat 5"]),
+            ("de_DE", Locale::DeDe, ["Fahrkarte", "§r§7Platz 5"]),
         ];
         for (_, locale, [name, _]) in languages {
             add_translation("menu_block", "ticket", name, locale);

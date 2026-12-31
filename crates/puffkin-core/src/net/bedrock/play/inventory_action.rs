@@ -191,6 +191,12 @@ impl BedrockClient {
 
                 if data.action_type.0 == 0 {
                     // Click block
+                    if !world.is_inside_border(&data.block_position) {
+                        player.sync_block_state(&world, data.block_position);
+                        let next_to_it = data.block_position.offset(face.to_offset());
+                        player.sync_block_state(&world, next_to_it);
+                        return;
+                    }
                     let client_stack = descriptor_to_stack(&data.item_in_hand);
 
                     // TODO: don't use the client's stack; it can name an item the player doesn't

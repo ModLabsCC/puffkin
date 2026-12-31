@@ -22,7 +22,7 @@ use puffkin_command::{
     source::{ResultValueTaker, ReturnValue, ReturnValueCallable},
     string_reader::StringReader,
 };
-use puffkin_config::{AdvancedConfiguration, BasicConfiguration};
+use puffkin_config::{AdvancedConfiguration, BasicConfiguration, item_text::ItemTextLook};
 use puffkin_core::{
     command::CommandSender,
     data::VanillaData,
@@ -1631,6 +1631,7 @@ impl Setup {
         advanced.networking.bedrock.enabled = false;
         advanced.networking.management.enabled = false;
         advanced.plugins.enabled = false;
+        advanced.item_text.style = ItemTextLook::Vanilla;
         advanced.networking.java.simulation_distance = SIMULATION_DISTANCE;
         // The configuration has no `Clone`, and a server takes it.
         let basic = serde_json::from_value(serde_json::to_value(&self.basic)?)?;

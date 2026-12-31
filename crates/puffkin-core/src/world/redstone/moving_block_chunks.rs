@@ -17,12 +17,7 @@ pub fn is_pushable_at(
     state: &BlockState,
     direction: BlockDirection,
 ) -> bool {
-    let within_border = world
-        .worldborder
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .is_within_bounds(f64::from(pos.0.x), f64::from(pos.0.z), 0.0);
-    if !within_border || !world.is_loaded(pos) {
+    if !world.is_inside_border(pos) || !world.is_loaded(pos) {
         return false;
     }
     if state.is_air() {

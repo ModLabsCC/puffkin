@@ -50,6 +50,12 @@ impl JavaClient {
             resend_use_item_on(player, &world, position, face, hand);
             return Ok(());
         }
+        if !world.is_inside_border(&position) {
+            // The message is odd here, but it's vanilla's.
+            player.send_build_too_high_message(world.get_top_y());
+            resend_use_item_on(player, &world, position, face, hand);
+            return Ok(());
+        }
         if player.open_custom_container().is_some() {
             resend_use_item_on(player, &world, position, face, hand);
             return Ok(());

@@ -898,6 +898,15 @@ interface %world {
         /// Sets the portal teleport boundary / max center coordinate of the border.
         set-max-center-coordinate: func(max: s32);
 
+        /// Returns whether water and lava can't flow over the border from the inside.
+        holds-fluids: func() -> bool;
+        /// Sets whether water and lava can't flow over the border from the inside. What has already
+        /// flowed out dries up. It is off unless a plugin turns it on, and stays on after a restart.
+        ///
+        /// Buckets and dispensers don't put fluids over the border then either. Fluids that are
+        /// outside anyway flow as always, also to the inside.
+        set-holds-fluids: func(holds: bool);
+
         /// Resets the world border to vanilla default settings.
         reset: func();
     }

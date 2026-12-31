@@ -516,6 +516,7 @@ pub fn try_place_liquid(
     };
 
     if !accepts_content(&place_pos)
+        || world.border_holds_back(&pos, &place_pos)
         || !allow_player_bucket_empty(world, player, place_pos, item)
         || !accepts_content(&place_pos)
     {

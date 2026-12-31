@@ -20,6 +20,8 @@ use tracing::{debug, warn};
 pub mod axiom;
 /// Fun and experimental configuration options.
 pub mod fun;
+/// Configuration options for the look of item texts.
+pub mod item_text;
 /// Server logging configuration options.
 pub mod logging;
 /// Networking and protocol configuration options.
@@ -39,6 +41,7 @@ pub mod updates;
 pub use axiom::AxiomConfig;
 pub use chat::{AntiSpamConfig, ChatConfig};
 pub use commands::{CommandOverride, CommandsConfig};
+pub use item_text::ItemTextConfig;
 pub use networking::auth::AuthenticationConfig;
 pub use networking::bedrock::BedrockConfig;
 pub use networking::book_size::BookSizeConfig;
@@ -237,7 +240,8 @@ impl LoadConfiguration for PuffkinConfig {
 /// Allows enabling/disabling features, customizing behaviour, and
 /// tweaking performance or experimental options.
 ///
-/// `Important`: The configuration should match vanilla by default.
+/// `Important`: The configuration should match vanilla by default. Only `item_text` doesn't,
+/// which changes nothing but how texts look.
 #[derive(Deserialize, Serialize, Default, toml_spanner::Toml)]
 #[serde(default)]
 #[toml(ignore_unknown_fields, recoverable)]
@@ -293,6 +297,9 @@ pub struct AdvancedConfiguration {
     /// New releases of Puffkin.
     #[toml(default = Self::default().updates)]
     pub updates: UpdatesConfig,
+    /// The look of descriptions and names of items.
+    #[toml(default = Self::default().item_text)]
+    pub item_text: ItemTextConfig,
 }
 
 /// Basic configuration for core server settings.

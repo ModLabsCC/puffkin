@@ -10,7 +10,7 @@ use puffkin_world::world_info::data_files::WorldBorderData;
 use crate::entity::Entity;
 use crate::net::java::JavaClient;
 
-use super::World;
+use super::{World, fluid_border::FluidLimits};
 
 /// Vanilla `WorldBorder.MovingBorderExtent`.
 #[derive(Clone, Copy)]
@@ -45,6 +45,7 @@ pub struct Worldborder {
     pub warning_time: i32,
     pub damage_per_block: f64,
     pub buffer: f64,
+    holds_fluids: bool,
 }
 
 impl Worldborder {
@@ -61,6 +62,7 @@ impl Worldborder {
             warning_time: data.warning_time,
             damage_per_block: data.damage_per_block,
             buffer: data.safe_zone,
+            holds_fluids: data.holds_fluids,
         };
         if data.lerp_time > 0 {
             border.lerp_size_to(data.lerp_target, data.lerp_time);
@@ -80,6 +82,7 @@ impl Worldborder {
             size: self.size,
             lerp_time: self.lerp_time(),
             lerp_target: self.lerp_target(),
+            holds_fluids: self.holds_fluids,
         }
     }
 
@@ -185,6 +188,28 @@ impl Worldborder {
         self.damage_per_block = damage;
     }
 
+    #[must_use]
+    pub const fn holds_fluids(&self) -> bool {
+        self.holds_fluids
+    }
+
+    /// Sets whether water and lava can't flow over the border from the inside. What has already
+    /// flowed out dries up. In vanilla they don't care about the border.
+    pub const fn set_holds_fluids(&mut self, holds_fluids: bool) {
+        self.holds_fluids = holds_fluids;
+    }
+
+    /// The blocks for which [`Self::contains`] is true, if the border holds fluids.
+    pub(super) fn fluid_limits(&self) -> Option<FluidLimits> {
+        let half = self.size / 2.0;
+        self.holds_fluids.then(|| FluidLimits {
+            min_x: (self.center_x - half).ceil() as i32,
+            max_x: ((self.center_x + half).ceil() as i32).saturating_sub(1),
+            min_z: (self.center_z - half).ceil() as i32,
+            max_z: ((self.center_z + half).ceil() as i32).saturating_sub(1),
+        })
+    }
+
     pub fn reset(&mut self, world: &World) {
         self.center_x = 0.0;
         self.center_z = 0.0;
@@ -195,6 +220,7 @@ impl Worldborder {
         self.warning_time = 15;
         self.damage_per_block = 0.2;
         self.buffer = 5.0;
+        self.holds_fluids = false;
 
         world.broadcast_packet_all(&self.initialize_packet());
     }
@@ -390,6 +416,26 @@ mod tests {
             (-32..=32).all(|x| (-32..=32).all(|z| !border.contains_block(x, z))),
             "a zero-width border should contain no block in the portal search area"
         );
+    }
+
+    /// The edges can be in the middle of a block.
+    #[test]
+    fn fluid_limits_are_the_blocks_in_the_border() {
+        for (center, size) in [(0.0, 4.0), (0.5, 4.0), (-7.3, 5.0), (3.0, 1.0), (0.0, 0.0)] {
+            let mut border = centered_border(size);
+            (border.center_x, border.center_z) = (center, -center);
+            assert_eq!(border.fluid_limits(), None);
+            border.set_holds_fluids(true);
+            let limits = border.fluid_limits().unwrap();
+            for (x, z) in (-16..16).flat_map(|x| (-16..16).map(move |z| (x, z))) {
+                let is_inside = border.contains(f64::from(x), f64::from(z));
+                assert_eq!(
+                    limits.contains(x, z),
+                    is_inside,
+                    "{x} {z} of {size} at {center}"
+                );
+            }
+        }
     }
 
     /// `/worldborder set 0` is accepted, because the command's consumer is

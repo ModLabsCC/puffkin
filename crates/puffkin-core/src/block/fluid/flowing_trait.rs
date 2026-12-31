@@ -241,12 +241,16 @@ pub trait FlowingFluid: Send + Sync {
     ) -> Option<FlowingFluidProperties> {
         let mut highest_neighbor = 0;
         let mut neighbor_source_count = 0;
+        let limits = world.fluid_limits();
         for direction in HORIZONTAL_DIRECTIONS {
             let neighbor_pos = block_pos.offset(direction.to_offset());
             let neighbor_state = world.get_block_state(&neighbor_pos);
             let Some(neighbor_props) = self.get_effective_props(fluid, neighbor_state.id) else {
                 continue;
             };
+            if limits.is_some_and(|limits| limits.hold_back(&neighbor_pos, block_pos)) {
+                continue;
+            }
             if !physics::can_pass_through_wall(
                 direction,
                 block_pos,

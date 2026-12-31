@@ -1245,6 +1245,10 @@ impl TextComponentBase {
 
         // 2. Resolve Content
         match &*self.content {
+            // A reset inside of a text leaves its own style, as on Java.
+            TextContent::Text { text: t } if !codes.is_empty() && t.contains("§r") => {
+                text.push_str(&t.replace("§r", &format!("§r{codes}")));
+            }
             TextContent::Text { text: t } => text.push_str(t),
             TextContent::Translate {
                 translate,

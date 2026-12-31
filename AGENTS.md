@@ -20,7 +20,7 @@ Puffkin is to become the ultimate Minecraft server for server hosts and network 
 - **Build in what most hosts and networks need,** so that it works without a plugin, a second program or setup. The rest belongs into a plugin.
 - **What nobody uses costs nothing.** Start threads, load data and download files only once something needs them. Java, for example, only starts when there is a plugin that needs it.
 - **Think of many servers on one machine and of one full server.** A change that helps one of them should not make the other one worse. Measure both if it could.
-- **Vanilla's behaviour is the default.** A faster way that players could notice is an option, like optimized redstone.
+- **Vanilla's behaviour is the default.** A faster way that players could notice is an option, like optimized redstone. The only exception is how descriptions of items look (`[item_text]`), because it changes nothing in the game.
 - **Players join with the normal game.** Whatever a server adds has to reach unmodified clients, also older Java versions and Bedrock as far as they can show it.
 
 ## Layout

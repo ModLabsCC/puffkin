@@ -31,6 +31,9 @@ pub mod item_stack;
 #[cfg(feature = "item")]
 pub mod custom_item;
 
+#[cfg(feature = "item")]
+pub mod item_text;
+
 #[cfg(feature = "packet")]
 #[rustfmt::skip]
 #[path = "generated/packet.rs"]

@@ -467,10 +467,12 @@ impl World {
         self.area_rule(rule, position, player).unwrap_or(true)
     }
 
-    /// Whether neither an area nor the spawn protection forbids a player to change a block.
+    /// Whether neither an area, the spawn protection nor the world border forbids a player to
+    /// change a block. The last two are vanilla's `mayInteract`.
     #[must_use]
     pub fn may_change_block(&self, rule: &str, player: &Player, position: &BlockPos) -> bool {
         !self.is_in_spawn_protection(player, position)
+            && self.is_inside_border(position)
             && self.areas_allow(rule, position.to_centered_f64(), Some(player))
     }
 
