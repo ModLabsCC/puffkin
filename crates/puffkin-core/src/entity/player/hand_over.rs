@@ -9,8 +9,8 @@ use puffkin_protocol::java::client::play::{
     BosseventAction, CBossEvent, CGameEvent, CItemCooldown, CPlayClearDialog, CPlayerInfoUpdate,
     CPostEffects, CRemoveEntities, CRemoveMobEffect, CRemovePlayerInfo, CSetCamera,
     CSetChunkCacheRadius, CSetEntityMetadata, CSetSimulationDistance, CTabList, CUnloadChunk,
-    CUpdateAttributes, CUpdateTagsPlay, CWaypoint, GameEvent, Player as PlayerInfo, PlayerAction,
-    PlayerInfoFlags,
+    CUpdateAdvancements, CUpdateAttributes, CUpdateTagsPlay, CWaypoint, GameEvent,
+    Player as PlayerInfo, PlayerAction, PlayerInfoFlags,
 };
 use puffkin_protocol::java::server::play::SPlayerInput;
 use puffkin_protocol::{ClientPacket, RawPacket};
@@ -225,7 +225,7 @@ impl Player {
             return None;
         }
 
-        let mut cleanup = self.client_cleanup(server);
+        let mut cleanup = self.client_cleanup(client, server);
         if for_other_server {
             self.clean_up_own_state(&mut cleanup);
         }
@@ -279,8 +279,9 @@ impl Player {
         );
     }
 
-    fn client_cleanup(&self, server: &Server) -> Vec<Vec<u8>> {
+    fn client_cleanup(&self, client: &JavaClient, server: &Server) -> Vec<Vec<u8>> {
         let mut packets = Vec::new();
+        let raw = client.raw_traces();
 
         let own_id = self.entity_id();
         let mut entities = Vec::new();
@@ -299,6 +300,7 @@ impl Player {
             .player_list()
             .iter()
             .map(|player| player.gameprofile.id)
+            .chain(raw.players.iter().copied())
             .filter(|id| *id != self.gameprofile.id)
             .collect();
         packets.extend(encode(&CRemovePlayerInfo::new(&players)));
@@ -330,6 +332,7 @@ impl Player {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
+            .chain(&raw.bossbars)
         {
             packets.extend(encode(&CBossEvent::new(bossbar, BosseventAction::Remove)));
         }
@@ -339,6 +342,7 @@ impl Player {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .keys()
+            .chain(&raw.waypoints)
         {
             packets.extend(encode(&CWaypoint::remove(*waypoint)));
         }
@@ -351,6 +355,9 @@ impl Player {
         }
         let empty = TextComponent::empty();
         packets.extend(encode(&CTabList::new(&empty, &empty)));
+        // The next server only does this for players who have some there
+        let none = CUpdateAdvancements::new(true, Vec::new(), Vec::new(), Vec::new(), false);
+        packets.extend(encode(&none));
         packets
     }
 

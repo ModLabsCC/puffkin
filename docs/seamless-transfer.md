@@ -85,7 +85,7 @@ Bedrock players still go with the transfer packet, and so do players behind Vine
 Each way also needs everything below it in the table. The first three also need that both servers are on one Linux machine or behind a relay. Tags of datapacks may differ in all of them. A player also gets a new world or goes to the configuration phase
 
 - if they are dead or still see a loading screen when they leave,
-- after a plugin sent them packets of its own, because the server does not know what their client shows then,
+- after a plugin sent them [raw packets](#raw-packets) of which the server does not know what they leave on the client,
 - if something on the new server already has their entity ID. The servers start with random IDs, so this is rare.
 
 If the world stays, the biome colors at the borders between biomes can differ slightly, because clients only get the seed for them with a new world.
@@ -119,6 +119,16 @@ let way = player.transfer_with(Transfer::new("game.example.com", 25565).data("ar
 A title with one large black character from a resource pack fills the screen. Titles and sounds go on while the player changes the server, as long as [the world stays](#what-players-see). [A complete plugin](../crates/puffkin-plugin-api/tests/fixture/transfer.rs) is part of the tests.
 
 Native plugins have `PlayerTransferReadyEvent`, `PlayerTransferArriveEvent` and `Player::transfer_with`.
+
+### Raw packets
+
+Most raw packets that plugins use to draw something do not cost the player their world:
+
+- **Nothing stays** of titles, action bars, chat messages of the server, sounds, particles, and changes of blocks and biomes.
+- **The next server sends its own** time, weather, advancements, and texts around the player list. Dialogs close.
+- **The old server removes** boss bars, waypoints with a UUID, and entries in the player list. A plugin on the next server shows them again when the player joins.
+
+After any other raw packet, such as one with an entity, the player always goes through the configuration phase.
 
 ## The interface of the relay
 
