@@ -425,11 +425,7 @@ impl PluginManager {
         let children_unloading = !self.unload_children(name).await;
         let owner = self.loader_owner(&loader).await;
         let mut registrations = self.take_registrations(name).await;
-        context.unregister_commands();
-        context.unregister_permissions();
-        context.unregister_worldgen_overlays();
-        context.stop_areas();
-        context.stop_containers();
+        context.clean_up();
 
         if let Some(instance) = &instance {
             let mut unloading = UNLOADING_PLUGINS.try_with(Clone::clone).unwrap_or_default();
@@ -451,11 +447,7 @@ impl PluginManager {
         }
         // Last sweep: the plugin's own tasks can't register past it
         context.seal();
-        context.unregister_commands();
-        context.unregister_permissions();
-        context.unregister_worldgen_overlays();
-        context.stop_areas();
-        context.stop_containers();
+        context.clean_up();
         self.pin_owner(&context, owner.as_deref());
         self.release_data_pack(token, &context.server).await;
 

@@ -1,7 +1,10 @@
 use super::unload::Registrations;
 use super::*;
+use crate::custom_container::ContainerKind;
 use crate::plugin::api::PluginFuture;
 use crate::test_support::HANG_TIMEOUT;
+use puffkin_data::screen::WindowType;
+use puffkin_util::text::TextComponent;
 
 type Hook = Box<dyn Fn(Arc<Context>) -> PluginFuture<'static, Result<(), String>> + Send + Sync>;
 
@@ -560,6 +563,25 @@ async fn failed_owner_does_not_wait_on_a_child_waiting_for_it() {
     assert!(matches!(loaded, Ok(Err(_))), "owner cleanup hung");
     assert!(!server.plugin_manager.is_plugin_loaded("c"));
     assert_eq!(loader.unloaded(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugin_that_fails_to_load_leaves_no_containers() {
+    let world = tempfile::tempdir().unwrap();
+    let loader = Arc::new(TestLoader::default());
+    let on_load = |context: Arc<Context>| async move {
+        let (title, screen) = (TextComponent::empty(), WindowType::Hopper);
+        let kind = ContainerKind::new("c:box".to_owned(), title, screen, Vec::new())?;
+        context.register_container_kind(kind)?;
+        Err("too late".to_owned())
+    };
+    let plugin = loader.add("c", hook(on_load), ok());
+    let server = test_server(&world, loader).await;
+
+    let loaded = server.plugin_manager.try_load_plugin(&server, &plugin);
+    assert!(loaded.await.is_err());
+    assert!(server.container_kinds.are_used());
+    assert!(server.container_kinds.find("c:box").kind().is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
