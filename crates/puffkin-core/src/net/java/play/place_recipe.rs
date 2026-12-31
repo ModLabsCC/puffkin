@@ -14,7 +14,10 @@ impl JavaClient {
         };
         use puffkin_data::recipes::{CookingRecipeType, CraftingRecipeTypes};
         use puffkin_data::screen::WindowType;
+        use puffkin_inventory::crafting::crafting_screen_handler::CraftingTableScreenHandler;
         use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
+        use puffkin_inventory::furnace_like::furnace_like_screen_handler::FurnaceLikeScreenHandler;
+        use puffkin_inventory::player::player_screen_handler::PlayerScreenHandler;
         use puffkin_protocol::codec::recipe::{OwnedCookingRecipeType, OwnedCraftingRecipe};
         use puffkin_protocol::java::client::play::{DisplayedRecipe, displayed_recipes};
 
@@ -46,6 +49,14 @@ impl JavaClient {
             let handler = screen_handler_arc
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // Vanilla `RecipeBookMenu`. What a plugin or a horse holds is not for the recipe book.
+            let screen = handler.as_any();
+            if !screen.is::<PlayerScreenHandler>()
+                && !screen.is::<CraftingTableScreenHandler>()
+                && !screen.is::<FurnaceLikeScreenHandler>()
+            {
+                return;
+            }
             let win_type = handler.window_type();
             match win_type {
                 Some(WindowType::Crafting) => (
