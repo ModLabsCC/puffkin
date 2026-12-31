@@ -7723,14 +7723,11 @@ impl Player {
         }
         // Fatigue
         if let Some(fatigue) = self.living_entity.get_effect(&StatusEffect::MINING_FATIGUE) {
-            let fatigue_speed = match fatigue.amplifier {
-                0 => 0.3,
-                1 => 0.09,
-                2 => 0.0027,
-                _ => 8.1E-4,
-            };
-            speed *= fatigue_speed;
+            speed *= 0.3f64.powi(i32::from(fatigue.amplifier) + 1) as f32;
         }
+        speed *= self
+            .living_entity
+            .get_attribute_value(&Attributes::BLOCK_BREAK_SPEED) as f32;
         if self.living_entity.entity.is_submerged_in_water() {
             speed *= self
                 .living_entity
@@ -11789,6 +11786,49 @@ mod tests {
         let velocity = entity.velocity.load();
         assert!(velocity.x < -0.3);
         assert!((velocity.y - 0.42).abs() < 1.0e-6);
+        server.shutdown().await;
+        Ok(())
+    }
+
+    /// Vanilla `Player.getDestroySpeed`.
+    #[tokio::test]
+    async fn mining_speed_follows_attributes_and_effects() -> Result<(), Box<dyn std::error::Error>>
+    {
+        use crate::test_support;
+        use puffkin_data::{
+            Block, attributes::Attributes, effect::StatusEffect, item::Item, item_stack::ItemStack,
+            potion::Effect,
+        };
+        use puffkin_inventory::Inventory;
+
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Miner")?;
+        let living = &player.living_entity;
+        living.entity.on_ground.store(true, Ordering::Relaxed);
+        let assert_speed = |expected: f32| {
+            let speed = player.get_mining_speed(&Block::STONE);
+            assert!(
+                (speed / expected - 1.0).abs() < 1.0e-5,
+                "{speed}, not {expected}"
+            );
+        };
+
+        assert_speed(1.0);
+        living.set_attribute_base(&Attributes::BLOCK_BREAK_SPEED, 3.0);
+        assert_speed(3.0);
+        living.set_attribute_base(&Attributes::BLOCK_BREAK_SPEED, 0.5);
+        assert_speed(0.5);
+        // A wooden pickaxe has a speed of 2, and Efficiency II adds 5.
+        (player.inventory).set_stack(0, ItemStack::new(1, &Item::WOODEN_PICKAXE));
+        living.set_attribute_base(&Attributes::MINING_EFFICIENCY, 5.0);
+        assert_speed(3.5);
+        living.add_effect(Effect::new(&StatusEffect::HASTE, 200, 1));
+        assert_speed(4.9);
+        // Elder guardians give level III.
+        living.add_effect(Effect::new(&StatusEffect::MINING_FATIGUE, 200, 2));
+        assert_speed(0.1323);
         server.shutdown().await;
         Ok(())
     }
