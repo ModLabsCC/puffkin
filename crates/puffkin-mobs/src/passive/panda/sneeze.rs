@@ -255,7 +255,8 @@ mod tests {
         let folder = tempfile::tempdir()?;
         let world = world(&folder);
         let panda = spawn_panda(&world, 0.5, 0.5);
-        let winning_seed = (0..100_000)
+        // Not 0, which rolls something else each time
+        let winning_seed = (1..100_000)
             .find(|seed| !panda.roll_sneeze_gift(*seed).is_empty())
             .ok_or("no seed wins the gift")?;
         let gift = panda.roll_sneeze_gift(winning_seed);
