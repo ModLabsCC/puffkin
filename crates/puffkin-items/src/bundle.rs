@@ -68,6 +68,10 @@ impl ItemBehaviour for BundleItem {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let hand = active_hand.unwrap_or(Hand::Right);
+        let slot_index = match hand {
+            Hand::Right => player.inventory.get_selected_slot() as usize,
+            Hand::Left => PlayerInventory::OFF_HAND_SLOT,
+        };
         let mut held = player.inventory.get_stack_in_hand(hand);
         if held.is_empty() || held.item.id != stack.item.id {
             return;
@@ -76,6 +80,12 @@ impl ItemBehaviour for BundleItem {
         if let Some(bundle_contents) = held.get_data_component_mut::<BundleContentsImpl>()
             && let Some(extracted_stack) = bundle_contents.try_extract()
         {
+            if !player.throw_item(extracted_stack) {
+                // The client has already taken it out, and would go on with the next one.
+                player.sync_hand_slot(slot_index, player.inventory.get_stack_in_hand(hand));
+                player.living_entity.clear_active_hand();
+                return;
+            }
             let position = player.position();
             let world = player.world();
             // The pitch of `BundleItem.playRemoveOneSound`.
@@ -89,14 +99,9 @@ impl ItemBehaviour for BundleItem {
             );
             let updated_bundle = held.clone();
 
-            player.drop_item(extracted_stack);
             player
                 .inventory
                 .set_stack_in_hand(hand, updated_bundle.clone());
-            let slot_index = match hand {
-                Hand::Right => player.inventory.get_selected_slot() as usize,
-                Hand::Left => PlayerInventory::OFF_HAND_SLOT,
-            };
             player.sync_hand_slot(slot_index, updated_bundle.clone());
             *player
                 .living_entity

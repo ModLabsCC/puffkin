@@ -11,7 +11,7 @@ use puffkin_data::{
 };
 use puffkin_inventory::{
     player::player_inventory::PlayerInventory,
-    screen_handler::{InventoryPlayer, ScreenHandler},
+    screen_handler::{InventoryPlayer, ScreenHandler, SharedScreenHandler},
 };
 use puffkin_protocol::{
     bedrock::{

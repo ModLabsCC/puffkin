@@ -348,8 +348,8 @@ use puffkin_inventory::player::{
     player_inventory::PlayerInventory, player_screen_handler::PlayerScreenHandler,
 };
 use puffkin_inventory::screen_handler::{
-    ClickType, InventoryPlayer, ScreenHandler, ScreenHandlerBehaviour, ScreenHandlerFactory,
-    ScreenHandlerListener, SharedScreenHandler,
+    ClickType, InventoryPlayer, SLOT_INDEX_OUTSIDE, ScreenHandler, ScreenHandlerBehaviour,
+    ScreenHandlerFactory, ScreenHandlerListener, SharedScreenHandler,
 };
 use puffkin_inventory::smithing_table_screen_handler::SmithingTableScreenHandler;
 use puffkin_inventory::sync_handler::SyncHandler;
@@ -885,6 +885,8 @@ pub struct Player {
     pub chat_session: Arc<Mutex<ChatSession>>,
     pub signature_cache: Mutex<MessageCache>,
     pending_beacon_refunds: Mutex<Vec<ItemStack>>,
+    /// What the current click throws out of the inventory, see [`Self::drop_thrown`].
+    thrown: Mutex<Vec<ItemStack>>,
     pub player_screen_handler: Arc<std::sync::Mutex<PlayerScreenHandler>>,
     pub current_screen_handler: std::sync::Mutex<Arc<std::sync::Mutex<dyn ScreenHandler>>>,
     /// The placeholders in items that have other values than those the client shows.
@@ -1143,6 +1145,7 @@ impl Player {
             chat_session: Arc::new(Mutex::new(chat_session)), // Placeholder value until the player actually sets their session id
             signature_cache: Mutex::new(message_cache),
             pending_beacon_refunds: Mutex::default(),
+            thrown: Mutex::default(),
             player_screen_handler: player_screen_handler.clone(),
             current_screen_handler: std::sync::Mutex::new(player_screen_handler),
             changed_placeholders: std::sync::Mutex::default(),
@@ -7801,6 +7804,126 @@ impl Player {
         self.spawn_dropped_item(Arc::new(self.create_dropped_item(item_stack, false)));
     }
 
+    /// Drops an item that the player throws away. Returns `false` if a plugin refuses it.
+    ///
+    /// Plugins can use the inventory during the event, so no screen handler may be locked.
+    #[must_use]
+    pub fn throw_item(&self, item_stack: ItemStack) -> bool {
+        let dropped = Arc::new(self.create_dropped_item(item_stack, false));
+        if self.is_drop_refused(&dropped) {
+            return false;
+        }
+        self.swing_for_drop();
+        self.spawn_thrown_item(dropped);
+        true
+    }
+
+    fn is_drop_refused(&self, dropped: &Arc<ItemEntity>) -> bool {
+        let world = self.world();
+        let Some(player) = world.get_player_by_uuid(self.gameprofile.id) else {
+            return false;
+        };
+        world.cancelled_by_plugin(|| {
+            let (item_name, count) = {
+                let stack = dropped
+                    .get_item_stack()
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                (stack.item.registry_key.to_string(), stack.item_count)
+            };
+            crate::plugin::api::events::player::player_drop_item::PlayerDropItemEvent::new(
+                player,
+                item_name,
+                count,
+                dropped.clone(),
+            )
+        })
+    }
+
+    fn spawn_thrown_item(&self, item: Arc<ItemEntity>) {
+        // A plugin may have taken the item for itself
+        if !item.get_entity().is_removed() {
+            self.spawn_dropped_item(item);
+        }
+    }
+
+    /// For [`Self::drop_thrown`]: what a plugin refuses goes anywhere into the inventory.
+    pub(crate) const NO_SLOT: i32 = -1;
+
+    /// Throws items that have already left `screen_handler`, each with the slot of the click. What
+    /// a plugin refuses goes back there, or anywhere into the inventory if it does not fit.
+    pub(crate) fn drop_thrown(
+        &self,
+        screen_handler: &SharedScreenHandler,
+        thrown: impl IntoIterator<Item = (ItemStack, i32)>,
+    ) {
+        let refused: Vec<_> = thrown
+            .into_iter()
+            .filter(|(stack, _)| !self.throw_item(stack.clone()))
+            .collect();
+        if refused.is_empty() {
+            return;
+        }
+        // A plugin may have closed the screen, and nothing comes out of a closed one again.
+        let is_open = Arc::ptr_eq(
+            &self
+                .current_screen_handler
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            screen_handler,
+        );
+        for (mut stack, slot) in refused {
+            if is_open {
+                stack = self.put_back(screen_handler, slot, stack);
+            }
+            self.inventory.insert_stack_anywhere(&mut stack);
+            if !stack.is_empty() {
+                self.drop_item(stack);
+            }
+        }
+        self.sync_inventory_to_client();
+    }
+
+    /// Puts a stack on the cursor or into a slot. Returns what does not fit.
+    fn put_back(
+        &self,
+        screen_handler: &SharedScreenHandler,
+        slot_index: i32,
+        mut stack: ItemStack,
+    ) -> ItemStack {
+        let (slot, is_player_screen) = {
+            let screen_handler = screen_handler
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let behaviour = screen_handler.get_behaviour();
+            if slot_index == SLOT_INDEX_OUTSIDE {
+                let mut cursor_stack = behaviour
+                    .cursor_stack
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if cursor_stack.is_empty() {
+                    *cursor_stack = stack.split(stack.item_count);
+                } else if cursor_stack.are_items_and_components_equal(&stack) {
+                    let room = cursor_stack.get_max_stack_size() - cursor_stack.item_count;
+                    cursor_stack.increment(stack.split(room).item_count);
+                }
+                return stack;
+            }
+            let Some(slot) = usize::try_from(slot_index)
+                .ok()
+                .and_then(|index| behaviour.slots.get(index))
+            else {
+                return stack;
+            };
+            (slot.clone(), screen_handler.window_type().is_none())
+        };
+        let rest = slot.insert_stack(stack);
+        if is_player_screen {
+            self.sync_screen_slot_equipment(slot_index as usize, &slot.get_cloned_stack());
+        }
+        rest
+    }
+
     /// Vanilla `LivingEntity.drop` always swings the main hand.
     fn swing_for_drop(&self) {
         self.living_entity
@@ -7892,35 +8015,18 @@ impl Player {
 
         let drop_amount = if drop_stack { item_stack.item_count } else { 1 };
         let dropped_stack = item_stack.copy_with_count(drop_amount);
-        let dropped = Arc::new(self.create_dropped_item(dropped_stack.clone(), false));
-
-        if let Some(server) = self.world().server.upgrade()
-            && let Some(player_arc) = self.world().get_player_by_uuid(self.gameprofile.id)
-        {
-            let mut event =
-                crate::plugin::api::events::player::player_drop_item::PlayerDropItemEvent::new(
-                    player_arc,
-                    dropped_stack.item.registry_key.to_string(),
-                    dropped_stack.item_count,
-                    dropped.clone(),
-                );
-            event = server.plugin_manager.fire_blocking(&server, event);
-            if event.cancelled {
-                return;
-            }
-        }
+        let dropped = Arc::new(self.create_dropped_item(dropped_stack, false));
+        let is_refused = self.is_drop_refused(&dropped);
 
         item_stack.decrement(drop_amount);
-        let updated_stack = item_stack.clone();
-        self.inventory().set_held_item(updated_stack.clone());
-
-        self.swing_for_drop();
-        self.reset_attack_strength_ticker();
-        // A plugin may have taken the item for itself
-        if !dropped.get_entity().is_removed() {
-            self.spawn_dropped_item(dropped);
+        if !is_refused {
+            self.inventory().set_held_item(item_stack.clone());
+            self.swing_for_drop();
+            self.reset_attack_strength_ticker();
+            self.spawn_thrown_item(dropped);
         }
 
+        // The client has already taken the items away. If they stay, it gets the slot again.
         let inv: Arc<dyn Inventory> = self.inventory.clone();
         let screen_binding = self
             .current_screen_handler
@@ -7931,7 +8037,7 @@ impl Player {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let selected_slot = self.inventory.get_selected_slot();
         if let Some(slot_index) = screen_handler.get_slot_index(&inv, selected_slot as usize) {
-            screen_handler.set_received_stack(slot_index, updated_stack);
+            screen_handler.set_received_stack(slot_index, item_stack);
             screen_handler.send_content_updates();
         }
     }
@@ -9464,6 +9570,16 @@ impl Player {
             screen_handler.send_content_updates();
         }
         drop(screen_handler);
+        let thrown = std::mem::take(
+            &mut *self
+                .thrown
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        self.drop_thrown(
+            &screen_handler_arc,
+            thrown.into_iter().map(|stack| (stack, i32::from(slot))),
+        );
         if let Some((container, place)) = shown_container(&screen_handler_arc) {
             container.report_changes(&place, Some(self.clone()));
         }
@@ -11086,8 +11202,16 @@ impl InventoryPlayer for Player {
         self
     }
 
-    fn drop_item(&self, item: ItemStack, _retain_ownership: bool) {
-        self.drop_item(item);
+    fn drop_item(&self, item: ItemStack, retain_ownership: bool) {
+        if retain_ownership {
+            // Plugins may refuse this one, but the screen handler is still locked.
+            self.thrown
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(item);
+        } else {
+            self.drop_item(item);
+        }
     }
 
     fn has_infinite_materials(&self) -> bool {

@@ -331,8 +331,12 @@ mod tests {
     use puffkin_data::{dimension::Dimension, item::Item};
     use puffkin_protocol::{
         Packet,
-        bedrock::server::item_stack_request::{
-            ItemStackRequest, ItemStackRequestAction, ItemStackRequestSlotInfo, SItemStackRequest,
+        bedrock::{
+            client::{inventory_slot::CInventorySlot, item_stack_response::CItemStackResponse},
+            server::item_stack_request::{
+                ItemStackRequest, ItemStackRequestAction, ItemStackRequestSlotInfo,
+                SItemStackRequest,
+            },
         },
         serial::PacketRead,
     };
@@ -341,7 +345,13 @@ mod tests {
     use super::*;
     use crate::{
         net::{ClientPlatform, GameProfile, PlayerConfig},
-        plugin::api::gui::{PluginGui, PluginInventory, PluginScreenHandler},
+        plugin::{
+            BoxFuture, EventRwHandler,
+            api::{
+                events::{EventPriority, player::player_drop_item::PlayerDropItemEvent},
+                gui::{PluginGui, PluginInventory, PluginScreenHandler},
+            },
+        },
         test_support::{bedrock_client, bedrock_packets, server},
     };
 
@@ -562,6 +572,71 @@ mod tests {
         (viewer.client).handle_item_stack_request(&viewer.player, place(8));
         assert_eq!(own.get_stack(0).item_count, 0);
         assert_eq!(menu.get_stack(8).item_count, 5);
+        server.shutdown().await;
+        Ok(())
+    }
+
+    struct RefusesDrops;
+
+    impl EventRwHandler<PlayerDropItemEvent> for RefusesDrops {
+        fn handle<'a>(
+            &'a self,
+            _server: &'a Arc<Server>,
+            event: &'a mut PlayerDropItemEvent,
+        ) -> BoxFuture<'a, ()> {
+            event.cancelled = true;
+            Box::pin(std::future::ready(()))
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn refused_drops_come_back() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let viewer = Viewer::new(&server).await?;
+        viewer.player.world().add_player(&viewer.player)?;
+        let plugin = Arc::new(RefusesDrops);
+        (server.plugin_manager).register_blocking(plugin, EventPriority::Normal, None);
+        let own = viewer.player.inventory();
+        own.set_stack(0, ItemStack::new(5, &Item::DIAMOND));
+        (viewer.player).on_screen_handler_opened(&viewer.player.player_screen_handler);
+        bedrock_packets(&viewer.client).await;
+
+        let drop = SItemStackRequest {
+            requests: vec![ItemStackRequest {
+                request_id: VarInt(1),
+                actions: vec![ItemStackRequestAction::Drop {
+                    count: 2,
+                    source: ItemStackRequestSlotInfo {
+                        container_name: FullContainerName {
+                            container_name: ContainerName::HotBar,
+                            dynamic_id: None,
+                        },
+                        slot_id: 0,
+                        stack_id: 0,
+                    },
+                    randomly: false,
+                }],
+                filter_strings: Vec::new(),
+                filter_cause: 0,
+            }],
+        };
+        (viewer.client).handle_item_stack_request(&viewer.player, drop);
+
+        assert_eq!(own.get_stack(0).item_count, 5);
+        // The response says that they are gone, so the slot has to come after it.
+        let packets = bedrock_packets(&viewer.client).await;
+        let ids = packets.iter().map(|packet| {
+            let mut payload = packet.as_ref();
+            VarUInt::read(&mut payload).expect("a packet has an ID").0 as i32
+        });
+        let ids: Vec<_> = ids
+            .filter(|id| [CItemStackResponse::PACKET_ID, CInventorySlot::PACKET_ID].contains(id))
+            .collect();
+        assert_eq!(
+            ids,
+            [CItemStackResponse::PACKET_ID, CInventorySlot::PACKET_ID]
+        );
         server.shutdown().await;
         Ok(())
     }

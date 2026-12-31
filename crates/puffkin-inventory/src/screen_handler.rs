@@ -76,7 +76,7 @@ use std::{any::Any, collections::HashMap, sync::Arc};
 use tracing::warn;
 
 /// Slot index indicating a click outside the inventory.
-const SLOT_INDEX_OUTSIDE: i32 = -999;
+pub const SLOT_INDEX_OUTSIDE: i32 = -999;
 
 /// The step of a drag that ends it, in the lower two bits of its button.
 const DRAG_END: i32 = 2;
@@ -145,7 +145,7 @@ pub trait InventoryPlayer: Send + Sync {
     ///
     /// # Arguments
     /// - `item` - The item to drop
-    /// - `retain_ownership` - If true, the player keeps ownership (for pickup delay)
+    /// - `retain_ownership` - If true, the player throws it away on purpose, so plugins can refuse it
     fn drop_item(&self, item: ItemStack, retain_ownership: bool);
 
     /// Gets the player's inventory.

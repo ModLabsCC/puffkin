@@ -20,7 +20,7 @@ use puffkin_world::chunk::ChunkData;
 use puffkin_world::world::BlockFlags;
 use std::sync::{Arc, Mutex, PoisonError};
 
-struct ChestFactory(Arc<ChestBlockEntity>);
+pub(super) struct ChestFactory(pub(super) Arc<ChestBlockEntity>);
 
 impl ScreenHandlerFactory for ChestFactory {
     fn create_screen_handler(

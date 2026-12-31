@@ -38,10 +38,12 @@ impl BedrockClient {
         let result = 0u8;
 
         if packet.actions.is_empty() && packet.legacy_request_id.0 != 0 {
-            let mut player_screen_handler = player
-                .player_screen_handler
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let lock_screen = || {
+                player
+                    .player_screen_handler
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+            };
             for legacy_slot in &packet.legacy_set_item_slots {
                 // Legacy slots may name the container instead of its id
                 let mapped_window_id = match i32::from(legacy_slot.container_id) {
@@ -54,17 +56,14 @@ impl BedrockClient {
                     if let Some(screen_slot) =
                         map_bedrock_slot_to_screen_handler(mapped_window_id, slot_id as u32)
                     {
-                        let current_stack = player_screen_handler
-                            .get_slot(screen_slot)
-                            .get_cloned_stack();
-                        if !current_stack.is_empty() {
-                            player.drop_item(current_stack);
-
-                            player_screen_handler
-                                .get_slot(screen_slot)
-                                .set_stack(ItemStack::EMPTY.clone());
-                            player_screen_handler
-                                .set_received_stack(screen_slot, ItemStack::EMPTY.clone());
+                        let slot = lock_screen().get_slot(screen_slot);
+                        let mut stack = slot.get_cloned_stack();
+                        if !stack.is_empty() {
+                            if player.throw_item(stack.clone()) {
+                                stack = ItemStack::EMPTY.clone();
+                                slot.set_stack(stack.clone());
+                                lock_screen().set_received_stack(screen_slot, stack.clone());
+                            }
 
                             record_update(
                                 &mut updates,
@@ -76,15 +75,14 @@ impl BedrockClient {
                                     dynamic_id: None,
                                 },
                                 slot_id,
-                                ItemStack::EMPTY,
+                                &stack,
                             );
                             inventory_updated = true;
                         }
                     }
                 }
             }
-            player_screen_handler.send_content_updates();
-            drop(player_screen_handler);
+            lock_screen().send_content_updates();
         }
 
         // Item descriptors in legacy actions are client claims; survival inventory changes go
@@ -97,7 +95,8 @@ impl BedrockClient {
                 let old_stack = descriptor_to_stack(&action.old_item);
                 let new_stack = descriptor_to_stack(&action.new_item);
                 if old_stack.is_empty() && !new_stack.is_empty() {
-                    player.drop_item(new_stack);
+                    let screen_handler: SharedScreenHandler = player.player_screen_handler.clone();
+                    player.drop_thrown(&screen_handler, [(new_stack, Player::NO_SLOT)]);
                 }
             } else if let Some(window_id) = action.window_id {
                 if let Some(screen_slot) =
