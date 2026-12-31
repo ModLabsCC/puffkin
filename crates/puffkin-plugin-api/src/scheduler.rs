@@ -112,8 +112,8 @@ pub fn spawn(task: impl Future<Output = ()> + 'static) {
     drop(wit_bindgen::spawn_local(task));
 }
 
-/// Waits at least a tick
-pub(crate) async fn wait(time: Duration) {
+/// Waits for a time, but at least a tick
+pub async fn wait(time: Duration) {
     let slot = Arc::new(Slot::new());
     let ticks = (time.as_millis() as u64).div_ceil(MILLIS_PER_TICK).max(1);
     let over = Arc::clone(&slot);

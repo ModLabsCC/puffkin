@@ -12,11 +12,11 @@ use wasmtime::component::Resource;
 use crate::puffkin::{
     self,
     plugin::event::{
-        AreaCrossing, ClientboundPacket, ClosedBlock, ContainerDetails, ContainerEvent,
-        ContainerOutput, DragDetails, Event as WasmEvent, EventPriority as WasmEventPriority,
-        EventType, PlaceholderRequest as WitPlaceholderRequest, RawPacket, ReceivedPacketChange,
-        SentPacketChange, ServerboundPacket, TeleportDetails, TextComponent as WitTextComponent,
-        VoiceEvent,
+        AreaCrossing, ArrivedPlayer, ClientboundPacket, ClosedBlock, ContainerDetails,
+        ContainerEvent, ContainerOutput, Departure, DragDetails, Event as WasmEvent,
+        EventPriority as WasmEventPriority, EventType, PlaceholderRequest as WitPlaceholderRequest,
+        RawPacket, ReceivedPacketChange, SentPacketChange, ServerboundPacket, TeleportDetails,
+        TextComponent as WitTextComponent, VoiceEvent,
     },
 };
 use crate::{
@@ -28,7 +28,7 @@ use puffkin_core::plugin::events::{
     inventory::InventoryDragEvent,
     player::{
         InventoryClickEvent, InventoryCloseEvent, PlayerCrossAreaEvent, PlayerTeleportEvent,
-        PlayerVoiceChatEvent,
+        PlayerTransferArriveEvent, PlayerTransferReadyEvent, PlayerVoiceChatEvent,
     },
 };
 use puffkin_core::{
@@ -359,6 +359,53 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         };
         let change = change.map(|change| self.add_voice_event(change));
         Ok(change.transpose()?.ok_or(()))
+    }
+
+    fn departure(&mut self, event: Resource<WasmEvent>) -> wasmtime::Result<Result<Departure, ()>> {
+        let departure = {
+            let event = lock_event(self.get(&event)?);
+            let event = event.as_ref();
+            event
+                .and_then(QueuedEvent::read::<PlayerTransferReadyEvent>)
+                .cloned()
+        };
+        let departure = departure.map(|departure| self.add_departure(departure));
+        Ok(departure.transpose()?.ok_or(()))
+    }
+
+    fn set_departure_data(
+        &mut self,
+        event: Resource<WasmEvent>,
+        data: Vec<u8>,
+    ) -> wasmtime::Result<Result<(), ()>> {
+        let mut event = lock_event(self.get(&event)?);
+        let departure = event.as_mut().and_then(QueuedEvent::write);
+        Ok(departure
+            .map(|departure: &mut PlayerTransferReadyEvent| departure.data = data)
+            .ok_or(()))
+    }
+
+    fn cancel_departure(&mut self, event: Resource<WasmEvent>) -> wasmtime::Result<Result<(), ()>> {
+        let mut event = lock_event(self.get(&event)?);
+        let departure = event.as_mut().and_then(QueuedEvent::write);
+        Ok(departure
+            .map(|departure: &mut PlayerTransferReadyEvent| departure.cancelled = true)
+            .ok_or(()))
+    }
+
+    fn arrived_player(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<ArrivedPlayer, ()>> {
+        let arrived = {
+            let event = lock_event(self.get(&event)?);
+            let event = event.as_ref();
+            event
+                .and_then(QueuedEvent::read::<PlayerTransferArriveEvent>)
+                .cloned()
+        };
+        let arrived = arrived.map(|arrived| self.add_arrived_player(arrived));
+        Ok(arrived.transpose()?.ok_or(()))
     }
 
     fn placeholder_request(
@@ -1985,6 +2032,23 @@ pub(super) fn consume_world(
 }
 
 impl PluginHostState {
+    /// Registers a handler of this plugin.
+    pub(crate) fn register<E: Payload + 'static>(
+        &self,
+        handler_id: u32,
+        blocking: bool,
+    ) -> wasmtime::Result<()> {
+        let Some(context) = self.active_context() else {
+            return Ok(());
+        };
+        let name = E::get_name_static();
+        let priority = EventPriority::Normal;
+        let handler = self.event_handler(&context, handler_id, name, priority, blocking)?;
+        let handler: Arc<dyn DynEventHandler> = Arc::new(handler);
+        context.register_event_dyn(name, &handler);
+        Ok(())
+    }
+
     /// Registers a handler of this plugin that only gets the events which `is_wanted` accepts.
     pub(crate) fn register_filtered<E: Payload + 'static>(
         &self,
@@ -2036,6 +2100,16 @@ impl<F: Fn(&QueuedEvent) -> bool + Send + Sync> DynEventHandler for FilteredHand
     }
 }
 
+/// Takes an event back once its caller no longer waits, also if that gives up early. The other
+/// handlers and the server need it, even while this handler still runs.
+struct Lent(SharedEvent);
+
+impl Drop for Lent {
+    fn drop(&mut self) {
+        lock_event(&self.0).take();
+    }
+}
+
 impl DynEventHandler for WasmPluginEventHandler {
     fn handle_dyn<'a>(&'a self, server: &'a Arc<Server>, event: QueuedEvent) -> BoxFuture<'a, ()> {
         Box::pin(async move {
@@ -2043,8 +2117,8 @@ impl DynEventHandler for WasmPluginEventHandler {
             let handler_id = self.handler_id;
             let plugin = Arc::clone(&self.plugin);
             let packet_writer = puffkin_core::net::bedrock::current_packet_writer();
-            let event: SharedEvent = Arc::new(Mutex::new(Some(event)));
-            let guest_event = Arc::clone(&event);
+            let event = Lent(Arc::new(Mutex::new(Some(event))));
+            let guest_event = Arc::clone(&event.0);
             let call = self
                 .plugin
                 .store
@@ -2094,8 +2168,6 @@ impl DynEventHandler for WasmPluginEventHandler {
             if let Some(result) = result {
                 report(result);
             }
-            // The other handlers and the server need the event, even while this handler waits.
-            lock_event(&event).take();
         })
     }
 

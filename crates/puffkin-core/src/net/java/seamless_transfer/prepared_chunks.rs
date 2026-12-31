@@ -22,6 +22,10 @@ pub struct PreparedChunks {
 }
 
 impl PreparedChunks {
+    pub(super) const fn world(&self) -> &Arc<World> {
+        &self.world
+    }
+
     /// Loads them where the player was last, or at the spawn.
     pub(super) async fn load(
         server: &Server,

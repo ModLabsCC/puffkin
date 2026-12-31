@@ -16,6 +16,7 @@ interface event {
     use placeholders.{placeholder-request};
     use containers.{container-event, container-output};
     use voice-chat.{voice-event};
+    use transfer.{arrived-player, departure};
 
     variant serverbound-packet {
         java(java-serverbound-packet),
@@ -2474,6 +2475,15 @@ interface event {
 
         /// For handlers from `voice-chat.register-handler`.
         voice-event: func() -> result<voice-event>;
+
+        /// For handlers from `transfer.register-departure-handler`.
+        departure: func() -> result<departure>;
+        /// Replaces what the plugins of the other server get.
+        set-departure-data: func(data: list<u8>) -> result;
+        /// Lets the player stay here.
+        cancel-departure: func() -> result;
+        /// For handlers from `transfer.register-arrival-handler`.
+        arrived-player: func() -> result<arrived-player>;
 
         /// For handlers from `placeholders.register`.
         placeholder-request: func() -> result<placeholder-request>;

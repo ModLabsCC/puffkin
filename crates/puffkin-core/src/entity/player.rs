@@ -17,8 +17,10 @@ mod shoulders;
 pub mod sidebar;
 pub mod simulated_player;
 pub mod statistics;
+mod transfer;
 
 pub use client_move::{ClientMove, ClientMoveOutcome};
+pub use transfer::{TransferArrival, TransferError, TransferRequest, TransferWay};
 
 use core::f32;
 use std::borrow::Cow;
@@ -79,7 +81,7 @@ use puffkin_world::chunk::ChunkData;
 use rustc_hash::FxHashSet;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
-use tracing::{debug, info, warn};
+use tracing::{debug, warn};
 use uuid::Uuid;
 
 #[derive(Clone, Debug)]
@@ -317,10 +319,7 @@ use crate::net::bedrock::play::{
     bedrock_inventory_slot, bedrock_player_inventory_slot,
     item_stack_request::ENCHANT_OPTION_NETWORK_ID, send_bedrock_inventory_slot,
 };
-use crate::net::java::{
-    Enqueued, JavaClient,
-    seamless_transfer::{self, NotSent},
-};
+use crate::net::java::{Enqueued, JavaClient, seamless_transfer};
 use puffkin_data::HorizontalFacingExt;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::damage::DamageScaling;
@@ -3667,6 +3666,7 @@ impl Player {
             if client.transferring.load(Ordering::Relaxed) {
                 seamless_transfer::leave(server, self, client);
             }
+            client.tick_arrival(self);
             let allow_flight = server
                 .management_hub
                 .settings
@@ -6829,8 +6829,6 @@ impl Player {
         })
     }
 
-    /// Sends the player with the connection they have, or with a transfer packet if that is not
-    /// possible after all.
     fn transfer_seamlessly(
         self: &Arc<Self>,
         server: &Arc<Server>,
@@ -6840,34 +6838,12 @@ impl Player {
         let (left, outcome) = oneshot::channel();
         let (server_clone, player, host) = (server.clone(), self.clone(), host.to_owned());
         server.spawn_task(async move {
-            let Some(client) = player.client.java() else {
-                return;
-            };
-            let sent = seamless_transfer::send(&server_clone, &player, client, &host, port).await;
-            client.transferring.store(false, Ordering::Release);
-            let _ = left.send(match sent {
-                Ok(()) => true,
-                Err(NotSent::Impossible(reason)) => {
-                    debug!(
-                        "{} needs a new connection to {host}:{port}: {reason}",
-                        player.gameprofile.name
-                    );
-                    player
-                        .client
-                        .try_enqueue_transfer(&host, port)
-                        .finish()
-                        .await
-                }
-                Err(NotSent::Refused(reason)) => {
-                    info!(
-                        "{} stays, {host}:{port} did not let them in: {}",
-                        player.gameprofile.name,
-                        reason.clone().get_text()
-                    );
-                    player.send_system_message(&reason);
-                    false
-                }
-            });
+            let result = player.leave_for(&server_clone, &host, port, Vec::new());
+            let result = result.await;
+            if let Err(TransferError::Refused(reason)) = &result {
+                player.send_system_message(reason);
+            }
+            let _ = left.send(result.is_ok());
         });
         Enqueued::Tracked(outcome)
     }

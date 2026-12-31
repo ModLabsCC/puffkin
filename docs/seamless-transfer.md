@@ -52,6 +52,35 @@ Each way also needs everything below it in the table, and the first three need t
 
 If the world stays, the biome colors at the borders between biomes can differ slightly, because clients only get the seed for them with a new world.
 
+## For plugins
+
+Plugins send players with `transfer` as before and need no change. With the plugin API, they can also cover the moment in between, for example with a fade to black:
+
+```rust
+use puffkin_plugin_api::{Transfer, scheduler, transfer};
+
+// The new server is ready. The player leaves once this is over
+transfer::on_departure(async |departure| {
+    fade_to_black(&departure.player);
+    scheduler::wait(Duration::from_millis(500)).await;
+});
+
+// On the new server: the player sees the world and the chunks around them
+transfer::on_arrival(async |player, arrival| fade_back(&player));
+
+let way = player.transfer_with(Transfer::new("game.example.com", 25565).data("arena")).await;
+```
+
+- **Before the player goes,** a handler of `on_departure` can hold them for up to 10 seconds, or keep them here. They play on meanwhile. It knows which of the ways above it will be.
+- **After they have arrived,** `on_arrival` runs once the chunks around them are there. It also runs for a player who had to come back.
+- **Data goes along:** up to 64 KiB for the plugins of the new server, such as where the player should appear. `get_arrival` has it from the first event of the player on. Only servers with the secret can send it.
+- **The result** of `transfer_with` is the way the player went, or why they are still here, with the reason the new server gave.
+- **The old way** stays possible with `by_new_connection`.
+
+A title with one large black character from a resource pack fills the screen. Titles and sounds go on while the player changes the server, as long as [the world stays](#what-players-see). [A complete plugin](../crates/puffkin-plugin-api/tests/fixture/transfer.rs) is part of the tests.
+
+Native plugins have `PlayerTransferReadyEvent`, `PlayerTransferArriveEvent` and `Player::transfer_with`.
+
 ## The interface of the relay
 
 **1. Say where you take requests.** The relay starts each connection to a server with a PROXY header of version 2. In it, the value of type `0xE9` is an HTTP address for requests about this connection, such as `http://10.0.0.1:8080/connections/6f1c…`. It should have something in it that nobody can guess, and only the servers should reach it.

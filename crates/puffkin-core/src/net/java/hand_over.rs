@@ -35,7 +35,7 @@ use super::{
 };
 use crate::entity::{
     KeptId,
-    player::{ChatSession, MessageCache, Player},
+    player::{ChatSession, MessageCache, Player, TransferWay},
 };
 use crate::net::{GameProfile, PacketHandlerResult, PlayerConfig};
 use crate::server::Server;
@@ -123,6 +123,14 @@ impl JavaClient {
             if !stays {
                 kept_id = None;
             }
+            if let Some(arrival) = &mut *self.arrival.lock().unwrap_or_else(PoisonError::into_inner)
+            {
+                arrival.way = if stays {
+                    TransferWay::SameWorld
+                } else {
+                    TransferWay::NewWorld
+                };
+            }
             self.arriving.store(Some(if stays {
                 Arriving::InWorld
             } else {
@@ -130,6 +138,12 @@ impl JavaClient {
             }));
         }
         *self.kept_id.lock().unwrap_or_else(PoisonError::into_inner) = kept_id;
+    }
+
+    /// Whether this server knows what the client shows. Without it, only the configuration phase
+    /// can clean that up.
+    pub(crate) fn can_stay_in_game(&self) -> bool {
+        self.version.load() == CURRENT_MC_VERSION && !self.sent_raw_packets.load(Ordering::Relaxed)
     }
 
     /// Whether a packet was meant for the server that the player comes from.
@@ -240,24 +254,33 @@ impl HandedConnection {
 }
 
 impl JavaClient {
-    /// Ends this client's tasks but keeps the connection open for whoever continues it. What is
-    /// already queued is still sent, everything later is dropped. `false` if the connection has
-    /// ended.
+    /// [`Self::detach_with`] nothing to describe. `false` if the connection has ended.
+    #[cfg(any(test, target_os = "linux"))]
     pub(crate) fn detach(&self) -> bool {
+        self.detach_with(|| ()).is_some()
+    }
+
+    /// Ends this client's tasks but keeps the connection open for whoever continues it. What is
+    /// already queued is still sent, everything later is dropped. Returns what `describe` says after
+    /// the last packet is queued and before the player is removed, or `None` if the connection has
+    /// ended.
+    pub(crate) fn detach_with<T>(&self, describe: impl FnOnce() -> T) -> Option<T> {
         let mut held = self
             .tick_packets
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         if self.is_closed() {
-            return false;
+            return None;
         }
         self.drain_tick(&mut held);
         self.detached.store(true, Ordering::Release);
+        drop(held);
+        let description = describe();
         self.close_token.cancel();
-        true
+        Some(description)
     }
 
-    /// The connection of a [detached](Self::detach) client whose tasks have ended. `None` if it
+    /// The connection of a [detached](Self::detach_with) client whose tasks have ended. `None` if it
     /// broke meanwhile.
     pub(crate) fn take_connection(
         &self,
@@ -393,7 +416,16 @@ impl PendingConnection {
         self.connection_state.store(ConnectionState::Play);
         if let Some(session) = session {
             let is_elsewhere = session.shown_world.is_some();
-            if self.keeps_packs(server, is_elsewhere).await {
+            let kept = kept_packs(
+                server,
+                self.version.load(),
+                &self.server_address,
+                self.server_port,
+                &self.resource_packs,
+                is_elsewhere,
+            );
+            if let Some(packs) = kept.await {
+                self.resource_packs = packs;
                 if is_elsewhere {
                     self.disown_plugin_packs();
                 }
@@ -416,34 +448,35 @@ impl PendingConnection {
         self.configure_again(server).await
     }
 
-    /// Whether the client has all packs of this server and no others. Another server can have
-    /// another pack with the same ID.
-    async fn keeps_packs(&mut self, server: &Server, is_elsewhere: bool) -> bool {
-        let offered = server
-            .java_resource_packs(self.version.load(), &self.server_address, self.server_port)
-            .await;
-        let mut packs = self.resource_packs.clone();
-        let PackChanges { push, pop } =
-            PackChanges::apply(&mut packs, &offered.packs, |pack, offered| {
-                if is_elsewhere {
-                    pack.has_loaded(&offered.sha1)
-                } else {
-                    pack.was_sent(offered)
-                }
-            });
-        let keeps_packs = push.is_empty() && pop.is_empty();
-        if keeps_packs {
-            self.resource_packs = packs;
-        }
-        keeps_packs
-    }
-
     /// Lets a client in the configuration phase join like a new one.
     async fn configure_again(&mut self, server: &Server) -> Option<PacketHandlerResult> {
         self.connection_state.store(ConnectionState::Config);
         self.login_success_sent = true;
         self.handle_login_acknowledged(server).await
     }
+}
+
+/// The packs of a client if it has all of this server and no others, or else `None`. Another server
+/// can have another pack with the same ID.
+pub(super) async fn kept_packs(
+    server: &Server,
+    version: JavaMinecraftVersion,
+    host: &str,
+    port: u16,
+    packs: &[ClientPack],
+    is_elsewhere: bool,
+) -> Option<Vec<ClientPack>> {
+    let offered = server.java_resource_packs(version, host, port).await;
+    let mut packs = packs.to_vec();
+    let PackChanges { push, pop } =
+        PackChanges::apply(&mut packs, &offered.packs, |pack, offered| {
+            if is_elsewhere {
+                pack.has_loaded(&offered.sha1)
+            } else {
+                pack.was_sent(offered)
+            }
+        });
+    (push.is_empty() && pop.is_empty()).then_some(packs)
 }
 
 #[cfg(test)]

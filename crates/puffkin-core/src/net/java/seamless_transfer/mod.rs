@@ -14,7 +14,7 @@
 
 use std::net::SocketAddr;
 use std::num::NonZero;
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, PoisonError, atomic::Ordering};
 use std::time::Duration;
 
 use puffkin_config::SeamlessTransferConfig;
@@ -43,15 +43,19 @@ use uuid::Uuid;
 use super::{
     JavaClient,
     client_configuration::Fingerprint,
-    client_packs::{PACK_COOKIE, write_pack_cookie},
-    hand_over::{HandedConnection, PlaySession},
+    client_packs::{ClientPack, PACK_COOKIE, write_pack_cookie},
+    hand_over::{HandedConnection, PlaySession, ShownWorld, kept_packs},
     handshake::refuses_protocol,
     login::pre_login,
     pending::PendingConnection,
 };
 use crate::{
-    entity::player::Player,
+    entity::{
+        KeptId,
+        player::{Player, TransferArrival, TransferError, TransferWay},
+    },
     net::{GameProfile, PacketHandlerResult, PacketRateLimiter, PlayerConfig, can_not_join},
+    plugin::events::player::{PlayerTransferArriveEvent, PlayerTransferReadyEvent},
     server::{ReservedSession, Server},
 };
 
@@ -69,11 +73,14 @@ pub use prepared_chunks::PreparedChunks;
 /// whenever a message below does, or a type in it: servers with another one use the transfer
 /// packet. New fields with a default are fine. Behind it is the token of a player, or nothing if
 /// a server wants to talk.
-const MARKER: &str = "\0puffkin-transfer-2\0";
+const MARKER: &str = "\0puffkin-transfer-3\0";
 
 const CONNECT_LIMIT: Duration = Duration::from_secs(3);
 /// How long the new server may take to decide, which can include a plugin that loads the player.
 const ANSWER_LIMIT: Duration = Duration::from_secs(5);
+/// How long plugins may hold a player whom the new server waits for.
+const HOLD_LIMIT: Duration = Duration::from_secs(10);
+const MAX_DATA_BYTES: usize = 64 * 1024;
 /// How long the new server keeps a place for a player who may come.
 const OFFER_LIMIT: Duration = Duration::from_secs(30);
 
@@ -88,11 +95,22 @@ struct Offer {
     address: SocketAddr,
     protocol: i32,
     view_distance: NonZero<u8>,
+    shown: Option<ShownClient>,
+}
+
+/// What a client shows that can stay in the game.
+#[derive(Serialize, Deserialize)]
+struct ShownClient {
+    /// What it learned in the configuration phase.
+    configuration: Fingerprint,
+    packs: Vec<ClientPack>,
+    entity_id: i32,
+    world: ShownWorld,
 }
 
 #[derive(Serialize, Deserialize)]
 enum Answer {
-    Welcome { token: Token },
+    Welcome { token: Token, way: TransferWay },
     Refused { reason: TextComponent },
 }
 
@@ -101,9 +119,9 @@ enum Answer {
 struct HandOver {
     config: PlayerConfig,
     connection: HandedConnection,
-    /// What the client learned in the configuration phase.
-    configuration: Fingerprint,
     play: Option<Box<PlaySession>>,
+    /// For the plugins of the new server.
+    data: Vec<u8>,
 }
 
 /// The new server has everything.
@@ -118,8 +136,8 @@ struct CameBack;
 pub enum NotSent {
     /// The transfer packet may still work.
     Impossible(String),
-    /// The new server does not want them, or not now.
-    Refused(TextComponent),
+    /// They are not wanted there, or not now.
+    Stays(TransferError),
 }
 
 /// A player whom the new server waits for.
@@ -128,9 +146,24 @@ pub struct Departure {
     token: Token,
     host: String,
     port: u16,
-    configuration: Fingerprint,
+    data: Vec<u8>,
     /// Set in the tick in which the player leaves.
     play: Option<Box<PlaySession>>,
+}
+
+/// Lets a player stay when this ends before they have left, also because whoever waited for it gave
+/// up.
+pub struct Leaving<'a>(pub &'a JavaClient);
+
+impl Drop for Leaving<'_> {
+    fn drop(&mut self) {
+        let mut departure = (self.0.departure.lock()).unwrap_or_else(PoisonError::into_inner);
+        // `leave` has the same lock
+        if !self.0.is_detached() {
+            *departure = None;
+        }
+        self.0.transferring.store(false, Ordering::Release);
+    }
 }
 
 fn config(server: &Server) -> Option<&SeamlessTransferConfig> {
@@ -170,18 +203,39 @@ pub fn is_possible(server: &Server, client: &JavaClient) -> bool {
         && !server.stop_token.is_cancelled()
 }
 
-/// Sends a player to another server. They keep playing until that one agrees.
+/// Sends a player to another server. They keep playing until that one agrees and plugins let go.
 pub async fn send(
     server: &Arc<Server>,
-    player: &Player,
+    player: &Arc<Player>,
     client: &JavaClient,
     host: &str,
     port: u16,
-) -> Result<(), NotSent> {
+    data: Vec<u8>,
+) -> Result<TransferWay, NotSent> {
     let impossible = |reason: &dyn ToString| NotSent::Impossible(reason.to_string());
     let config = config(server).ok_or_else(|| impossible(&"It is not enabled"))?;
-    let departure = tokio::select! {
-        departure = ask(server, config, player, client, host, port) => departure?,
+    let prepare = async {
+        let (mut departure, way) = ask(server, config, player, client, host, port).await?;
+        let event = PlayerTransferReadyEvent::new(player.clone(), host.to_owned(), port, way, data);
+        let handled = timeout(HOLD_LIMIT, server.plugin_manager.fire(server, event)).await;
+        let event = handled.map_err(|_| {
+            let name = &player.gameprofile.name;
+            warn!("{name} stays, a plugin held them for more than {HOLD_LIMIT:?}");
+            NotSent::Stays(TransferError::Cancelled)
+        })?;
+        if event.cancelled {
+            return Err(NotSent::Stays(TransferError::Cancelled));
+        }
+        if event.data.len() > MAX_DATA_BYTES {
+            let (name, len) = (&player.gameprofile.name, event.data.len());
+            warn!("{name} stays, a plugin gave them {len} bytes instead of up to {MAX_DATA_BYTES}");
+            return Err(NotSent::Stays(TransferError::Failed));
+        }
+        departure.data = event.data;
+        Ok((departure, way))
+    };
+    let (departure, way) = tokio::select! {
+        prepared = prepare => prepared?,
         () = server.stop_token.cancelled() => return Err(impossible(&"The server stops")),
         () = client.await_close_interrupt() => return Err(impossible(&"The player left")),
     };
@@ -192,15 +246,13 @@ pub async fn send(
         () = server.stop_token.cancelled() => {}
     }
     if client.is_detached() {
-        Ok(())
+        Ok(way)
     } else {
-        client.take_departure();
         Err(impossible(&"The player left"))
     }
 }
 
-/// Lets a player go whom another server waits for. In the tick, because nothing may change what
-/// their client shows between the description of it and the end.
+/// Lets a player go whom another server waits for, in the tick.
 pub fn leave(server: &Server, player: &Player, client: &JavaClient) {
     let mut departure = client
         .departure
@@ -212,14 +264,10 @@ pub fn leave(server: &Server, player: &Player, client: &JavaClient) {
     if client.is_closed() {
         return;
     }
-    if client.version.load() == CURRENT_MC_VERSION {
-        departure.play = player.leave_play_session(server, true).map(Box::new);
-    }
-    client.detach();
-    // Chunks were still sent until now
-    if let Some(play) = &mut departure.play {
-        play.chunks = player.sent_chunks();
-    }
+    player.end_play_session(client);
+    // Chunks and entities can still be sent until then
+    let play = client.detach_with(|| player.play_session(client, server, true));
+    departure.play = play.flatten().map(Box::new);
 }
 
 async fn ask(
@@ -229,7 +277,7 @@ async fn ask(
     client: &JavaClient,
     host: &str,
     port: u16,
-) -> Result<Departure, NotSent> {
+) -> Result<(Departure, TransferWay), NotSent> {
     let connect = async {
         let stream = TcpStream::connect((host, port)).await?;
         stream.set_nodelay(true)?;
@@ -255,24 +303,64 @@ async fn ask(
         address: client.address,
         protocol: client.version.load().protocol_version(),
         view_distance: player.config.load().view_distance,
+        shown: client.can_stay_in_game().then(|| ShownClient {
+            configuration: Fingerprint::of(server),
+            packs: client.packs().clone(),
+            entity_id: player.entity_id(),
+            world: ShownWorld::of(server, &player.world()),
+        }),
     };
     let answer = timeout(ANSWER_LIMIT, async {
         channel.send(&offer).await?;
         channel.receive().await
     });
-    let refused = |reason: String| NotSent::Refused(TextComponent::text(reason));
+    let refused = |reason| NotSent::Stays(TransferError::Refused(reason));
+    let failed = |reason: String| refused(TextComponent::text(reason));
     match answer.await {
-        Ok(Ok(Answer::Welcome { token })) => Ok(Departure {
-            channel,
-            token,
-            host: host.to_owned(),
-            port,
-            configuration: Fingerprint::of(server),
-            play: None,
-        }),
-        Ok(Ok(Answer::Refused { reason })) => Err(NotSent::Refused(reason)),
-        Ok(Err(err)) => Err(refused(format!("The other server did not answer: {err}"))),
-        Err(_) => Err(refused("The other server took too long".to_owned())),
+        Ok(Ok(Answer::Welcome { token, way })) => {
+            let departure = Departure {
+                channel,
+                token,
+                host: host.to_owned(),
+                port,
+                data: Vec::new(),
+                play: None,
+            };
+            Ok((departure, way))
+        }
+        Ok(Ok(Answer::Refused { reason })) => Err(refused(reason)),
+        Ok(Err(err)) => Err(failed(format!("The other server did not answer: {err}"))),
+        Err(_) => Err(failed("The other server took too long".to_owned())),
+    }
+}
+
+impl JavaClient {
+    pub fn transfer_arrival(&self) -> Option<TransferArrival> {
+        self.arrival
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Tells plugins once that a player from another server sees the world.
+    pub fn tick_arrival(&self, player: &Player) {
+        let Some(ticks) = self.arrival_ticks.load() else {
+            return;
+        };
+        if ticks > 0 && !player.sees_surroundings() {
+            self.arrival_ticks.store(Some(ticks - 1));
+            return;
+        }
+        self.arrival_ticks.store(None);
+        let player = self.player.load_full().as_ref().clone();
+        if let Some((player, arrival)) = player.zip(self.transfer_arrival())
+            && let Some(server) = player.world().server.upgrade()
+        {
+            let event = PlayerTransferArriveEvent { player, arrival };
+            server.clone().spawn_task(async move {
+                server.plugin_manager.fire(&server, event).await;
+            });
+        }
     }
 }
 
@@ -328,8 +416,8 @@ impl Departure {
         let hand_over = HandOver {
             config: client.config.load().as_ref().clone(),
             connection,
-            configuration: self.configuration,
             play: self.play,
+            data: self.data,
         };
         let received = timeout(ANSWER_LIMIT, async {
             self.channel.send(&hand_over).await?;
@@ -346,6 +434,7 @@ impl Departure {
             config: hand_over.config,
             connection: hand_over.connection,
             play: hand_over.play,
+            data: hand_over.data,
             session: None,
             chunks: None,
         };
@@ -415,27 +504,47 @@ impl PendingConnection {
         };
         let chunks = PreparedChunks::load(server, profile.id, offer.view_distance).await;
         let own_configuration = Fingerprint::of(server);
+        let shown = (offer.shown)
+            .filter(|shown| shown.configuration.registries == own_configuration.registries);
+        let way = match &shown {
+            Some(shown) => {
+                let version = JavaMinecraftVersion::from_protocol(offer.protocol as u32);
+                let packs = kept_packs(server, version, host, port, &shown.packs, true).await;
+                let world = chunks.as_ref().map(PreparedChunks::world);
+                let has_world =
+                    world.is_some_and(|world| shown.world == ShownWorld::of(server, world));
+                match packs {
+                    Some(_) if has_world && !KeptId::is_taken(shown.entity_id, server) => {
+                        TransferWay::SameWorld
+                    }
+                    Some(_) => TransferWay::NewWorld,
+                    None => TransferWay::Configuration,
+                }
+            }
+            None => TransferWay::Configuration,
+        };
         let token = rand::random();
         let expected = server.arrivals.expect(token);
-        channel.send(&Answer::Welcome { token }).await?;
+        channel.send(&Answer::Welcome { token, way }).await?;
         let HandOver {
             config,
             connection,
-            configuration,
             play,
+            data,
         } = timeout(OFFER_LIMIT, channel.receive())
             .await
             .map_err(|_| late())??;
         channel.send(&Received).await?;
-        let mut play = play.filter(|_| configuration.registries == own_configuration.registries);
-        if let Some(play) = &mut play {
-            play.wants_tags = configuration.tags != own_configuration.tags;
-        }
+        let play = play.zip(shown).map(|(mut play, shown)| {
+            play.wants_tags = shown.configuration.tags != own_configuration.tags;
+            play
+        });
         let arrival = Arrival {
             profile,
             config,
             connection: connection.arriving_at(host, port),
             play,
+            data,
             session: Some(session),
             chunks,
         };
@@ -474,11 +583,17 @@ impl PendingConnection {
             warn!("Failed to continue the connection of {name}: {err}");
             return Some(PacketHandlerResult::Stop);
         }
-        if arrival.session.is_some() {
-            info!("{name} arrives from another server");
-        } else {
+        let came_back = arrival.session.is_none();
+        if came_back {
             info!("{name} comes back because the other server did not take them");
+        } else {
+            info!("{name} arrives from another server");
         }
+        self.arrival = Some(TransferArrival {
+            way: TransferWay::Configuration,
+            data: arrival.data,
+            came_back,
+        });
         self.session = arrival.session;
         self.prepared_chunks = arrival.chunks;
         self.continue_play(server, arrival.profile, arrival.config, arrival.play)
