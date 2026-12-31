@@ -9,7 +9,6 @@ use puffkin_data::game_event::GameEvent;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::SoundCategory;
 use puffkin_data::{Block, tag};
-use puffkin_util::GameMode;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
@@ -78,10 +77,7 @@ impl ItemBehaviour for HoeItem {
                 }
             }
 
-            if player.gamemode.load() != GameMode::Creative {
-                let _ =
-                    item.damage_item(i32::from(result.entry.item_damage_per_use), world.random());
-            }
+            let _ = player.damage_item_stack(item, i32::from(result.entry.item_damage_per_use));
             return BlockActionResult::Success;
         }
         BlockActionResult::Pass

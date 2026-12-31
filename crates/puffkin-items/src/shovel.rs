@@ -8,7 +8,6 @@ use puffkin_data::game_event::GameEvent;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::SoundCategory;
 use puffkin_data::{Block, tag};
-use puffkin_util::GameMode;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
@@ -38,9 +37,6 @@ impl ItemBehaviour for ShovelItem {
             world.get_block(&check_pos)
         };
 
-        let mut changed = false;
-        let mut damage = 1;
-
         if let Some(transformer) = item
             .get_data_component::<BlockTransformerImpl>()
             .and_then(BlockTransformerImpl::get_transformer)
@@ -56,19 +52,10 @@ impl ItemBehaviour for ShovelItem {
 
             world.set_block_state(&location, result.new_state_id, BlockFlags::NOTIFY_ALL);
             world.emit_game_event(GameEvent::BlockChange.name(), location.to_f64());
-            damage = result.entry.item_damage_per_use;
-            changed = true;
+            let _ = player.damage_item_stack(item, i32::from(result.entry.item_damage_per_use));
+            return BlockActionResult::Success;
         }
-
-        if changed && player.gamemode.load() != GameMode::Creative {
-            let _ = item.damage_item(i32::from(damage), world.random());
-        }
-
-        if changed {
-            BlockActionResult::Success
-        } else {
-            BlockActionResult::Pass
-        }
+        BlockActionResult::Pass
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
