@@ -221,6 +221,8 @@ mod tests {
     async fn place_block(world: &Arc<World>, y: i32) {
         let pos = BlockPos::new(1, y, 1);
         let chunk = Vector2::new(0, 0);
+        // A chunk that nobody holds can unload at any time.
+        world.hold_chunk(chunk);
         world.level.get_or_fetch_chunk(chunk, |_| ()).await;
         let diamonds = Block::DIAMOND_BLOCK.default_state.id;
         world.set_block_state(&pos, diamonds, BlockFlags::empty());
@@ -229,6 +231,7 @@ mod tests {
 
     async fn saved_block(world: &Arc<World>, y: i32) -> &'static Block {
         let chunk = Vector2::new(0, 0);
+        world.hold_chunk(chunk);
         let sections = world.level.get_or_fetch_chunk(chunk, |chunk| {
             (chunk.section.min_y, chunk.section.count as i32 * 16)
         });
