@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -26,6 +27,8 @@ LAST = Path.home() / ".cache/puffkin-release/last"
 # What ends up in the program.
 SOURCES = ["crates", "assets", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "ci/release.sh",
            ":!assets/tests", ":!*.md"]
+UPLOAD_TRIES = 4
+UPLOAD_PAUSE = 15  # seconds
 GROUPS = {"feat": "New", "perf": "Faster", "fix": "Fixed"}
 
 
@@ -129,6 +132,24 @@ def github(method, address, content=None, kind="application/json", size=None):
     return json.loads(answer) if answer else None
 
 
+def upload(release, file):
+    """GitHub closes the connection of some uploads. What it kept of one has to go before the next try."""
+    address = f"{release['upload_url'].partition('{')[0]}?name={file.name}"
+    for left in reversed(range(UPLOAD_TRIES)):
+        try:
+            with file.open("rb") as content:
+                github("POST", address, content, "application/octet-stream", file.stat().st_size)
+            return
+        except OSError as error:
+            if not left:
+                raise
+            print(f"Uploading {file.name} again: {error}")
+        time.sleep(UPLOAD_PAUSE)
+        for asset in github("GET", f"{release['url']}/assets"):
+            if asset["name"] == file.name:
+                github("DELETE", asset["url"])
+
+
 def publish():
     line = (OUT / f"{PROGRAM}.version").read_text().strip()
     version = re.fullmatch(r"puffkin ([\d.]+)\+\S+ \(release, commit [0-9a-f]{40}\)", line)[1]
@@ -143,10 +164,8 @@ def publish():
         "tag_name": f"v{version}", "target_commitish": git("rev-parse", "HEAD").strip(), "name": f"Puffkin {version}",
         "body": notes(version, previous, changes(known[previous]) if previous else []), "draft": True})
     try:
-        upload = release["upload_url"].partition("{")[0]
         for name in [ARCHIVE, f"{ARCHIVE}.minisig", f"{ARCHIVE}.sha256"]:
-            with (OUT / name).open("rb") as file:
-                github("POST", f"{upload}?name={name}", file, "application/octet-stream", (OUT / name).stat().st_size)
+            upload(release, OUT / name)
         github("PATCH", release["url"], {"draft": False, "make_latest": "true"})
     except BaseException:
         github("DELETE", release["url"])
