@@ -157,29 +157,37 @@ fn exactly<const N: usize>(
         .map_err(|_| Error::invalid("a wrong number of ingredients"))
 }
 
-/// An ingredient's choices, as [`RecipeIngredient`] borrows them.
-fn choices(ingredient: &OwnedRecipeIngredient) -> Vec<RecipeChoice> {
-    let choice = |kind, key: &str| RecipeChoice {
-        kind,
-        key: Str::new(key),
-    };
+/// The kind and key of each choice of an ingredient.
+type Choices<'a> = Vec<(u32, Cow<'a, str>)>;
+
+fn choices(ingredient: &OwnedRecipeIngredient) -> Choices<'_> {
     match ingredient {
-        OwnedRecipeIngredient::Simple(id) => vec![choice(choice_kind::ITEM, id)],
-        OwnedRecipeIngredient::Tagged(tag) => vec![choice(
-            choice_kind::TAG,
-            tag.strip_prefix('#').unwrap_or(tag),
-        )],
-        OwnedRecipeIngredient::OneOf(ids) => {
-            ids.iter().map(|id| choice(choice_kind::ITEM, id)).collect()
+        OwnedRecipeIngredient::Simple(id) => vec![(choice_kind::ITEM, id.into())],
+        OwnedRecipeIngredient::Tagged(tag) => {
+            let tag = tag.strip_prefix('#').unwrap_or(tag);
+            vec![(choice_kind::TAG, tag.into())]
         }
+        OwnedRecipeIngredient::OneOf(ids) => ids
+            .iter()
+            .map(|id| (choice_kind::ITEM, id.into()))
+            .collect(),
         OwnedRecipeIngredient::Stack(stack) => match &stack.components {
             Some(IngredientComponents::Exact(stacks)) => stacks
                 .iter()
-                .map(|stack| choice(choice_kind::STACK, &items::text(stack)))
+                .map(|stack| (choice_kind::STACK, items::text(stack).into()))
                 .collect(),
             _ => choices(&stack.items),
         },
     }
+}
+
+/// `choices` as the interface has them, which only borrows their keys.
+fn borrowed(choices: &Choices<'_>) -> Vec<RecipeChoice> {
+    let choice = |(kind, key): &(u32, Cow<'_, str>)| RecipeChoice {
+        kind: *kind,
+        key: Str::new(key),
+    };
+    choices.iter().map(choice).collect()
 }
 
 impl GameServer {
@@ -266,15 +274,18 @@ impl GameServer {
                 return;
             }
         };
+        let key_choices: Vec<_> = keys.iter().map(|(_, choices)| borrowed(choices)).collect();
         let keys: Vec<PatternKey> = keys
             .iter()
-            .map(|(symbol, choices)| PatternKey {
+            .zip(&key_choices)
+            .map(|((symbol, _), choices)| PatternKey {
                 symbol: u32::from(*symbol),
                 ingredient: RecipeIngredient {
                     choices: Items::new(choices),
                 },
             })
             .collect();
+        let inputs: Vec<_> = inputs.iter().map(borrowed).collect();
         let inputs: Vec<RecipeIngredient> = inputs
             .iter()
             .map(|choices| RecipeIngredient {
@@ -341,5 +352,42 @@ impl api::RecipesRead for WorldView {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use puffkin_data::data_component_impl::CustomNameImpl;
+    use puffkin_util::text::TextComponent;
+
+    use super::*;
+
+    #[test]
+    fn exact_choices_keep_their_text() {
+        let stacks: Vec<_> = ["First", "Second"]
+            .into_iter()
+            .map(|name| {
+                let mut stack = ItemStack::new(1, &Item::STICK);
+                stack.set_data_component(CustomNameImpl {
+                    name: TextComponent::text(name),
+                });
+                stack
+            })
+            .collect();
+        let ingredient = OwnedRecipeIngredient::Stack(Box::new(StackIngredient {
+            items: OwnedRecipeIngredient::Simple("minecraft:stick".to_owned()),
+            count: 1,
+            components: Some(IngredientComponents::Exact(stacks.clone())),
+        }));
+        let choices = choices(&ingredient);
+        let read: Vec<_> = borrowed(&choices)
+            .iter()
+            .filter_map(|choice| convert::snbt_compound(convert::str_of(&choice.key).ok()?).ok())
+            .filter_map(|nbt| items::from_nbt(&nbt).ok())
+            .collect();
+        assert_eq!(read.len(), stacks.len());
+        for (read, stack) in read.iter().zip(&stacks) {
+            assert!(read.are_items_and_components_equal(stack));
+        }
     }
 }
