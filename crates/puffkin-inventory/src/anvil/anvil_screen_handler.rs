@@ -226,15 +226,15 @@ impl AnvilScreenHandler {
         handler
     }
 
-    /// The name of the item to work on.
+    /// The item to work on.
     #[must_use]
-    pub fn input_name(&self) -> String {
-        self.inventory.get_stack(0).get_hover_name()
+    pub fn input(&self) -> ItemStack {
+        self.inventory.get_stack(0)
     }
 
     pub fn set_item_name(&mut self, name: &str, has_infinite_materials: bool) -> bool {
         // Placeholders can make it longer than what players may type.
-        let validated_name = if name == self.input_name() {
+        let validated_name = if name == self.input().get_hover_name() {
             Some(name.to_owned())
         } else {
             validate_name(name)

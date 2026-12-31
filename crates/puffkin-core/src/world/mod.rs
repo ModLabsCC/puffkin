@@ -5313,7 +5313,7 @@ impl World {
         let pack = client.built_in_pack.load_full();
         let custom_items = pack.as_ref().map_or(&[][..], |pack| &pack.items);
         let mapped_items = client.offered_packs.load().items;
-        let custom_items = custom_items::definitions(custom_items, mapped_items);
+        let custom_items = custom_items::definitions(custom_items, mapped_items, player.locale());
         let item_registry = CItemRegistry {
             items: BedrockItem::ALL_BEDROCK_ITEMS
                 .iter()

@@ -553,6 +553,7 @@ mod tests {
     use std::collections::{BTreeMap, HashMap};
 
     use puffkin_data::{Block, entity::EntityType};
+    use puffkin_util::translation::Locale;
     use rand::{RngExt, SeedableRng, rngs::StdRng};
     use serde_json::json;
 
@@ -929,7 +930,7 @@ mod tests {
         let file = mapped_items::tests::zipped(&json!({ "minecraft:paper": look }));
         let (items, _) = mapped_items::read(&file).unwrap();
         let mapped: &'static MappedItems = Box::leak(Box::new(MappedItems::new([&*items])));
-        let known_items = KnownItems::new(&[], Some(mapped));
+        let known_items = KnownItems::new(&[], Some(mapped), Locale::EnUs);
 
         let stack = ItemStack::new(1, &Item::PAPER);
         let paper = KnownItems::default().stack(&stack).id;

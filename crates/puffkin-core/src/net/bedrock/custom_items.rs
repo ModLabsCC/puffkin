@@ -95,23 +95,31 @@ pub struct BedrockName {
     pub block_state: u16,
 }
 
-/// Which custom items and looks a client can show. It only learns of them when it joins, so for
-/// those that a reload adds it needs their base.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Which custom items and looks a client can show, and in which language. It only learns of them
+/// when it joins, so for those that a reload adds it needs their base.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KnownItems {
     /// Java's id after the last custom item.
     end: u16,
     mapped: Option<&'static MappedItems>,
+    locale: Locale,
+}
+
+impl Default for KnownItems {
+    fn default() -> Self {
+        Self::new(&[], None, Locale::EnUs)
+    }
 }
 
 impl KnownItems {
     /// Those in `items`, which are [`puffkin_data::custom_item::all`], and the looks from its
     /// packs.
     #[must_use]
-    pub fn new(items: &[&Item], mapped: Option<&'static MappedItems>) -> Self {
+    pub fn new(items: &[&Item], mapped: Option<&'static MappedItems>, locale: Locale) -> Self {
         Self {
             end: items.last().map_or(0, |item| item.id + 1),
             mapped,
+            locale,
         }
     }
 
@@ -155,7 +163,7 @@ impl KnownItems {
 
     #[must_use]
     pub fn stack(self, stack: &ItemStack) -> NetworkItemStackDescriptor {
-        let mut descriptor = NetworkItemStackDescriptor::from(stack);
+        let mut descriptor = NetworkItemStackDescriptor::from_stack(stack, self.locale);
         if let Some(id) = self.own_id(stack) {
             descriptor.id = id;
             descriptor.aux_value = VarUInt(0);
@@ -166,7 +174,7 @@ impl KnownItems {
 
     #[must_use]
     pub fn wrapped_stack(self, stack: &ItemStack) -> ItemStackWrapper {
-        let mut wrapper = ItemStackWrapper::from(stack);
+        let mut wrapper = ItemStackWrapper::from_stack(stack, self.locale);
         if let Some(id) = self.own_id(stack) {
             wrapper.id = id;
             wrapper.aux_value = VarUInt(0);
@@ -192,9 +200,14 @@ pub fn stack_from_client(descriptor: &NetworkItemDescriptor) -> Option<ItemStack
     Some(stack)
 }
 
-/// What a client has to know about the custom items with a picture and the looks from its packs.
+/// What a client with this language has to know about the custom items with a picture and the looks
+/// from its packs.
 #[must_use]
-pub fn definitions(items: &[&'static Item], mapped: Option<&MappedItems>) -> Vec<ItemData> {
+pub fn definitions(
+    items: &[&'static Item],
+    mapped: Option<&MappedItems>,
+    locale: Locale,
+) -> Vec<ItemData> {
     let custom = items.iter().filter_map(|item| {
         let appearance = Appearance {
             name: item.registry_key,
@@ -221,7 +234,7 @@ pub fn definitions(items: &[&'static Item], mapped: Option<&MappedItems>) -> Vec
             item_id: id,
             is_component_based: true,
             item_version: VarInt(DATA_DRIVEN),
-            component_data: Nbt::from(definition(item, id, appearance))
+            component_data: Nbt::from(definition(item, id, appearance, locale))
                 .write_bedrock()
                 .into(),
         })
@@ -242,7 +255,7 @@ fn value(value: NbtTag) -> NbtCompound {
 }
 
 /// The components are those that Geyser's `CustomItemRegistryPopulator` found to work.
-fn definition(item: &'static Item, id: i16, appearance: Appearance) -> NbtCompound {
+fn definition(item: &'static Item, id: i16, appearance: Appearance, locale: Locale) -> NbtCompound {
     let stack = ItemStack::new(1, item);
     let mut properties = NbtCompound::new();
     let mut components = NbtCompound::new();
@@ -252,7 +265,7 @@ fn definition(item: &'static Item, id: i16, appearance: Appearance) -> NbtCompou
     let mut icon = NbtCompound::new();
     icon.put_compound("textures", textures);
     properties.put_compound("minecraft:icon", icon);
-    let name = item.translated_name().0.to_bedrock_legacy(Locale::EnUs);
+    let name = item.translated_name().0.to_bedrock_legacy(locale);
     components.put_compound("minecraft:display_name", value(NbtTag::String(name.into())));
 
     let max_stack_size = stack.get_max_stack_size();
@@ -408,13 +421,22 @@ mod tests {
         data_component_impl::ItemNameImpl,
     };
     use puffkin_nbt::deserializer::NbtReadHelperBedrock;
-    use puffkin_util::text::TextComponent;
+    use puffkin_util::{text::TextComponent, translation::add_translation};
     use serde_json::json;
 
     use super::{super::mapped_items::tests::zipped, *};
 
     fn add(name: &str, base: &'static Item, has_picture: bool) -> &'static Item {
-        let item_name = ItemNameImpl::Text(TextComponent::text("Ruby"));
+        add_named(name, base, has_picture, TextComponent::text("Ruby"))
+    }
+
+    fn add_named(
+        name: &str,
+        base: &'static Item,
+        has_picture: bool,
+        item_name: TextComponent,
+    ) -> &'static Item {
+        let item_name = ItemNameImpl::Text(item_name);
         let patch: ComponentPatch = vec![(DataComponent::ItemName, Some(Box::new(item_name)))];
         let picture = has_picture.then(|| Box::from(&b"png"[..]));
         custom_item::add(name, base, patch, picture).unwrap()
@@ -424,7 +446,7 @@ mod tests {
     fn a_client_sees_the_items_it_joined_with() {
         let plain = add("bedrock_test:plain", &Item::EMERALD, false);
         let ruby = add("bedrock_test:ruby", &Item::EMERALD, true);
-        let known = KnownItems::new(&[plain, ruby], None);
+        let known = KnownItems::new(&[plain, ruby], None, Locale::EnUs);
         let later = add("bedrock_test:later", &Item::EMERALD, true);
 
         let base = KnownItems::default().stack(&ItemStack::new(3, &Item::EMERALD));
@@ -454,7 +476,9 @@ mod tests {
     fn the_definition_has_the_picture_and_the_components() {
         let define = |name: &str, base| {
             let item = add(name, base, true);
-            let [definition] = <[_; 1]>::try_from(definitions(&[item], None)).ok().unwrap();
+            let [definition] = <[_; 1]>::try_from(definitions(&[item], None, Locale::EnUs))
+                .ok()
+                .unwrap();
             assert_eq!(definition.item_name, name);
             let data = definition.component_data.as_slice();
             let nbt = Nbt::read(&mut NbtReadHelperBedrock::new(Cursor::new(data))).unwrap();
@@ -492,6 +516,30 @@ mod tests {
     }
 
     #[test]
+    fn every_language_has_its_own_names_of_custom_items() {
+        for (name, locale) in [("Ruby", Locale::EnUs), ("Rubin", Locale::DeDe)] {
+            add_translation("bedrock_test", "gem", name, locale);
+        }
+        let gem = TextComponent::translate("bedrock_test:gem", []);
+        let item = add_named("bedrock_test:gem", &Item::EMERALD, true, gem);
+        for (locale, expected) in [
+            (Locale::EnUs, "Ruby"),
+            (Locale::DeDe, "Rubin"),
+            // It has no name in this language
+            (Locale::FrFr, "Ruby"),
+        ] {
+            let [definition] = <[_; 1]>::try_from(definitions(&[item], None, locale))
+                .ok()
+                .unwrap();
+            let data = definition.component_data.as_slice();
+            let nbt = Nbt::read(&mut NbtReadHelperBedrock::new(Cursor::new(data))).unwrap();
+            let components = nbt.root_tag.get_compound("components").unwrap();
+            let name = components.get_compound("minecraft:display_name").unwrap();
+            assert_eq!(name.get_string("value"), Some(expected));
+        }
+    }
+
+    #[test]
     fn looks_from_a_pack_are_items_of_their_own() {
         let look = |name: &str, model: &str| {
             json!([{
@@ -505,7 +553,7 @@ mod tests {
         let (items, _) = mapped_items::read(&file).unwrap();
         let mapped: &'static MappedItems = Box::leak(Box::new(MappedItems::new([&*items])));
 
-        let [bar] = <[_; 1]>::try_from(definitions(&[], Some(mapped)))
+        let [bar] = <[_; 1]>::try_from(definitions(&[], Some(mapped), Locale::EnUs))
             .ok()
             .unwrap();
         assert_eq!(bar.item_name, "bedrock_test:bar");
@@ -522,7 +570,7 @@ mod tests {
         assert_eq!(placer.get_string("block"), Some("minecraft:moss_carpet"));
 
         let stack = ItemStack::new(3, &Item::MOSS_CARPET);
-        let known = KnownItems::new(&[], Some(mapped));
+        let known = KnownItems::new(&[], Some(mapped), Locale::EnUs);
         assert_ne!(KnownItems::default().stack(&stack).id, bar.item_id);
         let shown = known.stack(&stack);
         assert_eq!((shown.id, shown.stack_size), (bar.item_id, 3));

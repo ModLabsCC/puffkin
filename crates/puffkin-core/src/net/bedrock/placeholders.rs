@@ -163,8 +163,7 @@ impl PlayerPlaceholders {
             // Nothing stays of a packet that can't be read.
             let _ = track(&mut self.shown, &data);
         }
-        let player = self.client.player.load();
-        let locale = (player.as_ref().as_ref()).map_or(Locale::EnUs, |player| player.locale());
+        let locale = self.client.locale();
         let mut value = |name: &str| self.shown.value(name);
         let filled = change_texts(&data, &mut |text| fill_bedrock(text, &mut value, locale));
         filled.unwrap_or(data)
@@ -683,7 +682,7 @@ mod tests {
         let text = TextComponent::text(text.to_owned());
         stack.set_data_component(CustomNameImpl { name: text.clone() });
         stack.set_data_component(LoreImpl { lines: vec![text] });
-        let mut item = NetworkItemStackDescriptor::from(&stack);
+        let mut item = NetworkItemStackDescriptor::from_stack(&stack, Locale::EnUs);
         item.net_id = None;
         item
     }

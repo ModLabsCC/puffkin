@@ -315,15 +315,16 @@ fn own_item_name(stack: &ItemStack) -> Option<&ItemNameImpl> {
     (name != get::<ItemNameImpl>(*base_name)).then_some(name)
 }
 
-/// Converts the item's name, lore, enchantments, dye and trim to Bedrock item NBT.
-fn bedrock_item_nbt(stack: &ItemStack) -> Nbt {
+/// Converts the item's name, lore, enchantments, dye and trim to Bedrock item NBT. Bedrock clients
+/// can't translate the texts themselves.
+fn bedrock_item_nbt(stack: &ItemStack, locale: Locale) -> Nbt {
     // Strings of this NBT cannot be longer. All texts share it, as an item can have 256 lines.
     let mut room = usize::from(u16::MAX) - NAME_PREFIX.len();
     let mut legacy_text = |text: &TextComponent| {
         if room == 0 {
             return String::new();
         }
-        let mut text = text.0.to_bedrock_legacy(Locale::EnUs);
+        let mut text = text.0.to_bedrock_legacy(locale);
         if text.len() > room {
             text.truncate(text.floor_char_boundary(room));
             room = 0;
@@ -405,8 +406,10 @@ fn bedrock_item_nbt(stack: &ItemStack) -> Nbt {
     Nbt::from(root)
 }
 
-impl From<&ItemStack> for NetworkItemDescriptor {
-    fn from(stack: &ItemStack) -> Self {
+impl NetworkItemDescriptor {
+    /// The stack for a client with this language.
+    #[must_use]
+    pub fn from_stack(stack: &ItemStack, locale: Locale) -> Self {
         if stack.is_empty() {
             Self::default()
         } else {
@@ -417,7 +420,7 @@ impl From<&ItemStack> for NetworkItemDescriptor {
                     stack_size: stack.item_count as u16,
                     aux_value: bedrock_aux_value(stack, mapping),
                     block_runtime_id: VarInt::from(mapping.bedrock_block_state),
-                    nbt_data: bedrock_item_nbt(stack),
+                    nbt_data: bedrock_item_nbt(stack, locale),
                     place_on_blocks: Vec::default(),
                     destroy_blocks: Vec::default(),
                     shield_blocking_tick: 0,
@@ -518,8 +521,10 @@ impl PacketRead for ItemStackWrapper {
     }
 }
 
-impl From<&ItemStack> for ItemStackWrapper {
-    fn from(stack: &ItemStack) -> Self {
+impl ItemStackWrapper {
+    /// The stack for a client with this language.
+    #[must_use]
+    pub fn from_stack(stack: &ItemStack, locale: Locale) -> Self {
         if stack.is_empty() {
             Self::default()
         } else {
@@ -530,7 +535,7 @@ impl From<&ItemStack> for ItemStackWrapper {
                     stack_size: stack.item_count as u16,
                     aux_value: bedrock_aux_value(stack, mapping),
                     block_runtime_id: VarInt::from(mapping.bedrock_block_state),
-                    nbt_data: bedrock_item_nbt(stack),
+                    nbt_data: bedrock_item_nbt(stack, locale),
                     place_on_blocks: Vec::default(),
                     destroy_blocks: Vec::default(),
                     shield_blocking_tick: 0,
@@ -688,9 +693,11 @@ impl From<NetworkItemDescriptor> for NetworkItemStackDescriptor {
     }
 }
 
-impl From<&ItemStack> for NetworkItemStackDescriptor {
-    fn from(stack: &ItemStack) -> Self {
-        let mut descriptor = Self::from(NetworkItemDescriptor::from(stack));
+impl NetworkItemStackDescriptor {
+    /// The stack for a client with this language.
+    #[must_use]
+    pub fn from_stack(stack: &ItemStack, locale: Locale) -> Self {
+        let mut descriptor = Self::from(NetworkItemDescriptor::from_stack(stack, locale));
         descriptor.net_id = (descriptor.id != 0).then_some(stack.uid);
         descriptor
     }
@@ -1037,7 +1044,7 @@ mod tests {
         stack.set_data_component(EnchantmentsImpl {
             enchantment: vec![(&Enchantment::SWEEPING_EDGE, 3), (&Enchantment::MENDING, 1)].into(),
         });
-        let extra_data = NetworkItemStackDescriptor::from(&stack).extra_data;
+        let extra_data = NetworkItemStackDescriptor::from_stack(&stack, Locale::EnUs).extra_data;
 
         assert_eq!(&extra_data[..6], b"\xff\xff\x01\x0a\0\0");
         for tag in [
@@ -1053,14 +1060,20 @@ mod tests {
     #[test]
     fn armor_keeps_its_glint_dye_and_trim() {
         let mut stack = ItemStack::new(1, &Item::LEATHER_CHESTPLATE);
-        assert!(NetworkItemDescriptor::from(&stack).nbt_data.is_empty());
+        assert!(
+            NetworkItemDescriptor::from_stack(&stack, Locale::EnUs)
+                .nbt_data
+                .is_empty()
+        );
         stack.set_data_component(EnchantmentGlintOverrideImpl { glint: true });
         stack.set_data_component(DyedColorImpl { rgb: 0x0012_3456 });
         stack.set_data_component(TrimImpl {
             material: NbtTag::String("minecraft:gold".into()),
             pattern: NbtTag::String("minecraft:coast".into()),
         });
-        let nbt = NetworkItemDescriptor::from(&stack).nbt_data.root_tag;
+        let nbt = NetworkItemDescriptor::from_stack(&stack, Locale::EnUs)
+            .nbt_data
+            .root_tag;
         assert_eq!(nbt.get_list("ench"), Some(&[][..]));
         assert_eq!(nbt.get_int("customColor"), Some(0xFF12_3456u32 as i32));
         let trim = nbt.get_compound("Trim").unwrap();
@@ -1071,7 +1084,9 @@ mod tests {
     #[test]
     fn items_show_a_name_that_their_base_does_not_have() {
         let name = |stack: &ItemStack| {
-            let nbt = NetworkItemDescriptor::from(stack).nbt_data.root_tag;
+            let nbt = NetworkItemDescriptor::from_stack(stack, Locale::EnUs)
+                .nbt_data
+                .root_tag;
             let display = nbt.get_compound("display")?;
             Some(display.get_string("Name")?.to_owned())
         };
@@ -1097,7 +1112,7 @@ mod tests {
         stack.set_data_component(LoreImpl {
             lines: vec![long; 256],
         });
-        let extra_data = NetworkItemStackDescriptor::from(&stack).extra_data;
+        let extra_data = NetworkItemStackDescriptor::from_stack(&stack, Locale::EnUs).extra_data;
 
         assert!(extra_data.len() < 70_000);
         assert!(read_user_data(extra_data, false).is_ok());
@@ -1110,7 +1125,7 @@ mod tests {
         stack.set_data_component(LoreImpl {
             lines: vec![text("old"), text("kept")],
         });
-        let mut descriptor = NetworkItemStackDescriptor::from(&stack);
+        let mut descriptor = NetworkItemStackDescriptor::from_stack(&stack, Locale::EnUs);
         let before = descriptor.extra_data.clone();
         assert!(!descriptor.change_texts(&mut |_| None));
         assert_eq!(descriptor.extra_data, before);
@@ -1120,7 +1135,7 @@ mod tests {
         stack.set_data_component(LoreImpl {
             lines: vec![text("new"), text("kept")],
         });
-        let expected = NetworkItemStackDescriptor::from(&stack);
+        let expected = NetworkItemStackDescriptor::from_stack(&stack, Locale::EnUs);
         assert_eq!(descriptor.extra_data, expected.extra_data);
     }
 
@@ -1132,7 +1147,7 @@ mod tests {
             (BedrockItem::ARROW, 22),
         ] {
             let stack = stack_from_bedrock(item.id, aux_value).unwrap();
-            let descriptor = NetworkItemDescriptor::from(&stack);
+            let descriptor = NetworkItemDescriptor::from_stack(&stack, Locale::EnUs);
             assert_eq!(descriptor.id.0, i32::from(item.id));
             assert_eq!(descriptor.aux_value.0, aux_value);
         }
