@@ -10,6 +10,7 @@ use puffkin_core::command::context::command_context::CommandContext;
 use puffkin_core::command::errors::error_types::CommandErrorType;
 use puffkin_core::command::node::dispatcher::CommandDispatcher;
 use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
+use puffkin_core::command::suggestion::provider::ClientSuggestions;
 use puffkin_core::entity::EntityBase;
 
 const DESCRIPTION: &str = "Adds, removes, or lists screen shaders (post-processing effects).";
@@ -217,7 +218,9 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
             .then(
                 literal("add").then(
                     argument(ARG_PLAYER, EntityArgumentType::Players).then(
-                        argument(ARG_POSTEFFECT, IdentifierArgumentType).executes(AddExecutor),
+                        argument(ARG_POSTEFFECT, IdentifierArgumentType)
+                            .suggests(ClientSuggestions::PostEffects)
+                            .executes(AddExecutor),
                     ),
                 ),
             )
@@ -230,11 +233,15 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
                 literal("list")
                     .then(argument(ARG_TARGET, EntityArgumentType::Player).executes(ListExecutor)),
             )
-            .then(literal("remove").then(
-                argument(ARG_PLAYER, EntityArgumentType::Players).then(
-                    argument(ARG_POSTEFFECT, IdentifierArgumentType).executes(RemoveExecutor),
+            .then(
+                literal("remove").then(
+                    argument(ARG_PLAYER, EntityArgumentType::Players).then(
+                        argument(ARG_POSTEFFECT, IdentifierArgumentType)
+                            .suggests(ClientSuggestions::PostEffects)
+                            .executes(RemoveExecutor),
+                    ),
                 ),
-            )),
+            ),
     );
 }
 

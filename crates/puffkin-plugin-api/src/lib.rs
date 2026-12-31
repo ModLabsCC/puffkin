@@ -113,8 +113,8 @@ pub use wit::puffkin::plugin as host;
 /// Command WIT API re-exports.
 pub mod command {
     pub use crate::wit::puffkin::plugin::command::{
-        Arg, ArgumentType, Command, CommandError, CommandNode, CommandSender, CommandSuggestion,
-        CommandSuggestions, ConsumedArgs, StringType, SuggestionRequest,
+        Arg, ArgumentType, ClientSuggestions, Command, CommandError, CommandNode, CommandSender,
+        CommandSuggestion, CommandSuggestions, ConsumedArgs, StringType, SuggestionRequest,
     };
 }
 

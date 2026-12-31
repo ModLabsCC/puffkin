@@ -328,7 +328,7 @@ mod tests {
         let nodes = || {
             vec![
                 ProtoNode {
-                    children: (1..=7).map(VarInt).collect(),
+                    children: (1..=8).map(VarInt).collect(),
                     node_type: ProtoNodeType::Root,
                 },
                 argument(
@@ -366,6 +366,11 @@ mod tests {
                     None,
                 ),
                 argument("target", ArgumentType::Entity { flags: 3 }, None),
+                argument(
+                    "effect",
+                    ArgumentType::ResourceLocation,
+                    Some(SuggestionProviders::PostEffects),
+                ),
             ]
             .into_boxed_slice()
         };

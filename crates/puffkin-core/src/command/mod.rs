@@ -56,7 +56,11 @@ pub mod suggestion {
     pub mod provider {
         use crate::command::context::command_context::CommandContext;
         use crate::command::context::command_source::CommandSource;
+        use puffkin_command::suggestion::provider as command_provider;
         use puffkin_command::suggestion::suggestions::{Suggestions, SuggestionsBuilder};
+        use puffkin_protocol::java::client::play::SuggestionProviders;
+
+        pub use puffkin_command::suggestion::provider::ClientSuggestions;
 
         pub type SuggestionProviderResult = Suggestions;
 
@@ -66,12 +70,30 @@ pub mod suggestion {
                 context: &CommandContext,
                 builder: SuggestionsBuilder,
             ) -> SuggestionProviderResult;
+
+            /// Who suggests in the client's command tree. By default, clients ask the server.
+            fn client_side(&self) -> SuggestionProviders {
+                SuggestionProviders::AskServer
+            }
+        }
+
+        impl SuggestionProvider for ClientSuggestions {
+            fn suggest(
+                &self,
+                context: &CommandContext,
+                builder: SuggestionsBuilder,
+            ) -> SuggestionProviderResult {
+                command_provider::SuggestionProvider::suggest(self, context, builder)
+            }
+
+            fn client_side(&self) -> SuggestionProviders {
+                command_provider::SuggestionProvider::<CommandSource>::client_side(self)
+            }
         }
 
         pub struct SuggestionProviderAdapter<T>(pub T);
 
-        impl<T: SuggestionProvider>
-            puffkin_command::suggestion::provider::SuggestionProvider<CommandSource>
+        impl<T: SuggestionProvider> command_provider::SuggestionProvider<CommandSource>
             for SuggestionProviderAdapter<T>
         {
             fn suggest(
@@ -83,6 +105,10 @@ pub mod suggestion {
                 builder: SuggestionsBuilder,
             ) -> SuggestionProviderResult {
                 self.0.suggest(context, builder)
+            }
+
+            fn client_side(&self) -> SuggestionProviders {
+                self.0.client_side()
             }
         }
     }

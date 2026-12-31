@@ -23,6 +23,7 @@ use puffkin_core::command::errors::command_syntax_error::CommandSyntaxError;
 use puffkin_core::command::errors::error_types::CommandErrorType;
 use puffkin_core::command::node::dispatcher::CommandDispatcher;
 use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
+use puffkin_core::command::suggestion::provider::ClientSuggestions;
 use puffkin_core::entity::player::Player;
 
 const DESCRIPTION: &str = "Plays a sound at a position.";
@@ -33,7 +34,7 @@ const ERROR_TOO_FAR: CommandErrorType<0> = CommandErrorType::new(
     translation::java::COMMANDS_PLAYSOUND_FAILED,
 );
 
-const SOUND_SOURCES: [(&str, SoundCategory); 10] = [
+const SOUND_SOURCES: [(&str, SoundCategory); 11] = [
     ("master", SoundCategory::Master),
     ("music", SoundCategory::Music),
     ("record", SoundCategory::Records),
@@ -44,6 +45,7 @@ const SOUND_SOURCES: [(&str, SoundCategory); 10] = [
     ("player", SoundCategory::Players),
     ("ambient", SoundCategory::Ambient),
     ("voice", SoundCategory::Voice),
+    ("ui", SoundCategory::Ui),
 ];
 
 #[allow(clippy::too_many_arguments)]
@@ -63,8 +65,10 @@ fn play_sound(
     let seed = world.random().next_i64();
     let mut played_for = Vec::new();
 
-    let sound_event = Sound::from_name(sound.path())
-        .or_else(|| Sound::from_name(&sound.to_string()))
+    // Old clients need the ID, because they have other names
+    let sound_event = Some(sound)
+        .filter(|sound| sound.is_vanilla())
+        .and_then(|sound| Sound::from_name(sound.path()))
         .map_or_else(
             || {
                 IdOr::Value(puffkin_protocol::SoundEvent {
@@ -321,9 +325,11 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
         PermissionDefault::Op(PermissionLvl::Two),
     ));
 
-    let mut sound_arg = argument("sound", IdentifierArgumentType).executes(PlaySoundExecutor {
-        step: PlaySoundStep::SoundOnly,
-    });
+    let mut sound_arg = argument("sound", IdentifierArgumentType)
+        .suggests(ClientSuggestions::AvailableSounds)
+        .executes(PlaySoundExecutor {
+            step: PlaySoundStep::SoundOnly,
+        });
 
     for (name, source) in SOUND_SOURCES {
         sound_arg = sound_arg.then(build_source_branch(name, source));

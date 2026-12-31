@@ -15,12 +15,24 @@ interface command {
         command-failed(text-component),
     }
 
+    /// What clients suggest by themselves, because only they know what is in their resource packs.
+    @since(version = 0.2.1)
+    enum client-suggestions {
+        available-sounds,
+        /// The effects of `/posteffect`. Only clients since 26.4 have them.
+        post-effects,
+        summonable-entities,
+    }
+
     resource command-node {
         literal: static func(name: string) -> command-node;
         argument: static func(name: string, %type: argument-type) -> command-node;
         then: func(node: command-node);
         execute-with-handler-id: func(handler-id: u32);
         suggest-with-handler-id: func(handler-id: u32);
+        /// Lets clients suggest by themselves. For arguments of the type `resource-location`.
+        @since(version = 0.2.1)
+        suggest-from-client: func(suggestions: client-suggestions);
         require-with-handler-id: func(handler-id: u32);
         /// Hides this node from senders without the permission and rejects them when parsing.
         @since(version = 0.2.1)
