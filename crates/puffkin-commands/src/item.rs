@@ -4,9 +4,7 @@ use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::translation;
 use puffkin_inventory::Inventory;
-use puffkin_inventory::screen_handler::{InventoryPlayer, ScreenHandler};
-use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
-use puffkin_protocol::java::client::play::CSetContainerSlot;
+use puffkin_inventory::screen_handler::ScreenHandler;
 use puffkin_util::PermissionLvl;
 use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 use puffkin_util::text::TextComponent;
@@ -168,11 +166,6 @@ impl CommandExecutor for EntityReplaceExecutor {
                             && slot < inventory.size()
                         {
                             player_arc.inventory().set_stack(slot, item_stack.clone());
-
-                            let stack_serializer = ItemStackSerializer::from(item_stack.clone());
-                            let packet =
-                                CSetContainerSlot::new(0, 0, slot as i16, &stack_serializer);
-                            player_arc.enqueue_slot_packet(&packet, None, 0);
 
                             let eq_slot = if slot == 36 {
                                 Some(EquipmentSlot::FEET)
