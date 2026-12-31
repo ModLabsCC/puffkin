@@ -12,6 +12,7 @@
 //! If the connection cannot get to the new server, it comes back with the same token, and the
 //! player joins the old server again.
 
+use std::fmt::Display;
 use std::net::SocketAddr;
 use std::num::NonZero;
 use std::sync::{Arc, PoisonError, atomic::Ordering};
@@ -71,11 +72,13 @@ pub use prepared_chunks::PreparedChunks;
 
 /// Follows the host in the handshake of a connection that is not from a client. The number changes
 /// whenever a message below does, or a type in it: servers with another one use the transfer
-/// packet. New fields with a default are fine. Behind it is the token of a player, or nothing if
-/// a server wants to talk.
-const MARKER: &str = "\0puffkin-transfer-3\0";
+/// packet. New fields with a default are fine. Behind it is the token of a player, or the UUID of
+/// one whom a server wants to talk about.
+const MARKER: &str = "\0puffkin-transfer-4\0";
 
 const CONNECT_LIMIT: Duration = Duration::from_secs(3);
+/// The same if something else leads to the other server, which may have to wake it first.
+const LED_CONNECT_LIMIT: Duration = Duration::from_secs(25);
 /// How long the new server may take to decide, which can include a plugin that loads the player.
 const ANSWER_LIMIT: Duration = Duration::from_secs(5);
 /// How long plugins may hold a player whom the new server waits for.
@@ -177,10 +180,10 @@ pub fn is_enabled(server: &Server) -> bool {
 
 /// The first bytes of a connection to another server, as a normal handshake, so that a server
 /// without seamless transfers knows what to do with it.
-async fn first_packet(host: &str, port: u16, token: &str) -> Vec<u8> {
+async fn first_packet(host: &str, port: u16, player: impl Display) -> Vec<u8> {
     let handshake = SHandShake {
         protocol_version: VarInt(CURRENT_MC_VERSION.protocol_version()),
-        server_address: format!("{host}{MARKER}{token}").into(),
+        server_address: format!("{host}{MARKER}{player}").into(),
         server_port: port,
         next_state: ConnectionState::Login,
     };
@@ -278,15 +281,25 @@ async fn ask(
     host: &str,
     port: u16,
 ) -> Result<(Departure, TransferWay), NotSent> {
+    let through = config.through.as_str();
     let connect = async {
-        let stream = TcpStream::connect((host, port)).await?;
+        let stream = if through.is_empty() {
+            TcpStream::connect((host, port)).await?
+        } else {
+            TcpStream::connect(through).await?
+        };
         stream.set_nodelay(true)?;
         let (reader, mut writer) = stream.into_split();
-        let start = first_packet(host, port, "").await;
+        let start = first_packet(host, port, player.gameprofile.id).await;
         tokio::io::AsyncWriteExt::write_all(&mut writer, &start).await?;
         Channel::connect(reader, writer, &config.secret).await
     };
-    let mut channel = timeout(CONNECT_LIMIT, connect)
+    let limit = if through.is_empty() {
+        CONNECT_LIMIT
+    } else {
+        LED_CONNECT_LIMIT
+    };
+    let mut channel = timeout(limit, connect)
         .await
         .map_err(|_| NotSent::Impossible("There is no answer".to_owned()))?
         .map_err(|err: ChannelError| NotSent::Impossible(err.to_string()))?;
@@ -393,7 +406,7 @@ impl Departure {
             return;
         };
         let expected = server.arrivals.expect(self.token);
-        let start = first_packet(&self.host, self.port, &hex::encode(self.token)).await;
+        let start = first_packet(&self.host, self.port, hex::encode(self.token)).await;
         if let Err(err) = relay::switch(relay, &self.host, self.port, &start).await {
             warn!(
                 "The relay did not lead {name} to {}:{}: {err}",
@@ -453,8 +466,8 @@ impl PendingConnection {
     ) -> Option<Option<PacketHandlerResult>> {
         let config = config(server)?;
         let (host, token) = handshake.server_address.split_once(MARKER)?;
-        if token.is_empty() {
-            let offered = self.receive_offer(server, config, host, handshake.server_port);
+        if let Ok(id) = Uuid::try_parse(token) {
+            let offered = self.receive_offer(server, config, host, handshake.server_port, id);
             if let Err(err) = offered.await {
                 debug!("Another server did not send a player: {err}");
             }
@@ -470,6 +483,7 @@ impl PendingConnection {
         config: &SeamlessTransferConfig,
         host: &str,
         port: u16,
+        id: Uuid,
     ) -> Result<(), ChannelError> {
         let late = || ChannelError::from(std::io::Error::from(std::io::ErrorKind::TimedOut));
         let reader = self
@@ -484,6 +498,10 @@ impl PendingConnection {
             Ok::<_, ChannelError>((channel, offer))
         };
         let (mut channel, offer) = timeout(ANSWER_LIMIT, accept).await.map_err(|_| late())??;
+        // What led the other server here only knows the player that it named first
+        if offer.id != id {
+            return Err(std::io::Error::from(std::io::ErrorKind::InvalidData).into());
+        }
 
         let profile = GameProfile {
             id: offer.id,

@@ -83,6 +83,10 @@ struct Relay {
     connections: Mutex<HashMap<String, oneshot::Sender<Switch>>>,
     /// Whether no other server can be reached.
     broken: AtomicBool,
+    /// Where servers reach each other.
+    through: SocketAddr,
+    /// The player of the last server that came there.
+    talked_about: Mutex<Option<String>>,
 }
 
 enum End {
@@ -99,18 +103,30 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Relay {
     async fn start(tasks: &TaskTracker, cancel: &CancellationToken) -> io::Result<Arc<Self>> {
         let control = TcpListener::bind((HOST, 0)).await?;
+        let through = TcpListener::bind((HOST, 0)).await?;
         let relay = Arc::new(Self {
             servers: Mutex::default(),
             control: control.local_addr()?,
             next_id: AtomicU64::new(0),
             connections: Mutex::default(),
             broken: AtomicBool::new(false),
+            through: through.local_addr()?,
+            talked_about: Mutex::default(),
         });
-        let answering = relay.clone();
-        let cancel = cancel.clone();
+        let (answering, answering_cancel) = (relay.clone(), cancel.clone());
         tasks.spawn(async move {
-            while let Some(Ok((request, _))) = cancel.run_until_cancelled(control.accept()).await {
+            let accept = || answering_cancel.run_until_cancelled(control.accept());
+            while let Some(Ok((request, _))) = accept().await {
                 let _ = answering.answer(request).await;
+            }
+        });
+        let (leading, cancel, leading_tasks) = (relay.clone(), cancel.clone(), tasks.clone());
+        tasks.spawn(async move {
+            while let Some(Ok((server, _))) = cancel.run_until_cancelled(through.accept()).await {
+                let (relay, cancel) = (leading.clone(), cancel.clone());
+                leading_tasks.spawn(async move {
+                    let _ = cancel.run_until_cancelled(relay.lead(server)).await;
+                });
             }
         });
         Ok(relay)
@@ -170,6 +186,27 @@ impl Relay {
         };
         let answer = format!("HTTP/1.1 {status}\r\nConnection: close\r\n\r\n");
         request.write_all(answer.as_bytes()).await
+    }
+
+    /// Leads a server to the one that its handshake names.
+    async fn lead(&self, mut from: TcpStream) -> io::Result<()> {
+        // Shorter than 128 bytes, so the length is a single byte
+        let mut handshake = vec![from.read_u8().await?];
+        handshake.resize(1 + usize::from(handshake[0]), 0);
+        from.read_exact(&mut handshake[1..]).await?;
+        let (named, end) = handshake.split_at(handshake.len() - 3);
+        let port = u16::from_be_bytes([end[0], end[1]]);
+        let about = named.rsplit(|byte| *byte == 0).next();
+        *lock(&self.talked_about) = about.map(|id| String::from_utf8_lossy(id).into_owned());
+
+        let server = lock(&self.servers).get(&port).copied();
+        let mut to = TcpStream::connect(server.ok_or(io::ErrorKind::HostUnreachable)?).await?;
+        // It is no player, so there is no address to tell
+        to.write_all(b"\r\n\r\n\x00\r\nQUIT\n\x20\x00\x00\x00")
+            .await?;
+        to.write_all(&handshake).await?;
+        tokio::io::copy_bidirectional(&mut from, &mut to).await?;
+        Ok(())
     }
 
     async fn serve(&self, mut player: TcpStream, mut server: SocketAddr) -> io::Result<()> {
@@ -456,6 +493,7 @@ impl Shown {
 struct NetworkServer {
     server: Arc<Server>,
     plugin: Arc<Fade>,
+    relay: Arc<Relay>,
     address: SocketAddr,
     _folder: tempfile::TempDir,
 }
@@ -465,6 +503,7 @@ impl NetworkServer {
         name: &'static str,
         relay: &Arc<Relay>,
         hardcore: bool,
+        is_led: bool,
         tasks: &TaskTracker,
         cancel: &CancellationToken,
     ) -> Result<Self, String> {
@@ -477,6 +516,9 @@ impl NetworkServer {
         let seamless_transfer = &mut advanced_config.networking.java.seamless_transfer;
         seamless_transfer.enabled = true;
         SECRET.clone_into(&mut seamless_transfer.secret);
+        if is_led {
+            seamless_transfer.through = relay.through.to_string();
+        }
         advanced_config.networking.proxy.enabled = true;
         advanced_config.networking.proxy.haproxy.enabled = true;
         let server = Server::new(
@@ -523,9 +565,16 @@ impl NetworkServer {
         Ok(Self {
             server,
             plugin,
+            relay: relay.clone(),
             address,
             _folder: folder,
         })
+    }
+
+    /// Whether it only reaches the others through the relay.
+    fn is_led(&self) -> bool {
+        let java = &self.server.advanced_config.networking.java;
+        !java.seamless_transfer.through.is_empty()
     }
 
     fn has_bot(&self) -> bool {
@@ -609,6 +658,7 @@ impl NetworkServer {
         shown: &mut Shown,
         expected: TransferWay,
     ) -> Result<Duration, String> {
+        let id = self.bot()?.gameprofile.id.to_string();
         let ((sent, left), (way, arrived)) = tokio::join!(
             async { (self.send_bot_to(to, false).await, Instant::now()) },
             async { (shown.follow(bot).await, Instant::now()) },
@@ -622,6 +672,10 @@ impl NetworkServer {
             return Err(format!(
                 "Expected {expected:?}, but it was {sent:?}, {ready:?} and {way:?}"
             ));
+        }
+        let led = lock(&self.relay.talked_about).take();
+        if led != self.is_led().then_some(id) {
+            return Err(format!("The relay led a server because of {led:?}"));
         }
         if left.duration_since(since) < FADE {
             return Err("The bot left before the plugin let go".to_owned());
@@ -638,9 +692,10 @@ pub async fn run_seamless_transfer_test(summary_lines: &mut Vec<String>) -> Resu
     let relay = Relay::start(&tasks, &cancel)
         .await
         .map_err(|err| err.to_string())?;
-    let lobby = NetworkServer::start("the lobby", &relay, false, &tasks, &cancel).await?;
-    let game = NetworkServer::start("the game", &relay, false, &tasks, &cancel).await?;
-    let hardcore = NetworkServer::start("the hardcore game", &relay, true, &tasks, &cancel).await?;
+    let lobby = NetworkServer::start("the lobby", &relay, false, false, &tasks, &cancel).await?;
+    let game = NetworkServer::start("the game", &relay, false, true, &tasks, &cancel).await?;
+    let hardcore =
+        NetworkServer::start("the hardcore game", &relay, true, false, &tasks, &cancel).await?;
 
     let result = timeout(
         PACKET_TIMEOUT,

@@ -22,7 +22,7 @@ secret = "a long random text, the same on all servers"
 
 - The secret needs at least 32 characters. `openssl rand -hex 32` makes a good one. Whoever knows it can send players to your servers without a login.
 - Only the relay may reach the Java ports. Puffkin believes the PROXY header of everybody who connects.
-- The servers talk to each other at the same host and port that `transfer` gets. Those have to lead to the other server from there too.
+- The servers talk to each other at the same host and port that `transfer` gets. Those have to lead to the other server from there too. If they do not, the servers can [reach each other through the relay](#servers-that-cannot-reach-each-other).
 - A server in online mode only takes players from servers that check them as well.
 
 ## What happens
@@ -103,5 +103,27 @@ Native plugins have `PlayerTransferReadyEvent`, `PlayerTransferArriveEvent` and 
 **5. Go back if that fails.** If you cannot connect, or the new server closes the connection before its first byte, do step 4 with the old server and the same `start`.
 
 No byte of the player may get lost or be sent twice, because the connection is encrypted and both sides count along. The servers wait for each other for 10 seconds.
+
+### Servers that cannot reach each other
+
+Servers in containers or on different machines often have no way to each other. Tell them where the relay takes such connections, and they no longer connect to the target themselves:
+
+```toml
+[networking.java.seamless_transfer]
+through = "10.0.0.1:25566"
+```
+
+The old server connects there for its question in step 1 of [what happens](#what-happens). Its first packet is a normal handshake of Minecraft with the port that `transfer` got. The host in it consists of three parts with a zero byte between them:
+
+| Part | Example |
+| :--- | :------ |
+| The host that `transfer` got | `game.example.com` |
+| `puffkin-transfer-` and a number, which is the same on servers that understand each other | `puffkin-transfer-4` |
+| The UUID of the player | `069a79f4-44e9-4726-a5be-fca90e38aaf5` |
+
+Read the packet, decide whether this server may send this player there, and connect to the target. Send it a PROXY header of version 2 with the command `LOCAL`, because this connection is not from a player, then the packet as it was. After that, pass on the bytes in both directions until both sides have closed. To refuse, close the connection. The player then gets the transfer packet.
+
+- You can start the target first. The old server waits up to 25 seconds until both can talk, and the player keeps playing.
+- The target refuses a question about any other player than the one in the first packet.
 
 A small relay in Rust is part of [the tests](../tools/puffkin-headless-client-bot/src/bot_tests/seamless_transfer.rs).
