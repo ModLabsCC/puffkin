@@ -82,6 +82,7 @@ pub mod server;
 pub mod state;
 pub mod status_effect;
 pub mod text;
+mod transfer;
 pub mod uuid;
 pub mod views;
 mod voice_chat;
@@ -1235,6 +1236,7 @@ link_interfaces!(
     statistics,
     status_effect,
     text,
+    transfer,
     uuid,
     voice_chat,
     walking,

@@ -13,7 +13,14 @@ use base64::prelude::*;
 use puffkin_config::BasicConfiguration;
 use puffkin_core::{
     data::VanillaData,
-    entity::{player::Player, r#type::from_type},
+    entity::{
+        player::{Player, TransferArrival, TransferError, TransferRequest, TransferWay},
+        r#type::from_type,
+    },
+    plugin::{
+        BoxFuture, EventPriority, EventRwHandler,
+        events::player::{PlayerTransferArriveEvent, PlayerTransferReadyEvent},
+    },
     server::Server,
 };
 use puffkin_data::{
@@ -48,11 +55,17 @@ use crate::{
     harness,
 };
 
+/// What goes along with the bot, before the plugin adds its name.
+const DATA: &str = "from ";
 const SECRET: &str = "only the servers of this test know it";
 const HOST: &str = "127.0.0.1";
 const NAME: &str = "TransferBot";
 const TICK: Duration = Duration::from_millis(50);
 const WALKED_STEPS: u8 = 20;
+/// How long the plugin of a server needs until the screen is black.
+const FADE: Duration = Duration::from_millis(100);
+/// Shorter than what makes the server give up on chunks that do not arrive.
+const ARRIVAL_LIMIT: Duration = Duration::from_secs(8);
 
 struct Switch {
     host: String,
@@ -259,12 +272,90 @@ fn proxy_header(player: SocketAddr, relay: SocketAddr, url: &str) -> Vec<u8> {
     header
 }
 
-/// How a client gets to another server.
-#[derive(Debug, PartialEq, Eq)]
-enum Way {
-    KeptWorld,
-    NewWorld,
-    Configuration,
+/// A plugin that covers the way of players to another server.
+struct Fade {
+    /// Who sends a player, for the plugin of the other server.
+    name: &'static str,
+    keeps_everyone: AtomicBool,
+    ready: Mutex<Option<(TransferWay, Instant)>>,
+    arrived: Mutex<Option<TransferArrival>>,
+}
+
+impl EventRwHandler<PlayerTransferReadyEvent> for Fade {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        event: &'a mut PlayerTransferReadyEvent,
+    ) -> BoxFuture<'a, ()> {
+        *lock(&self.ready) = Some((event.way, Instant::now()));
+        event.data.extend(self.name.as_bytes());
+        event.cancelled = self.keeps_everyone.load(Ordering::Relaxed);
+        Box::pin(tokio::time::sleep(FADE))
+    }
+}
+
+impl EventRwHandler<PlayerTransferArriveEvent> for Fade {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        event: &'a mut PlayerTransferArriveEvent,
+    ) -> BoxFuture<'a, ()> {
+        *lock(&self.arrived) = Some(event.arrival.clone());
+        Box::pin(std::future::ready(()))
+    }
+}
+
+impl Fade {
+    fn install(name: &'static str, server: &Server) -> Arc<Self> {
+        let plugin = Arc::new(Self {
+            name,
+            keeps_everyone: AtomicBool::new(false),
+            ready: Mutex::default(),
+            arrived: Mutex::default(),
+        });
+        let manager = &server.plugin_manager;
+        manager.register_blocking::<PlayerTransferReadyEvent, _>(
+            plugin.clone(),
+            EventPriority::Normal,
+            None,
+        );
+        manager.register_blocking::<PlayerTransferArriveEvent, _>(
+            plugin.clone(),
+            EventPriority::Normal,
+            None,
+        );
+        plugin
+    }
+
+    /// Checks what plugins hear once the bot sees this server, after `from` sent them.
+    async fn check_arrival(
+        &self,
+        from: &Self,
+        bot: &mut HeadlessBot,
+        shown: &mut Shown,
+        way: TransferWay,
+        came_back: bool,
+    ) -> Result<(), String> {
+        let since = Instant::now();
+        let arrival = loop {
+            let arrived = lock(&self.arrived).take();
+            if let Some(arrival) = arrived {
+                break arrival;
+            }
+            if since.elapsed() > ARRIVAL_LIMIT {
+                return Err("Plugins do not hear of the arrival".to_owned());
+            }
+            if let Ok(packet) = timeout(TICK, bot.next_packet()).await {
+                shown.receive(bot, &packet?).await?;
+            }
+        };
+        let data = format!("{DATA}{}", from.name).into_bytes();
+        if arrival.way == way && arrival.data == data && arrival.came_back == came_back {
+            Ok(())
+        } else {
+            Err(format!("Plugins got {arrival:?} instead of {way:?}"))
+        }
+    }
 }
 
 /// What a client holds of the server it plays on.
@@ -319,8 +410,18 @@ impl Shown {
         Ok(())
     }
 
+    /// Handles a packet that needs no more than an answer.
+    async fn receive(&mut self, bot: &mut HeadlessBot, packet: &RawPacket) -> Result<(), String> {
+        self.apply(packet).map_err(|err| err.to_string())?;
+        if packet.id == CChunkBatchEnd::to_id(CURRENT_MC_VERSION) {
+            let chunks_per_tick = 64.0;
+            bot.send_packet(&SChunkBatch { chunks_per_tick }).await?;
+        }
+        Ok(())
+    }
+
     /// Plays until the client has its first position on another server.
-    async fn follow(&mut self, bot: &mut HeadlessBot) -> Result<Way, String> {
+    async fn follow(&mut self, bot: &mut HeadlessBot) -> Result<TransferWay, String> {
         // They walk on, because they do not know that they are leaving
         let start = bot.position;
         for step in 1..=WALKED_STEPS {
@@ -328,23 +429,19 @@ impl Shown {
             bot.move_to(position, true).await?;
             tokio::time::sleep(Duration::from_millis(2)).await;
         }
-        let mut way = Way::KeptWorld;
+        let mut way = TransferWay::SameWorld;
         loop {
             let packet = bot.next_packet().await?;
-            self.apply(&packet).map_err(|err| err.to_string())?;
+            self.receive(bot, &packet).await?;
             match packet.id {
                 id if id == CStartConfiguration::to_id(CURRENT_MC_VERSION) => {
                     bot.configure_again().await?;
-                    return Ok(Way::Configuration);
+                    return Ok(TransferWay::Configuration);
                 }
-                id if id == CLogin::to_id(CURRENT_MC_VERSION) => way = Way::NewWorld,
-                id if id == CChunkBatchEnd::to_id(CURRENT_MC_VERSION) => {
-                    let chunks_per_tick = 9.0;
-                    bot.send_packet(&SChunkBatch { chunks_per_tick }).await?;
-                }
+                id if id == CLogin::to_id(CURRENT_MC_VERSION) => way = TransferWay::NewWorld,
                 id if id == CPlayerPosition::to_id(CURRENT_MC_VERSION) => {
                     bot.confirm_position(&packet).await?;
-                    if way == Way::NewWorld {
+                    if way == TransferWay::NewWorld {
                         bot.send_packet(&SPlayerLoaded).await?;
                     }
                     return Ok(way);
@@ -358,12 +455,14 @@ impl Shown {
 /// A server of the network and the port at which players reach it.
 struct NetworkServer {
     server: Arc<Server>,
+    plugin: Arc<Fade>,
     address: SocketAddr,
     _folder: tempfile::TempDir,
 }
 
 impl NetworkServer {
     async fn start(
+        name: &'static str,
         relay: &Arc<Relay>,
         hardcore: bool,
         tasks: &TaskTracker,
@@ -413,6 +512,7 @@ impl NetworkServer {
             .open(own_address, tasks, cancel)
             .await
             .map_err(|err| err.to_string())?;
+        let plugin = Fade::install(name, &server);
         let (ticking, cancel) = (server.clone(), cancel.clone());
         tasks.spawn(async move {
             let mut ticks = tokio::time::interval(TICK);
@@ -422,6 +522,7 @@ impl NetworkServer {
         });
         Ok(Self {
             server,
+            plugin,
             address,
             _folder: folder,
         })
@@ -437,7 +538,7 @@ impl NetworkServer {
     }
 
     /// The client must have nothing left of another server, and be able to go on here.
-    async fn check_arrival(&self, bot: &mut HeadlessBot, shown: &Shown) -> Result<(), String> {
+    async fn check_arrival(&self, bot: &mut HeadlessBot, shown: &mut Shown) -> Result<(), String> {
         let player = self.bot()?;
         if player.entity_id() != shown.entity_id {
             return Err("The client has another entity ID than the server".to_owned());
@@ -447,12 +548,17 @@ impl NetworkServer {
         }
         // All servers of this test count their entities together
         let world = player.world();
-        let stranger = shown
-            .entities
-            .iter()
-            .find(|id| world.get_entity_by_id(**id).is_none());
-        if let Some(id) = stranger {
-            return Err(format!("The client kept entity {id} of the other server"));
+        let since = Instant::now();
+        while let Some(id) =
+            (shown.entities.iter()).find(|id| world.get_entity_by_id(**id).is_none())
+        {
+            if since.elapsed() > ARRIVAL_LIMIT {
+                return Err(format!("The client kept entity {id} of the other server"));
+            }
+            // It can have died here just now
+            if let Ok(packet) = timeout(TICK, bot.next_packet()).await {
+                shown.receive(bot, &packet?).await?;
+            }
         }
         let is_known = |&(x, z): &(i32, i32)| {
             let sender = player.chunk_sender.lock();
@@ -477,14 +583,21 @@ impl NetworkServer {
         Ok(())
     }
 
-    /// Whether the player arrives at `to`, which is only the case after they left here.
-    async fn send_bot_to(&self, to: &Self) -> Result<bool, String> {
+    /// Waits until the player has left or stays.
+    async fn send_bot_to(
+        &self,
+        to: &Self,
+        new_connection: bool,
+    ) -> Result<Result<TransferWay, TransferError>, String> {
         let player = self.bot()?;
         player.add_effect(Effect::new(&StatusEffect::SPEED, 600, 0));
-        let transfer = player
-            .transfer(HOST, to.address.port())
-            .ok_or("The transfer did not start")?;
-        Ok(transfer.finish().await.is_some())
+        let request = TransferRequest {
+            host: HOST.to_owned(),
+            port: to.address.port(),
+            data: DATA.into(),
+            new_connection,
+        };
+        Ok(player.transfer_with(request).await)
     }
 
     /// Sends the player to `to` and checks what their client does. How long they were on neither
@@ -494,18 +607,24 @@ impl NetworkServer {
         to: &Self,
         bot: &mut HeadlessBot,
         shown: &mut Shown,
-        expected: Way,
+        expected: TransferWay,
     ) -> Result<Duration, String> {
         let ((sent, left), (way, arrived)) = tokio::join!(
-            async { (self.send_bot_to(to).await, Instant::now()) },
+            async { (self.send_bot_to(to, false).await, Instant::now()) },
             async { (shown.follow(bot).await, Instant::now()) },
         );
-        if !sent? {
-            return Err("The bot was not sent".to_owned());
-        }
+        let sent = sent?.map_err(|error| format!("The bot was not sent: {error:?}"))?;
+        let (ready, since) = lock(&self.plugin.ready)
+            .take()
+            .ok_or("No plugin was asked")?;
         let way = way?;
-        if way != expected {
-            return Err(format!("Expected {expected:?}, got {way:?}"));
+        if [sent, ready, way] != [expected; 3] {
+            return Err(format!(
+                "Expected {expected:?}, but it was {sent:?}, {ready:?} and {way:?}"
+            ));
+        }
+        if left.duration_since(since) < FADE {
+            return Err("The bot left before the plugin let go".to_owned());
         }
         Ok(arrived.duration_since(left))
     }
@@ -519,9 +638,9 @@ pub async fn run_seamless_transfer_test(summary_lines: &mut Vec<String>) -> Resu
     let relay = Relay::start(&tasks, &cancel)
         .await
         .map_err(|err| err.to_string())?;
-    let lobby = NetworkServer::start(&relay, false, &tasks, &cancel).await?;
-    let game = NetworkServer::start(&relay, false, &tasks, &cancel).await?;
-    let hardcore = NetworkServer::start(&relay, true, &tasks, &cancel).await?;
+    let lobby = NetworkServer::start("the lobby", &relay, false, &tasks, &cancel).await?;
+    let game = NetworkServer::start("the game", &relay, false, &tasks, &cancel).await?;
+    let hardcore = NetworkServer::start("the hardcore game", &relay, true, &tasks, &cancel).await?;
 
     let result = timeout(
         PACKET_TIMEOUT,
@@ -563,14 +682,13 @@ async fn run_transfers(
     let own_address = lobby.bot()?.client.address();
 
     for (from, to, way) in [
-        (lobby, game, Way::KeptWorld),
-        (game, lobby, Way::KeptWorld),
-        (lobby, hardcore, Way::NewWorld),
-        (hardcore, game, Way::NewWorld),
-        (game, lobby, Way::KeptWorld),
-        (lobby, game, Way::KeptWorld),
+        (lobby, game, TransferWay::SameWorld),
+        (game, lobby, TransferWay::SameWorld),
+        (lobby, hardcore, TransferWay::NewWorld),
+        (hardcore, game, TransferWay::NewWorld),
+        (game, lobby, TransferWay::SameWorld),
+        (lobby, game, TransferWay::SameWorld),
     ] {
-        let name = format!("{way:?}");
         let took = from.lead_bot_to(to, &mut bot, &mut shown, way).await?;
         if from.has_bot() {
             return Err("The bot is on two servers".to_owned());
@@ -578,16 +696,30 @@ async fn run_transfers(
         if to.bot()?.client.address() != own_address {
             return Err("The new server has another address for the bot".to_owned());
         }
-        to.check_arrival(&mut bot, &shown).await?;
+        to.check_arrival(&mut bot, &mut shown).await?;
+        (to.plugin)
+            .check_arrival(&from.plugin, &mut bot, &mut shown, way, false)
+            .await?;
         summary_lines.push(format!(
-            "[PASS] bot:seamless_transfer {name} ({}ms)",
+            "[PASS] bot:seamless_transfer {way:?} ({}ms)",
             took.as_millis()
         ));
     }
 
     // The bot is in the game now, and the lobby closes
     lobby.server.white_list.store(true, Ordering::Relaxed);
-    if game.send_bot_to(lobby).await? {
+    let sent = game.send_bot_to(lobby, false).await?;
+    if !matches!(sent, Err(TransferError::Refused(_))) {
+        return Err(format!("A server refused the bot, but it was {sent:?}"));
+    }
+    // Without a plugin that asks for it, the player gets the reason
+    let transfer = game.bot()?.transfer(HOST, lobby.address.port());
+    if transfer
+        .ok_or("The transfer did not start")?
+        .finish()
+        .await
+        .is_some()
+    {
         return Err("The bot was sent to a server that refused them".to_owned());
     }
     while bot.next_packet().await?.id != CSystemChatMessage::to_id(CURRENT_MC_VERSION) {}
@@ -597,13 +729,24 @@ async fn run_transfers(
     lobby.server.white_list.store(false, Ordering::Relaxed);
     summary_lines.push("[PASS] bot:seamless_transfer_refused".to_owned());
 
+    game.plugin.keeps_everyone.store(true, Ordering::Relaxed);
+    let sent = game.send_bot_to(lobby, false).await?;
+    if !matches!(sent, Err(TransferError::Cancelled)) || !game.has_bot() {
+        return Err(format!("A plugin kept the bot, but it was {sent:?}"));
+    }
+    game.plugin.keeps_everyone.store(false, Ordering::Relaxed);
+    summary_lines.push("[PASS] bot:seamless_transfer_cancelled".to_owned());
+
     relay.broken.store(true, Ordering::Relaxed);
-    game.lead_bot_to(lobby, &mut bot, &mut shown, Way::KeptWorld)
-        .await?;
+    let way = TransferWay::SameWorld;
+    game.lead_bot_to(lobby, &mut bot, &mut shown, way).await?;
     if !game.has_bot() || lobby.has_bot() {
         return Err("The bot did not come back".to_owned());
     }
-    game.check_arrival(&mut bot, &shown).await?;
+    game.check_arrival(&mut bot, &mut shown).await?;
+    (game.plugin)
+        .check_arrival(&game.plugin, &mut bot, &mut shown, way, true)
+        .await?;
     summary_lines.push("[PASS] bot:seamless_transfer_comes_back".to_owned());
 
     // Nobody knows what such a client shows
@@ -611,20 +754,32 @@ async fn run_transfers(
     let client = player.client.java().ok_or("The bot is not a Java player")?;
     client.sent_raw_packets.store(true, Ordering::Relaxed);
     relay.broken.store(false, Ordering::Relaxed);
-    game.lead_bot_to(lobby, &mut bot, &mut shown, Way::Configuration)
+    let way = TransferWay::Configuration;
+    game.lead_bot_to(lobby, &mut bot, &mut shown, way).await?;
+    (lobby.plugin)
+        .check_arrival(&game.plugin, &mut bot, &mut shown, way, false)
         .await?;
     summary_lines.push("[PASS] bot:seamless_transfer Configuration".to_owned());
 
+    let mut follow_packet = async |new_connection| {
+        let (sent, transfer) = tokio::join!(lobby.send_bot_to(game, new_connection), async {
+            while bot.next_packet().await?.id != CTransfer::to_id(CURRENT_MC_VERSION) {}
+            Ok::<_, String>(())
+        });
+        transfer?;
+        sent
+    };
+    let sent = follow_packet(true).await?;
+    if !matches!(sent, Ok(TransferWay::NewConnection)) {
+        return Err(format!("The bot was to connect again, but it was {sent:?}"));
+    }
+    summary_lines.push("[PASS] bot:seamless_transfer NewConnection".to_owned());
+
     // A relay that forgot the connection leaves only the transfer packet
     lock(&relay.connections).clear();
-    let (sent, transfer) = tokio::join!(lobby.send_bot_to(game), async {
-        while bot.next_packet().await?.id != CTransfer::to_id(CURRENT_MC_VERSION) {}
-        Ok::<_, String>(())
-    });
-    if !sent? {
-        return Err("The bot was not sent".to_owned());
-    }
-    transfer?;
+    follow_packet(false)
+        .await?
+        .map_err(|error| format!("The bot was not sent: {error:?}"))?;
     summary_lines.push("[PASS] bot:seamless_transfer_without_relay".to_owned());
     Ok(())
 }

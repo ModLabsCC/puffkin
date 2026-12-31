@@ -330,7 +330,7 @@ impl Server {
     ) -> OfferedPacks {
         let config = &self.advanced_config.resource_pack.java;
         let mut packs = Vec::new();
-        if config.enabled {
+        if config.enabled && !config.url.is_empty() {
             let (url, sha1) = (config.url.clone(), config.sha1.clone());
             packs.push(OfferedPack::new(url, sha1, config.force));
         }

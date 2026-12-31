@@ -51,6 +51,8 @@ world plugin {
     import containers;
     /// Provides the voice chat.
     import voice-chat;
+    /// Provides transfers to other servers.
+    import transfer;
     /// Provides outgoing WebSocket connections.
     import websocket;
     /// Provides Bedrock custom forms.

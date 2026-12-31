@@ -48,6 +48,11 @@ name = "voice_chat_fixture"
 path = "tests/fixture/voice_chat.rs"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "transfer_fixture"
+path = "tests/fixture/transfer.rs"
+crate-type = ["cdylib"]
+
 [lints]
 workspace = true
 

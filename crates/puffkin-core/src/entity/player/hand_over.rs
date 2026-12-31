@@ -27,6 +27,12 @@ use crate::net::java::{
 };
 use crate::server::Server;
 
+/// Clients only handle a few light updates per frame, but all of them once this many wait: see
+/// `ClientLevel.pollLightUpdates`.
+const LIGHT_UPDATES_AT_ONCE: usize = 1000;
+/// A chunk coordinate outside of every world, for unloads that only count as light updates.
+const NO_CHUNK: i32 = 2_000_000;
+
 impl Player {
     /// Takes over what the client knows from the previous process or server. Replaces the login
     /// packet of a new player, after which the client would rebuild its world.
@@ -82,9 +88,6 @@ impl Player {
     /// Makes room for another world in the one that the client shows, and sends what it otherwise
     /// only learns when it joins.
     fn replace_shown_world(&self, client: &JavaClient, server: &Server, session: &PlaySession) {
-        for &(x, z) in &session.chunks {
-            client.try_send_packet(&CUnloadChunk::new(x, z));
-        }
         if session.wants_tags {
             let tags = puffkin_data::loaded_tags::snapshot();
             client.try_send_packet(&CUpdateTagsPlay::new(&tags));
@@ -96,6 +99,21 @@ impl Player {
         ));
         self.world().send_client_game_rules(self);
         self.is_changing_dimension.store(true, Ordering::Relaxed);
+    }
+
+    /// Removes the other world that the client still shows. Until the client is somewhere else, the
+    /// player falls through it.
+    pub(crate) fn unload_shown_world(client: &JavaClient, session: &PlaySession) {
+        for &(x, z) in &session.chunks {
+            client.try_send_packet(&CUnloadChunk::new(x, z));
+        }
+        // The light of the new chunks waits behind the removal of the old one, and until then they are
+        // dark
+        if let Ok(unload) = JavaClient::encode_packet(&CUnloadChunk::new(NO_CHUNK, NO_CHUNK)) {
+            for _ in 0..LIGHT_UPDATES_AT_ONCE {
+                client.try_enqueue_packet_data_unobserved(unload.clone());
+            }
+        }
     }
 
     /// Prepares the client for a new world without the configuration phase.
@@ -173,14 +191,8 @@ fn encode<P: ClientPacket>(packet: &P) -> Option<Vec<u8>> {
 }
 
 impl Player {
-    /// Ends what cannot continue in the next process or on another server, then describes what the
-    /// client shows. `None` if the player has to join again there, with a loading screen.
-    pub(crate) fn leave_play_session(
-        &self,
-        server: &Server,
-        for_other_server: bool,
-    ) -> Option<PlaySession> {
-        let client = self.client.java()?;
+    /// Ends what cannot continue in the next process or on another server.
+    pub(crate) fn end_play_session(&self, client: &JavaClient) {
         if self.sleeping_since.load().is_some() {
             self.stop_sleep_in_bed(true, false);
         }
@@ -193,12 +205,21 @@ impl Player {
             .unwrap_or_else(PoisonError::into_inner)
             .on_closed(self);
         self.send_block_change_ack(client);
+    }
 
+    /// Describes what the client shows. `None` if the player has to join again there, with a loading
+    /// screen.
+    pub(crate) fn play_session(
+        &self,
+        client: &JavaClient,
+        server: &Server,
+        for_other_server: bool,
+    ) -> Option<PlaySession> {
         let world = self.world();
         if self.living_entity.is_dead_or_dying()
             || !self.has_client_loaded()
             || self.is_changing_dimension.load(Ordering::Relaxed)
-            || client.sent_raw_packets.load(Ordering::Relaxed)
+            || !client.can_stay_in_game()
             || world.get_player_by_uuid(self.gameprofile.id).is_none()
         {
             return None;
@@ -217,7 +238,11 @@ impl Player {
         Some(PlaySession {
             entity_id: self.entity_id(),
             cleanup,
-            chunks: self.sent_chunks(),
+            chunks: (self.chunk_sender.lock())
+                .unwrap_or_else(PoisonError::into_inner)
+                .sent_chunks()
+                .map(|chunk| (chunk.x, chunk.y))
+                .collect(),
             inbound: Vec::new(),
             last_teleport_id: self.teleport_id_count.load(Ordering::Relaxed),
             awaiting_teleport,
@@ -233,15 +258,6 @@ impl Player {
             wants_tags: false,
             starts_over: false,
         })
-    }
-
-    pub(crate) fn sent_chunks(&self) -> Vec<(i32, i32)> {
-        self.chunk_sender
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .sent_chunks()
-            .map(|chunk| (chunk.x, chunk.y))
-            .collect()
     }
 
     /// Adds what can still change until the player's tasks have ended.

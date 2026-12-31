@@ -292,12 +292,11 @@ impl Departure {
         let paused_at = SystemTime::now();
         let mut players = Vec::new();
         for player in server.get_all_players() {
-            if player
-                .client
-                .java()
-                .is_some_and(|client| client.version.load() == CURRENT_MC_VERSION)
+            if let Some(client) = player.client.java()
+                && client.version.load() == CURRENT_MC_VERSION
             {
-                let session = player.leave_play_session(server, false).map(Box::new);
+                player.end_play_session(client);
+                let session = player.play_session(client, server, false).map(Box::new);
                 players.push((player, session));
             }
         }

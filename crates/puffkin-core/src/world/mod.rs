@@ -5762,6 +5762,17 @@ impl World {
         player.living_entity.entity.set_rotation(yaw, pitch);
         player.living_entity.entity.last_pos.store(position);
         player.has_played_before.store(true, Ordering::Release);
+        if !stays
+            && !has_new_world
+            && let Some(session) = &session
+        {
+            let center_chunk = player.get_entity().chunk_pos.load();
+            tokio::select! {
+                _ = self.level.try_get_or_fetch_chunk(center_chunk, |_| ()) => {}
+                () = client.await_close_interrupt() => return true,
+            }
+            Player::unload_shown_world(client, session);
+        }
         chunker::update_position(player);
         if !self.send_center_chunk(player).await {
             return true;

@@ -1823,18 +1823,24 @@ pub(crate) struct KeptId(i32);
 impl KeptId {
     /// `None` if the ID belongs to somebody else here.
     pub fn claim(id: i32, server: &Server) -> Option<Self> {
-        let is_free = KEPT_IDS
+        let mut ids = KEPT_IDS
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id);
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Before `insert`, so that whoever still misses it has got their ID before this one is kept
+        HAS_KEPT_IDS.store(true, Ordering::SeqCst);
+        let is_free = ids.insert(id);
+        drop(ids);
         // Not `then_some`, because dropping it would free the ID of the other one
         let kept = is_free.then(|| Self(id))?;
-        HAS_KEPT_IDS.store(true, Relaxed);
+        (!Self::is_taken(id, server)).then_some(kept)
+    }
+
+    /// Whether an entity of this server has the ID.
+    pub fn is_taken(id: i32, server: &Server) -> bool {
         let worlds = server.worlds.load();
-        let is_taken = worlds
+        worlds
             .iter()
-            .any(|world| world.get_entity_by_id(id).is_some());
-        (!is_taken).then_some(kept)
+            .any(|world| world.get_entity_by_id(id).is_some())
     }
 }
 
@@ -1844,7 +1850,7 @@ impl Drop for KeptId {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         ids.remove(&self.0);
-        HAS_KEPT_IDS.store(!ids.is_empty(), Relaxed);
+        HAS_KEPT_IDS.store(!ids.is_empty(), Ordering::SeqCst);
     }
 }
 
@@ -2486,8 +2492,8 @@ impl Entity {
 
     pub fn reserve_ids(count: i32) -> i32 {
         loop {
-            let first = CURRENT_ID.fetch_add(count, Relaxed);
-            let is_free = !HAS_KEPT_IDS.load(Relaxed)
+            let first = CURRENT_ID.fetch_add(count, Ordering::SeqCst);
+            let is_free = !HAS_KEPT_IDS.load(Ordering::SeqCst)
                 || KEPT_IDS
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)

@@ -37,7 +37,7 @@ use tracing::{debug, error, warn};
 use uuid::Uuid;
 
 use crate::{
-    entity::player::ChatMode,
+    entity::player::{ChatMode, TransferArrival},
     net::{
         EncryptionError, GameProfile, PacketHandlerResult, PacketRateLimiter, PlayerConfig,
         can_not_join,
@@ -127,6 +127,7 @@ pub struct PendingConnection {
     pub session: Option<ReservedSession>,
     /// The chunks around them.
     pub prepared_chunks: Option<PreparedChunks>,
+    pub arrival: Option<TransferArrival>,
     /// For the connection packet events.
     server: Weak<Server>,
 }
@@ -202,6 +203,7 @@ impl PendingConnection {
             relay: None,
             session: None,
             prepared_chunks: None,
+            arrival: None,
             server,
         }
     }

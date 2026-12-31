@@ -113,7 +113,10 @@ use hand_over::{Arriving, PlaySession};
 use pending::PendingConnection;
 use seamless_transfer::Departure;
 
-use crate::entity::{KeptId, player::Player};
+use crate::entity::{
+    KeptId,
+    player::{Player, TransferArrival},
+};
 use crate::net::chunk_sender::{ChunkSendOutcome, DeliveryFailure, EncodedChunk};
 use crate::net::placeholders::ClientPlayer;
 use crate::net::{
@@ -126,6 +129,8 @@ use crate::{error::PuffkinError, server::Server};
 
 /// How long a player may take to enter the world. Clients give up earlier if they get no packet.
 const SPAWN_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(1);
+/// How long a player from another server may take to see the world until plugins hear of them anyway.
+const ARRIVAL_TICKS: u16 = 200;
 
 /// Vanilla `ServerGamePacketListenerImpl`: a move further down than this is a fall, not floating.
 /// It compares `oyDist`, the requested move, which Vineflower wrongly shows as the zeroed `yDist`.
@@ -299,6 +304,9 @@ pub struct JavaClient {
     arriving: AtomicCell<Option<Arriving>>,
     /// Set while the player has an entity ID from another server.
     kept_id: std::sync::Mutex<Option<KeptId>>,
+    arrival: std::sync::Mutex<Option<TransferArrival>>,
+    /// Until plugins hear of the arrival at the latest.
+    arrival_ticks: AtomicCell<Option<u16>>,
     /// See [`PendingConnection::relay`].
     relay: Option<String>,
     /// Set when the player leaves for another server that takes over the connection.
@@ -365,6 +373,8 @@ impl JavaClient {
             resumed: std::sync::Mutex::new(pending.resumed),
             arriving: AtomicCell::new(None),
             kept_id: std::sync::Mutex::default(),
+            arrival_ticks: AtomicCell::new(pending.arrival.is_some().then_some(ARRIVAL_TICKS)),
+            arrival: std::sync::Mutex::new(pending.arrival),
             relay: pending.relay,
             departure: std::sync::Mutex::default(),
             transferring: AtomicBool::new(false),
@@ -1251,7 +1261,7 @@ impl JavaClient {
         }
         decrement_pending_bytes(&self.pending_bytes, packet_len);
         // It is expected that the packet will fail if closed
-        if !self.close_token.is_cancelled() {
+        if !self.close_token.is_cancelled() && !self.is_detached() {
             warn!(
                 "Failed to add packet to the outgoing packet queue for client {}: channel closed",
                 self.id

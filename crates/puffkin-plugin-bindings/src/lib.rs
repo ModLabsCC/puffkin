@@ -81,6 +81,7 @@ define_bindings! {
         "puffkin:plugin/websocket@0.2.1.[method]websocket.receive": async | store | trappable,
         "puffkin:plugin/websocket@0.2.1.[method]websocket.send": async | store | trappable,
         "puffkin:plugin/websocket@0.2.1.[static]websocket.connect": async | store | trappable,
+        "puffkin:plugin/transfer@0.2.1.send": async | store | trappable,
         "puffkin:plugin/world@0.2.1.[method]entity.add-passenger": async | store | trappable,
         "puffkin:plugin/world@0.2.1.[method]entity.eject-passengers": async | store | trappable,
         "puffkin:plugin/world@0.2.1.[method]entity.remove-passenger": async | store | trappable,

@@ -24,6 +24,8 @@ pub(super) struct Arrival {
     pub connection: HandedConnection,
     /// `None` if the client has to go to the configuration phase.
     pub play: Option<Box<PlaySession>>,
+    /// For the plugins of this server.
+    pub data: Vec<u8>,
     /// `None` for a player who comes back because they did not arrive.
     pub session: Option<ReservedSession>,
     pub chunks: Option<PreparedChunks>,
