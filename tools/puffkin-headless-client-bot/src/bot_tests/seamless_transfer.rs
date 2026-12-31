@@ -2,6 +2,7 @@ use std::{
     collections::{HashMap, HashSet},
     io,
     net::{IpAddr, SocketAddr},
+    num::{NonZero, NonZeroI32},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -64,6 +65,8 @@ const TICK: Duration = Duration::from_millis(50);
 const WALKED_STEPS: u8 = 20;
 /// How long the plugin of a server needs until the screen is black.
 const FADE: Duration = Duration::from_millis(100);
+/// Enough for an arrival. Every server of this test generates its own world.
+const VIEW_DISTANCE: NonZero<u8> = NonZero::new(4).unwrap();
 /// Shorter than what makes the server give up on chunks that do not arrive.
 const ARRIVAL_LIMIT: Duration = Duration::from_secs(8);
 
@@ -314,6 +317,8 @@ struct Fade {
     /// Who sends a player, for the plugin of the other server.
     name: &'static str,
     keeps_everyone: AtomicBool,
+    /// A server that stops in the last moment.
+    stops: Mutex<Option<Arc<Server>>>,
     ready: Mutex<Option<(TransferWay, Instant)>>,
     arrived: Mutex<Option<TransferArrival>>,
 }
@@ -327,6 +332,10 @@ impl EventRwHandler<PlayerTransferReadyEvent> for Fade {
         *lock(&self.ready) = Some((event.way, Instant::now()));
         event.data.extend(self.name.as_bytes());
         event.cancelled = self.keeps_everyone.load(Ordering::Relaxed);
+        let stopped = lock(&self.stops).take();
+        if let Some(server) = stopped {
+            server.stop();
+        }
         Box::pin(tokio::time::sleep(FADE))
     }
 }
@@ -347,6 +356,7 @@ impl Fade {
         let plugin = Arc::new(Self {
             name,
             keeps_everyone: AtomicBool::new(false),
+            stops: Mutex::default(),
             ready: Mutex::default(),
             arrived: Mutex::default(),
         });
@@ -493,7 +503,7 @@ impl Shown {
 struct NetworkServer {
     server: Arc<Server>,
     plugin: Arc<Fade>,
-    relay: Arc<Relay>,
+    relay: Option<Arc<Relay>>,
     address: SocketAddr,
     _folder: tempfile::TempDir,
 }
@@ -501,7 +511,7 @@ struct NetworkServer {
 impl NetworkServer {
     async fn start(
         name: &'static str,
-        relay: &Arc<Relay>,
+        relay: Option<&Arc<Relay>>,
         hardcore: bool,
         is_led: bool,
         tasks: &TaskTracker,
@@ -513,13 +523,16 @@ impl NetworkServer {
             hardcore,
             ..basic_config
         };
+        advanced_config.networking.java.view_distance = VIEW_DISTANCE;
         let seamless_transfer = &mut advanced_config.networking.java.seamless_transfer;
         seamless_transfer.enabled = true;
         SECRET.clone_into(&mut seamless_transfer.secret);
-        if is_led {
-            seamless_transfer.through = relay.through.to_string();
+        if let Some(relay) = relay {
+            advanced_config.networking.proxy.enabled = true;
+            if is_led {
+                seamless_transfer.through = relay.through.to_string();
+            }
         }
-        advanced_config.networking.proxy.enabled = true;
         advanced_config.networking.proxy.haproxy.enabled = true;
         let server = Server::new(
             basic_config,
@@ -538,6 +551,13 @@ impl NetworkServer {
             f64::from(level_info.spawn_y) + 2.0,
             f64::from(level_info.spawn_z),
         );
+        // Arrivals are not about how fast a server generates its world
+        let center = spawn.to_block_pos().chunk_position();
+        let radius = NonZeroI32::from(VIEW_DISTANCE).get();
+        let chunks = (-radius..=radius)
+            .flat_map(|x| (-radius..=radius).map(move |z| center.add_raw(x, z)))
+            .map(|chunk| world.level.get_or_fetch_chunk(chunk, |_| ()));
+        futures::future::join_all(chunks).await;
         // Every client here sees it
         let neighbor = from_type(&EntityType::ARMOR_STAND, spawn, &world, Uuid::new_v4());
         neighbor.get_entity().set_has_no_gravity(true);
@@ -550,10 +570,12 @@ impl NetworkServer {
             .map_err(|err| err.to_string())?;
         let own_address = listener.local_addr().map_err(|err| err.to_string())?;
         harness::spawn_java_listener(listener, server.clone(), cancel.clone(), tasks);
-        let address = relay
-            .open(own_address, tasks, cancel)
-            .await
-            .map_err(|err| err.to_string())?;
+        let address = match relay {
+            Some(relay) => {
+                (relay.open(own_address, tasks, cancel).await).map_err(|err| err.to_string())?
+            }
+            None => own_address,
+        };
         let plugin = Fade::install(name, &server);
         let (ticking, cancel) = (server.clone(), cancel.clone());
         tasks.spawn(async move {
@@ -565,7 +587,7 @@ impl NetworkServer {
         Ok(Self {
             server,
             plugin,
-            relay: relay.clone(),
+            relay: relay.cloned(),
             address,
             _folder: folder,
         })
@@ -575,6 +597,20 @@ impl NetworkServer {
     fn is_led(&self) -> bool {
         let java = &self.server.advanced_config.networking.java;
         !java.seamless_transfer.through.is_empty()
+    }
+
+    async fn join_with_bot(&self) -> Result<(HeadlessBot, Shown), String> {
+        let mut bot = HeadlessBot::connect_and_join(self.address, NAME).await?;
+        bot.send_packet(&SPlayerLoaded).await?;
+        let player = self.bot()?;
+        while !player.has_client_loaded() {
+            tokio::time::sleep(TICK).await;
+        }
+        let shown = Shown {
+            entity_id: player.entity_id(),
+            ..Shown::default()
+        };
+        Ok((bot, shown))
     }
 
     fn has_bot(&self) -> bool {
@@ -625,7 +661,7 @@ impl NetworkServer {
                     tokio::time::sleep(TICK).await;
                 }
             };
-            if timeout(TICK * 20, arrives).await.is_err() {
+            if timeout(ARRIVAL_LIMIT, arrives).await.is_err() {
                 return Err("The bot cannot walk on the new server".to_owned());
             }
         }
@@ -673,7 +709,7 @@ impl NetworkServer {
                 "Expected {expected:?}, but it was {sent:?}, {ready:?} and {way:?}"
             ));
         }
-        let led = lock(&self.relay.talked_about).take();
+        let led = (self.relay.as_ref()).and_then(|relay| lock(&relay.talked_about).take());
         if led != self.is_led().then_some(id) {
             return Err(format!("The relay led a server because of {led:?}"));
         }
@@ -681,6 +717,64 @@ impl NetworkServer {
             return Err("The bot left before the plugin let go".to_owned());
         }
         Ok(arrived.duration_since(left))
+    }
+
+    /// [`Self::lead_bot_to`] with everything that has to be right afterwards.
+    async fn pass_bot_to(
+        &self,
+        to: &Self,
+        bot: &mut HeadlessBot,
+        shown: &mut Shown,
+        way: TransferWay,
+    ) -> Result<Duration, String> {
+        let address = self.bot()?.client.address();
+        let took = self.lead_bot_to(to, bot, shown, way).await?;
+        if self.has_bot() {
+            return Err("The bot is on two servers".to_owned());
+        }
+        if to.bot()?.client.address() != address {
+            return Err("The new server has another address for the bot".to_owned());
+        }
+        to.check_arrival(bot, shown).await?;
+        (to.plugin)
+            .check_arrival(&self.plugin, bot, shown, way, false)
+            .await?;
+        Ok(took)
+    }
+
+    /// The same for a player who has to come back because `to` does not take them.
+    async fn expect_return_from(
+        &self,
+        to: &Self,
+        bot: &mut HeadlessBot,
+        shown: &mut Shown,
+    ) -> Result<(), String> {
+        let way = TransferWay::SameWorld;
+        self.lead_bot_to(to, bot, shown, way).await?;
+        if !self.has_bot() || to.has_bot() {
+            return Err("The bot did not come back".to_owned());
+        }
+        self.check_arrival(bot, shown).await?;
+        (self.plugin)
+            .check_arrival(&self.plugin, bot, shown, way, true)
+            .await
+    }
+}
+
+async fn stop(servers: &[NetworkServer], tasks: TaskTracker, cancel: CancellationToken) {
+    // They still wait for players who could come back
+    for server in servers {
+        server.server.stop();
+    }
+    cancel.cancel();
+    tasks.close();
+    tasks.wait().await;
+    for NetworkServer { server, .. } in servers {
+        for player in server.get_all_players() {
+            player.remove().await;
+            server.remove_player(&player);
+        }
+        server.shutdown().await;
     }
 }
 
@@ -692,49 +786,67 @@ pub async fn run_seamless_transfer_test(summary_lines: &mut Vec<String>) -> Resu
     let relay = Relay::start(&tasks, &cancel)
         .await
         .map_err(|err| err.to_string())?;
-    let lobby = NetworkServer::start("the lobby", &relay, false, false, &tasks, &cancel).await?;
-    let game = NetworkServer::start("the game", &relay, false, true, &tasks, &cancel).await?;
-    let hardcore =
-        NetworkServer::start("the hardcore game", &relay, true, false, &tasks, &cancel).await?;
+    let servers = [
+        NetworkServer::start("the lobby", Some(&relay), false, false, &tasks, &cancel).await?,
+        NetworkServer::start("the game", Some(&relay), false, true, &tasks, &cancel).await?,
+        NetworkServer::start(
+            "the hardcore game",
+            Some(&relay),
+            true,
+            false,
+            &tasks,
+            &cancel,
+        )
+        .await?,
+    ];
+    let transfers = run_transfers(&relay, &servers, summary_lines);
+    let result = timeout(PACKET_TIMEOUT, transfers).await;
+    stop(&servers, tasks, cancel).await;
+    result.map_err(|_| "The seamless transfers took too long".to_owned())?
+}
 
-    let result = timeout(
-        PACKET_TIMEOUT,
-        run_transfers(&relay, &lobby, &game, &hardcore, summary_lines),
-    )
-    .await
-    .unwrap_or_else(|_| Err("The seamless transfers took too long".to_owned()));
-
-    // They still wait for players who could come back
-    let servers = [&lobby.server, &game.server, &hardcore.server];
-    for server in servers {
-        server.stop();
-    }
-    cancel.cancel();
-    tasks.close();
-    tasks.wait().await;
-    for server in servers {
-        for player in server.get_all_players() {
-            player.remove().await;
-            server.remove_player(&player);
+/// Sends a player to other servers on this machine with nothing in front of them, and in the end to
+/// one that stops just then.
+#[cfg(target_os = "linux")]
+pub async fn run_same_machine_transfer_test(summary_lines: &mut Vec<String>) -> Result<(), String> {
+    let tasks = TaskTracker::new();
+    let cancel = CancellationToken::new();
+    let servers = [
+        NetworkServer::start("the lobby", None, false, false, &tasks, &cancel).await?,
+        NetworkServer::start("the game", None, false, false, &tasks, &cancel).await?,
+        NetworkServer::start("the hardcore game", None, true, false, &tasks, &cancel).await?,
+    ];
+    let transfers = async {
+        let [lobby, game, hardcore] = &servers;
+        let (mut bot, mut shown) = lobby.join_with_bot().await?;
+        for (from, to, way) in [
+            (lobby, game, TransferWay::SameWorld),
+            (game, lobby, TransferWay::SameWorld),
+            (lobby, hardcore, TransferWay::NewWorld),
+            (hardcore, game, TransferWay::NewWorld),
+        ] {
+            let took = from.pass_bot_to(to, &mut bot, &mut shown, way).await?;
+            summary_lines.push(format!(
+                "[PASS] bot:same_machine_transfer {way:?} ({}ms)",
+                took.as_millis()
+            ));
         }
-        server.shutdown().await;
-    }
-    result
+        *lock(&game.plugin.stops) = Some(lobby.server.clone());
+        game.expect_return_from(lobby, &mut bot, &mut shown).await?;
+        summary_lines.push("[PASS] bot:same_machine_transfer_comes_back".to_owned());
+        Ok(())
+    };
+    let result = timeout(PACKET_TIMEOUT, transfers).await;
+    stop(&servers, tasks, cancel).await;
+    result.map_err(|_| "The transfers on one machine took too long".to_owned())?
 }
 
 async fn run_transfers(
     relay: &Relay,
-    lobby: &NetworkServer,
-    game: &NetworkServer,
-    hardcore: &NetworkServer,
+    [lobby, game, hardcore]: &[NetworkServer; 3],
     summary_lines: &mut Vec<String>,
 ) -> Result<(), String> {
-    let mut bot = HeadlessBot::connect_and_join(lobby.address, NAME).await?;
-    let mut shown = Shown {
-        entity_id: lobby.bot()?.entity_id(),
-        ..Shown::default()
-    };
-    let own_address = lobby.bot()?.client.address();
+    let (mut bot, mut shown) = lobby.join_with_bot().await?;
 
     for (from, to, way) in [
         (lobby, game, TransferWay::SameWorld),
@@ -744,17 +856,7 @@ async fn run_transfers(
         (game, lobby, TransferWay::SameWorld),
         (lobby, game, TransferWay::SameWorld),
     ] {
-        let took = from.lead_bot_to(to, &mut bot, &mut shown, way).await?;
-        if from.has_bot() {
-            return Err("The bot is on two servers".to_owned());
-        }
-        if to.bot()?.client.address() != own_address {
-            return Err("The new server has another address for the bot".to_owned());
-        }
-        to.check_arrival(&mut bot, &mut shown).await?;
-        (to.plugin)
-            .check_arrival(&from.plugin, &mut bot, &mut shown, way, false)
-            .await?;
+        let took = from.pass_bot_to(to, &mut bot, &mut shown, way).await?;
         summary_lines.push(format!(
             "[PASS] bot:seamless_transfer {way:?} ({}ms)",
             took.as_millis()
@@ -777,7 +879,13 @@ async fn run_transfers(
     {
         return Err("The bot was sent to a server that refused them".to_owned());
     }
-    while bot.next_packet().await?.id != CSystemChatMessage::to_id(CURRENT_MC_VERSION) {}
+    loop {
+        let packet = bot.next_packet().await?;
+        shown.receive(&mut bot, &packet).await?;
+        if packet.id == CSystemChatMessage::to_id(CURRENT_MC_VERSION) {
+            break;
+        }
+    }
     if !game.has_bot() || lobby.has_bot() {
         return Err("The bot did not stay after it was refused".to_owned());
     }
@@ -793,15 +901,7 @@ async fn run_transfers(
     summary_lines.push("[PASS] bot:seamless_transfer_cancelled".to_owned());
 
     relay.broken.store(true, Ordering::Relaxed);
-    let way = TransferWay::SameWorld;
-    game.lead_bot_to(lobby, &mut bot, &mut shown, way).await?;
-    if !game.has_bot() || lobby.has_bot() {
-        return Err("The bot did not come back".to_owned());
-    }
-    game.check_arrival(&mut bot, &mut shown).await?;
-    (game.plugin)
-        .check_arrival(&game.plugin, &mut bot, &mut shown, way, true)
-        .await?;
+    game.expect_return_from(lobby, &mut bot, &mut shown).await?;
     summary_lines.push("[PASS] bot:seamless_transfer_comes_back".to_owned());
 
     // Nobody knows what such a client shows

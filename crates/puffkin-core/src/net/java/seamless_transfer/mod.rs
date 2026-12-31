@@ -3,14 +3,14 @@
 //! 1. The old server connects to the Java port of the new one, says that it knows the secret of
 //!    the network, and asks whether the player may come. They keep playing until the answer.
 //! 2. The player leaves the old server like everybody else, but the connection stays open.
-//! 3. The old server asks the [`relay`] to lead the connection to the new server, and tells the
-//!    new one how to go on with it.
-//! 4. The connection arrives with a token. The player joins like a new one, without a login. The
-//!    client keeps its world, gets a new one or goes to the configuration phase, whichever is the
-//!    first that is possible (see [`PlaySession`]).
+//! 3. The old server asks the [`relay`] to lead the connection to the new server, or gives it to a
+//!    server on the [`same_machine`] itself. It tells the new one how to go on with it.
+//! 4. From a relay, the connection arrives with a token. The player joins like a new one, without
+//!    a login. The client keeps its world, gets a new one or goes to the configuration phase,
+//!    whichever is the first that is possible (see [`PlaySession`]).
 //!
-//! If the connection cannot get to the new server, it comes back with the same token, and the
-//! player joins the old server again.
+//! If the connection cannot get to the new server, it comes back, from a relay with the same
+//! token, and the player joins the old server again.
 
 use std::fmt::Display;
 use std::net::SocketAddr;
@@ -32,6 +32,7 @@ use puffkin_protocol::{
 use puffkin_util::{text::TextComponent, version::JavaMinecraftVersion};
 use serde::{Deserialize, Serialize};
 use tokio::{
+    io::{AsyncRead, AsyncWrite},
     net::{
         TcpStream,
         tcp::{OwnedReadHalf, OwnedWriteHalf},
@@ -42,7 +43,7 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::{
-    JavaClient,
+    JavaClient, JavaReadHalf, JavaWriteHalf,
     client_configuration::Fingerprint,
     client_packs::{ClientPack, PACK_COOKIE, write_pack_cookie},
     hand_over::{HandedConnection, PlaySession, ShownWorld, kept_packs},
@@ -64,11 +65,17 @@ mod arrivals;
 mod channel;
 mod prepared_chunks;
 mod relay;
+#[cfg(target_os = "linux")]
+mod same_machine;
+#[cfg(not(target_os = "linux"))]
+#[path = "same_machine_unsupported.rs"]
+mod same_machine;
 
 pub use arrivals::Arrivals;
 use arrivals::{ARRIVAL_LIMIT, Arrival, Token};
 use channel::{Channel, ChannelError};
 pub use prepared_chunks::PreparedChunks;
+use same_machine::{Meeting, Passage};
 
 /// Follows the host in the handshake of a connection that is not from a client. The number changes
 /// whenever a message below does, or a type in it: servers with another one use the transfer
@@ -99,6 +106,9 @@ struct Offer {
     protocol: i32,
     view_distance: NonZero<u8>,
     shown: Option<ShownClient>,
+    /// Where the new server gets the connection from, if no relay leads it there.
+    #[serde(default)]
+    meeting: Option<Uuid>,
 }
 
 /// What a client shows that can stay in the game.
@@ -113,8 +123,15 @@ struct ShownClient {
 
 #[derive(Serialize, Deserialize)]
 enum Answer {
-    Welcome { token: Token, way: TransferWay },
-    Refused { reason: TextComponent },
+    Welcome {
+        token: Token,
+        way: TransferWay,
+    },
+    Refused {
+        reason: TextComponent,
+    },
+    /// The connection cannot get there.
+    OutOfReach,
 }
 
 /// What the old server says once the player has left it.
@@ -150,9 +167,14 @@ pub struct Departure {
     host: String,
     port: u16,
     data: Vec<u8>,
+    /// `None` if a relay leads the connection.
+    passage: Option<Passage>,
     /// Set in the tick in which the player leaves.
     play: Option<Box<PlaySession>>,
 }
+
+/// A connection whose player joins this server, again or for the first time.
+type Joining = (PendingConnection, GameProfile, PlayerConfig);
 
 /// Lets a player stay when this ends before they have left, also because whoever waited for it gave
 /// up.
@@ -199,7 +221,7 @@ async fn first_packet(host: &str, port: u16, player: impl Display) -> Vec<u8> {
 /// Whether this player's connection can go to another server.
 pub fn is_possible(server: &Server, client: &JavaClient) -> bool {
     config(server).is_some()
-        && client.relay.is_some()
+        && (client.relay.is_some() || same_machine::can_give(server, client))
         // Older clients have no configuration phase
         && client.version.load() >= JavaMinecraftVersion::V_1_20_2
         // Players who leave because the server stops have no time to wait
@@ -282,6 +304,7 @@ async fn ask(
     port: u16,
 ) -> Result<(Departure, TransferWay), NotSent> {
     let through = config.through.as_str();
+    let impossible = |reason: &dyn ToString| NotSent::Impossible(reason.to_string());
     let connect = async {
         let stream = if through.is_empty() {
             TcpStream::connect((host, port)).await?
@@ -301,18 +324,25 @@ async fn ask(
     };
     let mut channel = timeout(limit, connect)
         .await
-        .map_err(|_| NotSent::Impossible("There is no answer".to_owned()))?
-        .map_err(|err: ChannelError| NotSent::Impossible(err.to_string()))?;
+        .map_err(|_| impossible(&"There is no answer"))?
+        .map_err(|err: ChannelError| impossible(&err))?;
 
-    let java = &server.advanced_config.networking.java;
-    let proxy = &server.advanced_config.networking.proxy;
+    let (id, meeting) = if client.relay.is_none() {
+        let meeting = Meeting::open(&config.socket_folder);
+        let (id, meeting) = meeting.map_err(|err| {
+            warn!("Failed to open a socket for the other server: {err}");
+            impossible(&err)
+        })?;
+        (Some(id), Some(meeting))
+    } else {
+        (None, None)
+    };
+    let networking = &server.advanced_config.networking;
     let offer = Offer {
         id: player.gameprofile.id,
         name: player.gameprofile.name.clone(),
         properties: player.gameprofile.properties.load().to_vec(),
-        authenticated: java.online_mode
-            || (proxy.enabled
-                && (proxy.velocity.enabled || proxy.vine.enabled || proxy.bungeecord.enabled)),
+        authenticated: networking.java.online_mode || networking.proxy.logs_players_in(),
         address: client.address,
         protocol: client.version.load().protocol_version(),
         view_distance: player.config.load().view_distance,
@@ -322,6 +352,7 @@ async fn ask(
             entity_id: player.entity_id(),
             world: ShownWorld::of(server, &player.world()),
         }),
+        meeting: id,
     };
     let answer = timeout(ANSWER_LIMIT, async {
         channel.send(&offer).await?;
@@ -331,17 +362,27 @@ async fn ask(
     let failed = |reason: String| refused(TextComponent::text(reason));
     match answer.await {
         Ok(Ok(Answer::Welcome { token, way })) => {
+            let passage = match meeting {
+                Some(meeting) => {
+                    let met = timeout(CONNECT_LIMIT, meeting.accept(&token)).await;
+                    let late = |_| impossible(&"The other server does not take the connection");
+                    Some(met.map_err(late)?.map_err(|err| impossible(&err))?)
+                }
+                None => None,
+            };
             let departure = Departure {
                 channel,
                 token,
                 host: host.to_owned(),
                 port,
                 data: Vec::new(),
+                passage,
                 play: None,
             };
             Ok((departure, way))
         }
         Ok(Ok(Answer::Refused { reason })) => Err(refused(reason)),
+        Ok(Ok(Answer::OutOfReach)) => Err(impossible(&"The other server is on another machine")),
         Ok(Err(err)) => Err(failed(format!("The other server did not answer: {err}"))),
         Err(_) => Err(failed("The other server took too long".to_owned())),
     }
@@ -377,31 +418,71 @@ impl JavaClient {
     }
 }
 
+impl HandOver {
+    /// For a player who comes back.
+    fn into_arrival(self, profile: GameProfile) -> Arrival {
+        Arrival {
+            profile,
+            config: self.config,
+            connection: self.connection,
+            play: self.play,
+            data: self.data,
+            session: None,
+            chunks: None,
+        }
+    }
+}
+
 impl Departure {
-    /// Hands over the connection of a player who has left this server.
-    pub async fn finish(mut self, server: &Arc<Server>, player: &Player, client: &JavaClient) {
+    /// Hands over the connection of a player who has left this server. Returns it if they come back
+    /// and have to join again.
+    pub async fn finish(
+        mut self,
+        server: &Arc<Server>,
+        player: &Player,
+        client: &JavaClient,
+    ) -> Option<Joining> {
         let name = &client.gameprofile.name;
         let Some((reader, writer, connection)) = client.take_connection() else {
             debug!("{name} disconnected on the way to another server");
-            return;
+            return None;
         };
-        let mut pending = PendingConnection::from_transport(
-            reader,
-            writer,
-            client.address,
-            client.id,
-            PacketRateLimiter::from_config(&server.advanced_config.networking.java.packet_limiter),
-            Arc::downgrade(server),
-        );
-        if let Err(err) = pending.restore(connection, server) {
-            warn!("Failed to continue the connection of {name}: {err}");
-            return;
-        }
-        pending.connection_state.store(ConnectionState::Play);
         if let Some(play) = &mut self.play {
             player.finish_play_session(play);
         }
+        let Some(passage) = self.passage.take() else {
+            let mut pending = PendingConnection::continuing(server, client, reader, writer);
+            match pending.restore(connection, server) {
+                Ok(()) => self.finish_by_relay(server, client, pending).await,
+                Err(err) => warn!("Failed to continue the connection of {name}: {err}"),
+            }
+            return None;
+        };
 
+        let hand_over = self.hand_over(client, connection);
+        if self.tell(name, &hand_over).await
+            && let Some(socket) = &client.socket
+        {
+            if passage.give(socket).await {
+                info!("{name} went on to {}:{}", self.host, self.port);
+                return None;
+            }
+            warn!("{}:{} did not take {name}", self.host, self.port);
+        }
+        let _ = self.channel.send(&CameBack).await;
+        let arrival = hand_over.into_arrival(client.gameprofile.clone());
+        PendingConnection::continuing(server, client, reader, writer)
+            .come_back(server, arrival)
+            .await
+    }
+
+    async fn finish_by_relay(
+        mut self,
+        server: &Server,
+        client: &JavaClient,
+        mut pending: PendingConnection,
+    ) {
+        let name = &client.gameprofile.name;
         let Some(relay) = &client.relay else {
             return;
         };
@@ -426,38 +507,63 @@ impl Departure {
                 return;
             }
         };
-        let hand_over = HandOver {
-            config: client.config.load().as_ref().clone(),
-            connection,
-            play: self.play,
-            data: self.data,
-        };
-        let received = timeout(ANSWER_LIMIT, async {
-            self.channel.send(&hand_over).await?;
-            self.channel.receive::<Received>().await
-        });
-        match received.await {
-            Ok(Ok(Received)) => info!("{name} went on to {}:{}", self.host, self.port),
-            Ok(Err(err)) => warn!("{}:{} did not take {name}: {err}", self.host, self.port),
-            Err(_) => warn!("{}:{} did not take {name} in time", self.host, self.port),
+        let hand_over = self.hand_over(client, connection);
+        if self.tell(name, &hand_over).await {
+            info!("{name} went on to {}:{}", self.host, self.port);
         }
         // The connection only comes back if it did not get to the new server
-        let arrival = Arrival {
-            profile: client.gameprofile.clone(),
-            config: hand_over.config,
-            connection: hand_over.connection,
-            play: hand_over.play,
-            data: hand_over.data,
-            session: None,
-            chunks: None,
-        };
+        let arrival = hand_over.into_arrival(client.gameprofile.clone());
         if expected.complete(server, arrival).await {
             let _ = self.channel.send(&CameBack).await;
         }
     }
+
+    fn hand_over(&mut self, client: &JavaClient, connection: HandedConnection) -> HandOver {
+        HandOver {
+            config: client.config.load().as_ref().clone(),
+            connection,
+            play: self.play.take(),
+            data: std::mem::take(&mut self.data),
+        }
+    }
+
+    /// Tells the new server how to go on with the player. Whether it knows now.
+    async fn tell(&mut self, name: &str, hand_over: &HandOver) -> bool {
+        let received = timeout(ANSWER_LIMIT, async {
+            self.channel.send(hand_over).await?;
+            self.channel.receive::<Received>().await
+        });
+        match received.await {
+            Ok(Ok(Received)) => return true,
+            Ok(Err(err)) => warn!("{}:{} did not take {name}: {err}", self.host, self.port),
+            Err(_) => warn!("{}:{} did not take {name} in time", self.host, self.port),
+        }
+        false
+    }
 }
 
 impl PendingConnection {
+    /// The connection of a player who has left this server.
+    fn continuing(
+        server: &Arc<Server>,
+        client: &JavaClient,
+        reader: JavaReadHalf,
+        writer: JavaWriteHalf,
+    ) -> Self {
+        let limiter = &server.advanced_config.networking.java.packet_limiter;
+        let mut pending = Self::from_transport(
+            reader,
+            writer,
+            client.address,
+            client.id,
+            PacketRateLimiter::from_config(limiter),
+            Arc::downgrade(server),
+        );
+        pending.socket.clone_from(&client.socket);
+        pending.connection_state.store(ConnectionState::Play);
+        pending
+    }
+
     /// Handles the handshake of another server or a player it sends. `None` if it is from a client.
     pub(super) async fn handle_transfer_handshake(
         &mut self,
@@ -468,15 +574,29 @@ impl PendingConnection {
         let (host, token) = handshake.server_address.split_once(MARKER)?;
         if let Ok(id) = Uuid::try_parse(token) {
             let offered = self.receive_offer(server, config, host, handshake.server_port, id);
-            if let Err(err) = offered.await {
+            let Some((stream, arrival)) = offered.await.unwrap_or_else(|err| {
                 debug!("Another server did not send a player: {err}");
-            }
-            return Some(Some(PacketHandlerResult::Stop));
+                None
+            }) else {
+                return Some(Some(PacketHandlerResult::Stop));
+            };
+            // The servers have nothing left to say, and the player takes the place of the old one
+            *self = Self::new(
+                stream,
+                arrival.connection.address(),
+                self.id,
+                PacketRateLimiter::from_config(
+                    &server.advanced_config.networking.java.packet_limiter,
+                ),
+                Arc::downgrade(server),
+            );
+            return Some(self.receive_arrival(server, arrival).await);
         }
         Some(self.receive_player(server, token).await)
     }
 
-    /// Talks to another server that wants to send a player.
+    /// Talks to another server that wants to send a player. Returns their connection if that server
+    /// gives it to this one itself.
     async fn receive_offer(
         &mut self,
         server: &Arc<Server>,
@@ -484,7 +604,7 @@ impl PendingConnection {
         host: &str,
         port: u16,
         id: Uuid,
-    ) -> Result<(), ChannelError> {
+    ) -> Result<Option<(TcpStream, Arrival)>, ChannelError> {
         let late = || ChannelError::from(std::io::Error::from(std::io::ErrorKind::TimedOut));
         let reader = self
             .network_reader
@@ -503,6 +623,19 @@ impl PendingConnection {
             return Err(std::io::Error::from(std::io::ErrorKind::InvalidData).into());
         }
 
+        let token = rand::random();
+        let passage = match offer.meeting {
+            Some(id) => match Passage::connect(&config.socket_folder, id, &token).await {
+                Ok(passage) => Some(passage),
+                Err(err) => {
+                    debug!("Another server is out of reach: {err}");
+                    channel.send(&Answer::OutOfReach).await?;
+                    return Ok(None);
+                }
+            },
+            None => None,
+        };
+
         let profile = GameProfile {
             id: offer.id,
             name: offer.name.clone(),
@@ -517,31 +650,19 @@ impl PendingConnection {
                     profile.name,
                     reason.clone().get_text()
                 );
-                return channel.send(&Answer::Refused { reason }).await;
+                channel.send(&Answer::Refused { reason }).await?;
+                return Ok(None);
             }
         };
         let chunks = PreparedChunks::load(server, profile.id, offer.view_distance).await;
         let own_configuration = Fingerprint::of(server);
         let shown = (offer.shown)
             .filter(|shown| shown.configuration.registries == own_configuration.registries);
+        let version = JavaMinecraftVersion::from_protocol(offer.protocol as u32);
         let way = match &shown {
-            Some(shown) => {
-                let version = JavaMinecraftVersion::from_protocol(offer.protocol as u32);
-                let packs = kept_packs(server, version, host, port, &shown.packs, true).await;
-                let world = chunks.as_ref().map(PreparedChunks::world);
-                let has_world =
-                    world.is_some_and(|world| shown.world == ShownWorld::of(server, world));
-                match packs {
-                    Some(_) if has_world && !KeptId::is_taken(shown.entity_id, server) => {
-                        TransferWay::SameWorld
-                    }
-                    Some(_) => TransferWay::NewWorld,
-                    None => TransferWay::Configuration,
-                }
-            }
+            Some(shown) => way_for(server, shown, version, chunks.as_ref(), host, port).await,
             None => TransferWay::Configuration,
         };
-        let token = rand::random();
         let expected = server.arrivals.expect(token);
         channel.send(&Answer::Welcome { token, way }).await?;
         let HandOver {
@@ -566,6 +687,10 @@ impl PendingConnection {
             session: Some(session),
             chunks,
         };
+        if let Some(passage) = passage {
+            let stream = take_connection(passage, &mut channel).await?;
+            return Ok(stream.map(|stream| (stream, arrival)));
+        }
         let came_back = async {
             // A server that crashes meanwhile must not stop the player from arriving
             if channel.receive::<CameBack>().await.is_err() {
@@ -576,7 +701,7 @@ impl PendingConnection {
             _ = expected.complete(server, arrival) => {}
             () = came_back => {}
         }
-        Ok(())
+        Ok(None)
     }
 
     /// Continues the connection of a player. Without a word if that is not possible, which tells
@@ -596,6 +721,32 @@ impl PendingConnection {
             debug!("Nobody expects the player of connection {}", self.id);
             return Some(PacketHandlerResult::Stop);
         };
+        self.receive_arrival(server, arrival).await
+    }
+
+    /// Lets a player who did not get to another server join this one again.
+    async fn come_back(mut self, server: &Arc<Server>, arrival: Arrival) -> Option<Joining> {
+        let join = async {
+            match self.receive_arrival(server, arrival).await {
+                Some(result) => result,
+                None => self.handle_login_sequence(server).await,
+            }
+        };
+        let result = tokio::select! {
+            result = join => result,
+            () = server.stop_token.cancelled() => PacketHandlerResult::Stop,
+        };
+        match result {
+            PacketHandlerResult::ReadyToPlay(profile, config) => Some((self, profile, config)),
+            PacketHandlerResult::Stop => None,
+        }
+    }
+
+    async fn receive_arrival(
+        &mut self,
+        server: &Arc<Server>,
+        arrival: Arrival,
+    ) -> Option<PacketHandlerResult> {
         let name = &arrival.profile.name;
         if let Err(err) = self.restore(arrival.connection, server) {
             warn!("Failed to continue the connection of {name}: {err}");
@@ -636,6 +787,43 @@ impl PendingConnection {
             .await;
         // The client closes the connection
         while self.get_packet().await.is_some() {}
+    }
+}
+
+/// Takes the connection of a player from the old server. `None` if that has kept it.
+async fn take_connection<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
+    passage: Passage,
+    channel: &mut Channel<R, W>,
+) -> Result<Option<TcpStream>, ChannelError> {
+    let taken = timeout(ANSWER_LIMIT, passage.take()).await;
+    let (stream, is_known) = taken.map_err(std::io::Error::from)??;
+    if is_known {
+        return Ok(Some(stream));
+    }
+    // Then the old server has either stopped waiting, or stopped altogether
+    let answer = timeout(ANSWER_LIMIT, channel.receive::<CameBack>()).await;
+    Ok(matches!(answer, Ok(Err(_))).then_some(stream))
+}
+
+/// The first way that is possible for a client that can stay in the game.
+async fn way_for(
+    server: &Server,
+    shown: &ShownClient,
+    version: JavaMinecraftVersion,
+    chunks: Option<&PreparedChunks>,
+    host: &str,
+    port: u16,
+) -> TransferWay {
+    let packs = kept_packs(server, version, host, port, &shown.packs, true).await;
+    if packs.is_none() {
+        return TransferWay::Configuration;
+    }
+    let has_world =
+        chunks.is_some_and(|chunks| shown.world == ShownWorld::of(server, chunks.world()));
+    if has_world && !KeptId::is_taken(shown.entity_id, server) {
+        TransferWay::SameWorld
+    } else {
+        TransferWay::NewWorld
     }
 }
 

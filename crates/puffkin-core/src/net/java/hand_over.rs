@@ -240,7 +240,6 @@ const fn current_protocol() -> i32 {
 }
 
 impl HandedConnection {
-    #[cfg(target_os = "linux")]
     pub(crate) const fn address(&self) -> SocketAddr {
         self.address
     }

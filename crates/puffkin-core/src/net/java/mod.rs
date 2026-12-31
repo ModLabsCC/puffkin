@@ -66,6 +66,7 @@ pub mod client_packs;
 pub mod hand_over;
 pub mod handshake;
 pub mod login;
+pub mod movable_socket;
 mod outgoing;
 pub mod pending;
 mod placeholders;
@@ -110,6 +111,7 @@ impl Enqueued {
 use arc_swap::ArcSwap;
 use client_packs::ClientPack;
 use hand_over::{Arriving, PlaySession};
+use movable_socket::MovableSocket;
 use pending::PendingConnection;
 use seamless_transfer::Departure;
 
@@ -292,8 +294,8 @@ pub struct JavaClient {
     suspend_flushing: Arc<AtomicBool>,
     /// Set by the outgoing writer while it runs a `PacketSentEvent` transform.
     writer_in_transform: Arc<AtomicBool>,
-    /// The descriptor of the TCP socket. `None` for an in-memory connection.
-    pub socket: Option<i32>,
+    /// `None` for an in-memory connection.
+    pub socket: Option<MovableSocket>,
     /// Set when the connection leaves this server instead of ending.
     detached: Arc<AtomicBool>,
     /// Whether a plugin sent packets the server does not know the effect of.

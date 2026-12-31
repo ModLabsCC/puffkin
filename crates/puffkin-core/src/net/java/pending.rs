@@ -53,8 +53,12 @@ use crate::{
 };
 
 use super::{
-    JavaClient, JavaReadHalf, JavaWriteHalf, client_packs::ClientPack, hand_over::PlaySession,
-    resource_packs::ResourcePackFolder, seamless_transfer::PreparedChunks,
+    JavaClient, JavaReadHalf, JavaWriteHalf,
+    client_packs::ClientPack,
+    hand_over::PlaySession,
+    movable_socket::{self, MovableSocket},
+    resource_packs::ResourcePackFolder,
+    seamless_transfer::PreparedChunks,
 };
 
 const BRAND_CHANNEL_PREFIX: &str = "minecraft:brand";
@@ -117,8 +121,8 @@ pub struct PendingConnection {
     pub awaiting_known_packs: bool,
     /// Whether `CFinishConfig` was sent. `SAcknowledgeFinishConfig` is only valid after it.
     pub finish_config_sent: bool,
-    /// The descriptor of the TCP socket. `None` for an in-memory connection.
-    pub socket: Option<i32>,
+    /// `None` for an in-memory connection.
+    pub socket: Option<MovableSocket>,
     /// Set for a player who stays in the world across a hot restart.
     pub resumed: Option<Box<PlaySession>>,
     /// Where the relay in front of this server takes requests to lead the connection elsewhere.
@@ -141,13 +145,9 @@ impl PendingConnection {
         packet_limiter: PacketRateLimiter,
         server: Weak<Server>,
     ) -> Self {
-        #[cfg(target_os = "linux")]
-        let socket = Some(std::os::fd::AsRawFd::as_raw_fd(&tcp_stream));
-        #[cfg(not(target_os = "linux"))]
-        let socket = None;
-        let (read, write) = tcp_stream.into_split();
+        let (socket, read, write) = movable_socket::split(tcp_stream);
         Self {
-            socket,
+            socket: Some(socket),
             ..Self::from_transport(
                 Box::new(read),
                 Box::new(write),

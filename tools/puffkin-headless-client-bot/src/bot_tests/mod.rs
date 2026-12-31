@@ -45,6 +45,8 @@ pub async fn run_bot_tests(
     voice_chat::run_voice_chat_test(server, addr, voice_relay, summary_lines).await?;
 
     seamless_transfer::run_seamless_transfer_test(summary_lines).await?;
+    #[cfg(target_os = "linux")]
+    seamless_transfer::run_same_machine_transfer_test(summary_lines).await?;
 
     embedded_stop::run_embedded_stop_test(summary_lines).await?;
 

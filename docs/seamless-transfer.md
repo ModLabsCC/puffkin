@@ -2,11 +2,44 @@
 
 Java players can go from one Puffkin server to another over the connection they already have. They do not log in again, packs that both servers have stay loaded, and mostly there is not even a loading screen. `transfer` does this by itself wherever it is possible, and sends the normal transfer packet everywhere else.
 
-It needs a **relay**: something in front of the servers that passes on the bytes of the players and can lead a connection to another server. It never has to read those bytes. Without a relay, players go with the transfer packet.
+Somebody has to lead the connection to the other server:
+
+- **On one Linux machine,** the two servers do it themselves. Nothing has to be in front of them.
+- **On several machines,** it needs a **relay**: something in front of the servers that passes on the bytes of the players and can lead a connection to another server. It never has to read those bytes. Hosts can [build it into what they already have](#the-interface-of-the-relay).
+
+Where neither is possible, players go with the transfer packet.
 
 ## Setup
 
 In the `puffkin.toml` of every server of the network:
+
+```toml
+[networking.java.seamless_transfer]
+enabled = true
+secret = "a long random text, the same on all servers"
+```
+
+- The secret needs at least 32 characters. `openssl rand -hex 32` makes a good one. Whoever knows it can send players to your servers without a login.
+- The servers talk to each other at the same host and port that `transfer` gets. Those have to lead to the other server from there too.
+- A server in online mode only takes players from servers that check them as well.
+
+That is all if the servers run on the same Linux machine. The old server can stop or restart afterwards, and its players stay on the new one.
+
+### Containers
+
+Servers in containers on one machine need one of these:
+
+- **The network of the machine,** such as `network_mode: host` in Docker Compose. Then they work like without containers.
+- **A folder that both can reach.** Add the same volume to both and name it in the settings:
+
+  ```toml
+  [networking.java.seamless_transfer]
+  socket_folder = "/transfers"
+  ```
+
+  The connection of a player still goes through the container in which they joined first. If that one stops, they are disconnected.
+
+### With a relay
 
 ```toml
 [networking.proxy]
@@ -14,26 +47,19 @@ enabled = true
 
 [networking.proxy.haproxy]
 enabled = true
-
-[networking.java.seamless_transfer]
-enabled = true
-secret = "a long random text, the same on all servers"
 ```
 
-- The secret needs at least 32 characters. `openssl rand -hex 32` makes a good one. Whoever knows it can send players to your servers without a login.
-- Only the relay may reach the Java ports. Puffkin believes the PROXY header of everybody who connects.
-- The servers talk to each other at the same host and port that `transfer` gets. Those have to lead to the other server from there too. If they do not, the servers can [reach each other through the relay](#servers-that-cannot-reach-each-other).
-- A server in online mode only takes players from servers that check them as well.
+Only the relay may reach the Java ports. Puffkin believes the PROXY header of everybody who connects. If the servers cannot reach each other at the host and port of a transfer, they can do it [through the relay](#servers-that-cannot-reach-each-other).
 
 ## What happens
 
 1. The old server asks the new one, over an encrypted connection, whether the player may come. Bans, the whitelist, the player limit and `AsyncPlayerPreLoginEvent` count like on every login. The new server also starts to load the chunks around the player. They keep playing until the answer.
 2. If the new server refuses or takes longer than 5 seconds, the player stays and sees why.
 3. Otherwise the player leaves the old server, which saves them.
-4. The relay leads the connection to the new server, and the player joins there in the first of the [ways below](#what-players-see) that is possible. A plugin that refuses them in `PlayerLoginEvent` disconnects them, because they have left the old server.
+4. The connection goes to the new server, and the player joins there in the first of the [ways below](#what-players-see) that is possible. A plugin that refuses them in `PlayerLoginEvent` disconnects them, because they have left the old server.
 5. If the connection does not get there, it comes back, and the player joins the old server again.
 
-Bedrock players still go with the transfer packet, and so does everybody whose target does not answer like a Puffkin server with the same secret. Java clients only know that packet since 1.20.5. The seamless way works from 1.20.2 on.
+Bedrock players still go with the transfer packet, and so do players behind Velocity, BungeeCord or Vine and everybody whose target does not answer like a Puffkin server with the same secret. Java clients only know that packet since 1.20.5. The seamless way works from 1.20.2 on.
 
 ## What players see
 
@@ -44,7 +70,7 @@ Bedrock players still go with the transfer packet, and so does everybody whose t
 | Configuration phase | The loading screens of a login. Packs that both servers have stay loaded | A client since 1.20.2 |
 | Transfer packet | A new connection, with all screens | A client since 1.20.5 |
 
-Each way also needs everything below it in the table, and the first three need the relay. Tags of datapacks may differ in all of them. A player also gets a new world or goes to the configuration phase
+Each way also needs everything below it in the table. The first three also need that both servers are on one Linux machine or behind a relay. Tags of datapacks may differ in all of them. A player also gets a new world or goes to the configuration phase
 
 - if they are dead or still see a loading screen when they leave,
 - after a plugin sent them packets of its own, because the server does not know what their client shows then,
