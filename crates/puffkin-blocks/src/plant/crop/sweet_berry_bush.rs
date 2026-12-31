@@ -225,11 +225,7 @@ impl CropBlockBase for SweetBerryBushBlock {
             && world.random().next_bounded_i32(5) == 0
             && world.get_raw_brightness(&pos.up(), 0) >= MIN_GROWTH_LIGHT
         {
-            world.set_block_state(
-                pos,
-                self.state_with_age(block, state, age + 1),
-                BlockFlags::NOTIFY_LISTENERS,
-            );
+            self.grow(world, pos, self.state_with_age(block, state, age + 1));
         }
     }
 }

@@ -9,19 +9,26 @@ use crate::world::World;
 
 use super::BlockEvent;
 
-/// An event that occurs when a block grows.
+/// An event that occurs right before a plant grows by itself.
 ///
-/// Scope:
-/// - Fired for crop random-tick growth.
-/// - Not fired yet for bonemeal growth, sapling/tree growth, kelp/cactus/sugar cane growth,
-///   mushroom spread, or other non-crop growth paths.
+/// - Crops, nether wart, stems, berry bushes, cocoa, hanging propagules and vines that get another
+///   side change in their place. So does a chorus flower that stops growing.
+/// - Bamboo, cactus, sugar cane, kelp, chorus and the vines of caves and the Nether get longer: the
+///   event is about the free place where the new block comes, as it is for the flower of a cactus
+///   and the fruit of a stem. The invisible age that sugar cane and cactus count up to get there
+///   has no event.
+/// - If it's cancelled, the plant stays as it is and tries again later.
+///
+/// Other events are for bone meal ([`BlockFertilizeEvent`](super::BlockFertilizeEvent)), for
+/// trees and huge mushrooms (`StructureGrowEvent`), and for what comes up at another place, like
+/// mushrooms, vines and grass ([`BlockSpreadEvent`](super::BlockSpreadEvent)).
 #[cancellable]
 #[derive(Event, Clone)]
 pub struct BlockGrowEvent {
     /// The world where growth is happening.
     pub world: Arc<World>,
 
-    /// The original block before growth.
+    /// The block at `block_pos` before growth, which is air or water for a plant that gets longer.
     pub old_block: &'static Block,
 
     /// The original block state id.
@@ -33,7 +40,7 @@ pub struct BlockGrowEvent {
     /// The new block state id to apply.
     pub new_state_id: BlockStateId,
 
-    /// The position of the growing block.
+    /// Where the new block comes.
     pub block_pos: BlockPos,
 }
 

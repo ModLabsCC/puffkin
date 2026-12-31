@@ -1,6 +1,7 @@
 use crate::plant::{
     PlantBlockBase,
     crop::{CropBlockBase, MIN_GROWTH_LIGHT, get_available_moisture},
+    growth::may_grow,
 };
 use puffkin_core::block::{
     BlockBehaviour, BlockMetadata, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, RandomTickArgs,
@@ -114,11 +115,8 @@ impl BlockBehaviour for StemBlock {
             let props = StemProperties::from_state_id(state);
             let age = i32::from(props.age);
             if age < 7 {
-                args.world.set_block_state(
-                    args.position,
-                    Self::state_with_age(block, state, age + 1),
-                    BlockFlags::NOTIFY_LISTENERS,
-                );
+                let new_state_id = Self::state_with_age(block, state, age + 1);
+                self.grow(args.world, args.position, new_state_id);
             } else {
                 let dir = BlockDirection::random_horizontal(&mut RandomGenerator::Shared(
                     args.world.random().clone(),
@@ -128,12 +126,13 @@ impl BlockBehaviour for StemBlock {
                 let under_block: &Block = args.world.get_block(&plant_block_pos.down());
                 if plant_block_state.is_air() && Self::supports_fruit(block, under_block) {
                     let attached_stem = Self::get_attached_stem(dir, block);
-                    let gourd = Self::get_gourd(block);
-                    args.world.set_block_state(
-                        &plant_block_pos,
-                        gourd.default_state.id,
-                        BlockFlags::NOTIFY_ALL,
-                    );
+                    let gourd = Self::get_gourd(block).default_state.id;
+                    let Some(gourd) = may_grow(args.world, args.position, &plant_block_pos, gourd)
+                    else {
+                        return;
+                    };
+                    args.world
+                        .set_block_state(&plant_block_pos, gourd, BlockFlags::NOTIFY_ALL);
                     args.world.set_block_state(
                         args.position,
                         attached_stem,

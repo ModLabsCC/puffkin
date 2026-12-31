@@ -7,7 +7,7 @@ use puffkin_data::{
 };
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::world::{BlockAccessor, BlockFlags};
+use puffkin_world::world::BlockAccessor;
 
 use crate::plant::{PlantBlockBase, crop::CropBlockBase};
 use puffkin_core::{
@@ -71,11 +71,7 @@ impl CropBlockBase for NetherWartBlock {
         let (block, state) = world.get_block_and_state_id(pos);
         let age = self.get_age(state, block);
         if age < self.max_age() && world.random().next_bounded_i32(10) == 0 {
-            world.set_block_state(
-                pos,
-                self.state_with_age(block, state, age + 1),
-                BlockFlags::NOTIFY_LISTENERS,
-            );
+            self.grow(world, pos, self.state_with_age(block, state, age + 1));
         }
     }
 }

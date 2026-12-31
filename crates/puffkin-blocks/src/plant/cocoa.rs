@@ -7,6 +7,7 @@ use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
+use crate::plant::growth::may_grow;
 use puffkin_core::block::{
     BlockBehaviour, BlockIsReplacing, BonemealArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs,
     OnPlaceArgs, PathComputationType, RandomTickArgs,
@@ -96,11 +97,12 @@ impl BlockBehaviour for CocoaBlock {
             let mut props = CocoaProperties::from_state_id(state_id);
             if props.age < MAX_AGE {
                 props.age += 1;
-                args.world.set_block_state(
-                    args.position,
-                    props.to_state_id(args.block),
-                    BlockFlags::NOTIFY_ALL,
-                );
+                let new_state_id = props.to_state_id(args.block);
+                let grown = may_grow(args.world, args.position, args.position, new_state_id);
+                if let Some(new_state_id) = grown {
+                    args.world
+                        .set_block_state(args.position, new_state_id, BlockFlags::NOTIFY_ALL);
+                }
             }
         }
     }

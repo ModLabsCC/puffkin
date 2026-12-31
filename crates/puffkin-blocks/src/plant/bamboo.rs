@@ -11,7 +11,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
-use crate::plant::PlantBlockBase;
+use crate::plant::{PlantBlockBase, growth::may_grow};
 use puffkin_core::block::{
     BlockBehaviour, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, OnPlaceArgs,
     OnScheduledTickArgs, PathComputationType, RandomTickArgs,
@@ -117,7 +117,7 @@ impl BlockBehaviour for BambooBlock {
             && args.world.get_block_state(&args.position.up()).is_air()
             && args.world.get_raw_brightness(&args.position.up(), 0) >= 9
         {
-            update_leaves_and_grow(args.world, args.position);
+            update_leaves_and_grow(args.world, args.position, false);
         }
     }
 
@@ -126,7 +126,7 @@ impl BlockBehaviour for BambooBlock {
     }
 }
 
-fn update_leaves_and_grow(world: &Arc<World>, position: &BlockPos) {
+fn update_leaves_and_grow(world: &Arc<World>, position: &BlockPos, bone_meal: bool) {
     let above_pos = position.up();
     let below_pos = position.down();
     let two_below_pos = position.down_height(2);
@@ -151,6 +151,7 @@ fn update_leaves_and_grow(world: &Arc<World>, position: &BlockPos) {
     let (block_two_below, state_id_two_below) = world.get_block_and_state_id(&two_below_pos);
 
     let mut props_below = BambooLikeProperties::from_state_id(state_id_below);
+    let mut leaves_below = None;
 
     if height >= 1 {
         let below_is_bamboo = block_below == &Block::BAMBOO;
@@ -168,16 +169,10 @@ fn update_leaves_and_grow(world: &Arc<World>, position: &BlockPos) {
             let mut props_two_below = BambooLikeProperties::from_state_id(state_id_two_below);
             props_two_below.leaves = BambooLeaves::None;
 
-            world.set_block_state(
-                &below_pos,
-                props_below.to_state_id(block_below),
-                BlockFlags::NOTIFY_ALL,
-            );
-            world.set_block_state(
-                &two_below_pos,
-                props_two_below.to_state_id(block_two_below),
-                BlockFlags::NOTIFY_ALL,
-            );
+            leaves_below = Some([
+                (below_pos, props_below.to_state_id(block_below)),
+                (two_below_pos, props_two_below.to_state_id(block_two_below)),
+            ]);
         }
     }
 
@@ -185,7 +180,17 @@ fn update_leaves_and_grow(world: &Arc<World>, position: &BlockPos) {
 
     props.stage = u8::from(!((height < 11 || world.random().next_f32() >= 0.25) && height != 15));
 
-    world.set_block_state(&above_pos, props.to_state_id(block), BlockFlags::NOTIFY_ALL);
+    let mut new_state_id = props.to_state_id(block);
+    if !bone_meal {
+        let Some(chosen) = may_grow(world, position, &above_pos, new_state_id) else {
+            return;
+        };
+        new_state_id = chosen;
+    }
+    for (pos, state_id) in leaves_below.into_iter().flatten() {
+        world.set_block_state(&pos, state_id, BlockFlags::NOTIFY_ALL);
+    }
+    world.set_block_state(&above_pos, new_state_id, BlockFlags::NOTIFY_ALL);
 }
 
 fn count_bamboo_below(world: &World, pos: &BlockPos) -> usize {
@@ -243,7 +248,7 @@ fn bone_meal(world: &Arc<World>, position: &BlockPos) {
             return;
         }
 
-        update_leaves_and_grow(world, &next_pos);
+        update_leaves_and_grow(world, &next_pos, true);
     }
 }
 

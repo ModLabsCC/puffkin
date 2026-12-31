@@ -8,6 +8,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 use crate::plant::crop::{get_available_moisture, has_sufficient_light};
+use crate::plant::growth::may_grow;
 use puffkin_core::block::{
     BlockBehaviour, BonemealArgs, BrokenArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs,
     OnEntityCollisionArgs, OnPlaceArgs, RandomTickArgs,
@@ -67,17 +68,22 @@ impl PitcherCropBlock {
         lower_pos: &BlockPos,
         lower_props: PitcherCropLikeProperties,
         increase: u8,
+        bone_meal: bool,
     ) {
         let updated_age = (lower_props.age + increase).min(MAX_AGE);
         if Self::can_grow(world, lower_pos, lower_props, updated_age) {
             let mut new_lower = lower_props;
             new_lower.age = updated_age;
-            world.set_block_state(
-                lower_pos,
-                new_lower.to_state_id(&Block::PITCHER_CROP),
-                BlockFlags::NOTIFY_LISTENERS,
-            );
-            if updated_age >= 3 {
+            let grown = new_lower.to_state_id(&Block::PITCHER_CROP);
+            let lower_state_id = if bone_meal {
+                grown
+            } else if let Some(state_id) = may_grow(world, lower_pos, lower_pos, grown) {
+                state_id
+            } else {
+                return;
+            };
+            world.set_block_state(lower_pos, lower_state_id, BlockFlags::NOTIFY_LISTENERS);
+            if updated_age >= 3 && lower_state_id == grown {
                 let mut upper_props = new_lower;
                 upper_props.half = DoubleBlockHalf::Upper;
                 world.set_block_state(
@@ -192,7 +198,7 @@ impl BlockBehaviour for PitcherCropBlock {
         if props.half == DoubleBlockHalf::Lower && props.age < MAX_AGE {
             let f = get_available_moisture(args.world, args.position, args.block);
             if args.world.random().next_bounded_i32((25.0 / f) as i32 + 1) == 0 {
-                Self::grow(args.world, args.position, props, 1);
+                Self::grow(args.world, args.position, props, 1, false);
             }
         }
     }
@@ -210,7 +216,7 @@ impl BlockBehaviour for PitcherCropBlock {
         if let Some((lower_pos, lower_props)) =
             Self::get_lower_half(args.world, args.position, args.state_id)
         {
-            Self::grow(args.world, &lower_pos, lower_props, 1);
+            Self::grow(args.world, &lower_pos, lower_props, 1, true);
         }
     }
 }

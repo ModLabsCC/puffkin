@@ -6,6 +6,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
+use crate::plant::growth::may_grow;
 use puffkin_core::block::registry::BlockActionResult;
 use puffkin_core::block::{
     BlockBehaviour, BlockMetadata, BonemealArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs,
@@ -65,11 +66,16 @@ impl BlockBehaviour for CaveVinesBlock {
                 if args.world.get_block_state(&growth_pos).is_air() {
                     props.age += 1;
                     props.berries = args.world.random().next_f32() < 0.11;
-                    args.world.set_block_state(
-                        &growth_pos,
-                        props.to_state_id(&Block::CAVE_VINES),
-                        BlockFlags::NOTIFY_ALL,
-                    );
+                    let new_state_id = props.to_state_id(&Block::CAVE_VINES);
+                    if let Some(new_state_id) =
+                        may_grow(args.world, args.position, &growth_pos, new_state_id)
+                    {
+                        args.world.set_block_state(
+                            &growth_pos,
+                            new_state_id,
+                            BlockFlags::NOTIFY_ALL,
+                        );
+                    }
                 }
             }
         }
