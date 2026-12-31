@@ -1,12 +1,14 @@
-//! Recipes plugins add. Data packs' recipes count as added ones too, the game's own don't.
+//! The recipes of the game, of data packs and of plugins.
 
 use std::borrow::Cow;
 
-use puffkin_data::{item::Item, item_stack::ItemStack, recipes::RecipeCategoryTypes};
-use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
+use puffkin_data::{
+    item::Item, item_stack::ItemStack, recipes::RecipeCategoryTypes, trim_pattern::TrimPattern,
+};
 use puffkin_protocol::codec::recipe::{
-    DynamicRecipe, IngredientComponents, OwnedCraftingRecipe, OwnedRecipeIngredient,
-    OwnedRecipeResult, OwnedSmithingTransformRecipe, OwnedStonecutterRecipe, StackIngredient,
+    DynamicRecipe, IngredientComponents, OwnedCookingRecipe, OwnedCookingRecipeType,
+    OwnedCraftingRecipe, OwnedRecipeIngredient, OwnedRecipeResult, OwnedSmithingTransformRecipe,
+    OwnedSmithingTrimRecipe, OwnedStonecutterRecipe, StackIngredient,
 };
 use soulshale_abi::{
     Items, Str, Uuid,
@@ -18,6 +20,9 @@ use soulshale_abi::{
 use soulshale_plugin_host::api::{self, Caller, Error, Result};
 
 use crate::{convert, items, server::GameServer, world::WorldView};
+
+/// Clients read the progress of a furnace as a short.
+const MAX_COOKING_TIME: i32 = i16::MAX as i32;
 
 fn ingredient(raw: &RecipeIngredient) -> Result<OwnedRecipeIngredient> {
     let mut names = Vec::new();
@@ -60,6 +65,8 @@ const fn category(category: u32) -> RecipeCategoryTypes {
         recipe_category::BUILDING => RecipeCategoryTypes::Building,
         recipe_category::REDSTONE => RecipeCategoryTypes::Restone,
         recipe_category::EQUIPMENT => RecipeCategoryTypes::Equipment,
+        recipe_category::FOOD => RecipeCategoryTypes::Food,
+        recipe_category::BLOCKS => RecipeCategoryTypes::Blocks,
         _ => RecipeCategoryTypes::Misc,
     }
 }
@@ -69,7 +76,9 @@ const fn category_id(category: &RecipeCategoryTypes) -> u32 {
         RecipeCategoryTypes::Building => recipe_category::BUILDING,
         RecipeCategoryTypes::Restone => recipe_category::REDSTONE,
         RecipeCategoryTypes::Equipment => recipe_category::EQUIPMENT,
-        _ => recipe_category::MISC,
+        RecipeCategoryTypes::Misc => recipe_category::MISC,
+        RecipeCategoryTypes::Food => recipe_category::FOOD,
+        RecipeCategoryTypes::Blocks => recipe_category::BLOCKS,
     }
 }
 
@@ -77,11 +86,10 @@ fn parse(recipe: &Recipe, stack: ItemStack) -> Result<DynamicRecipe> {
     let id = convert::qualified(convert::str_of(&recipe.key)?).into_owned();
     let group = convert::str_of(&recipe.group)?;
     let group = (!group.is_empty()).then(|| group.to_owned());
-    let plain = stack.patch.is_empty();
     let result = OwnedRecipeResult {
         item_id: convert::qualified(stack.item.registry_key).into_owned(),
         count: stack.item_count,
-        stack: (!plain).then_some(stack),
+        stack: (!stack.patch.is_empty()).then_some(stack),
     };
     let ingredients = convert::items_of(&recipe.ingredients)?
         .iter()
@@ -115,7 +123,32 @@ fn parse(recipe: &Recipe, stack: ItemStack) -> Result<DynamicRecipe> {
             ingredients,
             result,
         }),
-        recipe_type::STONECUTTING if plain => {
+        recipe_type::SMELTING
+        | recipe_type::BLASTING
+        | recipe_type::SMOKING
+        | recipe_type::CAMPFIRE_COOKING => {
+            let [ingredient] = exactly(ingredients)?;
+            if !(0..=MAX_COOKING_TIME).contains(&recipe.cooking_time) {
+                return Err(Error::invalid("a cooking time out of range"));
+            }
+            let cooking = OwnedCookingRecipe {
+                recipe_id: id,
+                category: category(recipe.category),
+                group,
+                show_notification: true,
+                ingredient,
+                cooking_time: recipe.cooking_time,
+                experience: recipe.experience,
+                result,
+            };
+            DynamicRecipe::Cooking(match recipe.recipe_type {
+                recipe_type::SMELTING => OwnedCookingRecipeType::Smelting(cooking),
+                recipe_type::BLASTING => OwnedCookingRecipeType::Blasting(cooking),
+                recipe_type::SMOKING => OwnedCookingRecipeType::Smoking(cooking),
+                _ => OwnedCookingRecipeType::CampfireCooking(cooking),
+            })
+        }
+        recipe_type::STONECUTTING => {
             let [ingredient] = exactly(ingredients)?;
             DynamicRecipe::Stonecutting(OwnedStonecutterRecipe {
                 recipe_id: id,
@@ -124,7 +157,7 @@ fn parse(recipe: &Recipe, stack: ItemStack) -> Result<DynamicRecipe> {
                 result,
             })
         }
-        recipe_type::SMITHING_TRANSFORM if plain => {
+        recipe_type::SMITHING_TRANSFORM => {
             let [template, base, addition] = exactly(ingredients)?;
             DynamicRecipe::SmithingTransform(OwnedSmithingTransformRecipe {
                 recipe_id: id,
@@ -134,7 +167,17 @@ fn parse(recipe: &Recipe, stack: ItemStack) -> Result<DynamicRecipe> {
                 result: stack_of(&result),
             })
         }
-        // Furnaces and brewing stands of the server only know the game's own recipes
+        recipe_type::SMITHING_TRIM => {
+            let [template, base, addition] = exactly(ingredients)?;
+            DynamicRecipe::SmithingTrim(OwnedSmithingTrimRecipe {
+                recipe_id: id,
+                template,
+                base,
+                addition,
+                pattern: TrimPattern::from_name(convert::str_of(&recipe.trim_pattern)?)
+                    .ok_or_else(|| Error::invalid("no such trim pattern"))?,
+            })
+        }
         _ => return Err(Error::unsupported()),
     })
 }
@@ -181,6 +224,33 @@ fn choices(ingredient: &OwnedRecipeIngredient) -> Choices<'_> {
     }
 }
 
+const fn cooking_parts(recipe: &OwnedCookingRecipeType) -> (u32, &OwnedCookingRecipe) {
+    match recipe {
+        OwnedCookingRecipeType::Smelting(recipe) => (recipe_type::SMELTING, recipe),
+        OwnedCookingRecipeType::Blasting(recipe) => (recipe_type::BLASTING, recipe),
+        OwnedCookingRecipeType::Smoking(recipe) => (recipe_type::SMOKING, recipe),
+        OwnedCookingRecipeType::CampfireCooking(recipe) => (recipe_type::CAMPFIRE_COOKING, recipe),
+    }
+}
+
+fn empty_record(id: &str) -> Recipe {
+    Recipe {
+        size: convert::size_of::<Recipe>(),
+        key: Str::new(id),
+        recipe_type: recipe_type::UNKNOWN,
+        category: recipe_category::UNKNOWN,
+        group: Str::new(""),
+        result: 0,
+        pattern: Items::new(&[]),
+        keys: Items::new(&[]),
+        ingredients: Items::new(&[]),
+        experience: 0.0,
+        cooking_time: 0,
+        show_notification: false.into(),
+        trim_pattern: Str::new(""),
+    }
+}
+
 /// `choices` as the interface has them, which only borrows their keys.
 fn borrowed(choices: &Choices<'_>) -> Vec<RecipeChoice> {
     let choice = |(kind, key): &(u32, Cow<'_, str>)| RecipeChoice {
@@ -196,31 +266,17 @@ impl GameServer {
     }
 
     fn find_recipe(&self, id: &str) -> Option<DynamicRecipe> {
-        let id = Self::recipe_id(id);
-        let recipes = self.server.recipe_manager.recipes();
-        recipes
-            .added
-            .iter()
-            .find(|recipe| recipe.recipe_id() == Some(&*id))
-            .cloned()
+        self.server.recipe_manager.recipe(&Self::recipe_id(id))
+    }
+
+    fn list_recipes(&self, out: &mut dyn FnMut(&Str)) {
+        for id in &self.server.recipe_manager.recipe_ids() {
+            out(&Str::new(id));
+        }
     }
 
     fn write_recipe(&self, id: &str, recipe: &DynamicRecipe, out: &mut dyn FnMut(&Recipe)) {
-        let mut info = Recipe {
-            size: convert::size_of::<Recipe>(),
-            key: Str::new(id),
-            recipe_type: recipe_type::UNKNOWN,
-            category: recipe_category::UNKNOWN,
-            group: Str::new(""),
-            result: 0,
-            pattern: Items::new(&[]),
-            keys: Items::new(&[]),
-            ingredients: Items::new(&[]),
-            experience: 0.0,
-            cooking_time: 0,
-            show_notification: false.into(),
-            trim_pattern: Str::new(""),
-        };
+        let mut info = empty_record(id);
         let (mut rows, mut keys, mut inputs) = (Vec::new(), Vec::new(), Vec::new());
         let result = match recipe {
             DynamicRecipe::Crafting(OwnedCraftingRecipe::Shaped {
@@ -253,6 +309,16 @@ impl GameServer {
                 inputs.extend(ingredients.iter().map(choices));
                 stack_of(result)
             }
+            DynamicRecipe::Cooking(cooking) => {
+                let (kind, recipe) = cooking_parts(cooking);
+                info.recipe_type = kind;
+                info.category = category_id(&recipe.category);
+                info.group = Str::new(recipe.group.as_deref().unwrap_or_default());
+                info.experience = recipe.experience;
+                info.cooking_time = recipe.cooking_time;
+                inputs.push(choices(&recipe.ingredient));
+                stack_of(&recipe.result)
+            }
             DynamicRecipe::Stonecutting(recipe) => {
                 info.recipe_type = recipe_type::STONECUTTING;
                 info.group = Str::new(recipe.group.as_deref().unwrap_or_default());
@@ -269,7 +335,13 @@ impl GameServer {
                 inputs.extend(parts.map(|part| part.map(choices).unwrap_or_default()));
                 recipe.result.clone()
             }
-            _ => {
+            DynamicRecipe::SmithingTrim(recipe) => {
+                info.recipe_type = recipe_type::SMITHING_TRIM;
+                info.trim_pattern = Str::new(recipe.pattern.asset_id());
+                inputs.extend([&recipe.template, &recipe.base, &recipe.addition].map(choices));
+                ItemStack::EMPTY.clone()
+            }
+            DynamicRecipe::Brewing(_) | DynamicRecipe::SpecialCrafting(_) => {
                 out(&info);
                 return;
             }
@@ -304,18 +376,14 @@ impl GameServer {
 
 impl api::RecipesGlobal for GameServer {
     fn list(&self, _: &Caller<'_>, out: &mut dyn FnMut(&Str)) -> Result<()> {
-        for recipe in &self.server.recipe_manager.recipes().added {
-            if let Some(id) = recipe.recipe_id() {
-                out(&Str::new(id));
-            }
-        }
+        self.list_recipes(out);
         Ok(())
     }
 
     fn info(&self, _: &Caller<'_>, key: &str, out: &mut dyn FnMut(&Recipe)) -> Result<()> {
         let recipe = self
             .find_recipe(key)
-            .ok_or_else(|| Error::not_found("no such recipe was added"))?;
+            .ok_or_else(|| Error::not_found("no such recipe"))?;
         self.write_recipe(&Self::recipe_id(key), &recipe, out);
         Ok(())
     }
@@ -346,11 +414,7 @@ impl api::RecipesWrite for WorldView {
 impl api::RecipesRead for WorldView {
     fn discovered(&self, player: Uuid, out: &mut dyn FnMut(&Str)) -> Result<()> {
         self.player(player)?;
-        for recipe in &self.game.server.recipe_manager.recipes().added {
-            if let Some(id) = recipe.recipe_id() {
-                out(&Str::new(id));
-            }
-        }
+        self.game.list_recipes(out);
         Ok(())
     }
 }
