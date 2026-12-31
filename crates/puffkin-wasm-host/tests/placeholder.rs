@@ -21,7 +21,7 @@ async fn plugins_have_placeholders_until_they_unload() -> Result<(), Box<dyn Err
     let folder = tempfile::tempdir()?;
     // The host caches compiled plugins next to them, and other tests run at the same time.
     let path = folder.path().join("fixture.wasm");
-    std::fs::copy(fixture::build("placeholder_fixture")?, &path)?;
+    fixture::build("placeholder_fixture", &path)?;
     let server = server_with(&folder, Content::EMPTY, |_| ()).await?;
     let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
     let (player, _peer) = java_sound_recipient(&server, &world, "Alex")?;

@@ -58,7 +58,9 @@ fn files_in(folder: &Path) -> io::Result<Vec<String>> {
 /// A server keeps everything that it compiles in its own cache.
 #[tokio::test(flavor = "multi_thread")]
 async fn servers_share_compiled_plugins() -> Result<(), Box<dyn Error>> {
-    let plugin = fixture::build("placeholder_fixture")?;
+    let folder = tempfile::tempdir()?;
+    let plugin = folder.path().join("fixture.wasm");
+    fixture::build("placeholder_fixture", &plugin)?;
     let shared = tempfile::tempdir()?;
     compile_plugin(&plugin, shared.path()).await?;
     let compiled = files_in(shared.path())?;
@@ -84,7 +86,9 @@ async fn servers_share_compiled_plugins() -> Result<(), Box<dyn Error>> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn old_compiled_plugins_go_away() -> Result<(), Box<dyn Error>> {
-    let plugin = fixture::build("placeholder_fixture")?;
+    let folder = tempfile::tempdir()?;
+    let plugin = folder.path().join("fixture.wasm");
+    fixture::build("placeholder_fixture", &plugin)?;
     let old = [
         ("0a1b-0.4.2.cwasm", ""),
         (".0a1b-0.4.2.cwasm.7.0.tmp", ""),
