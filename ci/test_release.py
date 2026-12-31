@@ -1,5 +1,6 @@
 """Checks how ci/release.py counts versions and writes the release notes. Run: python3 -m unittest discover -s ci"""
 
+import http.client
 import subprocess
 import tempfile
 import unittest
@@ -87,6 +88,36 @@ class ReleaseTests(unittest.TestCase):
             "## Fixed\n\n- a crash\n\n"
             "[All changes](https://github.com/ModLabsCC/puffkin/compare/v0.4.0...v0.5.0)\n"))
         self.assertNotIn("nobody", text)
+
+    def test_a_dropped_upload_starts_over(self):
+        file = self.root / release.ARCHIVE
+        file.write_bytes(b"program")
+        asset = {"name": file.name, "url": "asset"}
+        kept, sent = [], []
+
+        def github(method, address, content=None, kind=None, size=None):
+            if method == "GET":
+                return [{"name": "other", "url": "other"}, *kept]
+            if method == "DELETE":
+                self.assertEqual(address, "asset")
+                return kept.clear()
+            self.assertEqual(address, f"upload?name={file.name}")
+            # GitHub refuses a name that the release has already.
+            self.assertEqual(kept, [])
+            sent.append(content.read())
+            kept.append(asset)
+            if len(sent) < drops:
+                raise http.client.RemoteDisconnected("closed")
+
+        draft = {"url": "release", "upload_url": "upload{?name,label}"}
+        with mock.patch.object(release, "github", github), mock.patch.object(release.time, "sleep"):
+            drops = 3
+            release.upload(draft, file)
+            self.assertEqual((sent, kept), ([b"program"] * 3, [asset]))
+            drops = 100
+            kept.clear()
+            with self.assertRaises(http.client.RemoteDisconnected):
+                release.upload(draft, file)
 
 
 if __name__ == "__main__":
