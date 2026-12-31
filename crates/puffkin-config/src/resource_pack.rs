@@ -67,7 +67,7 @@ pub struct LinkedPack {
 #[serde(default)]
 #[toml(ignore_unknown_fields, recoverable)]
 pub struct JavaResourcePackConfig {
-    /// Whether the resource pack system is enabled.
+    /// Whether players get the pack at `url`.
     #[toml(default = Self::default().enabled)]
     pub enabled: bool,
     /// The URL to the resource pack.
