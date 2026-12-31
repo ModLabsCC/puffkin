@@ -28,8 +28,7 @@ use puffkin_protocol::{
     Property,
     codec::{item_stack_seralizer::ItemStackSerializer, var_int::VarInt},
     java::client::play::{
-        CAddResourcePack, CDisguisedChatMessage, COpenBook, CRemoveResourcePack, CSetEquipment,
-        CSetPlayerInventory,
+        CAddResourcePack, CDisguisedChatMessage, COpenBook, CSetEquipment, CSetPlayerInventory,
     },
 };
 use puffkin_util::text::TextComponent;
@@ -619,7 +618,7 @@ impl api::PlayersGlobal for GameServer {
         pack: &ResourcePackSpec,
     ) -> Result<()> {
         self.player(player)?
-            .try_send_client_packet(&CAddResourcePack::new(
+            .send_resource_pack(&CAddResourcePack::new(
                 &convert::uuid(pack.id),
                 convert::str_of(&pack.url)?,
                 convert::str_of(&pack.hash)?,
@@ -630,9 +629,8 @@ impl api::PlayersGlobal for GameServer {
     }
 
     fn pop_resource_pack(&self, _: &Caller<'_>, player: Uuid, id: Uuid, all: bool) -> Result<()> {
-        let id = convert::uuid(id);
         self.player(player)?
-            .try_send_client_packet(&CRemoveResourcePack::new((!all).then_some(&id)));
+            .remove_resource_packs((!all).then_some(convert::uuid(id)));
         Ok(())
     }
 

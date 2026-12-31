@@ -371,6 +371,9 @@ impl ClientPlatform {
     }
 
     pub(crate) fn try_enqueue_transfer(&self, host: &str, port: u16) -> Enqueued {
+        if let Self::Java(java) = self {
+            java.send_pack_cookie(host, port);
+        }
         self.try_enqueue_editioned_tracked(
             &puffkin_protocol::java::client::play::CTransfer::new(host, i32::from(port).into()),
             &puffkin_protocol::bedrock::client::transfer::CTransfer::new(

@@ -53,7 +53,7 @@ use crate::{
 };
 
 use super::{
-    JavaClient, JavaReadHalf, JavaWriteHalf, hand_over::PlaySession,
+    JavaClient, JavaReadHalf, JavaWriteHalf, client_packs::ClientPack, hand_over::PlaySession,
     resource_packs::ResourcePackFolder,
 };
 
@@ -105,8 +105,10 @@ pub struct PendingConnection {
     pub pending_stream_keys: Option<StreamKeys>,
     /// Compression announced to the client, switched on at login acknowledgement.
     pub requested_compression: Option<CompressionInfo>,
-    /// The resource packs the client was told to load.
-    pub resource_packs: Vec<Uuid>,
+    /// Whether the client was asked which packs it brings along from another server.
+    pub awaiting_pack_cookie: bool,
+    /// The resource packs that the client has or was told to load.
+    pub resource_packs: Vec<ClientPack>,
     /// Those of them it has not finished with yet.
     pub awaited_resource_packs: Vec<Uuid>,
     /// Whether the known packs exchange was started. It runs once, like a vanilla config task.
@@ -177,6 +179,7 @@ impl PendingConnection {
             packet_limiter,
             login_started: false,
             login_success_sent: false,
+            awaiting_pack_cookie: false,
             resource_packs: Vec::new(),
             awaited_resource_packs: Vec::new(),
             known_packs_started: false,
@@ -775,7 +778,8 @@ impl PendingConnection {
                         &mut payload,
                         &version,
                     )?,
-                );
+                )
+                .await;
                 Ok(None)
             }
             id if id == puffkin_protocol::java::server::login::SOptionsApplied::to_id(version) => {
@@ -928,7 +932,9 @@ impl PendingConnection {
         else {
             return;
         };
-        let failure = match packet.response_result() {
+        let result = packet.response_result();
+        let loaded = matches!(result, ResourcePackResponseResult::DownloadSuccess);
+        let failure = match result {
             // The client goes on with the pack and answers again
             ResourcePackResponseResult::Accepted | ResourcePackResponseResult::Downloaded => return,
             ResourcePackResponseResult::DownloadSuccess
@@ -945,7 +951,10 @@ impl PendingConnection {
             self.kick(TextComponent::text(reason)).await;
             return;
         }
-        self.awaited_resource_packs.swap_remove(index);
+        let id = self.awaited_resource_packs.swap_remove(index);
+        if let Some(pack) = self.resource_packs.iter_mut().find(|pack| pack.id == id) {
+            pack.loaded = loaded;
+        }
         if self.awaited_resource_packs.is_empty() {
             self.start_known_packs(server).await;
         }

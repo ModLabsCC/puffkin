@@ -19,8 +19,14 @@ impl PendingConnection {
         if let Some(compression) = self.requested_compression.take() {
             self.set_compression(&compression);
         }
+        let transferred = self.connection_state.load() == ConnectionState::Transfer;
         self.connection_state.store(ConnectionState::Config);
         self.send_packet_now(&server.get_branding()).await;
+        if transferred {
+            // The packs change from here on, so the cookie only counts once
+            self.send_packet_now(&CConfigStoreCookie::new(&PACK_COOKIE.to_owned(), &[]))
+                .await;
+        }
 
         if server.advanced_config.server_links.enabled {
             let mut links: Vec<Link> = Vec::new();
@@ -86,7 +92,11 @@ impl PendingConnection {
         let offered = server
             .java_resource_packs(self.version.load(), &self.server_address, self.server_port)
             .await;
-        for pack in offered.packs {
+        let PackChanges { push, pop } =
+            PackChanges::apply(&mut self.resource_packs, &offered.packs, |pack, offered| {
+                pack.has_loaded(&offered.sha1)
+            });
+        for pack in push {
             self.send_packet_now(&CConfigAddResourcePack::new(
                 &pack.id,
                 &pack.url,
@@ -97,7 +107,10 @@ impl PendingConnection {
             .await;
             self.awaited_resource_packs.push(pack.id);
         }
-        self.resource_packs.clone_from(&self.awaited_resource_packs);
+        for id in pop {
+            self.send_packet_now(&CConfigRemoveResourcePack::new(Some(&id)))
+                .await;
+        }
         if self.awaited_resource_packs.is_empty() {
             self.start_known_packs(server).await;
         }

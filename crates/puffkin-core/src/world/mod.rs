@@ -5951,6 +5951,7 @@ impl World {
         let voice_chat = session.as_ref().is_some_and(|session| session.voice_chat);
         self.announce_player_join(player, server, session.is_none())
             .await;
+        client.remove_packs_of_previous_server().await;
         if let Some(session) = session {
             player.finish_resuming(client, server, *session);
         }

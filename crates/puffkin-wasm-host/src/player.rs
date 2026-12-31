@@ -4411,17 +4411,15 @@ impl puffkin::plugin::player::HostJavaPlayerWithStore<PluginHostState>
             .map(|t| accessor.take_res(t))
             .transpose()?;
 
-        if let puffkin_core::net::ClientPlatform::Java(client) = player.client.as_ref() {
-            client.try_send_packet(
-                &puffkin_protocol::java::client::play::CAddResourcePack::new(
-                    &uuid,
-                    &pack.url,
-                    &pack.hash,
-                    pack.forced,
-                    prompt_message,
-                ),
-            );
-        }
+        player.send_resource_pack(
+            &puffkin_protocol::java::client::play::CAddResourcePack::new(
+                &uuid,
+                &pack.url,
+                &pack.hash,
+                pack.forced,
+                prompt_message,
+            ),
+        );
         Ok(())
     }
 
@@ -4430,15 +4428,9 @@ impl puffkin::plugin::player::HostJavaPlayerWithStore<PluginHostState>
         player: Resource<puffkin::plugin::player::JavaPlayer>,
         id: puffkin::plugin::uuid::Uuid,
     ) -> wasmtime::Result<()> {
-        let player = accessor.get_res(&player)?;
-
-        let uuid = Uuid::from_wit(&id);
-
-        if let puffkin_core::net::ClientPlatform::Java(client) = player.client.as_ref() {
-            client.try_send_packet(
-                &puffkin_protocol::java::client::play::CRemoveResourcePack::new(Some(&uuid)),
-            );
-        }
+        accessor
+            .get_res(&player)?
+            .remove_resource_packs(Some(Uuid::from_wit(&id)));
         Ok(())
     }
 
@@ -4446,13 +4438,7 @@ impl puffkin::plugin::player::HostJavaPlayerWithStore<PluginHostState>
         accessor: &Accessor<PluginHostState, Self>,
         player: Resource<puffkin::plugin::player::JavaPlayer>,
     ) -> wasmtime::Result<()> {
-        let player = accessor.get_res(&player)?;
-
-        if let puffkin_core::net::ClientPlatform::Java(client) = player.client.as_ref() {
-            client.try_send_packet(
-                &puffkin_protocol::java::client::play::CRemoveResourcePack::new(None),
-            );
-        }
+        accessor.get_res(&player)?.remove_resource_packs(None);
         Ok(())
     }
 

@@ -11733,7 +11733,7 @@ mod tests {
         ConnectionState,
         bedrock::network_item::ContainerName,
         java::{
-            client::play::{CKeepAlive, CTransfer},
+            client::play::{CKeepAlive, CStoreCookie, CTransfer},
             packet_decoder::TCPNetworkDecoder,
         },
         packet::MultiVersionJavaPacket,
@@ -12238,8 +12238,12 @@ mod tests {
         let marker = tokio::time::timeout(timeout, decoder.get_raw_packet()).await??;
         assert_eq!(marker.id, CKeepAlive::to_id(CURRENT_MC_VERSION));
         assert_eq!(marker.payload.as_ref(), &KEEP_ALIVE_ID.to_be_bytes());
+        let cookie = tokio::time::timeout(timeout, decoder.get_raw_packet()).await??;
+        assert_eq!(cookie.id, CStoreCookie::to_id(CURRENT_MC_VERSION));
         let extra = tokio::time::timeout(timeout, decoder.get_raw_packet()).await??;
         assert_eq!(extra.id, CKeepAlive::to_id(CURRENT_MC_VERSION));
+        let cookie = tokio::time::timeout(timeout, decoder.get_raw_packet()).await??;
+        assert_eq!(cookie.id, CStoreCookie::to_id(CURRENT_MC_VERSION));
         let packet = tokio::time::timeout(timeout, decoder.get_raw_packet()).await??;
         assert_eq!(packet.id, CTransfer::to_id(CURRENT_MC_VERSION));
         // Java transfer payload: UTF-8 host preceded by its length, VarInt port, then the

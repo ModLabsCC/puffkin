@@ -31,8 +31,12 @@ use tracing::{error, info, warn};
 use uuid::Uuid;
 
 use crate::entity::{Entity, player::Player};
-use crate::net::java::hand_over::{HandedConnection, PlaySession};
-use crate::net::java::{JavaClient, pending::PendingConnection};
+use crate::net::java::{
+    JavaClient,
+    client_packs::{ClientPack, PackChanges},
+    hand_over::{HandedConnection, PlaySession},
+    pending::PendingConnection,
+};
 use crate::net::{GameProfile, PacketRateLimiter, PlayerConfig};
 use crate::server::Server;
 use crate::{play_java_connection, serve_java_connection, stop_server};
@@ -590,8 +594,10 @@ async fn resume_player(
             pending.server_port,
         )
         .await;
-    let resource_packs = resource_packs.packs.iter().map(|pack| pack.id);
-    if session.is_some() && !resource_packs.eq(pending.resource_packs.iter().copied()) {
+    let mut packs = pending.resource_packs.clone();
+    let PackChanges { push, pop } =
+        PackChanges::apply(&mut packs, &resource_packs.packs, ClientPack::was_sent);
+    if session.is_some() && !(push.is_empty() && pop.is_empty()) {
         info!(
             "The resource packs changed; {} loads the world again",
             profile.name
@@ -599,6 +605,7 @@ async fn resume_player(
         session = None;
     }
     if session.is_some() {
+        pending.resource_packs = packs;
         pending.resumed = session;
         play_java_connection(server, pending, profile, config).await;
         return;
