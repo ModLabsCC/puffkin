@@ -16,6 +16,7 @@ use puffkin_plugin_api::{
     events::{
         BrewEvent, ContainerEvent, EventHandler, EventPriority, EventRef, FurnaceBurnEvent,
         FurnaceSmeltEvent, InventoryCloseEvent, InventoryDragEvent, InventoryMoveItemEvent,
+        PlayerDropItemEvent,
     },
     item_stack::ItemStack,
     register_plugin,
@@ -112,6 +113,27 @@ impl EventHandler<InventoryCloseEvent> for MenuObserver {
     }
 }
 
+/// Keeps players from dropping items with a name
+struct Keeper;
+
+impl EventHandler<PlayerDropItemEvent> for Keeper {
+    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerDropItemEvent>) {
+        let Ok(item) = event.item() else {
+            return;
+        };
+        let stack = item.get_item_stack();
+        remember(format!(
+            "{} drops {}",
+            item.get_id(),
+            describe(std::slice::from_ref(&stack)).await
+        ));
+        if let Some(stack) = stack {
+            let has_name = stack.get_custom_name().await.is_some();
+            let _ = event.update(|event| event.cancelled = has_name);
+        }
+    }
+}
+
 /// Makes something else of some items
 struct Changer;
 
@@ -199,6 +221,7 @@ impl Plugin for Fixture {
             context.register_event_handler::<InventoryMoveItemEvent, _>(Observer, last, true);
             context.register_event_handler::<InventoryDragEvent, _>(MenuObserver, last, true);
             context.register_event_handler::<InventoryCloseEvent, _>(MenuObserver, last, true);
+            context.register_event_handler::<PlayerDropItemEvent, _>(Keeper, last, true);
             return Ok(IpcMessage::default());
         }
         if &*step == b"events" {

@@ -18,6 +18,7 @@ use crate::puffkin::{
         RawPacket, ReceivedPacketChange, SentPacketChange, ServerboundPacket, TeleportDetails,
         TextComponent as WitTextComponent, VoiceEvent,
     },
+    plugin::world::Entity,
 };
 use crate::{
     containers,
@@ -29,10 +30,11 @@ use puffkin_core::plugin::events::{
     player::{
         InventoryClickEvent, InventoryCloseEvent, PlayerCrossAreaEvent, PlayerTeleportEvent,
         PlayerTransferArriveEvent, PlayerTransferReadyEvent, PlayerVoiceChatEvent,
+        player_drop_item::PlayerDropItemEvent,
     },
 };
 use puffkin_core::{
-    entity::player::Player,
+    entity::{EntityBase, player::Player},
     plugin::{
         BoxFuture, DynEventHandler, EventPriority, Payload, QueuedEvent, caller_stands_still,
         placeholders::PlaceholderRequest,
@@ -281,6 +283,21 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         change: ReceivedPacketChange,
     ) -> wasmtime::Result<Result<(), String>> {
         self.change_received(&event, change)
+    }
+
+    fn dropped_item(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<Resource<Entity>, ()>> {
+        let item = {
+            let event = lock_event(self.get(&event)?);
+            let event = event.as_ref();
+            event
+                .and_then(QueuedEvent::read::<PlayerDropItemEvent>)
+                .map(|event| event.item.clone())
+        };
+        let item = item.map(|item| self.add(item as Arc<dyn EntityBase>));
+        Ok(item.transpose()?.ok_or(()))
     }
 
     fn drag_details(
