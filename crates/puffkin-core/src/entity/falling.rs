@@ -1,5 +1,6 @@
 use crate::block::common::anvil;
 use crate::block::common::falling;
+use crate::plugin::api::events::block::anvil_damage::AnvilDamageCause;
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::Block;
 use puffkin_data::BlockState;
@@ -388,9 +389,13 @@ impl EntityBase for FallingEntity {
             && damage > 0.0
             && self.entity.random.next_f32() < 0.05 + fall_distance as f32 * 0.05
         {
-            match anvil::damage(self.block_state_id.load()) {
-                Some(damaged) => self.block_state_id.store(damaged),
-                None => self.disable_drop(),
+            let pos = self.entity.block_pos.load();
+            let state_id = self.block_state_id.load();
+            let damaged = anvil::damage(&world, pos, state_id, None, AnvilDamageCause::Fell);
+            if damaged == BlockStateId::AIR {
+                self.disable_drop();
+            } else {
+                self.block_state_id.store(damaged);
             }
         }
         false

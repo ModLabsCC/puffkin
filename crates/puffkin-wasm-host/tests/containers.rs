@@ -15,19 +15,22 @@ use std::{
 };
 
 use puffkin_core::{
-    block::entities::{
-        BlockEntity, brewing_stand::BrewingStandBlockEntity, chest::ChestBlockEntity,
-        crafter::CrafterBlockEntity, furnace::FurnaceBlockEntity,
-        furnace_like_block_entity::CookingBlockEntityBase, hopper::HopperBlockEntity,
+    block::{
+        common::anvil,
+        entities::{
+            BlockEntity, brewing_stand::BrewingStandBlockEntity, chest::ChestBlockEntity,
+            crafter::CrafterBlockEntity, furnace::FurnaceBlockEntity,
+            furnace_like_block_entity::CookingBlockEntityBase, hopper::HopperBlockEntity,
+        },
     },
     content::Content,
     custom_container::{ContainerHolder, ContainerPlace},
     entity::EntityBase,
-    plugin::PluginManager,
+    plugin::{PluginManager, events::block::AnvilDamageCause},
     server::{Server, recipe::Cooking},
 };
 use puffkin_data::{
-    Block,
+    Block, BlockStateId,
     block_properties::{CrafterLikeProperties, FurnaceLikeProperties},
     data_component_impl::{CustomNameImpl, PotionContentsImpl},
     dimension::Dimension,
@@ -211,8 +214,8 @@ async fn plugins_change_what_containers_make() -> Result<(), Box<dyn Error>> {
     );
     assert_eq!(
         plugin.tell("events").await?,
-        "EventType::FurnaceBurn in minecraft:overworld: 2 coal -> \n\
-         EventType::FurnaceSmelt in minecraft:overworld: 5 potato -> \
+        "FurnaceBurnEvent in minecraft:overworld: 2 coal -> \n\
+         FurnaceSmeltEvent in minecraft:overworld: 5 potato -> \
          2 gold_ingot called Made here"
     );
     // The output no longer holds what the recipe makes, and the furnace goes on anyway.
@@ -262,7 +265,7 @@ async fn plugins_change_what_containers_make() -> Result<(), Box<dyn Error>> {
     assert_eq!(stand.get_stack(3).item_count, 1);
     assert_eq!(
         plugin.tell("events").await?,
-        "EventType::Brew in minecraft:overworld: \
+        "BrewEvent in minecraft:overworld: \
          1 potion, 1 potion, 1 potion, 2 nether_wart -> \
          1 honey_bottle called Made here, 1 potion, nothing"
     );
@@ -277,7 +280,7 @@ async fn plugins_change_what_containers_make() -> Result<(), Box<dyn Error>> {
     assert_eq!(hopper.get_stack(0).item_count, 2);
     assert_eq!(
         plugin.tell("events").await?,
-        "EventType::InventoryMoveItem in minecraft:overworld: \
+        "InventoryMoveItemEvent in minecraft:overworld: \
          1 honey_bottle called Made here -> "
     );
 
@@ -677,6 +680,34 @@ async fn plugins_add_containers_of_their_own() -> Result<(), Box<dyn Error>> {
     assert_eq!(tell("remove").await?, "[true, false] true");
     assert!(world.get_custom_container(&POS).is_none());
     assert_eq!(world.get_block(&POS), &Block::CAULDRON);
+
+    plugin.server.stop();
+    plugin.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_decide_what_damages_anvils() -> Result<(), Box<dyn Error>> {
+    use AnvilDamageCause::{Fell, Used};
+    let plugin = Plugin::load().await?;
+    let world = plugin
+        .server
+        .get_world_from_dimension(&Dimension::OVERWORLD);
+    let (alex, _peer) = java_sound_recipient(&plugin.server, &world, "Alex")?;
+    let (steve, _other_peer) = java_sound_recipient(&plugin.server, &world, "Steve")?;
+    let [new, chipped, damaged] = [&Block::ANVIL, &Block::CHIPPED_ANVIL, &Block::DAMAGED_ANVIL]
+        .map(|anvil| anvil.default_state.id);
+    plugin.tell("look after anvils").await?;
+
+    for (state_id, player, cause, expected) in [
+        (new, Some(&alex), Used, new),
+        (new, Some(&steve), Used, chipped),
+        (chipped, None, Fell, chipped),
+        (damaged, None, Fell, BlockStateId::AIR),
+    ] {
+        let result = anvil::damage(&world, POS, state_id, player.cloned(), cause);
+        assert_eq!(result, expected, "{cause:?} {state_id:?}");
+    }
 
     plugin.server.stop();
     plugin.server.shutdown().await;

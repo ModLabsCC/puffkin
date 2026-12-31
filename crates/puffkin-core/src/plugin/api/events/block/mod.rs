@@ -1,3 +1,4 @@
+pub mod anvil_damage;
 pub mod bell_resonate;
 pub mod bell_ring;
 pub mod block_break;
@@ -44,6 +45,7 @@ pub mod sponge_absorb;
 pub mod tnt_prime;
 pub mod vault_display_item;
 
+pub use anvil_damage::*;
 pub use bell_resonate::*;
 pub use bell_ring::*;
 pub use block_break::*;

@@ -49,8 +49,8 @@ use std::{
 };
 
 pub use crate::host::event::{
-    ClosedBlock, ContainerDetails, DragDetails, DragKind, DraggedSlot, Event, EventPriority,
-    EventType, TeleportCause, TeleportDetails,
+    AnvilDamageCause, ClosedBlock, ContainerDetails, DragDetails, DragKind, DraggedSlot, Event,
+    EventPriority, EventType, TeleportCause, TeleportDetails,
 };
 use crate::{
     Context, Entity, Server,
@@ -81,8 +81,11 @@ impl std::error::Error for EventAccessError {}
 /// Every record in the WIT `event` resource has an implementation, so you name an event by its
 /// record: `EventHandler<PlayerChatEvent>`
 pub trait EventKind: Sized {
-    /// The discriminant the host uses to identify this event when a handler is registered
-    const EVENT_TYPE: EventType;
+    /// What the record is called
+    const NAME: &'static str;
+
+    /// Tells the host to call the handler with this id for every event of this kind
+    fn register(context: &Context, handler_id: u32, priority: EventPriority, blocking: bool);
 
     /// Reads this kind of record from the event
     ///
@@ -411,8 +414,8 @@ where
             (self.handler)(server, &mut data).await;
             if data.changed && data.data.set(event).is_err() {
                 tracing::warn!(
-                    "A change to {:?} came too late, because its handler waited for too long",
-                    E::EVENT_TYPE
+                    "A change to {} came too late, because its handler waited for too long",
+                    E::NAME
                 );
             }
         })
@@ -554,7 +557,7 @@ impl Context {
         blocking: bool,
     ) -> u32 {
         let id = EVENT_HANDLERS.register(handler);
-        self.register_event(id, E::EVENT_TYPE, event_priority, blocking);
+        E::register(self, id, event_priority, blocking);
         id
     }
 }
@@ -571,47 +574,56 @@ pub fn unregister_event_handler(handler_id: u32) -> bool {
     was_registered
 }
 
+macro_rules! event_kind {
+    (
+        $record:ident, $get:ident, $set:ident($($by_ref:tt)?),
+        |$context:ident, $id:ident, $priority:ident, $blocking:ident| $register:expr
+    ) => {
+        pub use crate::host::event::$record;
+
+        impl EventKind for $record {
+            const NAME: &'static str = stringify!($record);
+
+            fn register(
+                $context: &Context,
+                $id: u32,
+                $priority: EventPriority,
+                $blocking: bool,
+            ) {
+                $register;
+            }
+
+            fn get(event: &Event) -> Result<Self, EventAccessError> {
+                event.$get().map_err(|()| EventAccessError)
+            }
+
+            fn set(self, event: &Event) -> Result<(), EventAccessError> {
+                event.$set($($by_ref)? self).map_err(|()| EventAccessError)
+            }
+        }
+    };
+}
+
 // Implements `EventKind` for each record and re-exports it from this module
 macro_rules! event_kinds {
     (
         by_value { $($vrecord:ident => $vvariant:ident, $vget:ident, $vset:ident;)* }
         by_ref { $($rrecord:ident => $rvariant:ident, $rget:ident, $rset:ident;)* }
+        own_registration { $($orecord:ident => $oregister:ident, $oget:ident, $oset:ident;)* }
     ) => {
-        $(
-            pub use crate::host::event::$vrecord;
-
-            impl EventKind for $vrecord {
-                const EVENT_TYPE: EventType = EventType::$vvariant;
-
-                fn get(event: &Event) -> Result<Self, EventAccessError> {
-                    event.$vget().map_err(|()| EventAccessError)
-                }
-
-                fn set(self, event: &Event) -> Result<(), EventAccessError> {
-                    event.$vset(self).map_err(|()| EventAccessError)
-                }
-            }
-        )*
-
-        $(
-            pub use crate::host::event::$rrecord;
-
-            impl EventKind for $rrecord {
-                const EVENT_TYPE: EventType = EventType::$rvariant;
-
-                fn get(event: &Event) -> Result<Self, EventAccessError> {
-                    event.$rget().map_err(|()| EventAccessError)
-                }
-
-                fn set(self, event: &Event) -> Result<(), EventAccessError> {
-                    event.$rset(&self).map_err(|()| EventAccessError)
-                }
-            }
-        )*
+        $(event_kind!($vrecord, $vget, $vset(), |context, id, priority, blocking| {
+            context.register_event(id, EventType::$vvariant, priority, blocking)
+        });)*
+        $(event_kind!($rrecord, $rget, $rset(&), |context, id, priority, blocking| {
+            context.register_event(id, EventType::$rvariant, priority, blocking)
+        });)*
+        $(event_kind!($orecord, $oget, $oset(), |_context, id, priority, blocking| {
+            crate::host::event::$oregister(id, priority, blocking)
+        });)*
 
         #[cfg(test)]
         pub(super) const KIND_GETTERS: &[&str] =
-            &[$(stringify!($vget),)* $(stringify!($rget),)*];
+            &[$(stringify!($vget),)* $(stringify!($rget),)* $(stringify!($oget),)*];
     };
 }
 
