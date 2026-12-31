@@ -6,12 +6,20 @@ use puffkin_protocol::{
     ClientPacket, RawPacket, ServerPacket,
     codec::var_int::VarInt,
     java::{
-        client::{config::CConfigKeepAlive, login::CSetCompression},
+        client::{
+            config::CConfigKeepAlive,
+            login::CSetCompression,
+            play::{CAddResourcePack, CRemoveResourcePack, CStoreCookie, CTransfer},
+        },
         packet_decoder::TCPNetworkDecoder,
         packet_encoder::TCPNetworkEncoder,
-        server::config::{SConfigResourcePack, SKeepAlive},
+        server::{
+            config::{SConfigResourcePack, SKeepAlive},
+            login::SLoginAcknowledged,
+        },
     },
     packet::MultiVersionJavaPacket,
+    ser::{NetworkReadExt, NetworkReadSliceExt},
 };
 use puffkin_util::version::JavaMinecraftVersion;
 use rsa::{Pkcs1v15Encrypt, RsaPublicKey, pkcs8::DecodePublicKey};
@@ -22,7 +30,7 @@ use super::*;
 use crate::{
     data::VanillaData,
     net::{
-        PacketRateLimiter,
+        PacketRateLimiter, PlayerConfig,
         java::{JavaClient, resource_packs::ResourcePackFolder},
     },
 };
@@ -317,5 +325,224 @@ async fn silent_clients_are_kept_alive_while_they_answer() -> TestResult {
 
     assert!(connection.get_packet().await.is_none());
     assert_eq!(start.elapsed(), Duration::from_secs(75));
+    Ok(())
+}
+
+/// What a client keeps when it is sent from one server to another.
+#[derive(Default)]
+struct TravellingClient {
+    cookie: Option<Vec<u8>>,
+    /// ID and SHA-1. Later ones are on top.
+    packs: Vec<(Uuid, String)>,
+    /// How many packs it had to load.
+    loaded: usize,
+}
+
+impl TravellingClient {
+    /// `ServerPackManager.pushNewPack`.
+    fn push(&mut self, mut packet: &[u8]) -> Result<Uuid, Box<dyn std::error::Error>> {
+        let id = packet.get_uuid()?;
+        let _url = packet.get_str_borrowed()?;
+        let sha1 = packet.get_str_borrowed()?;
+        self.packs.retain(|(known, _)| *known != id);
+        self.packs.push((id, sha1.to_owned()));
+        self.loaded += 1;
+        Ok(id)
+    }
+
+    fn pop(&mut self, mut packet: &[u8]) -> TestResult {
+        let id = packet.get_bool()?.then(|| packet.get_uuid()).transpose()?;
+        self.packs
+            .retain(|(known, _)| id.is_some_and(|id| *known != id));
+        Ok(())
+    }
+
+    fn store_cookie(&mut self, mut packet: &[u8]) -> TestResult {
+        assert_eq!(packet.get_str_borrowed()?, PACK_COOKIE);
+        let length = packet.get_var_int()?.0 as usize;
+        assert_eq!(packet.len(), length);
+        self.cookie = Some(packet.to_vec());
+        Ok(())
+    }
+
+    fn hashes(&self) -> Vec<&str> {
+        self.packs.iter().map(|(_, sha1)| sha1.as_str()).collect()
+    }
+
+    /// Joins until the server goes on with the registries. `address` and `port` are those in the
+    /// handshake.
+    async fn join(
+        &mut self,
+        server: &Arc<Server>,
+        (address, port): (&str, u16),
+        state: ConnectionState,
+    ) -> Result<(JavaClient, TCPNetworkDecoder<DuplexStream>), Box<dyn std::error::Error>> {
+        let (mut connection, mut client) = login_connection(server, CURRENT_MC_VERSION);
+        connection.connection_state.store(state);
+        connection.server_address = address.to_owned();
+        connection.server_port = port;
+        let profile = GameProfile {
+            id: Uuid::from_u128(1),
+            name: "Steve".into(),
+            properties: ArcSwap::default(),
+            profile_actions: None,
+        };
+        assert!(connection.finish_login(server, &profile).await.is_none());
+        loop {
+            let packet = receive(&mut client).await?;
+            if packet.id == CLoginSuccess::to_id(CURRENT_MC_VERSION) {
+                break;
+            }
+            assert_eq!(packet.id, CLoginCookieRequest::to_id(CURRENT_MC_VERSION));
+            let answer = SLoginCookieResponse {
+                key: PACK_COOKIE,
+                payload: self.cookie.as_deref(),
+            };
+            let answer = serverbound(&answer, CURRENT_MC_VERSION)?;
+            connection.handle_packet(server, &answer).await?;
+        }
+        let acknowledged = RawPacket {
+            id: SLoginAcknowledged::to_id(CURRENT_MC_VERSION),
+            payload: Bytes::new(),
+        };
+        connection.handle_packet(server, &acknowledged).await?;
+        loop {
+            let packet = receive(&mut client).await?;
+            if packet.id == CConfigAddResourcePack::to_id(CURRENT_MC_VERSION) {
+                let answer = SConfigResourcePack {
+                    uuid: self.push(&packet.payload)?,
+                    result: VarInt(0),
+                };
+                let answer = serverbound(&answer, CURRENT_MC_VERSION)?;
+                connection.handle_packet(server, &answer).await?;
+            } else if packet.id == CConfigRemoveResourcePack::to_id(CURRENT_MC_VERSION) {
+                self.pop(&packet.payload)?;
+            } else if packet.id == CConfigStoreCookie::to_id(CURRENT_MC_VERSION) {
+                self.store_cookie(&packet.payload)?;
+            } else if packet.id == CKnownPacks::to_id(CURRENT_MC_VERSION) {
+                break;
+            }
+        }
+        connection.connection_state.store(ConnectionState::Play);
+        let mut connection = JavaClient::from_pending(connection, profile, PlayerConfig::default());
+        connection.start_outgoing_packet_task();
+        Ok((connection, client))
+    }
+
+    /// Handles everything that the server sent so far, and leaves.
+    async fn leave(
+        &mut self,
+        (connection, mut client): (JavaClient, TCPNetworkDecoder<DuplexStream>),
+        target: &str,
+        port: u16,
+    ) -> TestResult {
+        connection.send_pack_cookie(target, port);
+        connection.try_send_packet(&CTransfer::new(target, VarInt(i32::from(port))));
+        loop {
+            let packet = receive(&mut client).await?;
+            if packet.id == CAddResourcePack::to_id(CURRENT_MC_VERSION) {
+                self.push(&packet.payload)?;
+            } else if packet.id == CRemoveResourcePack::to_id(CURRENT_MC_VERSION) {
+                self.pop(&packet.payload)?;
+            } else if packet.id == CStoreCookie::to_id(CURRENT_MC_VERSION) {
+                self.store_cookie(&packet.payload)?;
+            } else if packet.id == CTransfer::to_id(CURRENT_MC_VERSION) {
+                connection.close();
+                return Ok(());
+            }
+        }
+    }
+}
+
+/// Clients keep their packs when they are sent on, but load each one again that they are offered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn transferred_players_only_load_packs_they_do_not_have() -> TestResult {
+    use ConnectionState::{Login, Transfer};
+
+    const LOBBY: (&str, u16) = ("lobby.example.com", 25565);
+    const GAME: (&str, u16) = ("game.example.com", 25565);
+    /// The game server is behind an SRV record.
+    const GAME_HANDSHAKE: (&str, u16) = ("10.0.0.2?_o=game.example.com%3A25565", 25570);
+
+    let files = tempfile::tempdir()?;
+    let mut hashes = std::collections::HashMap::new();
+    for name in ["a", "b", "c"] {
+        let path = files.path().join(name);
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path)?);
+        zip.start_file("pack.mcmeta", zip::write::SimpleFileOptions::default())?;
+        let metadata = format!(r#"{{"pack":{{"description":"{name}"}}}}"#);
+        std::io::Write::write_all(&mut zip, metadata.as_bytes())?;
+        zip.finish()?;
+        let hash = <sha1::Sha1 as sha1::Digest>::digest(std::fs::read(&path)?);
+        hashes.insert(name, hex::encode(hash));
+    }
+    let hashes =
+        |names: &[&str]| -> Vec<_> { names.iter().map(|name| hashes[name].clone()).collect() };
+    let mut servers = Vec::new();
+    for _ in 0..2 {
+        let (world, packs) = (tempfile::tempdir()?, tempfile::tempdir()?);
+        for name in ["a", "b"] {
+            std::fs::copy(
+                files.path().join(name),
+                packs.path().join(format!("{name}.zip")),
+            )?;
+        }
+        let server = crate::test_support::server(&world).await?;
+        let folder = ResourcePackFolder::new(packs.path().to_path_buf());
+        assert!(server.resource_packs.set(folder).is_ok());
+        servers.push((server, packs, world));
+    }
+    let (lobby, _, _) = &servers[0];
+    let (game, game_packs, _) = &servers[1];
+
+    let mut client = TravellingClient::default();
+    let connection = client.join(lobby, LOBBY, Login).await?;
+    assert_eq!(
+        (client.loaded, client.hashes()),
+        (2, hashes(&["a", "b"]).iter().map(String::as_str).collect())
+    );
+
+    // There and back with the same packs
+    client.leave(connection, GAME.0, GAME.1).await?;
+    let connection = client.join(game, GAME_HANDSHAKE, Transfer).await?;
+    assert_eq!(client.loaded, 2);
+    client.leave(connection, LOBBY.0, LOBBY.1).await?;
+    let connection = client.join(lobby, LOBBY, Transfer).await?;
+    assert_eq!(client.loaded, 2);
+
+    // One pack is missing there, and one does not belong there
+    std::fs::remove_file(game_packs.path().join("a.zip"))?;
+    std::fs::copy(files.path().join("c"), game_packs.path().join("c.zip"))?;
+    client.leave(connection, GAME.0, GAME.1).await?;
+    let connection = client.join(game, GAME_HANDSHAKE, Transfer).await?;
+    assert_eq!(client.loaded, 3);
+    assert_eq!(client.hashes(), hashes(&["b", "c"]));
+
+    // It was not told to load b here, but has to get rid of it
+    std::fs::copy(files.path().join("a"), game_packs.path().join("b.zip"))?;
+    connection.0.update_resource_packs(game).await;
+
+    // The packs may be others after a server that does not know the cookie
+    client
+        .leave(connection, "elsewhere.example.com", 25565)
+        .await?;
+    assert_eq!(client.loaded, 5);
+    assert_eq!(client.hashes(), hashes(&["a", "c"]));
+    let connection = client.join(lobby, LOBBY, Transfer).await?;
+    assert_eq!(client.loaded, 7);
+    assert!(
+        client
+            .hashes()
+            .ends_with(&[&hashes(&["a"])[0], &hashes(&["b"])[0]])
+    );
+
+    // Everybody else gets everything, even with a cookie
+    client.leave(connection, LOBBY.0, LOBBY.1).await?;
+    client.join(lobby, LOBBY, Login).await?;
+    assert_eq!(client.loaded, 9);
+
+    for (server, _, _) in &servers {
+        server.shutdown().await;
+    }
     Ok(())
 }

@@ -53,7 +53,6 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{debug, error, warn};
-use uuid::Uuid;
 
 /// The client-to-server half of a Java connection: a TCP socket, or an in-memory pipe when the
 /// server is embedded in a client.
@@ -62,6 +61,7 @@ pub type JavaReadHalf = Box<dyn AsyncRead + Send + Sync + Unpin>;
 pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
 
 pub mod chunk_data;
+pub mod client_packs;
 pub mod hand_over;
 pub mod handshake;
 pub mod login;
@@ -95,6 +95,7 @@ pub enum Enqueued {
 }
 
 use arc_swap::ArcSwap;
+use client_packs::ClientPack;
 use hand_over::PlaySession;
 use pending::PendingConnection;
 
@@ -204,7 +205,9 @@ pub struct JavaClient {
     /// The port used to connect to the server, sent in the handshake.
     pub server_port: u16,
     /// The resource packs the client was told to load.
-    pub resource_packs: tokio::sync::Mutex<Vec<Uuid>>,
+    resource_packs: std::sync::Mutex<Vec<ClientPack>>,
+    /// Held while they are changed, so that the packets of two changes do not mix.
+    changing_resource_packs: tokio::sync::Mutex<()>,
     /// The current connection state of the client (e.g., Handshaking, Status, Play).
     pub connection_state: AtomicCell<ConnectionState>,
     /// The client's IP address. Direct field (lock-free).
@@ -298,6 +301,7 @@ impl JavaClient {
             server_address: pending.server_address,
             server_port: pending.server_port,
             resource_packs: pending.resource_packs.into(),
+            changing_resource_packs: tokio::sync::Mutex::default(),
             address: pending.address,
             connection_state: pending.connection_state,
             close_token: pending.close_token,
@@ -1157,6 +1161,7 @@ impl JavaClient {
             return false;
         };
         self.sent_raw_packets.store(true, Ordering::Relaxed);
+        self.observe_raw_pack(packet_id, payload);
         self.queue_outgoing(OutgoingPacket::normal(packet_data), packet_len)
     }
 

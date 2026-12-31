@@ -4,12 +4,13 @@ use puffkin_protocol::{
     ConnectionState, Label, Link, LinkType,
     java::client::{
         config::{
-            CConfigAddResourcePack, CConfigServerLinks, CFeatureFlags, CFinishConfig, CKnownPacks,
-            CRegistryData, CUpdateTags,
+            CConfigAddResourcePack, CConfigRemoveResourcePack, CConfigServerLinks, CFeatureFlags,
+            CFinishConfig, CKnownPacks, CRegistryData, CStoreCookie as CConfigStoreCookie,
+            CUpdateTags,
         },
         login::{
-            CApplyOptions, CEncryptionRequest, CLoginSuccess, CSetCompression, FLAG_COMPRESSION,
-            FLAG_ENCRYPTION,
+            CApplyOptions, CEncryptionRequest, CLoginCookieRequest, CLoginSuccess, CSetCompression,
+            FLAG_COMPRESSION, FLAG_ENCRYPTION,
         },
     },
     java::server::login::{
@@ -25,7 +26,10 @@ use crate::{
         EncryptionError, GameProfile, PacketHandlerResult,
         authentication::{self, AuthError},
         is_valid_player_name,
-        java::pending::PendingConnection,
+        java::{
+            client_packs::{PACK_COOKIE, PackChanges, read_pack_cookie},
+            pending::PendingConnection,
+        },
         offline_uuid,
         proxy::{bungeecord, velocity, vine},
     },

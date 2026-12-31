@@ -23,6 +23,7 @@ impl JavaClient {
             packet.uuid.to_string(),
             format!("{result:?}"),
         );
+        self.pack_answered(packet.uuid, &result);
         server.plugin_manager.fire_blocking(server, event);
 
         if server.requires_resource_pack(packet.uuid)

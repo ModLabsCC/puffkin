@@ -28,7 +28,10 @@ use tokio_util::io::ReaderStream;
 use tracing::{debug, error, info, warn};
 use uuid::Uuid;
 
-use super::JavaClient;
+use super::{
+    JavaClient,
+    client_packs::{ClientPack, PackChanges},
+};
 use crate::{
     net::remote_packs::{JavaPack, RemotePack},
     server::Server,
@@ -389,34 +392,36 @@ impl Server {
 impl JavaClient {
     /// Sends the packs that the client does not have yet, and takes away those that are gone.
     pub async fn update_resource_packs(&self, server: &Server) {
-        let version = self.version.load();
-        let mut known = self.resource_packs.lock().await;
-        let OfferedPacks { packs, prompt } = server
-            .java_resource_packs(version, &self.server_address, self.server_port)
+        self.change_resource_packs(server, ClientPack::was_sent)
             .await;
-        let pairs = known.iter().zip(&packs);
-        let unchanged = pairs.take_while(|(id, pack)| **id == pack.id).count();
-        // A client puts every pack it is sent on top
-        for pack in &packs[unchanged..] {
-            let OfferedPack { id, url, sha1, .. } = pack;
-            let packet = CAddResourcePack::new(id, url, sha1, pack.required, prompt.clone());
-            self.send_packet(&packet).await;
-        }
-        // After the new ones, so that the client only loads its resources once
-        if version >= JavaMinecraftVersion::V_1_20_3 {
-            for id in &known[unchanged..] {
-                if packs.iter().all(|pack| pack.id != *id) {
-                    self.send_packet(&CRemoveResourcePack::new(Some(id))).await;
-                }
-            }
-        }
-        *known = packs.into_iter().map(|pack| pack.id).collect();
     }
 
     /// Sends all packs again, for example if a download failed.
     pub async fn resend_resource_packs(&self, server: &Server) {
-        self.resource_packs.lock().await.clear();
-        self.update_resource_packs(server).await;
+        self.change_resource_packs(server, |_, _| false).await;
+    }
+
+    async fn change_resource_packs(
+        &self,
+        server: &Server,
+        has: impl Fn(&ClientPack, &OfferedPack) -> bool,
+    ) {
+        let _changing = self.changing_resource_packs.lock().await;
+        let version = self.version.load();
+        let OfferedPacks { packs, prompt } = server
+            .java_resource_packs(version, &self.server_address, self.server_port)
+            .await;
+        let PackChanges { push, pop } = PackChanges::apply(&mut self.packs(), &packs, has);
+        for pack in push {
+            let OfferedPack { id, url, sha1, .. } = pack;
+            let packet = CAddResourcePack::new(id, url, sha1, pack.required, prompt.clone());
+            self.send_packet(&packet).await;
+        }
+        if version >= JavaMinecraftVersion::V_1_20_3 {
+            for id in pop {
+                self.send_packet(&CRemoveResourcePack::new(Some(&id))).await;
+            }
+        }
     }
 }
 
@@ -590,7 +595,7 @@ mod tests {
             );
             pending.version.store(version);
             pending.connection_state.store(ConnectionState::Play);
-            pending.resource_packs = known;
+            pending.resource_packs = known.into_iter().map(ClientPack::unknown).collect();
             let profile = GameProfile {
                 id: Uuid::nil(),
                 name: "Steve".to_string(),

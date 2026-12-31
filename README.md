@@ -132,6 +132,7 @@ Put resource packs for Java players as `.zip` files into `resource_packs/`, next
 - `force` and `prompt_message` under `[resource_pack.java]` in `puffkin.toml` apply to all packs. The pack in `url` still works and is below those in the folder.
 - Clients download over HTTP from the Java port, at the address they joined with. Anyone who can reach the port and knows a file name can download the pack.
 - Set `folder_url` if clients cannot reach the server like that, for example behind Velocity, BungeeCord or protection that only lets Minecraft through. It is the address of a web server with the same files, or of a proxy to the Java port. A pack `my.zip` is then downloaded from `<folder_url>/my.zip`.
+- Players who are transferred to another Puffkin server keep the packs that both servers have, wherever each of them comes from. They only load what is missing there, and lose what does not belong there.
 - Packs for Bedrock players are in the same folder but still have to be listed under `[resource_pack.bedrock]`.
 - Bedrock players are also offered a small pack that the server makes itself. It shows [displays and the pictures of custom items](docs/bedrock-displays.md).
 
