@@ -16,6 +16,7 @@ use crate::puffkin::{
         ContainerOutput, DragDetails, Event as WasmEvent, EventPriority as WasmEventPriority,
         EventType, PlaceholderRequest as WitPlaceholderRequest, RawPacket, ReceivedPacketChange,
         SentPacketChange, ServerboundPacket, TeleportDetails, TextComponent as WitTextComponent,
+        VoiceEvent,
     },
 };
 use crate::{
@@ -25,7 +26,10 @@ use crate::{
 };
 use puffkin_core::plugin::events::{
     inventory::InventoryDragEvent,
-    player::{InventoryClickEvent, InventoryCloseEvent, PlayerCrossAreaEvent, PlayerTeleportEvent},
+    player::{
+        InventoryClickEvent, InventoryCloseEvent, PlayerCrossAreaEvent, PlayerTeleportEvent,
+        PlayerVoiceChatEvent,
+    },
 };
 use puffkin_core::{
     entity::player::Player,
@@ -340,6 +344,21 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         };
         let crossing = crossing.map(|crossing| self.add_crossing(crossing));
         Ok(crossing.transpose()?.ok_or(()))
+    }
+
+    fn voice_event(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<VoiceEvent, ()>> {
+        let change = {
+            let event = lock_event(self.get(&event)?);
+            let event = event.as_ref();
+            event
+                .and_then(QueuedEvent::read::<PlayerVoiceChatEvent>)
+                .cloned()
+        };
+        let change = change.map(|change| self.add_voice_event(change));
+        Ok(change.transpose()?.ok_or(()))
     }
 
     fn placeholder_request(
@@ -1963,6 +1982,58 @@ pub(super) fn consume_world(
         .resource_table
         .delete::<Arc<World>>(Resource::new_own(world.rep()))
         .expect("invalid world resource handle")
+}
+
+impl PluginHostState {
+    /// Registers a handler of this plugin that only gets the events which `is_wanted` accepts.
+    pub(crate) fn register_filtered<E: Payload + 'static>(
+        &self,
+        handler_id: u32,
+        is_wanted: impl Fn(&E) -> bool + Send + Sync + 'static,
+    ) -> wasmtime::Result<()> {
+        let Some(context) = self.active_context() else {
+            return Ok(());
+        };
+        let name = E::get_name_static();
+        let priority = EventPriority::Normal;
+        let handler: Arc<dyn DynEventHandler> = Arc::new(FilteredHandler {
+            handler: self.event_handler(&context, handler_id, name, priority, false)?,
+            is_wanted: move |event: &QueuedEvent| event.read::<E>().is_some_and(&is_wanted),
+        });
+        context.register_event_dyn(name, &handler);
+        Ok(())
+    }
+}
+
+struct FilteredHandler<F> {
+    handler: WasmPluginEventHandler,
+    is_wanted: F,
+}
+
+impl<F: Fn(&QueuedEvent) -> bool + Send + Sync> DynEventHandler for FilteredHandler<F> {
+    fn handle_dyn<'a>(&'a self, server: &'a Arc<Server>, event: QueuedEvent) -> BoxFuture<'a, ()> {
+        if (self.is_wanted)(&event) {
+            self.handler.handle_dyn(server, event)
+        } else {
+            Box::pin(std::future::ready(()))
+        }
+    }
+
+    fn is_blocking(&self) -> bool {
+        self.handler.is_blocking()
+    }
+
+    fn get_priority(&self) -> &EventPriority {
+        self.handler.get_priority()
+    }
+
+    fn source(&self) -> Option<&str> {
+        self.handler.source()
+    }
+
+    fn handler_id(&self) -> Option<u32> {
+        self.handler.handler_id()
+    }
 }
 
 impl DynEventHandler for WasmPluginEventHandler {

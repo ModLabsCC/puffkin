@@ -328,7 +328,19 @@ impl Context {
         self.reload_commands_for_everyone();
     }
 
-    pub(crate) fn unregister_commands(&self) {
+    /// Takes back what this plugin added to the server, except for its event handlers.
+    pub(crate) fn clean_up(&self) {
+        self.unregister_commands();
+        self.unregister_permissions();
+        self.unregister_worldgen_overlays();
+        self.stop_areas();
+        self.stop_containers();
+        if let Some(voice_chat) = self.server.voice_chat.get() {
+            voice_chat.forget_plugin(&self.metadata.name);
+        }
+    }
+
+    fn unregister_commands(&self) {
         let source = self.metadata.name.clone();
         self.server.command_dispatcher.rcu(|dispatcher| {
             let mut new_dispatcher = (**dispatcher).clone();
@@ -340,7 +352,7 @@ impl Context {
     }
 
     /// Removes every permission node this plugin registered, so it is free again
-    pub(crate) fn unregister_permissions(&self) {
+    fn unregister_permissions(&self) {
         self.permission_manager
             .unregister_namespace(&self.metadata.name);
     }
@@ -353,7 +365,7 @@ impl Context {
     }
 
     /// Takes the areas of this plugin away until it runs again.
-    pub(crate) fn stop_areas(&self) {
+    fn stop_areas(&self) {
         for world in self.server.worlds.load().iter() {
             world.areas.stop(&self.metadata.name);
         }
@@ -378,14 +390,14 @@ impl Context {
     }
 
     /// Takes the containers of this plugin out of use until it runs again.
-    pub(crate) fn stop_containers(&self) {
+    fn stop_containers(&self) {
         self.server
             .container_kinds
             .unregister(&self.metadata.name, |_| true);
     }
 
     /// Removes the worldgen overlays this plugin added to any world.
-    pub(crate) fn unregister_worldgen_overlays(&self) {
+    fn unregister_worldgen_overlays(&self) {
         use puffkin_world::generation::generator::WorldGenerator;
 
         let owner = self.metadata.name.as_str();

@@ -84,6 +84,7 @@ pub mod status_effect;
 pub mod text;
 pub mod uuid;
 pub mod views;
+mod voice_chat;
 mod walking;
 mod websocket;
 pub mod world;
@@ -1235,6 +1236,7 @@ link_interfaces!(
     status_effect,
     text,
     uuid,
+    voice_chat,
     walking,
     websocket,
 );

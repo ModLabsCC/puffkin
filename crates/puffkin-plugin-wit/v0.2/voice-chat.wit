@@ -1,0 +1,57 @@
+/// The voice chat between players with the mod Simple Voice Chat. Without it, or while it is off, nobody
+/// is connected and the changes have no effect.
+@since(version = 0.2.1)
+interface voice-chat {
+    use player.{player};
+
+    /// What a player does in a channel.
+    record channel-role {
+        speaks: bool,
+        listens: bool,
+        /// Whether a player who speaks here is only heard in channels, and not by those nearby or in
+        /// their group.
+        is-private: bool,
+    }
+
+    enum voice-change {
+        /// The player can speak and hear now.
+        connected,
+        /// They left, lost the connection or turned the voice chat off.
+        disconnected,
+        started-speaking,
+        stopped-speaking,
+    }
+
+    record voice-event {
+        player: player,
+        change: voice-change,
+    }
+
+    /// Whether a player has the mod, is connected with it and has not turned the voice chat off.
+    is-connected: func(player: borrow<player>) -> bool;
+
+    /// Whether a player speaks, so that others can hear them.
+    is-speaking: func(player: borrow<player>) -> bool;
+
+    /// Lets nobody hear a player, also in channels. It ends when every plugin that muted them takes it
+    /// back or unloads, or when they leave the server.
+    set-muted: func(player: borrow<player>, muted: bool);
+
+    /// Whether any plugin muted a player.
+    is-muted: func(player: borrow<player>) -> bool;
+
+    /// Puts a player into a channel of this plugin, or changes what they do there. Everyone who listens
+    /// in it hears those who speak in it, at any distance and in every world. It ends when they leave the
+    /// server or this plugin unloads.
+    join-channel: func(player: borrow<player>, channel: string, role: channel-role);
+
+    /// Returns whether the player was in the channel.
+    leave-channel: func(player: borrow<player>, channel: string) -> bool;
+
+    /// Everyone who is in a channel of this plugin.
+    get-channel-members: func(channel: string) -> list<player>;
+
+    /// Calls the event handler with this ID when this happens to a player.
+    /// `event.unregister-handler` stops that.
+    register-handler: func(handler-id: u32, change: voice-change);
+}

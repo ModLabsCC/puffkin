@@ -168,6 +168,7 @@ Java players with [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-c
 - `force_voice_chat` kicks Java players without the mod. Bedrock players can still join.
 - In offline mode the voice key is sent unencrypted, so others on the network path can listen in. The 2.6 protocol also does not verify a client's address before it connects.
 - Version 2.7 of the mod uses a different protocol and is not supported yet. Neither are plugins and addons that use the mod's server API.
+- Puffkin's own plugins can let players hear each other at any distance, such as a team or a phone call, mute them, and see who is connected and who speaks. [`voice_chat`](crates/puffkin-plugin-api/src/voice_chat.rs) shows how.
 
 ### Voice behind DDoS protection
 

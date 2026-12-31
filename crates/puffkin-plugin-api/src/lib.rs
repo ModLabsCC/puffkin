@@ -77,6 +77,7 @@ mod shown;
 pub mod sidebar;
 pub mod skin;
 mod slot;
+pub mod voice_chat;
 pub mod websocket;
 pub mod worldgen;
 
@@ -182,6 +183,7 @@ pub use sidebar::Sidebar;
 pub use skin::Skin;
 pub use statistics_wit::{CustomStatistic, StatisticCategory};
 pub use team::{PlayerTeamExt, ScoreboardTeamExt, Team, TeamSettingsBuilder};
+pub use voice_chat::VoiceChannel;
 pub use websocket::{WebSocket, WebsocketMessage};
 pub use wit::puffkin::plugin::attributes::{Attribute, AttributeModifier, ModifierOperation};
 pub use wit::puffkin::plugin::item_stack::{ItemAttributeModifier, ItemStack};

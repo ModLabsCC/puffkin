@@ -2,14 +2,20 @@ use std::{
     collections::HashMap,
     io,
     net::SocketAddr,
-    sync::Arc,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
 use aws_lc_rs::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use puffkin_core::{
     entity::{EntityBase, player::Player},
-    net::voice_chat::{GROUPS_PERMISSION, LISTEN_PERMISSION, SPEAK_PERMISSION, VoiceChat},
+    net::voice_chat::{
+        Channel, ChannelRole, GROUPS_PERMISSION, LISTEN_PERMISSION, SPEAK_PERMISSION, VoiceChat,
+    },
+    plugin::{
+        BoxFuture, EventPriority, EventRwHandler,
+        events::player::{PlayerVoiceChatEvent, VoiceChatChange},
+    },
     server::Server,
 };
 use puffkin_data::packet::CURRENT_MC_VERSION;
@@ -28,6 +34,7 @@ use tokio::{
     task::JoinSet,
     time::{MissedTickBehavior, timeout},
 };
+use uuid::Uuid;
 
 use crate::bot::HeadlessBot;
 
@@ -208,6 +215,15 @@ impl VoiceBot {
         Ok(None)
     }
 
+    /// Without audio, this says that the player stopped speaking.
+    async fn send_audio(&self, socket: &UdpSocket, audio: &[u8]) -> Result<(), String> {
+        let mut packet = vec![MIC, audio.len() as u8];
+        packet.extend(audio);
+        packet.extend(self.sequence.to_be_bytes());
+        packet.push(0);
+        self.send(socket, &packet).await
+    }
+
     /// Speaks from `socket` and returns the kind of sound that `listener` hears.
     async fn speak(
         &mut self,
@@ -219,11 +235,8 @@ impl VoiceBot {
             voice.send(&voice.socket, &[KEEP_ALIVE]).await?;
         }
         self.sequence += 1;
-        let mut packet = vec![MIC, AUDIO.len() as u8];
-        packet.extend(AUDIO);
-        packet.extend(self.sequence.to_be_bytes());
-        packet.push(0);
-        self.send(socket.unwrap_or(&self.socket), &packet).await?;
+        self.send_audio(socket.unwrap_or(&self.socket), &AUDIO)
+            .await?;
 
         // Channel, sender, the position of a location sound, audio, then the sequence number.
         let source = self.player.gameprofile.id.as_bytes().repeat(2);
@@ -445,10 +458,139 @@ pub async fn run_voice_chat_test(
     Ok(())
 }
 
+/// A plugin that remembers what happens in the voice chat.
+#[derive(Default)]
+struct Listener(Mutex<Vec<(String, VoiceChatChange)>>);
+
+impl EventRwHandler<PlayerVoiceChatEvent> for Listener {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        event: &'a mut PlayerVoiceChatEvent,
+    ) -> BoxFuture<'a, ()> {
+        let name = event.player.gameprofile.name.clone();
+        self.changes().push((name, event.change));
+        Box::pin(std::future::ready(()))
+    }
+}
+
+impl Listener {
+    fn changes(&self) -> MutexGuard<'_, Vec<(String, VoiceChatChange)>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits until exactly this happened since the last call.
+    async fn expect(&self, name: &str, expected: &[VoiceChatChange]) -> Result<(), String> {
+        let expected = expected.iter().map(|change| (name.to_owned(), *change));
+        let expected: Vec<_> = expected.collect();
+        let deadline = Instant::now() + MESSAGE_TIME;
+        while *self.changes() != expected {
+            if Instant::now() >= deadline {
+                let changes = self.changes();
+                return Err(format!(
+                    "voice_chat: plugins got {changes:?} instead of {expected:?}"
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        self.changes().clear();
+        Ok(())
+    }
+
+    /// Forgets what happened once the last sound of a player is over.
+    async fn wait_for_silence(&self, voice_chat: &VoiceChat, id: Uuid) -> Result<(), String> {
+        let is_over = async {
+            while voice_chat.is_speaking(id) || !self.ends_with(VoiceChatChange::StoppedSpeaking) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        (timeout(MESSAGE_TIME, is_over).await)
+            .map_err(|_| "voice_chat: a player speaks without an end")?;
+        self.changes().clear();
+        Ok(())
+    }
+
+    fn ends_with(&self, change: VoiceChatChange) -> bool {
+        (self.changes().last()).is_some_and(|(_, last)| *last == change)
+    }
+}
+
+/// What plugins can do with players who are too far apart to hear each other.
+async fn check_plugins(
+    voice_chat: &VoiceChat,
+    listener: &Listener,
+    anna: &mut VoiceBot,
+    ben: &VoiceBot,
+) -> Result<(), String> {
+    use VoiceChatChange::{StartedSpeaking, StoppedSpeaking};
+
+    let (anna_id, ben_id) = (anna.player.gameprofile.id, ben.player.gameprofile.id);
+    let name = anna.player.gameprofile.name.clone();
+    let channel = Channel {
+        owner: "test".to_string(),
+        name: "call".to_string(),
+    };
+    let role = ChannelRole {
+        speaks: true,
+        listens: true,
+        is_private: true,
+    };
+    if !voice_chat.is_connected(anna_id) {
+        return Err("voice_chat: a player who can speak is not connected".to_string());
+    }
+    // The last sound of the checks before this has to be over.
+    listener.wait_for_silence(voice_chat, anna_id).await?;
+    for id in [anna_id, ben_id] {
+        voice_chat.join_channel(channel.clone(), id, role);
+    }
+    anna.expect(ben, Some(GROUP_SOUND), "in a channel of a plugin")
+        .await?;
+    listener.expect(&name, &[StartedSpeaking]).await?;
+    anna.send_audio(&anna.socket, &[]).await?;
+    listener.expect(&name, &[StoppedSpeaking]).await?;
+
+    anna.expect(ben, Some(GROUP_SOUND), "speaking again")
+        .await?;
+    voice_chat.set_muted("test", anna_id, true);
+    listener
+        .expect(&name, &[StartedSpeaking, StoppedSpeaking])
+        .await?;
+    anna.expect(ben, None, "muted").await?;
+    listener.expect(&name, &[]).await?;
+    voice_chat.set_muted("test", anna_id, false);
+
+    // The packet that ends the speech can get lost.
+    anna.expect(
+        ben,
+        Some(GROUP_SOUND),
+        "allowed to speak again by the plugin",
+    )
+    .await?;
+    listener
+        .expect(&name, &[StartedSpeaking, StoppedSpeaking])
+        .await?;
+
+    voice_chat.leave_channel(&channel, ben_id);
+    anna.expect(ben, None, "after the listener left the channel")
+        .await?;
+    let far = ben.player.position();
+    ben.player.get_entity().set_pos(anna.player.position());
+    anna.expect(ben, None, "nearby during a private call")
+        .await?;
+    voice_chat.leave_channel(&channel, anna_id);
+    anna.expect(ben, Some(PLAYER_SOUND), "nearby after the call")
+        .await?;
+    ben.player.get_entity().set_pos(far);
+    Ok(())
+}
+
 async fn check_voice_chat(server: &Arc<Server>, addr: SocketAddr) -> Result<(), String> {
     if !VoiceChat::start(server, addr) {
         return Err("Voice chat did not share its port with query".to_string());
     }
+    let voice_chat = server.voice_chat.get().ok_or("Voice chat is off")?;
+    let listener = Arc::new(Listener::default());
+    (server.plugin_manager).register_blocking(listener.clone(), EventPriority::Normal, None);
     let mut anna = VoiceBot::connect(server, addr, "VoiceAnna").await?;
     let mut ben = VoiceBot::connect(server, addr, "VoiceBen").await?;
     anna.expect(&ben, Some(PLAYER_SOUND), "nearby").await?;
@@ -493,6 +635,8 @@ async fn check_voice_chat(server: &Arc<Server>, addr: SocketAddr) -> Result<(), 
     ben.player
         .get_entity()
         .set_pos(near.add_raw(60.0, 0.0, 0.0));
+
+    check_plugins(voice_chat, &listener, &mut anna, &ben).await?;
 
     // A normal group named "g" without a password.
     let create_group = [1, b'g', 0, 0, 0];

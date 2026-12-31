@@ -30,6 +30,7 @@ use uuid::Uuid;
 
 use self::{
     binding::{accepts_query, bind, is_valid_public_address, voice_binding},
+    plugins::WaitingEvents,
     registry::{Check, Group, JoinGroup, Notice, Route, VoicePermissions, VoiceRegistry},
 };
 use crate::{
@@ -38,7 +39,10 @@ use crate::{
     server::Server,
 };
 
+pub use registry::{Channel, ChannelRole};
+
 mod binding;
+mod plugins;
 mod registry;
 
 pub const SPEAK_PERMISSION: &str = "voicechat:speak";
@@ -49,6 +53,8 @@ pub const GROUPS_PERMISSION: &str = "voicechat:groups";
 const MAX_DATAGRAM_SIZE: usize = 65_535;
 /// Heard this far beyond the distance, because the client's positions lag behind.
 const DISTANCE_TOLERANCE: f64 = 1.0;
+/// How often to look for players who stopped speaking, while somebody speaks.
+const SPEECH_CHECK_INTERVAL: Duration = Duration::from_millis(100);
 
 /// Port sent to a client.
 ///
@@ -78,6 +84,7 @@ pub struct VoiceChat {
     public_address: String,
     keep_alive: Duration,
     registry: Mutex<VoiceRegistry>,
+    waiting_events: WaitingEvents,
 }
 
 impl VoiceChat {
@@ -135,6 +142,7 @@ impl VoiceChat {
                 keep_alive,
                 f64::from(config.tcp_rate_limit),
             )),
+            waiting_events: WaitingEvents::default(),
         });
         if server.voice_chat.set(voice_chat.clone()).is_err() {
             return false;
@@ -196,10 +204,16 @@ impl VoiceChat {
         }
     }
 
-    pub fn player_joined(&self, server: &Server, player: &Player) {
+    pub fn player_joined(&self, server: &Server, player: &Arc<Player>) {
         let id = player.gameprofile.id;
         let mut registry = self.registry();
-        let removed = registry.add_player(id, player.entity_id(), player.gameprofile.name.clone());
+        let removed = registry.add_player(
+            id,
+            player.entity_id(),
+            player.gameprofile.name.clone(),
+            Arc::downgrade(player),
+        );
+        self.tell_plugins(&mut registry);
         broadcast_state(server, &registry, id);
         broadcast_removed_group(server, &registry, removed);
     }
@@ -213,6 +227,7 @@ impl VoiceChat {
         let id = player.gameprofile.id;
         let mut registry = self.registry();
         if let Some(removed) = registry.remove_player(id, player.entity_id()) {
+            self.tell_plugins(&mut registry);
             broadcast(server, &registry, &ClientboundMessage::RemoveState(id));
             broadcast_removed_group(server, &registry, removed);
         }
@@ -291,6 +306,7 @@ impl VoiceChat {
             ServerboundMessage::UpdateState { disabled } => {
                 let mut registry = self.registry();
                 if registry.set_disabled(id, disabled) {
+                    self.tell_plugins(&mut registry);
                     broadcast_state(server, &registry, id);
                 }
             }
@@ -433,7 +449,10 @@ impl VoiceLoop {
         let mut buffer = vec![0; MAX_DATAGRAM_SIZE];
         let mut interval = time::interval(self.voice_chat.keep_alive);
         interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let mut speech_check = time::interval(SPEECH_CHECK_INTERVAL);
+        speech_check.set_missed_tick_behavior(MissedTickBehavior::Skip);
         loop {
+            let is_anyone_speaking = self.voice_chat.registry().is_anyone_speaking();
             tokio::select! {
                 received = self.socket.recv_from(&mut buffer) => match received {
                     Ok((length, from)) => {
@@ -456,6 +475,11 @@ impl VoiceLoop {
                     }
                 },
                 _ = interval.tick() => self.keep_connections_alive().await,
+                _ = speech_check.tick(), if is_anyone_speaking => {
+                    let mut registry = self.voice_chat.registry();
+                    registry.expire_speech(Instant::now());
+                    self.voice_chat.tell_plugins(&mut registry);
+                }
                 () = self.server.stop_token.cancelled() => break,
             }
         }
@@ -507,6 +531,7 @@ impl VoiceLoop {
                     let mut registry = self.voice_chat.registry();
                     let check = registry.check_connection(id, from, Instant::now());
                     if check == Some(Check::Connected) {
+                        self.voice_chat.tell_plugins(&mut registry);
                         broadcast_state(&self.server, &registry, id);
                     }
                     check
@@ -527,8 +552,16 @@ impl VoiceLoop {
                 whispering,
             }) => {
                 let allowed = {
-                    let registry = self.voice_chat.registry();
-                    registry.is_connected_from(id, from) && registry.allow_audio(id)
+                    let mut registry = self.voice_chat.registry();
+                    let allowed = registry.is_connected_from(id, from)
+                        && registry.allow_audio(id)
+                        && !registry.is_muted(id);
+                    // The mod sends this when the player stops speaking.
+                    if allowed && audio.is_empty() {
+                        registry.stop_speaking(id);
+                        self.voice_chat.tell_plugins(&mut registry);
+                    }
+                    allowed
                 };
                 if allowed && !audio.is_empty() {
                     self.relay_audio(id, &audio, sequence, whispering).await;
@@ -569,13 +602,15 @@ impl VoiceLoop {
             let mut registry = self.voice_chat.registry();
             let now = Instant::now();
             if registry.permissions(sender_id).speak {
+                registry.speak(sender_id, now);
+                self.voice_chat.tell_plugins(&mut registry);
                 for player in &players {
                     let id = player.gameprofile.id;
                     let Some(route) = registry.route(sender_id, id) else {
                         continue;
                     };
                     let sound = match (route, spectated) {
-                        (Route::Group, _) => Some(Sound::Direct),
+                        (Route::Direct, _) => Some(Sound::Direct),
                         (Route::Proximity, Some(target)) => (player.entity_id() == target
                             && player.can_see(&sender_id))
                         .then_some(Sound::Direct),
@@ -636,7 +671,9 @@ impl VoiceLoop {
     async fn keep_connections_alive(&self) {
         let connections = {
             let mut registry = self.voice_chat.registry();
-            for id in registry.expire(Instant::now()) {
+            let expired = registry.expire(Instant::now());
+            self.voice_chat.tell_plugins(&mut registry);
+            for id in expired {
                 broadcast_state(&self.server, &registry, id);
                 // The client connects again as soon as it gets a new key.
                 if let Some(player) = self
@@ -667,7 +704,7 @@ pub fn channel_registration() -> String {
 /// How a sound reaches a client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sound {
-    /// Without a position, as in a group.
+    /// Without a position, as in a group or a channel of a plugin.
     Direct,
     /// From the sender's entity.
     Player,
