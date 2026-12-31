@@ -372,7 +372,7 @@ impl puffkin::plugin::text::HostTextComponent for PluginHostState {
     }
 }
 
-const fn map_named_color(color: NamedColor) -> color::NamedColor {
+pub(crate) const fn map_named_color(color: NamedColor) -> color::NamedColor {
     match color {
         NamedColor::Black => color::NamedColor::Black,
         NamedColor::DarkBlue => color::NamedColor::DarkBlue,

@@ -14,7 +14,8 @@ use crate::puffkin::{
     plugin::event::{
         AreaCrossing, ArrivedPlayer, ClientboundPacket, ClosedBlock, ContainerDetails,
         ContainerEvent, ContainerOutput, Departure, DragDetails, Event as WasmEvent,
-        EventPriority as WasmEventPriority, EventType, PlaceholderRequest as WitPlaceholderRequest,
+        EventPriority as WasmEventPriority, EventType, ItemLook as WitItemLook,
+        ItemLookRequest as WitItemLookRequest, PlaceholderRequest as WitPlaceholderRequest,
         RawPacket, ReceivedPacketChange, SentPacketChange, ServerboundPacket, TeleportDetails,
         TextComponent as WitTextComponent, VoiceEvent,
     },
@@ -39,7 +40,7 @@ use puffkin_core::{
     entity::{EntityBase, player::Player},
     plugin::{
         BoxFuture, DynEventHandler, EventPriority, Payload, QueuedEvent, caller_stands_still,
-        placeholders::PlaceholderRequest,
+        item_looks::ItemLookRequest, placeholders::PlaceholderRequest,
     },
     server::Server,
     world::World,
@@ -463,6 +464,37 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         Ok(request
             .map(|request: &mut PlaceholderRequest| request.value = Some(value))
             .ok_or(()))
+    }
+
+    fn item_look_request(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<WitItemLookRequest, ()>> {
+        let request = {
+            let event = lock_event(self.get(&event)?);
+            let event = event.as_ref();
+            event
+                .and_then(QueuedEvent::read::<ItemLookRequest>)
+                .cloned()
+        };
+        let request = request.map(|request| self.add_item_look_request(request));
+        Ok(request.transpose()?.ok_or(()))
+    }
+
+    fn set_item_look(
+        &mut self,
+        event: Resource<WasmEvent>,
+        look: WitItemLook,
+    ) -> wasmtime::Result<Result<(), String>> {
+        let look = match self.take_item_look(look)? {
+            Ok(look) => look,
+            Err(error) => return Ok(Err(error)),
+        };
+        let mut event = lock_event(self.get(&event)?);
+        let request = event.as_mut().and_then(QueuedEvent::write);
+        Ok(request
+            .map(|request: &mut ItemLookRequest| request.look.add(look))
+            .ok_or_else(|| "the server does not wait for a look".into()))
     }
 
     fn container_event(
