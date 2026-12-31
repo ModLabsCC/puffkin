@@ -1388,6 +1388,8 @@ pub struct WorldBorderData {
     /// Ticks until the border reaches `lerp_target`, or 0 if it does not move.
     pub lerp_time: i64,
     pub lerp_target: f64,
+    /// Whether water and lava can't flow out. Vanilla does not have this.
+    pub holds_fluids: bool,
 }
 
 impl Default for WorldBorderData {
@@ -1402,6 +1404,7 @@ impl Default for WorldBorderData {
             size: Self::MAX_SIZE,
             lerp_time: 0,
             lerp_target: 0.0,
+            holds_fluids: false,
         }
     }
 }
@@ -1411,6 +1414,7 @@ impl WorldBorderData {
     pub const MAX_SIZE: f64 = 59_999_968.0;
     /// Vanilla `WorldBorder.MAX_CENTER_COORDINATE`.
     pub const MAX_CENTER_COORDINATE: f64 = 2.999_998_4E7;
+    const HOLDS_FLUIDS_TAG: &str = "puffkin_holds_fluids";
 
     /// Vanilla `WorldBorder.Settings.CODEC`, which rejects the whole border if a field is invalid.
     pub(super) fn from_nbt(data: &NbtCompound) -> Option<Self> {
@@ -1428,6 +1432,7 @@ impl WorldBorderData {
             size: data.get_numeric_double("size")?,
             lerp_time: data.get_numeric_double("lerp_time")? as i64,
             lerp_target: data.get_numeric_double("lerp_target")?,
+            holds_fluids: data.get_bool(Self::HOLDS_FLUIDS_TAG).unwrap_or(false),
         })
     }
 
@@ -1494,6 +1499,9 @@ pub fn write_world_border(
     inner.put_double("size", border.size);
     inner.put_long("lerp_time", border.lerp_time);
     inner.put_double("lerp_target", border.lerp_target);
+    if border.holds_fluids {
+        inner.put_bool(WorldBorderData::HOLDS_FLUIDS_TAG, true);
+    }
     write_saved_data(dimension_folder, WORLD_BORDER_FILE, inner)
 }
 
@@ -1570,6 +1578,7 @@ mod tests {
                 size: 714.271_428_571_428_5,
                 lerp_time: 4,
                 lerp_target: 333.3,
+                holds_fluids: false,
             }
         );
         write_world_border(dir.path(), &border)?;
@@ -1577,6 +1586,12 @@ mod tests {
             read_saved_data(dir.path(), WORLD_BORDER_FILE)?.as_ref(),
             Some(&vanilla)
         );
+        let holding = WorldBorderData {
+            holds_fluids: true,
+            ..border
+        };
+        write_world_border(dir.path(), &holding)?;
+        assert_eq!(read(), holding);
 
         // Like in vanilla, one bad field resets the whole border.
         vanilla.put_double("center_x", 3.0E7);

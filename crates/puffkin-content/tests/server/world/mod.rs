@@ -1,4 +1,5 @@
 mod areas;
+mod border;
 mod bulk_edit;
 mod end;
 mod entities;

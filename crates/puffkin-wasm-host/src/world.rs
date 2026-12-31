@@ -3032,6 +3032,24 @@ impl puffkin::plugin::world::HostWorldBorder for PluginHostState {
         Ok(())
     }
 
+    fn holds_fluids(&mut self, border: Resource<WitWorldBorder>) -> wasmtime::Result<bool> {
+        let border_res = self.get(&border)?;
+        Ok(border_res.worldborder.lock_ignore_poison().holds_fluids())
+    }
+
+    fn set_holds_fluids(
+        &mut self,
+        border: Resource<WitWorldBorder>,
+        holds: bool,
+    ) -> wasmtime::Result<()> {
+        let border_res = self.get(&border)?;
+        border_res
+            .worldborder
+            .lock_ignore_poison()
+            .set_holds_fluids(holds);
+        Ok(())
+    }
+
     fn reset(&mut self, border: Resource<WitWorldBorder>) -> wasmtime::Result<()> {
         let border_res = self.get(&border)?;
         let world = border_res.clone();

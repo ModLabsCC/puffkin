@@ -1,6 +1,6 @@
 use super::physics;
 use crate::block::fluid::flowing_trait::{FlowingFluid, HORIZONTAL_DIRECTIONS};
-use crate::world::World;
+use crate::world::{World, fluid_border::FluidLimits};
 use puffkin_data::{
     BlockDirection, BlockState,
     fluid::{FlowingFluidProperties, Fluid, Level},
@@ -35,6 +35,7 @@ pub fn get_spread<T: FlowingFluid + Sync + ?Sized>(
 ) -> [Option<(BlockDirection, FlowingFluidProperties)>; 4] {
     let mut min_dist = 1000;
     let mut result = [None; 4];
+    let limits = world.fluid_limits();
 
     for (slot, direction) in HORIZONTAL_DIRECTIONS.into_iter().enumerate() {
         let side_pos = block_pos.offset(direction.to_offset());
@@ -43,6 +44,10 @@ pub fn get_spread<T: FlowingFluid + Sync + ?Sized>(
         if !fluid_impl
             .can_maybe_pass_through(fluid, block_pos, state, direction, &side_pos, side_state)
         {
+            continue;
+        }
+        if limits.is_some_and(|limits| limits.hold_back(block_pos, &side_pos)) {
+            world.mark_held_fluid(block_pos);
             continue;
         }
 
@@ -66,6 +71,7 @@ pub fn get_spread<T: FlowingFluid + Sync + ?Sized>(
                 side_pos,
                 side_state,
                 direction.opposite(),
+                limits,
             )
         };
 
@@ -102,6 +108,7 @@ pub fn get_in_flow_down_distance_iterative<T: FlowingFluid + Sync + ?Sized>(
     start_pos: BlockPos,
     start_state: &'static BlockState,
     initial_exclude_dir: BlockDirection,
+    limits: Option<FluidLimits>,
 ) -> i32 {
     let reach = fluid_impl.get_max_flow_distance(world);
     let flowing = fluid_impl.get_flowing(Level::L8, true);
@@ -131,7 +138,9 @@ pub fn get_in_flow_down_distance_iterative<T: FlowingFluid + Sync + ?Sized>(
 
         for direction in HORIZONTAL_DIRECTIONS {
             let next_pos = pos.offset(direction.to_offset());
-            if visited[cell(next_pos)] {
+            if visited[cell(next_pos)]
+                || limits.is_some_and(|limits| limits.hold_back(&pos, &next_pos))
+            {
                 continue;
             }
 

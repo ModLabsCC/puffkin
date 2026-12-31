@@ -184,6 +184,7 @@ fn legacy_world_border_from_nbt(data: &NbtCompound) -> WorldBorderData {
             .get_long("BorderSizeLerpTime")
             .unwrap_or(default.lerp_time),
         lerp_target: double("BorderSizeLerpTarget", default.lerp_target),
+        holds_fluids: default.holds_fluids,
     }
 }
 
@@ -1126,6 +1127,7 @@ mod test {
                 size: 1000.0,
                 lerp_time: 60_000,
                 lerp_target: 500.0,
+                holds_fluids: false,
             };
             for (dimension, border) in [
                 (Dimension::OVERWORLD, expected(800.0, -1600.0)),

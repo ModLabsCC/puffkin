@@ -15,7 +15,7 @@ use crate::net::bedrock::{
     custom_items::{self, KnownItems},
 };
 use crate::world::redstone::moving_blocks::MovingBlocks;
-use crossbeam::{channel::Receiver, utils::CachePadded};
+use crossbeam::{atomic::AtomicCell, channel::Receiver, utils::CachePadded};
 use dashmap::{DashMap, Entry};
 use indexmap::IndexMap;
 use puffkin_data::chunk::Biome;
@@ -216,6 +216,7 @@ pub mod bulk_edit;
 pub mod structure_placement;
 pub use bossbar::custom_bossbar;
 pub mod end;
+pub mod fluid_border;
 pub use end::{dragon_fight, end_podium};
 pub mod environment;
 pub mod particles;
@@ -460,6 +461,8 @@ pub struct World {
     pub scoreboard: Arc<std::sync::Mutex<Scoreboard>>,
     /// The world's worldborder, defining the playable area and controlling its expansion or contraction.
     pub worldborder: std::sync::Mutex<Worldborder>,
+    /// What the border holds fluids in, if it does. It follows the border once per tick.
+    fluid_limits: AtomicCell<Option<fluid_border::FluidLimits>>,
     /// The areas that plugins set up in this world.
     pub areas: Arc<areas::Areas>,
     /// The world's time, including counting ticks for weather, time cycles, and statistics.
@@ -764,6 +767,7 @@ impl World {
             has_saved_containers: std::sync::atomic::AtomicBool::new(false),
             container_carriers: ContainerCarriers::default(),
             worldborder: std::sync::Mutex::new(worldborder),
+            fluid_limits: AtomicCell::new(None),
             areas: Arc::new(areas),
             level_time: PublishedMutex::new(level_time),
             weather: PublishedMutex::new(weather),
@@ -1073,6 +1077,7 @@ impl World {
 
         // No tracker or chunk guard may span fluid callbacks.
         self.post_process_chunks(&loaded);
+        self.dry_fluids_outside(&loaded);
         for pos in forced_chunks {
             if !self.level.is_chunk_loaded(&pos)
                 || self
@@ -3657,10 +3662,15 @@ impl World {
     }
 
     pub fn tick_environment(self: &Arc<Self>) {
-        self.worldborder
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .tick();
+        let fluid_limits = {
+            let mut border = self
+                .worldborder
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            border.tick();
+            border.fluid_limits()
+        };
+        self.move_fluid_limits(fluid_limits);
         let time_of_day = {
             let mut level_time = self
                 .level_time
