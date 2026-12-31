@@ -226,6 +226,7 @@ pub mod interaction;
 pub mod inventory_action;
 pub mod item_stack_request;
 pub(super) use item_stack_request::record_update;
+pub mod menu_block;
 pub mod mob_equipment;
 pub mod modal_form_response;
 pub mod network_stack_latency;

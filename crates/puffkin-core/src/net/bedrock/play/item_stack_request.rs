@@ -1002,8 +1002,8 @@ impl BedrockClient {
     }
 }
 
-/// Whether a player inventory, equipment or beacon payment slot is unavailable on the open screen.
-/// Such requests are rejected whole, before any stack changes.
+/// Whether the open screen has no such slot. Such requests are rejected whole, before any stack
+/// changes, because the items would be lost there.
 fn touches_unroutable_slot(
     screen_handler: &dyn ScreenHandler,
     action: &puffkin_protocol::bedrock::server::item_stack_request::ItemStackRequestAction,
@@ -1028,15 +1028,9 @@ fn touches_unroutable_slot(
     };
     slots.into_iter().flatten().any(|slot| {
         let name = slot.container_name.container_name;
-        matches!(
-            name,
-            ContainerName::HotBar
-                | ContainerName::Inventory
-                | ContainerName::CombinedHotBarAndInventory
-                | ContainerName::Armor
-                | ContainerName::Offhand
-                | ContainerName::BeaconPayment
-        ) && map_bedrock_container_slot(screen_handler, name, slot.slot_id).is_none()
+        // These two do not have to be slots of the screen.
+        !matches!(name, ContainerName::Cursor | ContainerName::CreatedOutput)
+            && map_bedrock_container_slot(screen_handler, name, slot.slot_id).is_none()
     })
 }
 

@@ -329,6 +329,7 @@ use puffkin_data::data_component_impl::{
 };
 use puffkin_data::effect::StatusEffect;
 use puffkin_data::entity::{EntityPose, EntityStatus, EntityType, MovementEmission};
+use puffkin_data::item::Item;
 use puffkin_data::item_stack::{DamageResult, ItemStack};
 use puffkin_data::particle::Particle;
 use puffkin_data::sound::{Sound, SoundCategory};
@@ -635,6 +636,21 @@ const fn bedrock_mount_slot(
     } else {
         None
     }
+}
+
+/// The slots of a single chest.
+const BEDROCK_CHEST_SIZE: usize = 27;
+
+const fn is_chest_screen(window_type: WindowType) -> bool {
+    matches!(
+        window_type,
+        WindowType::Generic9x1
+            | WindowType::Generic9x2
+            | WindowType::Generic9x3
+            | WindowType::Generic9x4
+            | WindowType::Generic9x5
+            | WindowType::Generic9x6
+    )
 }
 
 fn bedrock_container_type(window_type: Option<WindowType>, block: Option<&'static Block>) -> u8 {
@@ -3633,6 +3649,7 @@ impl Player {
     pub fn do_tick<'a>(&'a self, server: &'a Server) {
         if let ClientPlatform::Bedrock(client) = self.client.as_ref() {
             client.tick_network_latency(self);
+            client.tick_menu(self);
         }
         self.tick_shoulders();
         self.living_entity.report_equipment_changes(self);
@@ -8565,14 +8582,11 @@ impl Player {
             (sync_id, bedrock_window_type)
         };
 
-        self.try_enqueue_packet_editioned(
-            &CCloseContainer::new(sync_id.into()),
-            &puffkin_protocol::bedrock::server::container_close::SContainerClose {
-                container_id: sync_id,
-                container_type: bedrock_window_type,
-                server_initiated_close: true,
-            },
-        );
+        if let ClientPlatform::Bedrock(client) = self.client.as_ref() {
+            client.close_screen(sync_id, bedrock_window_type);
+        } else {
+            self.try_send_client_packet(&CCloseContainer::new(sync_id.into()));
+        }
         self.on_handled_screen_closed();
     }
 
@@ -8595,6 +8609,9 @@ impl Player {
             }
         }
 
+        if let ClientPlatform::Bedrock(client) = self.client.as_ref() {
+            client.remove_menu_block(self);
+        }
         let current_screen_handler: Arc<std::sync::Mutex<dyn ScreenHandler>> = self
             .current_screen_handler
             .lock()
@@ -8832,20 +8849,8 @@ impl Player {
                 }
             }
 
-            let java_packet =
-                COpenScreen::new(sync_id.into(), (window_type as i32).into(), &display_name);
-
             let block = block_pos.map(|pos| world.get_block(&pos));
-            let bedrock_window_type = bedrock_container_type(Some(window_type), block);
-
-            let bedrock_packet = CContainerOpen {
-                container_id: sync_id,
-                container_type: bedrock_window_type,
-                position: block_pos.unwrap_or(BlockPos::ZERO),
-                target_entity_id: VarLong(-1),
-            };
-
-            self.try_enqueue_packet_editioned(&java_packet, &bedrock_packet);
+            self.send_open_screen(sync_id, window_type, &display_name, block_pos, block);
 
             self.on_screen_handler_opened(&screen_handler);
             *self
@@ -8868,6 +8873,41 @@ impl Player {
             }
             None
         }
+    }
+
+    fn send_open_screen(
+        &self,
+        sync_id: u8,
+        window_type: WindowType,
+        title: &TextComponent,
+        block_pos: Option<BlockPos>,
+        block: Option<&'static Block>,
+    ) {
+        if let ClientPlatform::Bedrock(client) = self.client.as_ref() {
+            let packet = CContainerOpen {
+                container_id: sync_id,
+                container_type: bedrock_container_type(Some(window_type), block),
+                position: block_pos.unwrap_or(BlockPos::ZERO),
+                target_entity_id: VarLong(-1),
+            };
+            client.open_screen(self, window_type, &packet, block, title);
+        } else {
+            let packet = COpenScreen::new(sync_id.into(), (window_type as i32).into(), title);
+            self.try_send_client_packet(&packet);
+        }
+    }
+
+    /// The ID of the open screen, or 0 for the own inventory.
+    pub(crate) fn screen_id(&self) -> u8 {
+        let screen_handler = self
+            .current_screen_handler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        screen_handler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .sync_id()
     }
 
     /// Opens the inventory of the vehicle this player rides (horses, nautiluses, chest boats, etc.).
@@ -9001,18 +9041,7 @@ impl Player {
             return;
         };
 
-        let java_packet = COpenScreen::new(sync_id.into(), (window_type as i32).into(), title);
-
-        let bedrock_window_type = bedrock_container_type(Some(window_type), None);
-
-        let bedrock_packet = CContainerOpen {
-            container_id: sync_id,
-            container_type: bedrock_window_type,
-            position: BlockPos::ZERO,
-            target_entity_id: VarLong(-1),
-        };
-
-        self.try_enqueue_packet_editioned(&java_packet, &bedrock_packet);
+        self.send_open_screen(sync_id, window_type, title, None, None);
 
         drop(screen_handler_temp);
         self.on_screen_handler_opened(&screen_handler);
@@ -11079,6 +11108,9 @@ impl InventoryPlayer for Player {
 
                 let known_items = bedrock.known_items();
                 let window_id = packet.window_id.0 as u32;
+                if bedrock.is_preparing_menu(window_id) {
+                    return;
+                }
                 if window_id == 0 {
                     // Java's player screen also contains crafting, armor, and off-hand
                     // slots. Bedrock synchronizes main inventory (container 0), armor
@@ -11179,10 +11211,16 @@ impl InventoryPlayer for Player {
                     };
                     let container_slot_count =
                         packet.slot_data.len().saturating_sub(trailing_slots);
-                    let slots = packet.slot_data[..container_slot_count]
+                    let mut slots: Vec<_> = packet.slot_data[..container_slot_count]
                         .iter()
                         .map(|stack| known_items.stack(&stack.0))
                         .collect();
+                    if window_type.is_some_and(is_chest_screen) {
+                        // The client has only chests with 27 and 54 slots.
+                        let size = slots.len().next_multiple_of(BEDROCK_CHEST_SIZE);
+                        let unusable = ItemStack::new(1, &Item::BARRIER);
+                        slots.resize(size, known_items.stack(&unusable));
+                    }
                     let bedrock_packet = CInventoryContent {
                         container_id: VarUInt(window_id),
                         slots,
@@ -11251,6 +11289,9 @@ impl InventoryPlayer for Player {
                 use puffkin_protocol::codec::var_uint::VarUInt;
 
                 let window_id = packet.window_id;
+                if bedrock.is_preparing_menu(u32::from(window_id as u8)) {
+                    return;
+                }
                 if window_id == 0 {
                     if let Some(target) = bedrock_inventory_slot(packet.slot) {
                         send_bedrock_inventory_slot(bedrock, target, &packet.slot_data.0);
@@ -11360,6 +11401,9 @@ impl InventoryPlayer for Player {
                 use puffkin_protocol::bedrock::client::container_set_data::CContainerSetData;
 
                 let container_id = packet.window_id.0 as u8;
+                if bedrock.is_preparing_menu(u32::from(container_id)) {
+                    return;
+                }
                 let data = container_data(window_type, packet.property, properties);
                 if let Some((id, value)) = data {
                     let be_packet = CContainerSetData::new(container_id, id, value);
