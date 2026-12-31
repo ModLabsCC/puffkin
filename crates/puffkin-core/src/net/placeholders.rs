@@ -177,7 +177,7 @@ impl<K: Ord> ShownPlaceholders<K> {
     }
 }
 
-fn player_and_server(player: &ClientPlayer) -> Option<(Arc<Player>, Arc<Server>)> {
+pub(super) fn player_and_server(player: &ClientPlayer) -> Option<(Arc<Player>, Arc<Server>)> {
     let player = Option::clone(&player.load())?;
     let server = player.world().server.upgrade()?;
     Some((player, server))

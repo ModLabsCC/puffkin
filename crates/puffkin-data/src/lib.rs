@@ -32,6 +32,7 @@ pub mod item_stack;
 pub mod custom_item;
 
 #[cfg(feature = "item")]
+pub mod item_look;
 pub mod item_text;
 
 #[cfg(feature = "packet")]

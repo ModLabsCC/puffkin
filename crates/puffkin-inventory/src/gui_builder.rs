@@ -100,6 +100,10 @@ impl GUIScreenHandler {
 }
 
 impl ScreenHandler for GUIScreenHandler {
+    fn is_menu(&self) -> bool {
+        true
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }

@@ -238,6 +238,11 @@ impl Writer {
     }
 }
 
+/// Skips a slot display in the current version's format.
+pub fn skip_slot_display(read: &mut &[u8]) -> Option<()> {
+    Writer::new(puffkin_data::packet::CURRENT_MC_VERSION).slot_display(read)
+}
+
 /// `RECIPE_BOOK_ADD`: display id, display, group, category, requirements, flags per entry,
 /// then the replace flag.
 pub fn recipe_book_add_from_current(

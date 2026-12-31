@@ -52,7 +52,7 @@ const fn client_color(rarity: Rarity) -> Color {
 }
 
 /// Sets what a text leaves open, and tells if that was anything. The texts in it take it over.
-fn fill(text: &mut TextComponent, color: Option<Color>, italic: Option<bool>) -> bool {
+pub(crate) fn fill(text: &mut TextComponent, color: Option<Color>, italic: Option<bool>) -> bool {
     let style = &mut text.0.style;
     let is_open =
         (style.color.is_none() && color.is_some()) || (style.italic.is_none() && italic.is_some());
@@ -162,7 +162,7 @@ impl ItemTextStyle {
 
 /// The name that the client works out from other components, for items without a custom one.
 #[allow(deprecated, reason = "puffkin-data cannot depend on puffkin-macros")]
-fn name_from_client(stack: &ItemStack) -> Option<TextComponent> {
+pub(crate) fn name_from_client(stack: &ItemStack) -> Option<TextComponent> {
     let translate = |key: String| TextComponent::translate_cross(key.clone(), key, []);
     if let Some(book) = stack.get_data_component::<WrittenBookContentImpl>()
         && !book.title.trim().is_empty()

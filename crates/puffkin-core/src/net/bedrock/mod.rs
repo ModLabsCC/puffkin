@@ -1,4 +1,5 @@
 pub(crate) mod container_data;
+mod item_looks;
 pub mod nethernet;
 mod placeholders;
 pub mod play;
@@ -129,6 +130,8 @@ pub struct OutgoingPacket {
     pub sender_client_id: u64,
     pub completion: Option<oneshot::Sender<()>>,
     scoreboard_recipient: Option<std::sync::Weak<BedrockClient>>,
+    /// The items in it, if plugins can make them look different.
+    items: Vec<item_looks::Shown>,
 }
 
 impl OutgoingPacket {
@@ -139,6 +142,7 @@ impl OutgoingPacket {
             sender_client_id,
             completion: None,
             scoreboard_recipient: None,
+            items: Vec::new(),
         }
     }
 
@@ -154,6 +158,7 @@ impl OutgoingPacket {
             sender_client_id,
             completion: Some(completion),
             scoreboard_recipient: None,
+            items: Vec::new(),
         }
     }
 }
@@ -480,6 +485,7 @@ impl BedrockClient {
                     let packet_len = packet.data.len();
                     let (data, extras) = client.prepare_queued_packet(&packet).await;
                     for data in data.into_iter().chain(extras) {
+                        let data = item_looks::dress(&client, &packet, data).await;
                         let data = placeholders.fill(&client, &packet, data).await;
                         let extra_bytes = data.len().saturating_sub(packet_len);
                         if extra_bytes != 0 && client.reserve_bytes(extra_bytes).is_none() {

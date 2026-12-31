@@ -139,7 +139,7 @@ fn stacks_in(component: &mut dyn DataComponentImpl) -> Vec<&mut ItemStack> {
 /// Calls `change`, which tells if it did, for the stacks in a component.
 fn change_stacks(
     component: &mut dyn DataComponentImpl,
-    change: fn(&mut ItemStack) -> bool,
+    change: &mut dyn FnMut(&mut ItemStack) -> bool,
 ) -> bool {
     let mut changed = false;
     if component.get_self_enum() == DataComponent::ChargedProjectiles {
@@ -153,7 +153,7 @@ fn change_stacks(
     changed
 }
 
-fn change_nbt(nbt: &mut NbtCompound, change: fn(&mut ItemStack) -> bool) -> bool {
+fn change_nbt(nbt: &mut NbtCompound, change: &mut dyn FnMut(&mut ItemStack) -> bool) -> bool {
     let Some(mut stack) = ItemStack::read_item_stack(nbt) else {
         return false;
     };
@@ -179,6 +179,9 @@ const TEXTS: [DataComponent; 4] = [
     DataComponent::Lore,
     DataComponent::WrittenBookContent,
 ];
+
+/// The other components that a [look](crate::item_look::ItemLook) can change.
+const LOOKS: [DataComponent; 2] = [DataComponent::TooltipDisplay, DataComponent::TooltipStyle];
 
 /// The texts in a component.
 fn texts_in(component: &mut dyn DataComponentImpl) -> Vec<&mut TextComponent> {
@@ -214,9 +217,22 @@ pub(crate) fn remember(patch: &ComponentPatch, id: DataComponent, before: &mut N
 fn keep(before: NbtCompound, data: &mut NbtCompound) {
     let mut before = before;
     if let Some(earlier) = data.get_compound(CLIENT_NAMES) {
+        // What a component was at first is enough.
+        before.child_tags.retain(|state, _| {
+            let id = state.trim_start_matches([ADDED, REMOVED]);
+            let mut states = earlier.child_tags.keys();
+            !states.any(|earlier| earlier.trim_start_matches([ADDED, REMOVED]) == id)
+        });
         before.child_tags.extend(earlier.child_tags.clone());
     }
     data.put_compound(CLIENT_NAMES, before);
+}
+
+/// Like [`keep`], for a stack.
+pub(crate) fn keep_in(stack: &mut ItemStack, before: NbtCompound) {
+    let mut data = stack.custom_data_compound().cloned().unwrap_or_default();
+    keep(before, &mut data);
+    stack.set_data_component(CustomDataImpl::new(data));
 }
 
 /// Lets components name the bases of custom items, and returns the data of those that changed.
@@ -251,7 +267,7 @@ fn show_to_client(stack: &mut ItemStack) -> bool {
     }
     for (_, value) in &mut stack.patch {
         if let Some(value) = value {
-            changed |= change_stacks(value.as_mut(), show_to_client);
+            changed |= change_stacks(value.as_mut(), &mut show_to_client);
         }
     }
     changed
@@ -264,17 +280,17 @@ pub fn show_block_entity(nbt: &mut NbtCompound) {
             ("Items", NbtTag::List(items)) => {
                 for item in items {
                     if let NbtTag::Compound(item) = item {
-                        change_nbt(item, show_to_client);
+                        change_nbt(item, &mut show_to_client);
                     }
                 }
             }
             ("item" | "Item" | "Book" | "RecordItem" | "display_item", NbtTag::Compound(item)) => {
-                change_nbt(item, show_to_client);
+                change_nbt(item, &mut show_to_client);
             }
             ("sherds", NbtTag::Compound(sides)) => {
                 for (_, side) in &mut sides.child_tags {
                     if let NbtTag::Compound(side) = side {
-                        change_nbt(side, show_to_client);
+                        change_nbt(side, &mut show_to_client);
                     }
                 }
             }
@@ -295,14 +311,14 @@ pub fn show_items(nbt: &mut NbtCompound) -> bool {
             NbtTag::String(name) if &**key == "item" => {
                 let mut item = NbtCompound::new();
                 item.put_string("id", name.to_string());
-                let custom = change_nbt(&mut item, show_to_client);
+                let custom = change_nbt(&mut item, &mut show_to_client);
                 if custom {
                     *value = NbtTag::Compound(item);
                 }
                 custom
             }
             NbtTag::Compound(inside) => {
-                (&**key == "item" && change_nbt(inside, show_to_client)) || show_items(inside)
+                (&**key == "item" && change_nbt(inside, &mut show_to_client)) || show_items(inside)
             }
             NbtTag::List(values) => values.iter_mut().fold(false, |changed, value| {
                 changed
@@ -326,23 +342,50 @@ fn show_name(name: &mut Box<str>) -> bool {
     custom.is_some()
 }
 
-/// What the tooltip of the item `name` shows, see [`ITEM_FOR_CLIENTS`].
-fn show_item(
-    name: &str,
-    changes: Option<&ItemComponents>,
-) -> Option<(Cow<'static, str>, ItemComponents)> {
+/// The stack that a text shows in the tooltip of the item `name`.
+fn read_shown(name: &str, changes: Option<&ItemComponents>) -> Option<ItemStack> {
     let mut nbt = NbtCompound::new();
     nbt.put_string("id", name.to_owned());
     if let Some(changes) = changes {
         nbt.put("components", changes.to_nbt());
     }
-    let mut stack = ItemStack::read_item_stack(&nbt)?;
-    if !show_to_client(&mut stack) {
-        return None;
-    }
+    ItemStack::read_item_stack(&nbt)
+}
+
+fn write_shown(stack: &ItemStack) -> Option<(Cow<'static, str>, ItemComponents)> {
     let nbt = stack.to_nbt()?;
     let components = ItemComponents::from_nbt(nbt.get_compound("components")?);
     Some((stack.item.full_name(), components))
+}
+
+/// What the tooltip of the item `name` shows, see [`ITEM_FOR_CLIENTS`].
+fn show_item(
+    name: &str,
+    changes: Option<&ItemComponents>,
+) -> Option<(Cow<'static, str>, ItemComponents)> {
+    let mut stack = read_shown(name, changes)?;
+    show_to_client(&mut stack).then(|| write_shown(&stack))?
+}
+
+/// Calls `change`, which tells if it did, for the items that a text for a client shows when
+/// players point at it. They are as they were before [`ItemStack::for_client`].
+pub fn change_items_in_text(
+    text: &mut TextComponent,
+    change: &mut dyn FnMut(&mut ItemStack) -> bool,
+) -> bool {
+    text.change_items(&mut |name, components| {
+        let stack = read_shown(name, components.as_ref());
+        let changed = stack.and_then(|stack| {
+            let mut stack = stack.from_client();
+            change(&mut stack).then(|| write_shown(&stack))?
+        });
+        let is_changed = changed.is_some();
+        if let Some((item, changes)) = changed {
+            *name = item;
+            *components = Some(changes);
+        }
+        is_changed
+    })
 }
 
 pub(crate) fn set(
@@ -599,10 +642,21 @@ impl ItemStack {
         if before.is_empty() {
             return changed;
         }
-        let mut data = self.custom_data_compound().cloned().unwrap_or_default();
-        keep(before, &mut data);
-        self.set_data_component(CustomDataImpl::new(data));
+        keep_in(self, before);
         true
+    }
+
+    /// Calls `change`, which tells if it did, for the stacks that are directly in this one.
+    pub fn change_stacks_inside(&mut self, change: &mut dyn FnMut(&mut Self) -> bool) -> bool {
+        let mut changed = false;
+        for value in self
+            .patch
+            .iter_mut()
+            .filter_map(|(_, value)| value.as_mut())
+        {
+            changed |= change_stacks(value.as_mut(), change);
+        }
+        changed
     }
 
     /// Undoes [`Self::for_client`] for a stack that comes from a client, and for those in it.
@@ -610,7 +664,7 @@ impl ItemStack {
     pub fn from_client(mut self) -> Self {
         for (_, value) in &mut self.patch {
             if let Some(value) = value {
-                change_stacks(value.as_mut(), |stack| {
+                change_stacks(value.as_mut(), &mut |stack| {
                     *stack = std::mem::replace(stack, ItemStack::EMPTY.clone()).from_client();
                     true
                 });
@@ -651,7 +705,7 @@ impl ItemStack {
         let Some(NbtTag::Compound(named)) = data.child_tags.remove(CLIENT_NAMES) else {
             return;
         };
-        for id in NAMING_ITEMS.into_iter().chain(TEXTS) {
+        for id in NAMING_ITEMS.into_iter().chain(TEXTS).chain(LOOKS) {
             let was = |state: char| named.get(&format!("{state}{}", id.to_name())).is_some();
             if was(ADDED) {
                 self.patch.retain(|(other, _)| *other != id);
@@ -677,8 +731,9 @@ mod tests {
     use super::*;
     use crate::data_component_impl::{
         CustomNameImpl, FoodImpl, IDSet, LockImpl, PotionContentsImpl, Rarity, RarityImpl,
-        RepairableImpl,
+        RepairableImpl, TooltipDisplayImpl, TooltipStyleImpl,
     };
+    use crate::item_look::ItemLook;
     use crate::item_stack::ItemStack;
     use puffkin_util::text::color::{Color, NamedColor};
 
@@ -1163,6 +1218,93 @@ mod tests {
             stack.set_data_component(CustomDataImpl::new(data));
             assert_eq!(stack.from_client().item, base);
         }
+    }
+
+    #[test]
+    fn a_look_comes_off_again() {
+        let line = |text: &'static str| TextComponent::text(text);
+        let blue = Color::Named(NamedColor::Blue);
+        let look = ItemLook {
+            name_color: Some(blue),
+            lore: vec![line("Rare")],
+            hidden: vec![DataComponent::AttributeModifiers],
+            tooltip_style: Some("test:rare".to_owned()),
+            ..Default::default()
+        };
+        let plain = ItemStack::new(3, &Item::DIAMOND_SWORD);
+        let mut described = ItemStack::new(1, ruby("test:look"));
+        described.set_data_component(LoreImpl {
+            lines: vec![line("Mine")],
+        });
+        described.set_data_component(CustomNameImpl {
+            name: line("Edge").color_named(NamedColor::Red),
+        });
+        let mut potion = ItemStack::new(1, &Item::POTION);
+        potion.set_data_component(PotionContentsImpl {
+            potion_id: Some(crate::potion::Potion::HEALING.id.into()),
+            custom_color: None,
+            custom_effects: Vec::new(),
+            custom_name: None,
+        });
+        let mut bare = ItemStack::new(1, &Item::STONE);
+        bare.patch.push((DataComponent::Lore, None));
+
+        let shown = |stack: &ItemStack| {
+            let shown = look
+                .put_on(stack)
+                .for_client_with(Some(&CLEAN))
+                .into_owned();
+            assert!(shown.clone().from_client().are_equal(stack));
+            shown
+        };
+        let lore = |stack: &ItemStack| {
+            let lore = stack.get_data_component::<LoreImpl>().unwrap();
+            let lines = lore.lines.iter();
+            lines
+                .map(|line| line.clone().get_text())
+                .collect::<Vec<_>>()
+        };
+        for stack in [&plain, &described, &potion, &bare] {
+            let shown = shown(stack);
+            let display = shown.get_data_component::<TooltipDisplayImpl>().unwrap();
+            assert_eq!(*display.hidden_components, look.hidden);
+            let style = shown.get_data_component::<TooltipStyleImpl>().unwrap();
+            assert_eq!(style.id, "test:rare");
+            assert_eq!(lore(&shown).last().unwrap(), "Rare");
+        }
+        assert_eq!(lore(&shown(&described)), ["Mine", "Rare"]);
+
+        // The color goes to where the client reads the name, unless that has its own
+        let color = |name: &TextComponent| name.0.style.color;
+        let name = shown(&plain)
+            .get_data_component::<ItemNameImpl>()
+            .unwrap()
+            .text();
+        assert_eq!(color(&name), Some(blue));
+        let custom = |stack: &ItemStack| {
+            let shown = shown(stack);
+            shown
+                .get_data_component::<CustomNameImpl>()
+                .unwrap()
+                .name
+                .clone()
+        };
+        assert_eq!(color(&custom(&potion)), Some(blue));
+        assert_eq!(custom(&potion).0.style.italic, Some(false));
+        assert_eq!(
+            color(&custom(&described)),
+            Some(Color::Named(NamedColor::Red))
+        );
+
+        let replaced = ItemLook {
+            name: Some(line("Rubin")),
+            replaces_lore: true,
+            ..Default::default()
+        };
+        let shown = replaced.put_on(&described).for_client().into_owned();
+        assert_eq!(lore(&shown), [""; 0]);
+        assert_eq!(shown.get_hover_name(), "Rubin");
+        assert!(shown.from_client().are_equal(&described));
     }
 
     #[test]

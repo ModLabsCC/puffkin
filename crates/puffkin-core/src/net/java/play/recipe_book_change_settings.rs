@@ -15,5 +15,11 @@ impl JavaClient {
             packet.is_filtering,
         );
         server.plugin_manager.fire_blocking(server, event);
+        player
+            .item_looks
+            .set_book_open(packet.book_type.0, packet.is_open);
+        if packet.is_open {
+            player.see_recipe_book(server);
+        }
     }
 }

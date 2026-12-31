@@ -240,6 +240,10 @@ impl ScreenHandler for PluginScreenHandler {
         self.inventory.on_close();
     }
 
+    fn is_menu(&self) -> bool {
+        true
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }

@@ -141,6 +141,13 @@ impl ScreenProperty {
 /// Implementors are typically player entities that can open containers.
 pub trait InventoryPlayer: Send + Sync {
     fn as_any(&self) -> &dyn std::any::Any;
+
+    /// The stack that the client shows instead of this one, if it is another one. `slot` is the
+    /// window with its slot, or none for the cursor.
+    fn shown_stack(&self, _slot: Option<(u8, usize)>, _stack: &ItemStack) -> Option<ItemStack> {
+        None
+    }
+
     /// Drops an item into the world.
     ///
     /// # Arguments
@@ -341,6 +348,11 @@ pub trait ScreenHandler: Send + Sync {
         self.get_behaviour().sync_id
     }
 
+    /// Whether this is a menu of a plugin, where most items are buttons.
+    fn is_menu(&self) -> bool {
+        false
+    }
+
     /// Checks if the player can use this container.
     fn can_use(&self, _player: &dyn InventoryPlayer) -> bool {
         true
@@ -408,6 +420,12 @@ pub trait ScreenHandler: Send + Sync {
     fn set_received_stack(&mut self, slot: usize, stack: ItemStack) {
         let behaviour = self.get_behaviour_mut();
         behaviour.previous_tracked_stacks[slot].set_received_stack(stack);
+    }
+
+    /// Sends the stack in a slot with the next updates, whatever the client has there.
+    fn forget_received_stack(&mut self, slot: usize) {
+        let behaviour = self.get_behaviour_mut();
+        behaviour.previous_tracked_stacks[slot] = TrackedStack::EMPTY;
     }
 
     /// Records a received cursor hash (for sync tracking).
@@ -602,9 +620,12 @@ pub trait ScreenHandler: Send + Sync {
     fn check_slot_updates(&mut self, slot: usize, stack: ItemStack) {
         let behaviour = self.get_behaviour_mut();
         if !behaviour.disable_sync {
+            let sync_handler = behaviour.sync_handler.as_ref();
+            let place = Some((behaviour.sync_id, slot));
+            let shown = |stack: &ItemStack| sync_handler?.shown_stack(place, stack);
             let prev_stack = &mut behaviour.previous_tracked_stacks[slot];
 
-            if !prev_stack.is_in_sync(&stack) {
+            if !prev_stack.is_in_sync(&stack, shown) {
                 prev_stack.set_received_stack(stack.clone());
                 let next_revision = behaviour.next_revision();
                 if let Some(sync_handler) = behaviour.sync_handler.as_ref() {
@@ -622,7 +643,12 @@ pub trait ScreenHandler: Send + Sync {
                 .cursor_stack
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if !behaviour.previous_cursor_stack.is_in_sync(&cursor_stack) {
+            let sync_handler = behaviour.sync_handler.as_ref();
+            let shown = |stack: &ItemStack| sync_handler?.shown_stack(None, stack);
+            if !behaviour
+                .previous_cursor_stack
+                .is_in_sync(&cursor_stack, shown)
+            {
                 behaviour
                     .previous_cursor_stack
                     .set_received_stack(cursor_stack.clone());

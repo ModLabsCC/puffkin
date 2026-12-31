@@ -16,6 +16,7 @@ use crate::{
     plugin::{
         DynEventHandler, EventRoHandler, EventRwHandler, PluginManager, PluginMetadata,
         TypedEventBackgroundHandler, TypedEventRoHandler, TypedEventRwHandler,
+        item_looks::{ItemLookHandler, ItemLookRequest},
         placeholders::{PlaceholderHandler, PlaceholderRequest},
     },
     plugin_log,
@@ -630,6 +631,37 @@ impl Context {
         let handler: Arc<dyn DynEventHandler> = Arc::new(handler);
         self.register_event_dyn(PlaceholderRequest::get_name_static(), &handler);
         Ok(())
+    }
+
+    /// Lets a handler change how items look to a player, without changing the items.
+    ///
+    /// It adds to the [`ItemLookRequest::look`] of each kind of item that a player sees. The one
+    /// with a higher priority comes first. Buttons in menus of plugins stay as they are, unless
+    /// it `wants_buttons`.
+    pub fn register_item_look<H: EventRwHandler<ItemLookRequest> + 'static>(
+        &self,
+        handler: Arc<H>,
+        priority: EventPriority,
+        wants_buttons: bool,
+    ) {
+        let handler = TypedEventRwHandler {
+            handler,
+            priority,
+            source: Some(self.metadata.name.clone()),
+            _phantom: std::marker::PhantomData,
+        };
+        self.register_item_look_dyn(handler, wants_buttons);
+    }
+
+    /// Like [`Self::register_item_look`], for a handler of any kind.
+    pub fn register_item_look_dyn(
+        &self,
+        handler: impl DynEventHandler + 'static,
+        wants_buttons: bool,
+    ) {
+        let handler: Arc<dyn DynEventHandler> =
+            Arc::new(ItemLookHandler::new(handler, wants_buttons));
+        self.register_event_dyn(ItemLookRequest::get_name_static(), &handler);
     }
 
     /// Registers a custom plugin loader that can load additional plugin types.

@@ -11,7 +11,7 @@ use std::{
     pin::{Pin, pin},
     sync::{
         Arc, Mutex as SyncMutex, PoisonError, RwLock as SyncRwLock,
-        atomic::{AtomicBool, AtomicU64},
+        atomic::{AtomicBool, AtomicU32, AtomicU64},
     },
     thread::ThreadId,
     time::Duration,
@@ -26,6 +26,7 @@ use tracing::{error, info, warn};
 pub mod api;
 pub mod cache;
 pub(crate) mod data_pack;
+pub mod item_looks;
 pub mod loader;
 pub mod packet_filter;
 /// Constants for plugin permissions.
@@ -82,7 +83,7 @@ pub fn caller_stands_still() -> bool {
 
 /// Bump this whenever the public plugin API or any event layout changes in a way
 /// that makes old binary plugins incompatible.
-pub const PLUGIN_API_VERSION: u32 = 52;
+pub const PLUGIN_API_VERSION: u32 = 53;
 
 pub(crate) const PLUGIN_DIR: &str = "./plugins";
 // Older decisions were keyed by a declared name or a separate read of the path.
@@ -176,6 +177,12 @@ pub trait DynEventHandler: Send + Sync {
     /// The placeholder that a handler of [`PlaceholderRequest`](placeholders::PlaceholderRequest)
     /// fills in.
     fn placeholder(&self) -> Option<&str> {
+        None
+    }
+
+    /// Whether a handler of [`ItemLookRequest`](item_looks::ItemLookRequest) also wants the
+    /// buttons in menus of plugins. None for all other handlers.
+    fn wants_buttons(&self) -> Option<bool> {
         None
     }
 }
@@ -674,6 +681,7 @@ pub struct PluginManager {
     next_plugin_token: AtomicU64,
     loaders: RwLock<Vec<RegisteredLoader>>,
     pub handlers: Arc<ArcSwap<HandlerMap>>,
+    item_look_changes: AtomicU32,
     pub java_versions: Arc<JavaVersions>,
     pub bedrock_versions: Arc<BedrockVersions>,
     unloaded_files: RwLock<HashSet<PathBuf>>,
@@ -767,6 +775,7 @@ impl PluginManager {
             next_plugin_token: AtomicU64::new(0),
             loaders: RwLock::new(loaders),
             handlers: Arc::new(ArcSwap::from_pointee(HashMap::new())),
+            item_look_changes: AtomicU32::new(0),
             java_versions: Arc::new(JavaVersions::new()),
             bedrock_versions: Arc::new(BedrockVersions::new()),
             unloaded_files: RwLock::new(HashSet::new()),
@@ -2439,6 +2448,9 @@ impl PluginManager {
             });
             Arc::new(new_handlers)
         });
+        for handler in &removed {
+            self.note_item_look_change(&**handler);
+        }
         removed
     }
 
@@ -2560,6 +2572,7 @@ impl PluginManager {
             insert_handler(new_handlers.entry(event_type).or_default(), handler.clone());
             Arc::new(new_handlers)
         });
+        self.note_item_look_change(&**handler);
     }
 
     #[must_use]

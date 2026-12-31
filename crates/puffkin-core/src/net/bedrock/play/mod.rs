@@ -17,11 +17,9 @@ use puffkin_protocol::{
     bedrock::{
         client::{
             chunk_radius_updated::CChunkRadiusUpdated, container_open::CContainerOpen,
-            inventory_content::CInventoryContent, player_hotbar::CPlayerHotbar,
+            player_hotbar::CPlayerHotbar,
         },
-        network_item::{
-            ContainerName, FullContainerName, NetworkItemDescriptor, NetworkItemStackDescriptor,
-        },
+        network_item::{ContainerName, FullContainerName, NetworkItemDescriptor},
         server::{
             actor_event::{ActorEventID, SActorEvent},
             animate::{AnimateAction, SAnimate},
@@ -183,34 +181,12 @@ pub(crate) fn send_bedrock_inventory_slot(
     (container_id, container_name, slot): (u32, ContainerName, u32),
     stack: &ItemStack,
 ) {
-    use puffkin_protocol::bedrock::client::{
-        inventory_content::CInventoryContent, inventory_slot::CInventorySlot,
-    };
-
     // Like Geyser, the offhand is always sent as a whole one-item container
     if container_name == ContainerName::Offhand {
-        bedrock.try_enqueue_client_packet(&CInventoryContent {
-            container_id: VarUInt(container_id),
-            slots: vec![bedrock.known_items().stack(stack)],
-            full_container_name: FullContainerName {
-                container_name,
-                dynamic_id: None,
-            },
-            storage_item: NetworkItemStackDescriptor::default(),
-        });
-        return;
+        bedrock.show_container(container_id, container_name, [stack], |_| false);
+    } else {
+        bedrock.show_slot(container_id, container_name, slot, stack, false);
     }
-
-    bedrock.try_enqueue_client_packet(&CInventorySlot {
-        container_id: VarUInt(container_id),
-        slot: VarUInt(slot),
-        full_container_name: Some(FullContainerName {
-            container_name,
-            dynamic_id: None,
-        }),
-        storage_item: None,
-        item: bedrock.known_items().stack(stack),
-    });
 }
 
 pub mod actor_event;
