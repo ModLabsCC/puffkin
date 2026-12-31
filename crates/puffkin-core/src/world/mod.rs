@@ -227,6 +227,7 @@ pub mod waypoints;
 pub use environment::{EnvironmentAttributes, brightness, sleep_status, time, weather};
 pub use puffkin_data::environment_attribute::{Activity, MoonPhase};
 
+use crate::custom_container::{ContainerKinds, stays_on};
 use crate::entity::mob::{
     Mob,
     spawn::{EntitySpawnReason, SpawnRuleLevel, finalize_spawn, save_with_riders},
@@ -472,6 +473,9 @@ pub struct World {
     /// Those of the server's plugin manager. Every hopper asks for them, and many threads that
     /// upgrade `server` at once slow each other down.
     plugin_handlers: Arc<ArcSwap<HandlerMap>>,
+    pub(crate) container_kinds: Arc<ContainerKinds>,
+    /// Whether there was a saved container of a plugin, which can be missing now.
+    pub(crate) has_saved_containers: std::sync::atomic::AtomicBool,
     /// Vanilla's `ObjectLinkedOpenHashSet<BlockEventData>`: FIFO, and an event equal to one
     /// still waiting is not queued twice.
     pub synced_block_event_queue: std::sync::Mutex<RingSet<BlockEvent, FxBuildHasher>>,
@@ -697,12 +701,13 @@ impl World {
         let poi_chunk_receiver = level.chunk_listener.add_global_chunk_listener();
         let custom_data = read_custom_data(&level);
 
-        let (scoreboard, plugin_handlers) =
+        let (scoreboard, plugin_handlers, container_kinds) =
             server.upgrade().map_or_else(Default::default, |server| {
                 let _ = level.rt_handle.set(server.runtime.clone());
                 (
                     server.scoreboard.clone(),
                     server.plugin_manager.handlers.clone(),
+                    server.container_kinds.clone(),
                 )
             });
 
@@ -749,6 +754,8 @@ impl World {
             ignores_players: std::sync::atomic::AtomicBool::new(false),
             scoreboard,
             plugin_handlers,
+            container_kinds,
+            has_saved_containers: std::sync::atomic::AtomicBool::new(false),
             worldborder: std::sync::Mutex::new(worldborder),
             areas: Arc::new(areas),
             level_time: PublishedMutex::new(level_time),
@@ -8187,7 +8194,10 @@ impl World {
                         // A later placement can install another entity of the same type
                         // before the callbacks run. Claim the outgoing one with the write.
                         if old_block != new_block
-                            && detach_before_callbacks(old_block, new_block)
+                            && (detach_before_callbacks(old_block, new_block)
+                                || !old_block.has_block_entity()
+                                    && self.has_custom_container_in(chunk, position)
+                                    && !stays_on(old_block, new_block))
                             && !self
                                 .block_registry
                                 .get_puffkin_block(new_block.id)
@@ -8237,7 +8247,8 @@ impl World {
                     }
                 }
                 if replaced_block_state_id != block_state_id
-                    && replaced_block_state_id.to_block().has_block_entity()
+                    && (replaced_block_state_id.to_block().has_block_entity()
+                        || outgoing_entity.is_some())
                 {
                     self.count_block_entity_change(position);
                 }
@@ -9811,7 +9822,9 @@ impl World {
         pos: BlockPos,
         tag: &NbtCompound,
     ) -> Option<bool> {
-        let existing = self.get_block_entity(&pos)?;
+        let existing = self
+            .get_block_entity(&pos)
+            .or_else(|| self.restore_container(pos, tag))?;
         let mut before = NbtCompound::new();
         existing.write_nbt(&mut before);
 

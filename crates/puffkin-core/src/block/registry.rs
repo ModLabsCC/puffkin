@@ -380,6 +380,9 @@ impl BlockRegistry {
             player.sync_block_state(world, *position);
             return BlockActionResult::Pass;
         }
+        if let Some(result) = world.use_custom_container(position, player) {
+            return result;
+        }
         let puffkin_block = self.get_puffkin_block(block.id);
         if let Some(puffkin_block) = puffkin_block {
             return puffkin_block.use_with_item(UseWithItemArgs {

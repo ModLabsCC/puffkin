@@ -12,13 +12,14 @@ use wasmtime::component::Resource;
 use crate::puffkin::{
     self,
     plugin::event::{
-        AreaCrossing, ClientboundPacket, ClosedBlock, ContainerDetails, DragDetails,
-        Event as WasmEvent, EventPriority as WasmEventPriority, EventType,
-        PlaceholderRequest as WitPlaceholderRequest, RawPacket, ReceivedPacketChange,
+        AreaCrossing, ClientboundPacket, ClosedBlock, ContainerDetails, ContainerEvent,
+        ContainerOutput, DragDetails, Event as WasmEvent, EventPriority as WasmEventPriority,
+        EventType, PlaceholderRequest as WitPlaceholderRequest, RawPacket, ReceivedPacketChange,
         SentPacketChange, ServerboundPacket, TeleportDetails, TextComponent as WitTextComponent,
     },
 };
 use crate::{
+    containers,
     plugin::{Callback, WasmPlugin},
     state::PluginHostState,
 };
@@ -367,6 +368,35 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         Ok(request
             .map(|request: &mut PlaceholderRequest| request.value = Some(value))
             .ok_or(()))
+    }
+
+    fn container_event(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<ContainerEvent, ()>> {
+        let event = Arc::clone(self.get(&event)?);
+        Ok(self.container_event(&event)?.ok_or(()))
+    }
+
+    fn stop_recipe(&mut self, event: Resource<WasmEvent>) -> wasmtime::Result<Result<(), ()>> {
+        Ok(containers::stop_recipe(self.get(&event)?))
+    }
+
+    fn set_recipe_time(
+        &mut self,
+        event: Resource<WasmEvent>,
+        ticks: u32,
+    ) -> wasmtime::Result<Result<(), ()>> {
+        Ok(containers::set_recipe_time(self.get(&event)?, ticks))
+    }
+
+    fn set_recipe_outputs(
+        &mut self,
+        event: Resource<WasmEvent>,
+        outputs: Vec<ContainerOutput>,
+    ) -> wasmtime::Result<Result<(), String>> {
+        let event = Arc::clone(self.get(&event)?);
+        self.set_recipe_outputs(&event, outputs)
     }
 
     impl_event_getter_setter!(
@@ -1785,7 +1815,7 @@ pub(super) const fn from_wasm_position(
     Vector3::new(position.0, position.1, position.2)
 }
 
-pub(super) const fn to_wasm_block_position(
+pub(crate) const fn to_wasm_block_position(
     position: BlockPos,
 ) -> puffkin::plugin::common::BlockPos {
     puffkin::plugin::common::BlockPos {
@@ -1795,7 +1825,7 @@ pub(super) const fn to_wasm_block_position(
     }
 }
 
-pub(super) const fn from_wasm_block_position(
+pub(crate) const fn from_wasm_block_position(
     position: puffkin::plugin::common::BlockPos,
 ) -> BlockPos {
     BlockPos::new(position.x, position.y, position.z)

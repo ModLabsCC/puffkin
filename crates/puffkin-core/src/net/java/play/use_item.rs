@@ -21,6 +21,10 @@ impl JavaClient {
             return;
         }
         self.update_sequence(use_item.sequence.0);
+        if player.open_custom_container().is_some() {
+            use_item_on::resend_hand(player, hand);
+            return;
+        }
 
         let mut item_in_hand = inventory.get_stack_in_hand(hand);
         let swing_animation = item_in_hand.get_interact_animation();

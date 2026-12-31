@@ -1,0 +1,197 @@
+/// Containers that plugins add, such as a crucible that melts two metals into a third one.
+///
+/// A plugin says what a kind of container is like, and puts it on blocks. The server does the
+/// rest: it saves what is in it, shows it to everybody who looks inside, lets hoppers in and works
+/// off the recipes. While the plugin is missing, the items stay there, but nobody gets at them.
+@since(version = 0.2.1)
+interface containers {
+    use block-entity.{sides};
+    use common.{block-pos, nbt-tree};
+    use inventory.{inventory};
+    use item-stack.{item-stack};
+    use player.{player};
+    use recipe.{ingredient, recipe-input};
+    use screens.{screen};
+    use text.{text-component};
+    use %world.{%world};
+
+    enum slot-role {
+        /// Recipes leave it alone.
+        storage,
+        input,
+        /// With such a slot, recipes need something that burns. Without one they don't.
+        fuel,
+        /// Players and hoppers can only take something out.
+        output,
+    }
+
+    record container-slot {
+        role: slot-role,
+        /// Names of items such as `minecraft:coal`, and of tags such as `#minecraft:coals`. Every item if
+        /// none, and in a slot for fuel everything that burns.
+        items: option<list<string>>,
+        /// How many items fit, from 1 to 99.
+        max-count: u8,
+        /// The sides where hoppers put something in.
+        insert: sides,
+        /// The sides where hoppers take something out.
+        extract: sides,
+    }
+
+    record container-input {
+        input: recipe-input,
+        /// Any slot for inputs if none.
+        slot: option<u32>,
+    }
+
+    record container-output {
+        item: item-stack,
+        /// Any slot for outputs if none.
+        slot: option<u32>,
+    }
+
+    record container-recipe {
+        /// Not used by another recipe of the container.
+        id: string,
+        /// They can be spread over several slots. An input leaves nothing behind, so a bucket has to be
+        /// an output.
+        inputs: list<container-input>,
+        /// The recipe waits until all of them have room.
+        outputs: list<container-output>,
+        /// How long it takes, in ticks.
+        time: u32,
+    }
+
+    /// What a handler hears of. The server doesn't call it for anything else.
+    flags container-events {
+        check,
+        start,
+        done,
+        changed,
+        opened,
+        closed,
+        tick,
+    }
+
+    /// What all containers of a kind have in common. Nothing happens until `register-kind`.
+    resource container-kind {
+        /// The name is like `example:crucible`. It is saved with every container.
+        ///
+        /// Only screens that show nothing but slots work: the ones of chests, shulker boxes, droppers and
+        /// hoppers, a crafting table, the three furnaces and a brewing stand. A crafting table has its
+        /// result in slot 0.
+        constructor(name: string, title: text-component, screen: screen);
+        /// Slots that are left out stay empty. Players see them, but can't put anything in.
+        add-slot: func(slot: u32, options: container-slot);
+        /// The first recipe whose inputs are there is made.
+        add-recipe: async func(recipe: container-recipe) -> result<_, string>;
+        /// Burns for that many ticks. Once there is one of these, nothing else burns.
+        add-fuel: func(items: ingredient, ticks: u32);
+        /// Calls the event handler with this ID for these events, for `tick` only every so many ticks.
+        set-handler: func(handler-id: u32, events: container-events, ticks: u32);
+    }
+
+    /// Declares a kind, or changes the one of this plugin with the same name. Its containers work from
+    /// now on. The server forgets it when the plugin stops.
+    ///
+    /// Fails if a container can't work like this, for example because an item does not exist, or if the
+    /// name belongs to another plugin.
+    register-kind: func(kind: container-kind) -> result<_, string>;
+
+    /// Its containers stay as if the plugin was missing. False if this plugin has no such kind.
+    unregister-kind: func(name: string) -> bool;
+
+    /// How far a container is, in ticks.
+    record container-work {
+        recipe: option<string>,
+        /// The arrow shows how much of `total` this is, and in a brewing stand the bubbles.
+        spent: u32,
+        total: u32,
+        /// The flame shows how much of `burn-total` this is.
+        burn-left: u32,
+        burn-total: u32,
+    }
+
+    /// A container in a world.
+    resource placed-container {
+        kind: func() -> string;
+        /// The block it is on.
+        position: func() -> option<tuple<%world, block-pos>>;
+        get-inventory: func() -> inventory;
+        get-work: func() -> container-work;
+        /// In a container without recipes, only the fuel counts down by itself, so the plugin can show
+        /// what it does. With recipes, this makes them faster or slower.
+        set-work: func(work: container-work);
+        /// Everybody who looks into it.
+        get-viewers: func() -> list<player>;
+        /// Shows it to a player, as if they clicked on it. False if it did not open.
+        open: async func(player: borrow<player>) -> bool;
+        /// Whether it is gone, for example because somebody mined the block.
+        is-removed: func() -> bool;
+        /// Takes it off the block, which stays. Its items fall out, or are gone. False if there was none.
+        remove: async func(drop-items: bool) -> bool;
+
+        /// Saves something with the container, for this and other plugins.
+        set-custom-data: func(namespace: string, key: string, value: nbt-tree);
+        get-custom-data: func(namespace: string, key: string) -> option<nbt-tree>;
+        remove-custom-data: func(namespace: string, key: string);
+        has-custom-data: func(namespace: string, key: string) -> bool;
+    }
+
+    /// Puts a container on a block, or returns the one that is there if it is of the same kind.
+    ///
+    /// It stays until the block becomes another one, and then its items fall out. Water in a cauldron
+    /// or patina on copper don't matter. Pistons can't move the block.
+    ///
+    /// Fails for air, for blocks with a container or other data of their own, such as a barrel, and if
+    /// the chunk is not loaded.
+    place-container: func(world-ref: borrow<%world>, position: block-pos, kind: string) -> result<placed-container, string>;
+
+    /// The container that a plugin put on a block.
+    get-container: func(world-ref: borrow<%world>, position: block-pos) -> option<placed-container>;
+
+    record container-start {
+        recipe: string,
+        time: u32,
+    }
+
+    record container-result {
+        recipe: string,
+        outputs: list<container-output>,
+    }
+
+    record container-change {
+        slot: u32,
+        before: option<item-stack>,
+        after: option<item-stack>,
+    }
+
+    record container-changes {
+        /// None if it was a hopper or a plugin.
+        player: option<player>,
+        changes: list<container-change>,
+    }
+
+    variant container-action {
+        /// Everything for a recipe is there. `event.stop-recipe` keeps it waiting, and the server asks
+        /// again once a second, also while the recipe is made. Here belongs what the container needs
+        /// apart from its items, such as a fire below it.
+        check,
+        /// A recipe begins. `event.stop-recipe` lets it wait, `event.set-recipe-time` changes how long it
+        /// takes.
+        start(container-start),
+        /// A recipe is ready, and its inputs are still there. `event.stop-recipe` makes nothing of them
+        /// and starts again, `event.set-recipe-outputs` changes what comes out.
+        done(container-result),
+        /// Somebody put something in or took it out. Not for what a recipe does.
+        changed(container-changes),
+        opened(player),
+        closed(player),
+        tick,
+    }
+
+    record container-event {
+        container: placed-container,
+        action: container-action,
+    }
+}

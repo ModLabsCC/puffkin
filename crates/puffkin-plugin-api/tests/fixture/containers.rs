@@ -3,6 +3,7 @@
 // The component exports only link on wasm, so on native targets this example is empty
 #![cfg(target_family = "wasm")]
 
+mod kinds;
 mod recipes;
 
 use std::sync::{Mutex, OnceLock};
@@ -213,6 +214,9 @@ impl Plugin for Fixture {
             _ => {}
         }
         let world = server.get_all_worlds().remove(0);
+        if let Some(step) = step.strip_prefix(b"kind: ") {
+            return Ok(kinds::handle(step, server, &world).await?.into());
+        }
         let block_entity = world.get_block_entity(POS).ok_or("there is no container")?;
         let read = match (block_entity, &*step) {
             (BlockEntityType::FurnaceBlockEntity(furnace), b"light") => {

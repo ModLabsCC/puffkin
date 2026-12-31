@@ -10,6 +10,7 @@ use std::{
 use crate::{
     LoggerOption,
     command::client_suggestions,
+    custom_container::ContainerKind,
     entity::player::Player,
     net::ClientPlatform,
     plugin::{
@@ -356,6 +357,31 @@ impl Context {
         for world in self.server.worlds.load().iter() {
             world.areas.stop(&self.metadata.name);
         }
+    }
+
+    /// Declares a kind of container, or replaces one of this plugin.
+    ///
+    /// # Errors
+    /// Another plugin has a kind with this name.
+    pub fn register_container_kind(&self, kind: ContainerKind) -> Result<(), String> {
+        self.server
+            .container_kinds
+            .register(&self.metadata.name, kind)
+    }
+
+    /// Takes a kind of container of this plugin back. Returns whether there was one.
+    #[must_use]
+    pub fn unregister_container_kind(&self, name: &str) -> bool {
+        self.server
+            .container_kinds
+            .unregister(&self.metadata.name, |kind| kind == name)
+    }
+
+    /// Takes the containers of this plugin out of use until it runs again.
+    pub(crate) fn stop_containers(&self) {
+        self.server
+            .container_kinds
+            .unregister(&self.metadata.name, |_| true);
     }
 
     /// Removes the worldgen overlays this plugin added to any world.

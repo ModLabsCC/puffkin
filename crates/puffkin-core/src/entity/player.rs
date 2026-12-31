@@ -401,6 +401,7 @@ use crate::block::viewer::update_container_viewers;
 use crate::command::context::command_source::CommandSource;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::{CommandSender, client_suggestions};
+use crate::custom_container::{shown_container, stays_on};
 use crate::data::SaveJSONConfiguration;
 use crate::log_at_level;
 use crate::net::{ClientPlatform, GameProfile};
@@ -6693,6 +6694,7 @@ impl Player {
                 ]
                 .into_iter()
                 .any(|tag| opened.has_tag(tag) && block.has_tag(tag))
+                || (stays_on(opened, block) && self.world().get_custom_container(&pos).is_some())
         });
         is_same_block && self.can_interact_with_block_at(&pos, CONTAINER_DISTANCE_BUFFER)
     }
@@ -6711,7 +6713,9 @@ impl Player {
             if let Some(puffkin_block) = world.block_registry.get_puffkin_block(block.id) {
                 puffkin_block.collect_pick_item_components(state_id, &mut stack);
             }
-            if let Some(block_entity) = world.get_block_entity(pos) {
+            if block.has_block_entity()
+                && let Some(block_entity) = world.get_block_entity(pos)
+            {
                 let mut nbt = NbtCompound::new();
                 block_entity.write_nbt(&mut nbt);
                 block_entity.remove_components_from_tag(&mut nbt);
@@ -8650,6 +8654,10 @@ impl Player {
             });
         }
 
+        if let Some((container, place)) = shown_container(&current_screen_handler) {
+            container.remove_viewer(&place, self);
+        }
+
         // A screen that an `InventoryCloseEvent` handler opened stays open.
         let was_replaced = !Arc::ptr_eq(
             &*self
@@ -9417,6 +9425,10 @@ impl Player {
             screen_handler.update_to_client();
         } else {
             screen_handler.send_content_updates();
+        }
+        drop(screen_handler);
+        if let Some((container, place)) = shown_container(&screen_handler_arc) {
+            container.report_changes(&place, Some(self.clone()));
         }
     }
 

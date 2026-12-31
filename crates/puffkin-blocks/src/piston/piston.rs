@@ -255,6 +255,7 @@ impl PistonBlock {
                     && (block.piston_behavior == PistonBehavior::Normal
                         || block == &Block::PISTON
                         || block == &Block::STICKY_PISTON)
+                    && world.get_custom_container(&pull_pos).is_none()
                 {
                     move_piston(world, dir, pos, false, sticky);
                 } else {

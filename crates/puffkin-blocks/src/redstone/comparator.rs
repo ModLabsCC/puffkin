@@ -221,45 +221,18 @@ impl RedstoneGateBlock<ComparatorLikeProperties> for ComparatorBlock {
         // Vanilla passes `direction.getOpposite()`: the target face read from.
         let read_from = facing.to_block_direction().opposite();
         let mut target_pos = pos.offset(facing.to_offset());
-        let (target_block, target_state) = world.get_block_and_state(&target_pos);
+        let target_state = world.get_block_state(&target_pos);
 
-        if target_state.has_analog_output_signal() {
-            result_signal = world
-                .block_registry
-                .get_puffkin_block(target_block.id)
-                .and_then(|puffkin_block| {
-                    puffkin_block.get_comparator_output(GetComparatorOutputArgs {
-                        world,
-                        block: target_block,
-                        state: target_state,
-                        position: &target_pos,
-                        direction: read_from,
-                    })
-                })
-                .unwrap_or(0);
+        if let Some(signal) = Self::analog_signal(world, &target_pos, target_state, read_from) {
+            result_signal = signal;
         } else if result_signal < 15 && target_state.is_solid_block() {
             target_pos = target_pos.offset(facing.to_offset());
-            let (target_block, target_state) = world.get_block_and_state(&target_pos);
+            let target_state = world.get_block_state(&target_pos);
 
             let item_frame_signal =
                 Self::get_attached_itemframe_level(world, facing, target_pos).map(i32::from);
-
-            let block_signal = target_state.has_analog_output_signal().then(|| {
-                let signal = world
-                    .block_registry
-                    .get_puffkin_block(target_block.id)
-                    .and_then(|puffkin_block| {
-                        puffkin_block.get_comparator_output(GetComparatorOutputArgs {
-                            world,
-                            block: target_block,
-                            state: target_state,
-                            position: &target_pos,
-                            direction: read_from,
-                        })
-                    })
-                    .unwrap_or(0);
-                i32::from(signal)
-            });
+            let block_signal =
+                Self::analog_signal(world, &target_pos, target_state, read_from).map(i32::from);
 
             let item_frame_or_block_signal = match (item_frame_signal, block_signal) {
                 (Some(frame), Some(block)) => Some(frame.max(block)),
@@ -282,6 +255,33 @@ impl RedstoneGateBlock<ComparatorLikeProperties> for ComparatorBlock {
 }
 
 impl ComparatorBlock {
+    /// How full a container is, or what else the block says to comparators.
+    fn analog_signal(
+        world: &World,
+        position: &BlockPos,
+        state: &BlockState,
+        direction: BlockDirection,
+    ) -> Option<u8> {
+        if let Some(container) = world.get_custom_container(position) {
+            return Some(container.comparator_signal());
+        }
+        if !state.has_analog_output_signal() {
+            return None;
+        }
+        let block = Block::from_state_id(state.id);
+        let puffkin_block = world.block_registry.get_puffkin_block(block.id);
+        let signal = puffkin_block.and_then(|puffkin_block| {
+            puffkin_block.get_comparator_output(GetComparatorOutputArgs {
+                world,
+                block,
+                state,
+                position,
+                direction,
+            })
+        });
+        Some(signal.unwrap_or(0))
+    }
+
     fn calculate_output_signal(
         &self,
         world: &World,

@@ -19,6 +19,7 @@ mod composter_and_cauldron;
 mod containers_and_commands;
 mod containers_and_hoppers_extended;
 mod custom_biomes;
+mod custom_containers;
 mod custom_items;
 mod dispenser_utilities;
 mod dispensers_and_crafters;
@@ -428,6 +429,12 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:dispenser_boat_places_on_water", dispensers_and_droppers_extended::test_dispenser_boat_places_on_water);
         register_test_function("puffkin:dropper_drops_bucket_as_item_entity", dispensers_and_droppers_extended::test_dropper_drops_item_entity_into_air);
         register_test_function("puffkin:dropper_transfers_into_hopper_and_barrel", dispensers_and_droppers_extended::test_dropper_transfers_into_hopper_and_barrel);
+
+        // custom_containers
+        register_test_function("puffkin:custom_container_works_with_hoppers", custom_containers::test_custom_container_works_with_hoppers);
+        register_test_function("puffkin:custom_container_is_shared_by_players", custom_containers::test_custom_container_is_shared_by_players);
+        register_test_function("puffkin:custom_container_waits_for_its_plugin", custom_containers::test_custom_container_waits_for_its_plugin);
+        register_test_function("puffkin:custom_container_stays_with_its_block", custom_containers::test_custom_container_stays_with_its_block);
 
         // containers_and_hoppers_extended
         register_test_function("puffkin:hopper_pulls_item_entity_from_above", containers_and_hoppers_extended::test_hopper_pulls_item_entity_from_above);

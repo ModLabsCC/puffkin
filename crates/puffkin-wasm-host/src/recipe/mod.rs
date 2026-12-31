@@ -4,15 +4,19 @@ use crate::puffkin::plugin::recipe::HostRecipeManagerWithStore;
 use crate::RequireServer;
 use crate::puffkin::plugin::recipe::{
     CookingRecipe as WitCookingRecipe, CookingType as WitCookingType, Host as RecipeHost,
-    HostRecipeManager, Recipe as WitRecipe, RecipeManager as WitRecipeManager,
-    ShapedRecipe as WitShapedRecipe, ShapelessRecipe as WitShapelessRecipe,
+    HostRecipeManager, Ingredient, Recipe as WitRecipe, RecipeInput,
+    RecipeManager as WitRecipeManager, ShapedRecipe as WitShapedRecipe,
+    ShapelessRecipe as WitShapelessRecipe,
 };
 use crate::state::PluginHostState;
 use convert::{
-    RecipeReader, to_cooking_recipe, to_data_category, to_owned_ingredient, to_owned_result,
+    RecipeReader, check_ingredient, to_cooking_recipe, to_data_category, to_owned_ingredient,
+    to_owned_result,
 };
 use puffkin_data::recipes::RecipeCategoryTypes;
-use puffkin_protocol::codec::recipe::{DynamicRecipe, OwnedCookingRecipe, OwnedCraftingRecipe};
+use puffkin_protocol::codec::recipe::{
+    DynamicRecipe, OwnedCookingRecipe, OwnedCraftingRecipe, OwnedRecipeIngredient,
+};
 use puffkin_util::identifier::Identifier;
 use wasmtime::component::{Accessor, HasSelf, Resource};
 
@@ -22,6 +26,20 @@ mod convert;
 /// with its namespace.
 fn find_by_name<T>(name: &str, find: impl Fn(&str) -> Option<T>) -> Option<T> {
     find(name).or_else(|| find(&Identifier::parse(name).ok()?.to_string()))
+}
+
+/// The items of an ingredient, or which of them don't exist.
+pub(crate) fn ingredient_items(ingredient: Ingredient) -> Result<OwnedRecipeIngredient, String> {
+    let items = to_owned_ingredient(ingredient);
+    check_ingredient(&items).map(|()| items)
+}
+
+/// What a recipe takes from a slot, or why it cannot work.
+pub(crate) async fn read_input(
+    accessor: &Accessor<PluginHostState, HasSelf<PluginHostState>>,
+    input: RecipeInput,
+) -> wasmtime::Result<Result<OwnedRecipeIngredient, String>> {
+    RecipeReader::new(accessor).read_input(input).await
 }
 
 impl RecipeHost for PluginHostState {}

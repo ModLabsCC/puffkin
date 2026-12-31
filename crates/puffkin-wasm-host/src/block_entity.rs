@@ -263,8 +263,9 @@ const SIDES: [(Sides, BlockDirection); 6] = [
     (Sides::EAST, BlockDirection::East),
 ];
 
-fn from_wasm_slot_access(access: WitSlotAccess) -> Result<SlotAccess, String> {
-    for name in access.items.iter().flatten() {
+/// Whether there are items or tags with all of these names.
+pub(crate) fn check_items<'a>(names: impl IntoIterator<Item = &'a String>) -> Result<(), String> {
+    for name in names {
         let is_known = name.strip_prefix('#').map_or_else(
             || Item::from_registry_key(name).is_some(),
             |tag| Item::get_tag_values(tag).is_some(),
@@ -273,11 +274,20 @@ fn from_wasm_slot_access(access: WitSlotAccess) -> Result<SlotAccess, String> {
             return Err(format!("there is no item or tag \"{name}\""));
         }
     }
+    Ok(())
+}
+
+pub(crate) fn to_faces(sides: Sides) -> Faces {
+    SIDES
+        .into_iter()
+        .filter(|(side, _)| sides.contains(*side))
+        .fold(Faces::NONE, |faces, (_, face)| faces.with(face))
+}
+
+fn from_wasm_slot_access(access: WitSlotAccess) -> Result<SlotAccess, String> {
+    check_items(access.items.iter().flatten())?;
     Ok(SlotAccess {
-        faces: SIDES
-            .into_iter()
-            .filter(|(side, _)| access.sides.contains(*side))
-            .fold(Faces::NONE, |faces, (_, face)| faces.with(face)),
+        faces: to_faces(access.sides),
         items: access.items.map(Into::into),
     })
 }

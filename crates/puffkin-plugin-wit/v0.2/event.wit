@@ -14,6 +14,7 @@ interface event {
     use java-dialogs.{dialog};
     use areas.{area-crossing};
     use placeholders.{placeholder-request};
+    use containers.{container-event, container-output};
 
     variant serverbound-packet {
         java(java-serverbound-packet),
@@ -2474,6 +2475,16 @@ interface event {
         placeholder-request: func() -> result<placeholder-request>;
         /// Without a value, the placeholder stays as it is written.
         set-placeholder-value: func(value: text-component) -> result;
+
+        /// For handlers from `containers.container-kind`.
+        container-event: func() -> result<container-event>;
+        /// For `check`, `start` and `done`.
+        stop-recipe: func() -> result;
+        /// For `start`, in ticks.
+        set-recipe-time: func(ticks: u32) -> result;
+        /// For `done`. Fails and changes nothing if the container has no such slot for outputs. It waits if
+        /// they have no room.
+        set-recipe-outputs: func(outputs: list<container-output>) -> result<_, string>;
 
         /// For handlers from `packet-listeners`. Fails if the server cannot read the packet.
         sent-packet: func() -> result<tuple<player, clientbound-packet>>;

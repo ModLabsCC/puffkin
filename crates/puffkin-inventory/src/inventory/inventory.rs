@@ -1,4 +1,4 @@
-use crate::slot_rules::SlotRules;
+use crate::slot_rules::{SlotRule, SlotRules};
 use puffkin_data::BlockDirection;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
@@ -154,10 +154,21 @@ pub trait Inventory: Send + Sync + Clearable {
         true
     }
 
+    /// The most items that hoppers, droppers and crafters fill the slot up to.
+    fn get_max_count_in(&self, _slot: usize) -> u8 {
+        self.get_max_count_per_stack()
+    }
+
     /// The rules that `slot` belongs to, and its number in them. `None` if there can be none for
     /// this container.
     fn slot_rules(&self, _slot: usize) -> Option<(&SlotRules, usize)> {
         None
+    }
+
+    /// What a plugin decided about the slot. `None` leaves the decision to the container.
+    fn slot_rule(&self, slot: usize) -> Option<SlotRule> {
+        let (rules, slot) = self.slot_rules(slot)?;
+        rules.get(slot)
     }
 
     /// Whether a plugin decided about any of the slots. Look at each slot's rule only then.

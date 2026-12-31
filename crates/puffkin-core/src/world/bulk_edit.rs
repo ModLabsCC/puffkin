@@ -14,6 +14,7 @@ use tracing::error;
 
 use super::World;
 use crate::block::entities::create_block_entity_for_state;
+use crate::custom_container::stays_on;
 use crate::net::java::chunk_data::{ChunkLightExt, section_biomes};
 
 /// What [`World::set_chunk_blocks`] changed.
@@ -118,6 +119,7 @@ impl World {
         blocks: impl IntoIterator<Item = (BlockPos, BlockStateId)>,
     ) -> Option<ChunkEdit> {
         let chunk = self.level.read_chunk_sync(&chunk_pos, Arc::clone)?;
+        self.notice_saved_containers(&chunk);
         // One result per block, so the batch must not skip any.
         let blocks: Vec<_> = blocks
             .into_iter()
@@ -163,6 +165,7 @@ impl World {
                 .block_registry
                 .get_puffkin_block(new_block.id)
                 .is_some_and(|block| block.should_changed_state_keep_block_entity(old_block))
+            || self.get_custom_container(pos).is_some() && !stays_on(old_block, new_block)
         {
             self.remove_block_entity(pos);
         }

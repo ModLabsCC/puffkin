@@ -1,5 +1,6 @@
 use crate::block::registry::BlockRegistry;
 use crate::content::{Content, MobConstructor};
+use crate::custom_container::ContainerKinds;
 use crate::data::VanillaData;
 use crate::data::datapack::{self, DatapackManager, dynamic_registry_manager::RegisterEntryError};
 use crate::data::player_server::ServerPlayerData;
@@ -168,6 +169,8 @@ pub struct Server {
     /// Assigns unique IDs to containers.
     container_id: AtomicU32,
     pub recipe_manager: Arc<recipe::RecipeManager>,
+    /// The containers that plugins add.
+    pub container_kinds: Arc<ContainerKinds>,
     pub datapack_manager: Arc<crate::data::datapack::DatapackManager>,
     /// Held while the enabled packs are loaded and sent out, or read for a joining client.
     datapack_reload: std::sync::RwLock<()>,
@@ -446,6 +449,7 @@ impl Server {
             permission_manager,
             container_id: 0.into(),
             recipe_manager: Arc::new(recipe::RecipeManager::new()),
+            container_kinds: Arc::default(),
             datapack_manager: Arc::new(crate::data::datapack::DatapackManager::new()),
             datapack_reload: std::sync::RwLock::new(()),
             datapack_load_pending: AtomicBool::new(true),

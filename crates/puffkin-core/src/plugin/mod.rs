@@ -82,7 +82,7 @@ pub fn caller_stands_still() -> bool {
 
 /// Bump this whenever the public plugin API or any event layout changes in a way
 /// that makes old binary plugins incompatible.
-pub const PLUGIN_API_VERSION: u32 = 43;
+pub const PLUGIN_API_VERSION: u32 = 44;
 
 pub(crate) const PLUGIN_DIR: &str = "./plugins";
 // Older decisions were keyed by a declared name or a separate read of the path.
@@ -2643,6 +2643,18 @@ impl PluginManager {
             return event;
         };
         let slot = Arc::new(RwLock::new(Some(event)));
+        Self::stand_still_for(server, Self::run_handlers(server, slot.clone(), handlers));
+        Self::take_event(&slot)
+    }
+
+    /// Fires an event that only this handler gets, and returns what it made of it.
+    pub(crate) fn fire_to<E: Payload + 'static>(
+        server: &Arc<Server>,
+        handler: &Arc<dyn DynEventHandler>,
+        event: E,
+    ) -> E {
+        let slot = Arc::new(RwLock::new(Some(event)));
+        let handlers = std::slice::from_ref(handler);
         Self::stand_still_for(server, Self::run_handlers(server, slot.clone(), handlers));
         Self::take_event(&slot)
     }
