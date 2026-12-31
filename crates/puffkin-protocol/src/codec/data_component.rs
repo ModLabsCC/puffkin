@@ -1845,9 +1845,9 @@ fn deserialize_adventure_predicate(seq: &mut impl NetworkReadExt) -> Result<NbtT
         for _ in 0..partial_len {
             let _ = seq.get_var_int()?;
         }
-        preds.push(NbtTag::Compound(comp));
+        preds.push(comp);
     }
-    Ok(NbtTag::List(preds))
+    Ok(compact_predicates(preds))
 }
 
 impl DataComponentCodec<Self> for CanPlaceOnImpl {
@@ -3881,7 +3881,7 @@ mod tests {
     }
 
     fn adventure_predicate_round_trip(predicate: puffkin_nbt::compound::NbtCompound) {
-        let tag = NbtTag::List(vec![NbtTag::Compound(predicate)]);
+        let tag = NbtTag::Compound(predicate);
         let mut encoded = Vec::new();
         serialize_adventure_predicate(&tag, &mut encoded).unwrap();
         let decoded = deserialize_adventure_predicate(&mut encoded.as_slice()).unwrap();
@@ -4340,6 +4340,9 @@ mod tests {
         assert_eq!(map_bytes, [0x0A, 0x00]);
         let mut decoration = puffkin_nbt::compound::NbtCompound::new();
         decoration.put_string("type", "minecraft:mansion".into());
+        decoration.put_double("x", 8.0);
+        decoration.put_double("z", -8.0);
+        decoration.put_float("rotation", 180.0);
         let mut decorations = puffkin_nbt::compound::NbtCompound::new();
         decorations.put_compound("+", decoration);
         roundtrip(&MapDecorationsImpl {

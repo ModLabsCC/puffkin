@@ -326,7 +326,10 @@ impl TextComponentBase {
                     HoverEvent::ShowEntity { id, uuid, name } => {
                         hover_tag.put_string("action", "show_entity".to_string());
                         hover_tag.put_string("id", id.to_string());
-                        hover_tag.put_string("uuid", uuid.to_string());
+                        match uuid::Uuid::parse_str(uuid) {
+                            Ok(uuid) => hover_tag.put_uuid("uuid", uuid),
+                            Err(_) => hover_tag.put_string("uuid", uuid.to_string()),
+                        }
                         if let Some(n) = name {
                             if n.len() == 1 {
                                 hover_tag.put("name", n[0].to_nbt_tag_for_version(version));
@@ -2552,8 +2555,8 @@ mod test {
         assert_eq!(hover.get_string("action"), Some("show_entity"));
         assert_eq!(hover.get_string("id"), Some("minecraft:pig"));
         assert_eq!(
-            hover.get_string("uuid"),
-            Some("6ba1a740-9a3b-4b7c-8f2c-8f5a5c1a0a11")
+            hover.get_uuid("uuid"),
+            uuid::Uuid::parse_str("6ba1a740-9a3b-4b7c-8f2c-8f5a5c1a0a11").ok()
         );
         assert!(hover.get_compound("entity").is_none());
     }

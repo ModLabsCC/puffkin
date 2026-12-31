@@ -1,5 +1,4 @@
-use super::Digest;
-use crate::data_component_impl::DataComponentImpl;
+use crate::data_component_impl::{DataComponentImpl, full_id};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 
@@ -9,11 +8,11 @@ pub struct BlockEntityDataImpl {
 }
 impl BlockEntityDataImpl {
     pub fn read_data(tag: &NbtTag) -> Option<Self> {
-        if let NbtTag::Compound(c) = tag {
-            Some(Self { nbt: c.clone() })
-        } else {
-            None
+        let mut nbt = tag.extract_compound()?.clone();
+        if let Some(NbtTag::String(id)) = nbt.child_tags.get_mut("id") {
+            *id = full_id(id).into();
         }
+        Some(Self { nbt })
     }
 }
 impl DataComponentImpl for BlockEntityDataImpl {
@@ -169,12 +168,12 @@ impl DataComponentImpl for ContainerImpl {
     fn write_data(&self) -> NbtTag {
         let mut list = Vec::new();
         for (slot, stack) in &self.items {
-            let Some(item_compound) = stack.to_nbt() else {
+            if stack.is_empty() {
                 continue;
-            };
+            }
             let mut entry = NbtCompound::new();
             entry.put_int("slot", *slot as i32);
-            entry.put_compound("item", item_compound);
+            entry.put("item", stack.write_item_stack_template());
             list.push(NbtTag::Compound(entry));
         }
         NbtTag::List(list)
@@ -230,16 +229,6 @@ impl DataComponentImpl for BlockStateImpl {
         }
         NbtTag::Compound(compound)
     }
-    fn get_hash(&self) -> i32 {
-        let mut digest = Digest::new();
-        let mut props = self.properties.to_vec();
-        props.sort_by(|a, b| a.0.cmp(&b.0));
-        for (k, v) in props {
-            digest.update(k.as_ref().as_bytes());
-            digest.update(v.as_ref().as_bytes());
-        }
-        digest.finalize() as i32
-    }
     default_impl!(BlockState);
 }
 
@@ -292,7 +281,7 @@ pub struct ContainerLootImpl {
 impl ContainerLootImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
         let compound = data.extract_compound()?;
-        let loot_table = compound.get_string("loot_table")?.to_string();
+        let loot_table = full_id(compound.get_string("loot_table")?);
         let seed = compound.get_numeric_long("seed").unwrap_or(0);
         Some(Self { loot_table, seed })
     }
@@ -301,7 +290,9 @@ impl DataComponentImpl for ContainerLootImpl {
     fn write_data(&self) -> NbtTag {
         let mut compound = NbtCompound::new();
         compound.put_string("loot_table", self.loot_table.clone());
-        compound.put_long("seed", self.seed);
+        if self.seed != 0 {
+            compound.put_long("seed", self.seed);
+        }
         NbtTag::Compound(compound)
     }
     default_impl!(ContainerLoot);
@@ -331,8 +322,11 @@ impl SulfurCubeContentImpl {
 }
 impl DataComponentImpl for SulfurCubeContentImpl {
     fn write_data(&self) -> NbtTag {
-        // Unsaveable item: empty compound, read back as no component.
-        NbtTag::Compound(self.item.to_nbt().unwrap_or_default())
+        // No item: empty compound, read back as no component.
+        if self.item.is_empty() {
+            return NbtTag::Compound(NbtCompound::new());
+        }
+        self.item.write_item_stack_template()
     }
     default_impl!(SulfurCubeContent);
 }
@@ -396,60 +390,6 @@ pub fn write_sign_line(line: &str) -> NbtTag {
     } else {
         NbtTag::String(line.into())
     }
-}
-
-// HashOps sees the component codec's string shorthand for plain literals and a
-// map for styled lines. NBT compounds alone cannot distinguish booleans from bytes.
-fn sign_text_hash(
-    messages: &[Cow<'static, str>; 4],
-    filtered_messages: Option<&[Cow<'static, str>; 4]>,
-    color: crate::dye_color::DyeColor,
-    glowing: bool,
-) -> i32 {
-    use super::{get_i32_hash, get_list_hash, get_map_hash, get_str_hash};
-    use serde_json::Value;
-    fn get_bool_hash(val: bool) -> u32 {
-        crc32c::crc32c(&[13, u8::from(val)])
-    }
-    fn component_hash(value: &Value) -> u32 {
-        match value {
-            Value::String(s) => get_str_hash(s),
-            Value::Bool(b) => get_bool_hash(*b),
-            Value::Array(values) => get_list_hash(values.iter().map(component_hash)),
-            Value::Object(map) => {
-                get_map_hash(map.iter().map(|(k, v)| (k.as_str(), component_hash(v))))
-            }
-            Value::Number(n) => get_i32_hash(n.as_i64().unwrap_or_default() as i32),
-            Value::Null => crc32c::crc32c(&[1]),
-        }
-    }
-    let lines = |lines: &[Cow<'static, str>; 4]| {
-        get_list_hash(lines.iter().map(|line| {
-            serde_json::from_str::<puffkin_util::text::TextComponent>(line).map_or_else(
-                |_| {
-                    serde_json::from_str::<Value>(line)
-                        .map_or_else(|_| get_str_hash(line), |value| component_hash(&value))
-                },
-                |component| {
-                    component_hash(
-                        &component.to_json_value_for_version(&crate::packet::CURRENT_MC_VERSION),
-                    )
-                },
-            )
-        }))
-    };
-    let filtered = filtered_messages
-        .filter(|filtered| *filtered != messages)
-        .map(|filtered| ("filtered_messages", lines(filtered)));
-    get_map_hash(
-        [
-            ("messages", lines(messages)),
-            ("color", get_str_hash(color.name())),
-            ("has_glowing_text", get_bool_hash(glowing)),
-        ]
-        .into_iter()
-        .chain(filtered),
-    ) as i32
 }
 
 fn read_sign_messages(list: &[NbtTag]) -> Option<[Cow<'static, str>; 4]> {
@@ -543,14 +483,6 @@ impl DataComponentImpl for SignTextFrontImpl {
             self.has_glowing_text,
         )
     }
-    fn get_hash(&self) -> i32 {
-        sign_text_hash(
-            &self.messages,
-            self.filtered_messages.as_ref(),
-            self.color,
-            self.has_glowing_text,
-        )
-    }
     default_impl!(SignTextFront);
 }
 
@@ -592,14 +524,6 @@ impl SignTextBackImpl {
 impl DataComponentImpl for SignTextBackImpl {
     fn write_data(&self) -> NbtTag {
         write_sign_text(
-            &self.messages,
-            self.filtered_messages.as_ref(),
-            self.color,
-            self.has_glowing_text,
-        )
-    }
-    fn get_hash(&self) -> i32 {
-        sign_text_hash(
             &self.messages,
             self.filtered_messages.as_ref(),
             self.color,

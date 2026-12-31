@@ -779,7 +779,7 @@ pub fn build() -> TokenStream {
             }
 
             fn to_string(&self) -> String {
-                Taggable::registry_key(self).to_string()
+                format!("minecraft:{}", Taggable::registry_key(self))
             }
 
             fn from_id(id: u16) -> Option<&'static Self> {

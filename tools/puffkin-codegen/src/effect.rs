@@ -258,7 +258,7 @@ pub fn build() -> TokenStream {
             }
 
             fn from_str(name: &str) -> Option<&'static Self> {
-                Self::from_minecraft_name(name)
+                Self::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
             }
 
             fn to_string(&self) -> String {

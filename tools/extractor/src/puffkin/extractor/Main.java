@@ -36,6 +36,7 @@ public final class Main {
         Blocks.extract(registries, files);
         Items.extract(registries, files);
         Entities.extract(registries, files);
+        files.put("item_component_hashes.json", ComponentHashes.extract(registries));
 
         Files.createDirectories(out);
         for (Map.Entry<String, JsonElement> file : files.entrySet()) {

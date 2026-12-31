@@ -11,32 +11,12 @@ use puffkin_nbt::tag::NbtTag;
 use std::any::Any;
 use std::borrow::Cow;
 
-/// CRC-32C state for vanilla's data component hashes.
-#[derive(Default)]
-pub struct Digest(u32);
-
-impl Digest {
-    #[must_use]
-    pub const fn new() -> Self {
-        Self(0)
-    }
-
-    pub fn update(&mut self, bytes: &[u8]) {
-        self.0 = crc32c::crc32c_append(self.0, bytes);
-    }
-
-    #[must_use]
-    pub const fn finalize(&self) -> u64 {
-        self.0 as u64
-    }
-}
-
 pub trait DataComponentImpl: Send + Sync {
-    fn write_data(&self) -> NbtTag {
-        NbtTag::End
-    }
+    /// The value as vanilla's codec saves it. Clients are compared by it too, so it has to be exact.
+    fn write_data(&self) -> NbtTag;
+    /// What a client that sees this component sends for it.
     fn get_hash(&self) -> i32 {
-        0
+        hash::of_component(self.get_self_enum().to_name(), &self.write_data())
     }
     /// make sure other is the same type component, or it will panic
     fn equal(&self, other: &dyn DataComponentImpl) -> bool;
@@ -130,83 +110,25 @@ macro_rules! default_impl {
     };
 }
 
-pub fn get_str_hash(val: &str) -> u32 {
-    let mut digest = Digest::new();
-    digest.update(&[12]);
-    // HashOps.createString writes the Java string length and UTF-16 code units.
-    let len = if val.is_ascii() {
-        val.len()
+/// The id with its namespace, which can be left out in commands. Clients always have it.
+fn full_id(id: &str) -> String {
+    if id.contains(':') {
+        id.to_string()
     } else {
-        val.encode_utf16().count()
-    };
-    digest.update(&(len as u32).to_le_bytes());
-    for unit in val.encode_utf16() {
-        digest.update(&unit.to_le_bytes());
+        format!("minecraft:{id}")
     }
-    digest.finalize() as u32
 }
 
-pub fn get_map_hash<'a>(fields: impl IntoIterator<Item = (&'a str, u32)>) -> u32 {
-    // HashOps orders entries by unsigned key hash, then value hash.
-    let mut entries: Vec<_> = fields
-        .into_iter()
-        .map(|(key, value)| (get_str_hash(key), value))
-        .collect();
-    entries.sort_unstable();
-    let mut digest = Digest::new();
-    digest.update(&[2]);
-    for (key, value) in entries {
-        digest.update(&key.to_le_bytes());
-        digest.update(&value.to_le_bytes());
+/// Saves a field like vanilla's `optionalFieldOf` with a default, which leaves out that value.
+fn put_unless_default<T: PartialEq + Into<NbtTag>>(
+    compound: &mut NbtCompound,
+    key: &str,
+    value: T,
+    default: T,
+) {
+    if value != default {
+        compound.put(key, value);
     }
-    digest.update(&[3]);
-    digest.finalize() as u32
-}
-
-pub fn get_list_hash(hashes: impl IntoIterator<Item = u32>) -> u32 {
-    let mut digest = Digest::new();
-    digest.update(&[4]);
-    for value in hashes {
-        digest.update(&value.to_le_bytes());
-    }
-    digest.update(&[5]);
-    digest.finalize() as u32
-}
-
-pub fn get_i32_hash(val: i32) -> u32 {
-    let mut digest = Digest::new();
-    digest.update(&[8u8]);
-    digest.update(&val.to_le_bytes());
-    digest.finalize() as u32
-}
-
-pub fn get_f32_hash(val: f32) -> u32 {
-    let mut digest = Digest::new();
-    digest.update(&[7u8]);
-    digest.update(&val.to_bits().to_le_bytes());
-    digest.finalize() as u32
-}
-
-pub fn get_idor_hash(val: &IdOr<basic::SoundEvent>) -> u32 {
-    let mut digest = Digest::new();
-    digest.update(&[6u8]);
-    match val {
-        IdOr::Id(sound) => {
-            digest.update(&[1u8]);
-            digest.update(&get_str_hash(sound.to_name()).to_le_bytes());
-        }
-        IdOr::Value(sound) => {
-            digest.update(&[2u8]);
-            digest.update(&get_str_hash(sound.sound_name.as_str()).to_le_bytes());
-            if let Some(range) = sound.range {
-                digest.update(&[1u8]);
-                digest.update(&get_f32_hash(range).to_le_bytes());
-            } else {
-                digest.update(&[0u8]);
-            }
-        }
-    }
-    digest.finalize() as u32
 }
 
 pub fn put_idor(nbt: &mut NbtCompound, key: &str, val: &IdOr<basic::SoundEvent>) {
@@ -230,7 +152,7 @@ pub fn get_optional_idor(nbt: &NbtCompound, key: &str) -> Option<IdOr<basic::Sou
         return Some(Sound::from_name(id).map_or_else(
             || {
                 IdOr::Value(basic::SoundEvent {
-                    sound_name: sound.to_string(),
+                    sound_name: full_id(sound),
                     range: None,
                 })
             },
@@ -239,7 +161,7 @@ pub fn get_optional_idor(nbt: &NbtCompound, key: &str) -> Option<IdOr<basic::Sou
     }
     let sound_compound = nbt.get_compound(key)?;
     Some(IdOr::Value(basic::SoundEvent {
-        sound_name: sound_compound.get_string("sound_id")?.to_string(),
+        sound_name: full_id(sound_compound.get_string("sound_id")?),
         range: sound_compound.get_numeric_float("range"),
     }))
 }
@@ -254,30 +176,12 @@ pub fn get_idor(nbt: &NbtCompound, key: &str, default: Sound) -> IdOr<basic::Sou
         };
         let range = sound_compound.get_numeric_float("range");
         IdOr::Value(basic::SoundEvent {
-            sound_name: sound_name.to_string(),
+            sound_name: full_id(sound_name),
             range,
         })
     } else {
         IdOr::Id(default)
     }
-}
-
-pub fn get_idset_hash<T: IDSetContent>(val: &IDSet<T>) -> u32 {
-    let mut digest = Digest::new();
-    match val {
-        IDSet::Tag(tag) => {
-            digest.update(&[1u8]);
-            digest.update(&get_str_hash(tag).to_le_bytes());
-        }
-        IDSet::IDs(ids) => {
-            digest.update(&[2u8]);
-            for id in ids.iter() {
-                digest.update(&[3u8]);
-                digest.update(&get_i32_hash(id.registry_id() as i32).to_le_bytes());
-            }
-        }
-    }
-    digest.finalize() as u32
 }
 
 pub trait IDSetContent {
@@ -302,7 +206,7 @@ impl IDSetContent for Block {
     }
 
     fn to_string(&self) -> String {
-        self.name.to_string()
+        format!("minecraft:{}", self.name)
     }
 }
 
@@ -321,7 +225,7 @@ impl IDSetContent for crate::item::Item {
     }
 
     fn to_string(&self) -> String {
-        self.registry_key.to_string()
+        self.full_name().into_owned()
     }
 }
 
@@ -425,10 +329,19 @@ impl IDSetContent for crate::damage::DamageType {
     }
 }
 
-#[derive(Clone, Hash, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum IDSet<T: IDSetContent + 'static> {
     Tag(Cow<'static, str>),
     IDs(Cow<'static, [&'static T]>),
+}
+
+impl<T: IDSetContent + 'static> std::hash::Hash for IDSet<T> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        match self {
+            Self::Tag(tag) => tag.hash(state),
+            Self::IDs(ids) => ids.iter().for_each(|id| id.registry_id().hash(state)),
+        }
+    }
 }
 
 impl<T: IDSetContent + 'static> IDSet<T> {
@@ -436,7 +349,7 @@ impl<T: IDSetContent + 'static> IDSet<T> {
         match data.clone() {
             NbtTag::String(tag) => {
                 if tag.starts_with("#") {
-                    Some(Self::Tag(Cow::Owned(tag.strip_prefix("#")?.to_string())))
+                    Some(Self::Tag(Cow::Owned(full_id(tag.strip_prefix("#")?))))
                 } else {
                     Some(Self::IDs(Cow::Owned([T::from_str(tag.as_ref())?].to_vec())))
                 }
@@ -463,13 +376,15 @@ impl<T: IDSetContent + 'static> IDSet<T> {
                 tag.insert(0, '#');
                 compound.put_string(key, tag);
             }
-            Self::IDs(arr) => {
-                let id_vec: Vec<NbtTag> = arr
-                    .iter()
-                    .map(|x| NbtTag::String(x.to_string().into()))
-                    .collect();
-                compound.put_list(key, id_vec);
-            }
+            Self::IDs(ids) => match ids.as_ref() {
+                [id] => compound.put_string(key, id.to_string()),
+                ids => compound.put_list(
+                    key,
+                    ids.iter()
+                        .map(|id| NbtTag::String(id.to_string().into()))
+                        .collect(),
+                ),
+            },
         }
     }
 }
@@ -738,6 +653,7 @@ pub mod book;
 pub mod combat;
 pub mod entity_variant;
 pub mod food;
+mod hash;
 pub mod item_predicate;
 pub mod utility;
 
@@ -924,21 +840,6 @@ mod tests {
     use super::*;
     use puffkin_util::text::{TextComponent, color::NamedColor};
 
-    #[test]
-    fn hash() {
-        assert_eq!(get_str_hash("minecraft:sharpness"), 2734053906u32);
-        assert_eq!(get_i32_hash(3), 3795317917u32);
-        assert_eq!(
-            EnchantmentsImpl {
-                enchantment: Cow::Borrowed(&[(&crate::Enchantment::SHARPNESS, 2)]),
-            }
-            .get_hash(),
-            -1580618251i32
-        );
-        assert_eq!(MaxStackSizeImpl { size: 99 }.get_hash(), -1632321551i32);
-        assert_eq!(MapIdImpl { id: 10 }.get_hash(), -919192125i32);
-    }
-
     fn assert_round_trip<T: DataComponentImpl + Clone + 'static>(
         value: T,
         read: impl Fn(&NbtTag) -> Option<T>,
@@ -1048,12 +949,12 @@ mod tests {
             ToolImpl {
                 rules: Cow::Owned(vec![
                     ToolRule {
-                        blocks: IDSet::Tag(Cow::Borrowed("mineable/pickaxe")),
+                        blocks: IDSet::Tag(Cow::Borrowed("minecraft:mineable/pickaxe")),
                         speed: Some(6.0),
                         correct_for_drops: Some(true),
                     },
                     ToolRule {
-                        blocks: IDSet::Tag(Cow::Borrowed("incorrect_for_wooden_tool")),
+                        blocks: IDSet::Tag(Cow::Borrowed("minecraft:incorrect_for_wooden_tool")),
                         speed: None,
                         correct_for_drops: Some(false),
                     },
