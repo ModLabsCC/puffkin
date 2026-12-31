@@ -14,6 +14,10 @@ pub struct SeamlessTransferConfig {
     /// send players here without a login.
     #[toml(default = Self::default().secret)]
     pub secret: String,
+    /// Where this server reaches all others, as `host:port`. What listens there leads the
+    /// connection to the right one. Empty means that they are at the address players go to.
+    #[toml(default = Self::default().through)]
+    pub through: String,
 }
 
 impl SeamlessTransferConfig {
