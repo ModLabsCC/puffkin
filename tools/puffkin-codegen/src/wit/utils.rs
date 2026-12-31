@@ -208,11 +208,23 @@ pub fn collect_fields(
         .collect()
 }
 
+/// Variants that plugins do not get. A new case breaks every plugin that was compiled without it.
+const LEFT_OUT: [(&str, &str); 1] = [("SuggestionProviders", "PostEffects")];
+
 pub fn translate_enum_to_wit(
-    e: syn::ItemEnum,
+    mut e: syn::ItemEnum,
     enum_wit_name: String,
     defined_types: &HashSet<String>,
 ) -> (TypeDef, Vec<TypeDef>) {
+    let is_left_out = |variant: &syn::Variant| {
+        LEFT_OUT
+            .iter()
+            .any(|(name, case)| e.ident == name && variant.ident == case)
+    };
+    e.variants = (e.variants.iter())
+        .filter(|variant| !is_left_out(variant))
+        .cloned()
+        .collect();
     let case_names = e
         .variants
         .iter()

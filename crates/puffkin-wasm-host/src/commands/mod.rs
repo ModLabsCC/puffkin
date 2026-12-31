@@ -8,8 +8,8 @@ use crate::{
         self,
         plugin::{
             command::{
-                Arg, ArgumentType, Command, CommandNode, CommandSender, CommandSenderType,
-                ConsumedArgs, PermissionLevel, StringType,
+                Arg, ArgumentType, ClientSuggestions as WitClientSuggestions, Command, CommandNode,
+                CommandSender, CommandSenderType, ConsumedArgs, PermissionLevel, StringType,
             },
             common::{BlockPos as WitBlockPos, Locale, Position},
             player::Player,
@@ -41,6 +41,7 @@ use puffkin_core::command::{
         item_predicate::ItemPredicateArgumentType,
         time::TimeArgumentType,
     },
+    suggestion::provider::ClientSuggestions,
 };
 
 pub mod executor;
@@ -636,6 +637,22 @@ impl puffkin::plugin::command::HostCommandNode for PluginHostState {
         Ok(())
     }
 
+    fn suggest_from_client(
+        &mut self,
+        node: Resource<CommandNode>,
+        suggestions: WitClientSuggestions,
+    ) -> wasmtime::Result<()> {
+        let provider = match suggestions {
+            WitClientSuggestions::AvailableSounds => ClientSuggestions::AvailableSounds,
+            WitClientSuggestions::PostEffects => ClientSuggestions::PostEffects,
+            WitClientSuggestions::SummonableEntities => ClientSuggestions::SummonableEntities,
+        };
+        let resource = self.get_mut(&node)?;
+        let builder = std::mem::replace(resource, WasmCommandNode::Literal(literal("")));
+        *resource = builder.suggests(provider);
+        Ok(())
+    }
+
     fn require_with_handler_id(
         &mut self,
         _node: Resource<CommandNode>,
@@ -793,5 +810,31 @@ const fn map_util_locale_to_wit(locale: puffkin_util::translation::Locale) -> Lo
         puffkin_util::translation::Locale::ZhHk => Locale::ZhHk,
         puffkin_util::translation::Locale::ZhTw => Locale::ZhTw,
         puffkin_util::translation::Locale::ZlmArab => Locale::ZlmArab,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use puffkin_core::command::node::detached::DetachedNode;
+    use puffkin_protocol::java::client::play::SuggestionProviders;
+
+    use super::*;
+    use crate::puffkin::plugin::command::HostCommandNode;
+
+    #[test]
+    fn plugins_leave_suggestions_to_the_client() -> wasmtime::Result<()> {
+        let mut state = PluginHostState::new();
+        let node = state.argument("sound".into(), ArgumentType::ResourceLocation)?;
+        let handle = Resource::new_borrow(node.rep());
+        state.suggest_from_client(handle, WitClientSuggestions::AvailableSounds)?;
+        let DetachedNode::Argument(node) = state.take(node)?.into_detached_node() else {
+            return Err(wasmtime::Error::msg("not an argument"));
+        };
+        let suggestions = node.meta.suggestion_provider.map(|own| own.client_side());
+        assert!(matches!(
+            suggestions,
+            Some(SuggestionProviders::AvailableSounds)
+        ));
+        Ok(())
     }
 }

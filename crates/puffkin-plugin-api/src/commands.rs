@@ -13,6 +13,8 @@
 //!
 //! * [`Command::run`] and [`CommandNode::run`] take a closure that runs when the command executes
 //! * [`CommandNode::suggest_from`] takes a closure that lists completions
+//! * [`CommandNode::suggest_from_client`] leaves sounds, post effects and entities to the client,
+//!   which also knows those of its resource packs
 //! * [`CommandHandler`] and [`CommandSuggestionHandler`] are the traits for larger ones, which
 //!   [`Command::execute`], [`CommandNode::execute`] and [`CommandNode::suggest`] attach
 

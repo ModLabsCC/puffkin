@@ -689,6 +689,7 @@ pub enum SuggestionProviders {
     AllRecipes,
     AvailableSounds,
     SummonableEntities,
+    PostEffects,
 }
 
 impl SuggestionProviders {
@@ -697,12 +698,14 @@ impl SuggestionProviders {
             Self::AskServer | Self::AllRecipes => suggestion_type::ASK_SERVER,
             Self::AvailableSounds => suggestion_type::AVAILABLE_SOUNDS,
             Self::SummonableEntities => suggestion_type::SUMMONABLE_ENTITIES,
+            Self::PostEffects => suggestion_type::POST_EFFECTS,
         }
     }
 
+    /// The name before 26.4, which has no post effects.
     const fn resource_location(self) -> &'static str {
         match self {
-            Self::AskServer => "minecraft:ask_server",
+            Self::AskServer | Self::PostEffects => "minecraft:ask_server",
             Self::AllRecipes => "minecraft:all_recipes",
             Self::AvailableSounds => "minecraft:available_sounds",
             Self::SummonableEntities => "minecraft:summonable_entities",

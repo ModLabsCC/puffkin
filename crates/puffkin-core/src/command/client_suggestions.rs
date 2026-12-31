@@ -22,7 +22,6 @@ use puffkin_protocol::bedrock::client::available_commands::{
     CAvailableCommands, CommandData, EnumData, MAX_COMMAND_OVERLOADS, OverloadData, ParamData,
     arg_flags, arg_types,
 };
-use puffkin_protocol::java::client::play::SuggestionProviders;
 
 fn filter_sent_commands<'a>(
     player: &Arc<Player>,
@@ -187,15 +186,12 @@ pub fn send_c_commands_packet(
                         name: &argument_attached_node.meta.name,
                         is_executable: argument_attached_node.owned.command.is_some(),
                         parser: arg_type.client_side_parser(),
-                        override_suggestion_type: if argument_attached_node
+                        override_suggestion_type: argument_attached_node
                             .meta
                             .suggestion_provider
-                            .is_some()
-                        {
-                            Some(SuggestionProviders::AskServer)
-                        } else {
-                            arg_type.override_suggestion_providers()
-                        },
+                            .as_ref()
+                            .map(|provider| provider.client_side())
+                            .or_else(|| arg_type.override_suggestion_providers()),
                         redirect_target,
                         restricted: !satisfies_requirements,
                     },

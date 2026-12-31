@@ -10,6 +10,7 @@ use puffkin_core::command::argument_types::identifier::IdentifierArgumentType;
 use puffkin_core::command::context::command_context::CommandContext;
 use puffkin_core::command::node::dispatcher::CommandDispatcher;
 use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
+use puffkin_core::command::suggestion::provider::ClientSuggestions;
 
 const DESCRIPTION: &str = "Stops a currently playing sound.";
 const PERMISSION: &str = "minecraft:command.stopsound";
@@ -105,6 +106,7 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
                     .then(
                         literal("*").then(
                             argument("sound", IdentifierArgumentType)
+                                .suggests(ClientSuggestions::AvailableSounds)
                                 .executes(StopSoundExecutor(StopSoundMode::Sound)),
                         ),
                     ),
@@ -112,9 +114,13 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
                     targets.then(
                         literal(name)
                             .executes(StopSoundExecutor(StopSoundMode::Category(category)))
-                            .then(argument("sound", IdentifierArgumentType).executes(
-                                StopSoundExecutor(StopSoundMode::CategoryAndSound(category)),
-                            )),
+                            .then(
+                                argument("sound", IdentifierArgumentType)
+                                    .suggests(ClientSuggestions::AvailableSounds)
+                                    .executes(StopSoundExecutor(StopSoundMode::CategoryAndSound(
+                                        category,
+                                    ))),
+                            ),
                     )
                 },
             ),

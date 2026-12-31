@@ -30,7 +30,8 @@ const FLAG_IS_RESTRICTED: u8 = 32;
 
 const fn suggestion_resource_location(provider: SuggestionProviders) -> &'static str {
     match provider {
-        SuggestionProviders::AskServer => "minecraft:ask_server",
+        // Post effects are new in 26.4
+        SuggestionProviders::AskServer | SuggestionProviders::PostEffects => "minecraft:ask_server",
         SuggestionProviders::AllRecipes => "minecraft:all_recipes",
         SuggestionProviders::AvailableSounds => "minecraft:available_sounds",
         SuggestionProviders::SummonableEntities => "minecraft:summonable_entities",
