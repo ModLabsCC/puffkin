@@ -1,7 +1,10 @@
+use std::sync::{Arc, Mutex};
+
 use crate::test_support;
 use puffkin_core::command::CommandSender;
 use puffkin_core::entity::EntityBase;
 use puffkin_core::item::ItemBehaviour;
+use puffkin_core::plugin::api::gui::{PluginGui, PluginInventory, PluginScreenHandler};
 use puffkin_data::data_component_impl::RecipesImpl;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
@@ -9,7 +12,8 @@ use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_data::packet::clientbound::play::{
     RECIPE_BOOK_ADD, RECIPE_BOOK_REMOVE, UPDATE_RECIPES,
 };
-use puffkin_data::recipes::RecipeCategoryTypes;
+use puffkin_data::recipes::{CookingRecipeType, RecipeCategoryTypes};
+use puffkin_data::screen::WindowType;
 use puffkin_data::{Block, BlockDirection};
 use puffkin_inventory::Inventory;
 use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
@@ -21,7 +25,8 @@ use puffkin_protocol::codec::recipe::{
 };
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::java::client::play::{
-    CKeepAlive, CRecipeBookAdd, CRecipeBookGive, CRecipeBookRemove,
+    CKeepAlive, CRecipeBookAdd, CRecipeBookGive, CRecipeBookRemove, DisplayedRecipe,
+    displayed_recipes,
 };
 use puffkin_protocol::java::packet_decoder::TCPNetworkDecoder;
 use puffkin_protocol::java::server::play::{SPlaceRecipe, SUseItemOn};
@@ -29,6 +34,7 @@ use puffkin_protocol::ser::{NetworkReadExt, WritingError};
 use puffkin_util::Hand;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::text::TextComponent;
 use puffkin_world::chunk::ChunkData;
 use puffkin_world::world::BlockFlags;
 
@@ -139,6 +145,51 @@ async fn added_recipes_fill_the_furnace_and_the_grid() -> Result<(), Box<dyn std
     let smelted = input(0);
     assert_eq!((smelted.item, smelted.item_count), (&Item::STICK, 2));
     assert_eq!(player.inventory().get_stack(10).item_count, 1);
+    Ok(())
+}
+
+/// The menu of a plugin that looks like a furnace isn't one, and its items are not for players.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn recipe_book_leaves_the_menus_of_plugins_alone() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
+    let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Winner")?;
+    let gui = PluginGui {
+        window_type: WindowType::Furnace,
+        title: TextComponent::text("Prize"),
+        inventory: Arc::new(PluginInventory::new(3)),
+        allow_grab_items: false,
+        allow_put_items: false,
+        free_slots: Vec::new(),
+    };
+    gui.inventory
+        .set_stack(0, ItemStack::new(1, &Item::DIAMOND));
+    let menu = PluginScreenHandler::new(1, &player.inventory, &gui);
+    player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &gui.title);
+
+    let recipes = server.recipe_manager.recipes();
+    let is_smelting = |recipe: &DisplayedRecipe<'_>| {
+        matches!(
+            recipe,
+            DisplayedRecipe::Cooking(CookingRecipeType::Smelting(_))
+        )
+    };
+    let (number, _) = displayed_recipes(&recipes)
+        .find(|(_, recipe)| is_smelting(recipe))
+        .ok_or("no recipe for a furnace")?;
+    let client = player.client.java().ok_or("missing Java client")?;
+    client.handle_place_recipe(
+        &server,
+        &player,
+        &SPlaceRecipe {
+            container_id: 1,
+            recipe_display_id: VarInt(number),
+            use_max_items: false,
+        },
+    );
+    assert_eq!(gui.inventory.get_stack(0).item, &Item::DIAMOND);
+    assert_eq!(player.inventory().count_item(&Item::DIAMOND), 0);
     Ok(())
 }
 
