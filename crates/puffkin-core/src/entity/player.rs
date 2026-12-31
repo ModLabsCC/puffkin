@@ -8849,26 +8849,33 @@ impl Player {
     }
 
     /// The name that the player gives the item in the open anvil. Clients also send the one it
-    /// already has, with what they show for its placeholders.
+    /// already has, with what they show for its placeholders, and on Bedrock in their language.
     pub(crate) fn typed_item_name<'a>(self: &Arc<Self>, typed: &'a str) -> Cow<'a, str> {
         let screen_handler = self
             .current_screen_handler
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        let input_name = screen_handler
+        let input = screen_handler
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_any()
             .downcast_ref::<puffkin_inventory::anvil::AnvilScreenHandler>()
-            .map(puffkin_inventory::anvil::AnvilScreenHandler::input_name);
-        let input_name = input_name.filter(|name| {
-            name.contains('%')
-                && self.world().server.upgrade().is_some_and(|server| {
-                    let name = TextComponent::text(name.clone());
-                    let shown = placeholder::fill_blocking(&server, Some(self), name);
-                    without_style_codes(&shown.get_text()) == without_style_codes(typed)
-                })
+            .map(puffkin_inventory::anvil::AnvilScreenHandler::input);
+        let input_name = input.and_then(|input| {
+            let name = input.get_hover_name();
+            let mut shown = if self.client.bedrock().is_some() {
+                input.translated_name()
+            } else {
+                TextComponent::text(name.clone())
+            };
+            if name.contains('%')
+                && let Some(server) = self.world().server.upgrade()
+            {
+                shown = placeholder::fill_blocking(&server, Some(self), shown);
+            }
+            let shown = shown.0.to_bedrock_legacy(self.locale());
+            (without_style_codes(&shown) == without_style_codes(typed)).then_some(name)
         });
         input_name.map_or(Cow::Borrowed(typed), Cow::Owned)
     }

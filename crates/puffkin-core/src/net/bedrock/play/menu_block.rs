@@ -327,8 +327,15 @@ impl BedrockClient {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use bytes::Bytes;
-    use puffkin_data::{dimension::Dimension, item::Item};
+    use puffkin_data::{
+        data_component_impl::{CustomNameImpl, LoreImpl},
+        dimension::Dimension,
+        item::Item,
+    };
+    use puffkin_inventory::{SimpleInventory, anvil::AnvilScreenHandler};
     use puffkin_protocol::{
         Packet,
         bedrock::{
@@ -340,7 +347,10 @@ mod tests {
         },
         serial::PacketRead,
     };
-    use puffkin_util::math::vector3::Vector3;
+    use puffkin_util::{
+        math::vector3::Vector3,
+        translation::{Locale, add_translation},
+    };
 
     use super::*;
     use crate::{
@@ -373,6 +383,13 @@ mod tests {
 
     impl Viewer {
         async fn new(server: &Arc<Server>) -> Result<Self, Box<dyn std::error::Error>> {
+            Self::with_language(server, "en_US").await
+        }
+
+        async fn with_language(
+            server: &Arc<Server>,
+            language: &str,
+        ) -> Result<Self, Box<dyn std::error::Error>> {
             let client = bedrock_client(server).await?;
             let profile = GameProfile {
                 id: uuid::Uuid::new_v4(),
@@ -383,13 +400,17 @@ mod tests {
             let player = Arc::new(Player::new(
                 Arc::new(ClientPlatform::Bedrock(client.clone())),
                 profile,
-                PlayerConfig::default(),
+                PlayerConfig {
+                    locale: language.into(),
+                    ..PlayerConfig::default()
+                },
                 &server.get_world_from_dimension(&Dimension::OVERWORLD),
                 GameMode::Survival,
             ));
             (player.get_entity()).set_pos(Vector3::new(8.5, 64.0, 8.5));
             let sync = &player.screen_handler_sync_handler;
             sync.store_player(player.clone());
+            client.set_player(player.clone());
             Ok(Self { client, player })
         }
 
@@ -535,6 +556,78 @@ mod tests {
             viewer.close(REFUSED);
         }
         assert!(!viewer.player.has_open_container());
+        server.shutdown().await;
+        Ok(())
+    }
+
+    /// Bedrock clients can't translate the texts of items themselves, and the anvil gets the name
+    /// back that they show.
+    #[tokio::test]
+    async fn players_see_items_in_their_language() -> TestResult {
+        let languages = [
+            ("en_US", Locale::EnUs, ["Ticket", "Seat 5"]),
+            ("de_DE", Locale::DeDe, ["Fahrkarte", "Platz 5"]),
+        ];
+        for (_, locale, [name, _]) in languages {
+            add_translation("menu_block", "ticket", name, locale);
+        }
+        add_translation("menu_block", "seat", "Seat %s", Locale::EnUs);
+        add_translation("menu_block", "seat", "Platz %s", Locale::DeDe);
+        let mut ticket = ItemStack::new(1, &Item::PAPER);
+        ticket.set_data_component(CustomNameImpl {
+            name: TextComponent::translate("menu_block:ticket", []),
+        });
+        ticket.set_data_component(LoreImpl {
+            lines: vec![TextComponent::translate(
+                "menu_block:seat",
+                [TextComponent::text("5")],
+            )],
+        });
+
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let mut viewers = Vec::new();
+        for (language, _, texts) in languages {
+            let viewer = Viewer::with_language(&server, language).await?;
+            viewer.player.inventory().set_stack(0, ticket.clone());
+            viewers.push((viewer, texts));
+        }
+        let texts_of = |packet: &(i32, Bytes)| {
+            let mut content: CInventoryContent = read(packet);
+            let mut texts = HashSet::new();
+            content.slots[0].change_texts(&mut |text| {
+                texts.insert(text.to_owned());
+                None
+            });
+            texts
+        };
+        for (viewer, texts) in &viewers {
+            let expected = HashSet::from(texts.map(str::to_owned));
+            let own = &viewer.player.player_screen_handler;
+            viewer.player.on_screen_handler_opened(own);
+            let sent = bedrock_packets(&viewer.client).await;
+            let mut payload = sent.first().ok_or("no inventory")?.as_ref();
+            let id = VarUInt::read(&mut payload)?.0 as i32;
+            let own = (id, Bytes::copy_from_slice(payload));
+            assert_eq!(texts_of(&own), expected);
+
+            viewer
+                .open(1, WindowType::Generic9x1)
+                .set_stack(0, ticket.clone());
+            viewer.answer(&viewer.sent().await[2]);
+            let sent = viewer.sent().await;
+            assert_eq!(ids(&sent), [OPEN, CONTENT]);
+            assert_eq!(texts_of(&sent[1]), expected);
+
+            let slots = Arc::new(SimpleInventory::new(3));
+            slots.set_stack(0, ticket.clone());
+            let anvil = AnvilScreenHandler::new(2, viewer.player.inventory(), slots);
+            *(viewer.player.current_screen_handler.lock()).map_err(|_| "poisoned")? =
+                Arc::new(std::sync::Mutex::new(anvil));
+            let unchanged = viewer.player.typed_item_name(texts[0]);
+            assert_eq!(unchanged, ticket.get_hover_name());
+            assert_eq!(viewer.player.typed_item_name("Mine"), "Mine");
+        }
         server.shutdown().await;
         Ok(())
     }

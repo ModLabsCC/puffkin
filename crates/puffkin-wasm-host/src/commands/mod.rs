@@ -680,7 +680,7 @@ impl puffkin::plugin::command::HostCommandNode for PluginHostState {
 }
 
 #[expect(clippy::too_many_lines)]
-const fn map_util_locale_to_wit(locale: puffkin_util::translation::Locale) -> Locale {
+pub(crate) const fn map_util_locale_to_wit(locale: puffkin_util::translation::Locale) -> Locale {
     match locale {
         puffkin_util::translation::Locale::AfZa => Locale::AfZa,
         puffkin_util::translation::Locale::ArSa => Locale::ArSa,

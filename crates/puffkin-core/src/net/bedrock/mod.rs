@@ -100,6 +100,7 @@ use crate::{
 use arc_swap::{ArcSwap, ArcSwapOption};
 use puffkin_protocol::{bedrock::server::login::ClientData, codec::var_uint::VarUInt};
 use puffkin_util::math::vector2::Vector2;
+use puffkin_util::translation::Locale;
 use puffkin_util::version::BedrockMinecraftVersion;
 use puffkin_world::{CURRENT_BEDROCK_MC_PROTOCOL, level::SyncChunk};
 pub use versions::BedrockVersions;
@@ -887,11 +888,17 @@ impl BedrockClient {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// The custom items and looks that the client can show.
+    /// What the client has to know to show items.
     pub fn known_items(&self) -> custom_items::KnownItems {
         let pack = self.built_in_pack.load();
         let items = pack.as_ref().map_or(&[][..], |pack| &pack.items);
-        custom_items::KnownItems::new(items, self.offered_packs.load().items)
+        custom_items::KnownItems::new(items, self.offered_packs.load().items, self.locale())
+    }
+
+    /// The language of its player, which the client only tells when it joins.
+    pub(crate) fn locale(&self) -> Locale {
+        let player = self.player.load();
+        (player.as_ref().as_ref()).map_or(Locale::EnUs, |player| player.locale())
     }
 
     pub(crate) fn is_current_protocol(&self) -> bool {
