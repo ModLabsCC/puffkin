@@ -681,28 +681,11 @@ async fn child_of_an_unloading_owner_goes_to_another_loader() {
     let loader = Arc::new(TestLoader::default());
     let child_loader = Arc::new(TestLoader::default());
     let child = child_loader.add("c", ok(), ok());
-    let owner_loader = SyncMutex::new(Some(Arc::clone(&child_loader)));
-    let owner = loader.add(
-        "p",
-        hook(move |context| {
-            let child_loader = owner_loader
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .take();
-            async move {
-                if let Some(child_loader) = child_loader {
-                    context.register_plugin_loader(child_loader).await;
-                }
-                Ok(())
-            }
-        }),
-        ok(),
-    );
+    let owner = loader.add("p", ok(), ok());
     let server = test_server(&world, Arc::clone(&loader)).await;
     let manager = &server.plugin_manager;
     assert!(manager.try_load_plugin(&server, &owner).await.is_ok());
 
-    // Where unload stands right after it closes the owner, before the children snapshot
     let context = manager
         .plugins
         .read()
@@ -711,6 +694,12 @@ async fn child_of_an_unloading_owner_goes_to_another_loader() {
         .find(|p| p.metadata.name == "p")
         .map(|p| Arc::clone(&p.context))
         .expect("p was just loaded");
+    // Not in its on_load: files would be tried again in the background then, maybe only once
+    // the child is one of them
+    context
+        .register_plugin_loader(Arc::clone(&child_loader) as _)
+        .await;
+    // Where unload stands right after it closes the owner, before the children snapshot
     context.close();
     // Another loader for the file, the refused child goes to it
     let other = Arc::new(TestLoader::default());
