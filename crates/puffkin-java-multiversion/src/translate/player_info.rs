@@ -163,6 +163,13 @@ fn read_update(mut payload: &[u8]) -> Option<(PlayerInfoFlags, Vec<Entry>)> {
     Some((flags, entries))
 }
 
+/// The UUIDs in a `PLAYER_INFO_UPDATE`.
+#[must_use]
+pub fn listed_players(payload: &[u8]) -> Option<Vec<uuid::Uuid>> {
+    let (_, entries) = read_update(payload)?;
+    Some(entries.into_iter().map(|entry| entry.uuid).collect())
+}
+
 /// `PLAYER_INFO_UPDATE` since 1.19.3: drops the list order before 1.21.2 and the hat before 1.21.4,
 /// display names as JSON before 1.20.3.
 pub fn player_info_update_from_current(

@@ -2,7 +2,7 @@
 //! restart, or to another server of the network with a seamless transfer.
 
 use std::net::SocketAddr;
-use std::sync::{PoisonError, atomic::Ordering};
+use std::sync::{MutexGuard, PoisonError, atomic::Ordering};
 use std::time::Duration;
 
 use puffkin_data::packet::CURRENT_MC_VERSION;
@@ -32,6 +32,7 @@ use super::{
     client_packs::{ClientPack, PackChanges, PackOwner},
     login::login_acknowledged::server_links,
     pending::PendingConnection,
+    raw_packets::RawTraces,
 };
 use crate::entity::{
     KeptId,
@@ -143,7 +144,11 @@ impl JavaClient {
     /// Whether this server knows what the client shows. Without it, only the configuration phase
     /// can clean that up.
     pub(crate) fn can_stay_in_game(&self) -> bool {
-        self.version.load() == CURRENT_MC_VERSION && !self.sent_raw_packets.load(Ordering::Relaxed)
+        self.version.load() == CURRENT_MC_VERSION && !self.raw_traces().unknown
+    }
+
+    pub(crate) fn raw_traces(&self) -> MutexGuard<'_, RawTraces> {
+        (self.raw_traces.lock()).unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Whether a packet was meant for the server that the player comes from.

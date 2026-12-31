@@ -18,6 +18,7 @@ use puffkin_core::{
         player::{Player, TransferArrival, TransferError, TransferRequest, TransferWay},
         r#type::from_type,
     },
+    net::java::{JavaClient, split_packet},
     plugin::{
         BoxFuture, EventPriority, EventRwHandler,
         events::player::{PlayerTransferArriveEvent, PlayerTransferReadyEvent},
@@ -28,19 +29,24 @@ use puffkin_data::{
     effect::StatusEffect, entity::EntityType, packet::CURRENT_MC_VERSION, potion::Effect,
 };
 use puffkin_protocol::{
-    RawPacket,
+    ClientPacket, RawPacket,
     java::{
         client::play::{
-            CChunkBatchEnd, CChunkData, CCustomPayload, CLogin, CPlayerPosition, CRemoveEntities,
-            CRemoveMobEffect, CSpawnEntity, CStartConfiguration, CSystemChatMessage, CTransfer,
-            CUnloadChunk, CUpdateMobEffect,
+            BosseventAction, CBossEvent, CChunkBatchEnd, CChunkData, CCustomPayload, CGameEvent,
+            CLogin, CPlayerInfoUpdate, CPlayerPosition, CRemoveEntities, CRemoveMobEffect,
+            CRemovePlayerInfo, CSetCamera, CSpawnEntity, CStartConfiguration, CSystemChatMessage,
+            CTitleText, CTransfer, CUnloadChunk, CUpdateMobEffect, CWaypoint, GameEvent,
+            Player as PlayerInfo, PlayerAction, PlayerInfoFlags, WaypointIcon,
         },
         server::play::{SChunkBatch, SCustomPayload, SPlayerLoaded},
     },
     packet::MultiVersionJavaPacket,
     ser::{NetworkReadExt, NetworkReadSliceExt, ReadingError},
 };
-use puffkin_util::math::{vector2::Vector2, vector3::Vector3};
+use puffkin_util::{
+    math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
+    text::TextComponent,
+};
 use serde_json::Value;
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -62,6 +68,8 @@ const SECRET: &str = "only the servers of this test know it";
 const HOST: &str = "127.0.0.1";
 const PROXY_CHANNEL: &str = "bungeecord:main";
 const NAME: &str = "TransferBot";
+/// Everything that a plugin shows with raw packets.
+const RAW: Uuid = Uuid::from_u128(0x7261_7700_0000_4000_8000_0000_0000_0001);
 const TICK: Duration = Duration::from_millis(50);
 const WALKED_STEPS: u8 = 20;
 /// How long the plugin of a server needs until the screen is black.
@@ -413,6 +421,8 @@ struct Shown {
     entities: HashSet<i32>,
     chunks: HashSet<(i32, i32)>,
     effects: HashSet<i32>,
+    /// The packets with which a plugin showed [`RAW`].
+    raw: HashSet<i32>,
 }
 
 impl Shown {
@@ -453,9 +463,37 @@ impl Shown {
             {
                 self.effects.remove(&payload.get_var_int()?.0);
             }
+            id if id == CBossEvent::to_id(version) && payload.get_uuid()? == RAW => {
+                self.show_raw(id, payload.get_var_int()?.0 == 0);
+            }
+            id if id == CWaypoint::to_id(version) => {
+                let is_shown = payload.get_var_int()?.0 == 0;
+                if payload.get_bool()? && payload.get_uuid()? == RAW {
+                    self.show_raw(id, is_shown);
+                }
+            }
+            id if id == CPlayerInfoUpdate::to_id(version) => {
+                let (_, count) = (payload.get_u8()?, payload.get_var_int()?.0);
+                if count > 0 && payload.get_uuid()? == RAW {
+                    self.show_raw(id, true);
+                }
+            }
+            id if id == CRemovePlayerInfo::to_id(version)
+                && payload.get_list(NetworkReadExt::get_uuid)?.contains(&RAW) =>
+            {
+                self.show_raw(CPlayerInfoUpdate::to_id(version), false);
+            }
             _ => {}
         }
         Ok(())
+    }
+
+    fn show_raw(&mut self, packet: i32, is_shown: bool) {
+        if is_shown {
+            self.raw.insert(packet);
+        } else {
+            self.raw.remove(&packet);
+        }
     }
 
     /// Handles a packet that needs no more than an answer.
@@ -652,6 +690,10 @@ impl NetworkServer {
         if !shown.effects.is_empty() {
             return Err("The client kept an effect of the other server".to_owned());
         }
+        if !shown.raw.is_empty() {
+            let kept = &shown.raw;
+            return Err(format!("The client kept raw packets of a plugin: {kept:?}"));
+        }
         // All servers of this test count their entities together
         let world = player.world();
         let since = Instant::now();
@@ -697,6 +739,7 @@ impl NetworkServer {
     ) -> Result<Result<TransferWay, TransferError>, String> {
         let player = self.bot()?;
         player.add_effect(Effect::new(&StatusEffect::SPEED, 600, 0));
+        show_raw_packets(&player)?;
         let request = TransferRequest {
             host: HOST.to_owned(),
             port: to.address.port(),
@@ -780,6 +823,46 @@ impl NetworkServer {
             .check_arrival(&self.plugin, bot, shown, way, true)
             .await
     }
+}
+
+fn send_raw_packet<P: ClientPacket>(player: &Player, packet: &P) -> Result<(), String> {
+    let client = player.client.java().ok_or("The bot is not a Java player")?;
+    let packet = JavaClient::encode_packet(packet).map_err(|err| err.to_string())?;
+    let (id, payload) = split_packet(&packet).ok_or("The packet has no ID")?;
+    if !client.try_enqueue_raw_packet_direct(id, &payload) {
+        return Err("A raw packet was not sent".to_owned());
+    }
+    Ok(())
+}
+
+/// Shows what plugins draw themselves, and lets the server clean it up.
+fn show_raw_packets(player: &Player) -> Result<(), String> {
+    let text = TextComponent::text("raw");
+    let bossbar = BosseventAction::Add {
+        title: text.clone(),
+        health: 1.0,
+        color: 0.into(),
+        division: 0.into(),
+        flags: 0,
+    };
+    let position = BlockPos::new(0, 64, 0);
+    let entry = [PlayerInfo {
+        uuid: RAW,
+        actions: &[
+            PlayerAction::AddPlayer {
+                name: "Raw",
+                properties: &[],
+            },
+            PlayerAction::UpdateDisplayName(Some(&text)),
+        ],
+    }];
+    let flags = PlayerInfoFlags::ADD_PLAYER | PlayerInfoFlags::UPDATE_DISPLAY_NAME;
+    send_raw_packet(player, &CTitleText::new(&text))?;
+    send_raw_packet(player, &CGameEvent::new(GameEvent::RainLevelChange, 1.0))?;
+    send_raw_packet(player, &CBossEvent::new(&RAW, bossbar))?;
+    let waypoint = CWaypoint::add_position(RAW, WaypointIcon::default(), position);
+    send_raw_packet(player, &waypoint)?;
+    send_raw_packet(player, &CPlayerInfoUpdate::new(flags.bits(), &entry))
 }
 
 async fn stop(servers: &[NetworkServer], tasks: TaskTracker, cancel: CancellationToken) {
@@ -1000,8 +1083,7 @@ async fn run_transfers(
 
     // Nobody knows what such a client shows
     let player = game.bot()?;
-    let client = player.client.java().ok_or("The bot is not a Java player")?;
-    client.sent_raw_packets.store(true, Ordering::Relaxed);
+    send_raw_packet(&player, &CSetCamera::new(player.entity_id().into()))?;
     relay.broken.store(false, Ordering::Relaxed);
     let way = TransferWay::Configuration;
     game.lead_bot_to(lobby, &mut bot, &mut shown, way).await?;

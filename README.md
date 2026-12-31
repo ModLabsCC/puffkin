@@ -108,7 +108,7 @@ On Linux, `/restart` or `SIGUSR2` replaces the running server with the executabl
 - The process ID stays the same, so containers and service managers do not notice. With Docker, replace the executable and run `docker kill --signal USR2 <container>` instead of restarting the container.
 - `/stop`, `SIGTERM` and stopping the container still disconnect everyone.
 - Vanilla clients give up after 30 seconds without data, so the save and the start together have to be faster than that. The log shows how long players were paused.
-- Players go through a loading screen if registries, tags, worlds or resource packs changed, if they are dead, or if a plugin sent them raw packets.
+- Players go through a loading screen if registries, tags, worlds or resource packs changed, if they are dead, or after some [raw packets](docs/seamless-transfer.md#raw-packets) of plugins.
 - Open containers close, and the item on the cursor returns to the inventory. The editor of [Axiom](#axiom) closes too, but keeps its history and clipboard.
 - Bedrock players, players on an older Java version and players who are still logging in have to join again. Voice chat reconnects by itself, but its groups are gone.
 - The server refuses and keeps running if the new executable is missing or cannot take over from this one.

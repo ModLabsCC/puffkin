@@ -71,6 +71,7 @@ mod outgoing;
 pub mod pending;
 mod placeholders;
 pub mod play;
+mod raw_packets;
 pub mod recipe_helper;
 pub mod resource_packs;
 pub(crate) mod seamless_transfer;
@@ -113,6 +114,7 @@ use client_packs::ClientPack;
 use hand_over::{Arriving, PlaySession};
 use movable_socket::MovableSocket;
 use pending::PendingConnection;
+use raw_packets::RawTraces;
 use seamless_transfer::Departure;
 
 use crate::entity::{
@@ -299,8 +301,8 @@ pub struct JavaClient {
     pub socket: Option<MovableSocket>,
     /// Set when the connection leaves this server instead of ending.
     detached: Arc<AtomicBool>,
-    /// Whether a plugin sent packets the server does not know the effect of.
-    pub sent_raw_packets: AtomicBool,
+    /// What plugins left on this client with raw packets.
+    raw_traces: std::sync::Mutex<RawTraces>,
     /// What this client still shows from before a hot restart or from another server, until its
     /// player has joined.
     pub resumed: std::sync::Mutex<Option<Box<PlaySession>>>,
@@ -374,7 +376,7 @@ impl JavaClient {
             writer_in_transform: Arc::new(AtomicBool::new(false)),
             socket: pending.socket,
             detached: Arc::new(AtomicBool::new(false)),
-            sent_raw_packets: AtomicBool::new(false),
+            raw_traces: std::sync::Mutex::default(),
             resumed: std::sync::Mutex::new(pending.resumed),
             arriving: AtomicCell::new(None),
             kept_id: std::sync::Mutex::default(),
@@ -1239,7 +1241,8 @@ impl JavaClient {
         let Some(packet_len) = self.reserve_bytes(packet_data.len()) else {
             return false;
         };
-        self.sent_raw_packets.store(true, Ordering::Relaxed);
+        let own_id = self.gameprofile.id;
+        self.raw_traces().observe(own_id, packet_id, payload);
         self.observe_raw_pack(packet_id, payload);
         self.queue_outgoing(OutgoingPacket::normal(packet_data), packet_len)
     }
