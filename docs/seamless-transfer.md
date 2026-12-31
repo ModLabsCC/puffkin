@@ -128,7 +128,7 @@ Most raw packets that plugins use to draw something do not cost the player their
 - **The next server sends its own** time, weather, advancements, and texts around the player list. Dialogs close.
 - **The old server removes** boss bars, waypoints with a UUID, and entries in the player list. A plugin on the next server shows them again when the player joins.
 
-After any other raw packet, such as one with an entity, the player always goes through the configuration phase.
+After any other raw packet, such as one with an entity or one that removes the player's own entry, the player always goes through the configuration phase.
 
 ## The interface of the relay
 

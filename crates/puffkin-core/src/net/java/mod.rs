@@ -1241,7 +1241,8 @@ impl JavaClient {
         let Some(packet_len) = self.reserve_bytes(packet_data.len()) else {
             return false;
         };
-        self.raw_traces().observe(packet_id, payload);
+        let own_id = self.gameprofile.id;
+        self.raw_traces().observe(own_id, packet_id, payload);
         self.observe_raw_pack(packet_id, payload);
         self.queue_outgoing(OutgoingPacket::normal(packet_data), packet_len)
     }

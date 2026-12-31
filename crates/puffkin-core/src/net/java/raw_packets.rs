@@ -33,15 +33,21 @@ pub struct RawTraces {
 }
 
 impl RawTraces {
-    pub fn observe(&mut self, packet_id: i32, payload: &[u8]) {
+    /// `own_id` is the UUID of the client's player.
+    pub fn observe(&mut self, own_id: Uuid, packet_id: i32, payload: &[u8]) {
         if !self.unknown {
-            let is_known = self.follow(PacketId(packet_id), payload);
+            let is_known = self.follow(own_id, PacketId(packet_id), payload);
             self.unknown = !is_known.unwrap_or(false);
         }
     }
 
     /// Whether everything that the packet leaves is known.
-    fn follow(&mut self, id: PacketId, mut payload: &[u8]) -> Result<bool, ReadingError> {
+    fn follow(
+        &mut self,
+        own_id: Uuid,
+        id: PacketId,
+        mut payload: &[u8],
+    ) -> Result<bool, ReadingError> {
         match id {
             // Over by themselves
             packets::CLEAR_TITLES
@@ -97,6 +103,10 @@ impl RawTraces {
             },
             packets::PLAYER_INFO_REMOVE => {
                 for player in payload.get_list(NetworkReadExt::get_uuid)? {
+                    // The next entry can have another skin, and clients keep the first one they get
+                    if player == own_id {
+                        return Ok(false);
+                    }
                     self.players.remove(&player);
                 }
             }
@@ -110,7 +120,9 @@ impl RawTraces {
 mod tests {
     use puffkin_protocol::{
         ClientPacket,
-        java::client::play::{BosseventAction, CBossEvent, CGameEvent, CTitleText},
+        java::client::play::{
+            BosseventAction, CBossEvent, CGameEvent, CRemovePlayerInfo, CTitleText,
+        },
         ser::WritingError,
     };
     use puffkin_util::text::TextComponent;
@@ -118,10 +130,12 @@ mod tests {
     use super::*;
     use crate::net::java::{JavaClient, split_packet};
 
+    const OWN_ID: Uuid = Uuid::from_u128(2);
+
     fn observe<P: ClientPacket>(traces: &mut RawTraces, packet: &P) -> Result<(), WritingError> {
         let packet = JavaClient::encode_packet(packet)?;
         if let Some((id, payload)) = split_packet(&packet) {
-            traces.observe(id, &payload);
+            traces.observe(OWN_ID, id, &payload);
         }
         Ok(())
     }
@@ -156,8 +170,14 @@ mod tests {
         assert!(traces.unknown);
 
         let mut traces = RawTraces::default();
+        observe(&mut traces, &CRemovePlayerInfo::new(&[bossbar]))?;
+        assert!(!traces.unknown);
+        observe(&mut traces, &CRemovePlayerInfo::new(&[OWN_ID]))?;
+        assert!(traces.unknown);
+
+        let mut traces = RawTraces::default();
         let part_of_a_uuid = [0; 3];
-        traces.observe(packets::BOSS_EVENT.0, &part_of_a_uuid);
+        traces.observe(OWN_ID, packets::BOSS_EVENT.0, &part_of_a_uuid);
         assert!(traces.unknown);
         Ok(())
     }
