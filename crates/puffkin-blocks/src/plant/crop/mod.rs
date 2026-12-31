@@ -15,7 +15,7 @@ use puffkin_util::{
 };
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
-use crate::plant::PlantBlockBase;
+use crate::plant::{PlantBlockBase, growth::may_grow};
 use puffkin_core::{
     block::{CanPlaceAtArgs, GetStateForNeighborUpdateArgs, OnEntityCollisionArgs},
     world::World,
@@ -127,6 +127,13 @@ trait CropBlockBase: PlantBlockBase {
         );
     }
 
+    /// Grows by itself, unless a plugin is against it.
+    fn grow(&self, world: &Arc<World>, pos: &BlockPos, new_state_id: BlockStateId) {
+        if let Some(new_state_id) = may_grow(world, pos, pos, new_state_id) {
+            world.set_block_state(pos, new_state_id, BlockFlags::NOTIFY_LISTENERS);
+        }
+    }
+
     fn random_tick(&self, world: &Arc<World>, pos: &BlockPos) {
         if world.get_raw_brightness(pos, 0) < MIN_GROWTH_LIGHT {
             return;
@@ -137,20 +144,7 @@ trait CropBlockBase: PlantBlockBase {
         if age < self.max_age() {
             let f = get_available_moisture(world, pos, block);
             if world.random().next_bounded_i32((25.0 / f) as i32 + 1) == 0 {
-                let new_state_id = self.state_with_age(block, state, age + 1);
-                let event =
-                    puffkin_core::plugin::api::events::block::block_grow::BlockGrowEvent::new(
-                        world.clone(),
-                        block,
-                        state,
-                        block,
-                        new_state_id,
-                        *pos,
-                    );
-                let Some(event) = world.fire_block_event(pos, block, event) else {
-                    return;
-                };
-                world.set_block_state(pos, event.new_state_id, BlockFlags::NOTIFY_LISTENERS);
+                self.grow(world, pos, self.state_with_age(block, state, age + 1));
             }
         }
     }

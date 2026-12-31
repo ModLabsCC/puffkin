@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use crate::world::World;
 
-/// An event that occurs when a block spreads to another position based on world conditions (e.g. grass, mycelium, fire).
+/// An event that occurs when a block spreads to another position based on world conditions: fire,
+/// grass, mycelium, mushrooms and vines.
 #[cancellable]
 #[derive(Event, Clone)]
 pub struct BlockSpreadEvent {

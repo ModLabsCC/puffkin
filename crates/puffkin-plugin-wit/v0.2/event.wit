@@ -333,6 +333,10 @@ interface event {
         cancelled: bool
     }
 
+    /// Fired right before a plant grows by itself, with the place of the new block. That is the
+    /// plant itself if it gets older, and the free place next to it if it gets longer or bears a
+    /// fruit. Bone meal has `block-fertilize-event`, trees have `structure-grow-event`, and
+    /// mushrooms, vines and grass that come up at another place have `block-spread-event`.
     record block-grow-event {
         target-world: %world,
         old-block: string,
@@ -1702,6 +1706,7 @@ interface event {
         cancelled: bool
     }
 
+    /// Fired right before fire, grass, mycelium, mushrooms or vines spread to another place.
     record block-spread-event {
         source-pos: block-pos,
         target-pos: block-pos,

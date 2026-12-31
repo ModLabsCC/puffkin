@@ -7,6 +7,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
+use crate::plant::growth::may_grow;
 use puffkin_core::block::{
     BlockBehaviour, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, OnScheduledTickArgs,
     RandomTickArgs,
@@ -31,11 +32,14 @@ impl BlockBehaviour for SugarCaneBlock {
             let state_id = args.world.get_block_state(args.position).id;
             let age = CactusLikeProperties::from_state_id(state_id).age;
             if age == 15 {
-                args.world.set_block_state(
-                    &args.position.up(),
-                    args.block.default_state.id,
-                    BlockFlags::NOTIFY_ALL,
-                );
+                let above = args.position.up();
+                let new_state_id = args.block.default_state.id;
+                let Some(new_state_id) = may_grow(args.world, args.position, &above, new_state_id)
+                else {
+                    return;
+                };
+                args.world
+                    .set_block_state(&above, new_state_id, BlockFlags::NOTIFY_ALL);
                 let props = CactusLikeProperties { age: 0 };
                 args.world.set_block_state(
                     args.position,

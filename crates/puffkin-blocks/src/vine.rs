@@ -1,3 +1,4 @@
+use crate::plant::growth::{may_grow, may_spread};
 use puffkin_core::{
     block::{
         BlockBehaviour, CanPlaceAtArgs, CanUpdateAtArgs, GetStateForNeighborUpdateArgs,
@@ -148,6 +149,20 @@ pub const fn count_faces(props: &VineLikeProperties) -> usize {
 #[must_use]
 pub const fn has_horizontal_connection(props: &VineLikeProperties) -> bool {
     props.north || props.east || props.south || props.west
+}
+
+/// Gives the vines at `pos` the faces of `props`, unless a plugin is against it.
+fn grow_to(args: &RandomTickArgs<'_>, pos: &BlockPos, props: VineLikeProperties) {
+    let state_id = props.to_state_id(args.block);
+    let grown = if pos == args.position {
+        may_grow(args.world, pos, pos, state_id)
+    } else {
+        may_spread(args.world, args.position, pos, state_id)
+    };
+    if let Some(state_id) = grown {
+        args.world
+            .set_block_state(pos, state_id, BlockFlags::NOTIFY_ALL);
+    }
 }
 
 /// Checks if vine density in a 9x3x9 volume is below 5 (vanilla `canSpread`).
@@ -376,20 +391,12 @@ impl BlockBehaviour for VineBlock {
                     if cw_has_connecting_face && cw_test_state.can_attach_to(cw_direction) {
                         let mut new_props = VineLikeProperties::default(args.block);
                         set_face_property(&mut new_props, cw_direction, true);
-                        args.world.set_block_state(
-                            &test_pos,
-                            new_props.to_state_id(args.block),
-                            BlockFlags::NOTIFY_ALL,
-                        );
+                        grow_to(&args, &test_pos, new_props);
                     } else if ccw_has_connecting_face && ccw_test_state.can_attach_to(ccw_direction)
                     {
                         let mut new_props = VineLikeProperties::default(args.block);
                         set_face_property(&mut new_props, ccw_direction, true);
-                        args.world.set_block_state(
-                            &test_pos,
-                            new_props.to_state_id(args.block),
-                            BlockFlags::NOTIFY_ALL,
-                        );
+                        grow_to(&args, &test_pos, new_props);
                     } else {
                         let opposite = test_direction.opposite();
                         let cw_support_state = args
@@ -405,22 +412,14 @@ impl BlockBehaviour for VineBlock {
                         {
                             let mut new_props = VineLikeProperties::default(args.block);
                             set_face_property(&mut new_props, opposite, true);
-                            args.world.set_block_state(
-                                &cw_test_pos,
-                                new_props.to_state_id(args.block),
-                                BlockFlags::NOTIFY_ALL,
-                            );
+                            grow_to(&args, &cw_test_pos, new_props);
                         } else if ccw_has_connecting_face
                             && ccw_test_state.is_air()
                             && ccw_support_state.can_attach_to(opposite)
                         {
                             let mut new_props = VineLikeProperties::default(args.block);
                             set_face_property(&mut new_props, opposite, true);
-                            args.world.set_block_state(
-                                &ccw_test_pos,
-                                new_props.to_state_id(args.block),
-                                BlockFlags::NOTIFY_ALL,
-                            );
+                            grow_to(&args, &ccw_test_pos, new_props);
                         } else if f64::from(random.next_f32()) < 0.05
                             && args
                                 .world
@@ -429,21 +428,13 @@ impl BlockBehaviour for VineBlock {
                         {
                             let mut new_props = VineLikeProperties::default(args.block);
                             new_props.up = true;
-                            args.world.set_block_state(
-                                &test_pos,
-                                new_props.to_state_id(args.block),
-                                BlockFlags::NOTIFY_ALL,
-                            );
+                            grow_to(&args, &test_pos, new_props);
                         }
                     }
                 } else if edge_state.can_attach_to(test_direction) {
                     let mut new_props = state_props;
                     set_face_property(&mut new_props, test_direction, true);
-                    args.world.set_block_state(
-                        args.position,
-                        new_props.to_state_id(args.block),
-                        BlockFlags::NOTIFY_ALL,
-                    );
+                    grow_to(&args, args.position, new_props);
                 }
             }
         } else {
@@ -453,11 +444,7 @@ impl BlockBehaviour for VineBlock {
                 if can_support_at_face(&**args.world, args.position, test_direction) {
                     let mut new_props = state_props;
                     new_props.up = true;
-                    args.world.set_block_state(
-                        args.position,
-                        new_props.to_state_id(args.block),
-                        BlockFlags::NOTIFY_ALL,
-                    );
+                    grow_to(&args, args.position, new_props);
                     return;
                 }
 
@@ -481,11 +468,7 @@ impl BlockBehaviour for VineBlock {
                     }
 
                     if has_horizontal_connection(&above_props) {
-                        args.world.set_block_state(
-                            &above_pos,
-                            above_props.to_state_id(args.block),
-                            BlockFlags::NOTIFY_ALL,
-                        );
+                        grow_to(&args, &above_pos, above_props);
                     }
                     return;
                 }
@@ -514,11 +497,7 @@ impl BlockBehaviour for VineBlock {
                     }
 
                     if before_props != after_props && has_horizontal_connection(&after_props) {
-                        args.world.set_block_state(
-                            &below_pos,
-                            after_props.to_state_id(args.block),
-                            BlockFlags::NOTIFY_ALL,
-                        );
+                        grow_to(&args, &below_pos, after_props);
                     }
                 }
             }

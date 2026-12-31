@@ -7,6 +7,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
+use crate::plant::growth::may_grow;
 use puffkin_core::block::{
     BlockBehaviour, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, OnEntityCollisionArgs,
     OnScheduledTickArgs, PathComputationType, RandomTickArgs,
@@ -40,18 +41,23 @@ impl BlockBehaviour for CactusBlock {
             if age == 8 && can_place_at(args.world.as_ref(), &block_up) {
                 let d = if i >= 3 { 0.25 } else { 0.1 };
                 if args.world.random().next_f64() <= d {
-                    args.world.set_block_state(
-                        &block_up,
-                        Block::CACTUS_FLOWER.default_state.id,
-                        BlockFlags::NOTIFY_ALL,
-                    );
+                    let flower = Block::CACTUS_FLOWER.default_state.id;
+                    let Some(flower) = may_grow(args.world, args.position, &block_up, flower)
+                    else {
+                        return;
+                    };
+                    args.world
+                        .set_block_state(&block_up, flower, BlockFlags::NOTIFY_ALL);
                 }
             } else if age == 15 && i < 3 {
-                args.world.set_block_state(
-                    &block_up,
-                    Block::CACTUS.default_state.id,
-                    BlockFlags::NOTIFY_ALL,
-                );
+                let new_state_id = Block::CACTUS.default_state.id;
+                let Some(new_state_id) =
+                    may_grow(args.world, args.position, &block_up, new_state_id)
+                else {
+                    return;
+                };
+                args.world
+                    .set_block_state(&block_up, new_state_id, BlockFlags::NOTIFY_ALL);
                 let mut new_props = CactusLikeProperties::default(&Block::CACTUS);
                 new_props.age = 0;
                 args.world.set_block_state(

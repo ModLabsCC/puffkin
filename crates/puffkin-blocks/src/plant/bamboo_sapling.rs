@@ -7,7 +7,7 @@ use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
-use crate::plant::PlantBlockBase;
+use crate::plant::{PlantBlockBase, growth::may_grow};
 use puffkin_core::block::{BlockBehaviour, CanPlaceAtArgs, GetStateForNeighborUpdateArgs};
 
 #[puffkin_block("minecraft:bamboo_sapling")]
@@ -22,9 +22,9 @@ impl BlockBehaviour for BambooSaplingBlock {
     }
 
     fn perform_bonemeal(&self, args: puffkin_core::block::BonemealArgs<'_>) {
-        {
-            grow_bamboo(args.world, args.position);
-        }
+        let above = args.position.up();
+        args.world
+            .set_block_state(&above, grown_bamboo(), BlockFlags::NOTIFY_ALL);
     }
 
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
@@ -52,20 +52,19 @@ impl BlockBehaviour for BambooSaplingBlock {
         if args.world.random().next_bounded_i32(3) == 0
             && state_above.is_air()
             && args.world.get_raw_brightness(&above, 0) >= 9
+            && let Some(bamboo) = may_grow(args.world, args.position, &above, grown_bamboo())
         {
-            grow_bamboo(args.world, args.position);
+            args.world
+                .set_block_state(&above, bamboo, BlockFlags::NOTIFY_ALL);
         }
     }
 }
 
-fn grow_bamboo(world: &std::sync::Arc<puffkin_core::world::World>, position: &BlockPos) {
+/// The bamboo that a sapling puts on top of itself.
+fn grown_bamboo() -> BlockStateId {
     let mut props = BambooLikeProperties::from_state_id(Block::BAMBOO.default_state.id);
     props.leaves = BambooLeaves::Small;
-    world.set_block_state(
-        &position.up(),
-        props.to_state_id(&Block::BAMBOO),
-        BlockFlags::NOTIFY_ALL,
-    );
+    props.to_state_id(&Block::BAMBOO)
 }
 
 impl PlantBlockBase for BambooSaplingBlock {

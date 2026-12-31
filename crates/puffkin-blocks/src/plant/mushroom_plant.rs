@@ -7,7 +7,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomSource;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
-use crate::plant::PlantBlockBase;
+use crate::plant::{PlantBlockBase, growth::may_spread};
 use puffkin_core::block::{
     BlockBehaviour, BlockMetadata, BonemealArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs,
     RandomTickArgs, can_support_center,
@@ -273,7 +273,10 @@ impl BlockBehaviour for MushroomPlantBlock {
             );
         }
 
-        if world.is_loaded(&offset) && Self::can_spread_to(world, &offset) {
+        if world.is_loaded(&offset)
+            && Self::can_spread_to(world, &offset)
+            && let Some(state_id) = may_spread(world, &pos, &offset, state_id)
+        {
             world.set_block_state(&offset, state_id, BlockFlags::NOTIFY_LISTENERS);
         }
     }

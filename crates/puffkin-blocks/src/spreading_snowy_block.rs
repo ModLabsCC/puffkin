@@ -9,6 +9,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_world::lighting::LightEngine;
 use puffkin_world::world::BlockFlags;
 
+use crate::plant::growth::may_spread;
 use puffkin_core::block::{
     BlockBehaviour, BlockMetadata, GetStateForNeighborUpdateArgs, OnPlaceArgs, RandomTickArgs,
 };
@@ -153,7 +154,9 @@ impl SpreadingSnowyBlock {
                     let mut props = GrassBlockLikeProperties::from_state_id(default_block_state.id);
                     props.snowy = is_snowy;
                     let new_state_id = props.to_state_id(default_block_state.id.to_block());
-                    world.set_block_state(&test_pos, new_state_id, BlockFlags::NOTIFY_ALL);
+                    if let Some(new_state_id) = may_spread(world, pos, &test_pos, new_state_id) {
+                        world.set_block_state(&test_pos, new_state_id, BlockFlags::NOTIFY_ALL);
+                    }
                 }
             }
         }

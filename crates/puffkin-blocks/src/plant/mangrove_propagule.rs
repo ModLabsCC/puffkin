@@ -8,7 +8,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomGenerator;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
-use crate::plant::tree_grower::TreeGrower;
+use crate::plant::{growth::may_grow, tree_grower::TreeGrower};
 use puffkin_core::block::{
     BlockBehaviour, BonemealArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, OnPlaceArgs,
     RandomTickArgs,
@@ -121,11 +121,13 @@ impl BlockBehaviour for MangrovePropaguleBlock {
             }
         } else if props.age < MAX_AGE {
             props.age += 1;
-            args.world.set_block_state(
-                args.position,
-                props.to_state_id(args.block),
-                BlockFlags::NOTIFY_ALL,
-            );
+            let new_state_id = props.to_state_id(args.block);
+            if let Some(new_state_id) =
+                may_grow(args.world, args.position, args.position, new_state_id)
+            {
+                args.world
+                    .set_block_state(args.position, new_state_id, BlockFlags::NOTIFY_ALL);
+            }
         }
     }
 

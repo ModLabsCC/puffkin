@@ -1,4 +1,4 @@
-use crate::plant::PlantBlockBase;
+use crate::plant::{PlantBlockBase, growth::may_grow};
 use puffkin_core::block::{
     BlockBehaviour, BlockMetadata, BonemealArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs,
     OnPlaceArgs, OnScheduledTickArgs, RandomTickArgs, block_item_stack,
@@ -72,11 +72,16 @@ impl BlockBehaviour for KelpBlock {
                 let growth_pos = args.position.up();
                 if args.world.get_block(&growth_pos) == &Block::WATER {
                     props.age += 1;
-                    args.world.set_block_state(
-                        &growth_pos,
-                        props.to_state_id(&Block::KELP),
-                        BlockFlags::NOTIFY_ALL,
-                    );
+                    let new_state_id = props.to_state_id(&Block::KELP);
+                    if let Some(new_state_id) =
+                        may_grow(args.world, args.position, &growth_pos, new_state_id)
+                    {
+                        args.world.set_block_state(
+                            &growth_pos,
+                            new_state_id,
+                            BlockFlags::NOTIFY_ALL,
+                        );
+                    }
                 }
             }
         }
