@@ -53,7 +53,7 @@ pub use crate::host::event::{
     EventType, TeleportCause, TeleportDetails,
 };
 use crate::{
-    Context, Server,
+    Context, Entity, Server,
     item_stack::ItemStack,
     registry::{LocalBoxFuture, Registry},
 };
@@ -197,6 +197,21 @@ impl EventRef<'_, BrewEvent> {
     /// registered as a notification
     pub fn set_results(&self, results: [Option<ItemStack>; 3]) -> Result<(), String> {
         self.event.set_container_results(results.into())
+    }
+}
+
+impl EventRef<'_, PlayerDropItemEvent> {
+    /// Reads the item that the player wants to drop, with its whole stack
+    ///
+    /// It is not in the world yet. Its ID and UUID stay the same, so remember them to find the item
+    /// again after the event. An item from an open inventory has already left its slot, and goes
+    /// back if you cancel the event
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EventAccessError`] when the event is over
+    pub fn item(&self) -> Result<Entity, EventAccessError> {
+        self.event.dropped_item().map_err(|()| EventAccessError)
     }
 }
 

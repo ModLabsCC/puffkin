@@ -29,7 +29,7 @@ use puffkin_core::{
 use puffkin_data::{
     Block,
     block_properties::{CrafterLikeProperties, FurnaceLikeProperties},
-    data_component_impl::PotionContentsImpl,
+    data_component_impl::{CustomNameImpl, PotionContentsImpl},
     dimension::Dimension,
     item::Item,
     item_stack::ItemStack,
@@ -431,6 +431,62 @@ async fn plugins_see_what_a_drag_does_and_which_block_was_closed() -> Result<(),
     assert_eq!(
         plugin.tell("events").await?,
         "closed 1 64 1 in minecraft:overworld\nclosed no block"
+    );
+
+    plugin.server.stop();
+    plugin.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_see_the_items_that_players_drop() -> Result<(), Box<dyn Error>> {
+    const FIRST_SLOT_OF_HOTBAR: i16 = 36;
+    let plugin = Plugin::load().await?;
+    let world = plugin
+        .server
+        .get_world_from_dimension(&Dimension::OVERWORLD);
+    let (player, _peer) = java_sound_recipient(&plugin.server, &world, "Dropper")?;
+    player.get_entity().set_pos(POS.up().to_f64());
+    plugin.tell("listen").await?;
+    let throw = || {
+        let click = SClickSlot {
+            sync_id: VarInt(0),
+            revision: VarInt(0),
+            slot: FIRST_SLOT_OF_HOTBAR,
+            button: SClickSlot::BUTTON_DROP_STACK,
+            mode: SlotActionType::Throw,
+            length_of_array: VarInt(0),
+            array_of_changed_slots: Vec::new(),
+            carried_item: OptionalItemStackHash(None),
+        };
+        player.on_slot_click(click, &plugin.server);
+        player.inventory().held_item().item_count
+    };
+
+    let mut sword = ItemStack::new(1, &Item::DIAMOND_SWORD);
+    sword.set_data_component(CustomNameImpl {
+        name: TextComponent::text("Dawn"),
+    });
+    player.inventory().set_held_item(sword);
+    assert_eq!(throw(), 1);
+    assert!(world.entities.load().is_empty());
+    let told = plugin.tell("events").await?;
+    assert!(
+        told.ends_with(" drops 1 diamond_sword called Dawn"),
+        "{told}"
+    );
+
+    (player.inventory()).set_held_item(ItemStack::new(5, &Item::DIRT));
+    assert_eq!(throw(), 0);
+    let dropped = world
+        .entities
+        .load()
+        .first()
+        .map(|item| item.get_entity().entity_id);
+    let dropped = dropped.ok_or("nothing was dropped")?;
+    assert_eq!(
+        plugin.tell("events").await?,
+        format!("{dropped} drops 5 dirt")
     );
 
     plugin.server.stop();

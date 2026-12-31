@@ -7,7 +7,7 @@ interface event {
     use screens.{screen};
     use player.{player, java-minecraft-version, bedrock-minecraft-version};
     use text.{text-component};
-    use %world.{%world, block-direction};
+    use %world.{%world, block-direction, entity};
     use java-packets.{serverbound-packet as java-serverbound-packet, clientbound-packet as java-clientbound-packet};
     use bedrock-packets.{serverbound-packet as bedrock-serverbound-packet, clientbound-packet as bedrock-clientbound-packet};
     use uuid.{uuid};
@@ -2727,6 +2727,9 @@ interface event {
 
         get-player-drop-item: func() -> result<player-drop-item-event>;
         set-player-drop-item: func(data: player-drop-item-event) -> result;
+        /// The item of `player-drop-item`. It is not in the world yet, but already has its IDs.
+        /// Separate from the record, so older handlers can still read and update it.
+        dropped-item: func() -> result<entity>;
 
         get-player-bed-enter: func() -> result<player-bed-enter-event>;
         set-player-bed-enter: func(data: player-bed-enter-event) -> result;
