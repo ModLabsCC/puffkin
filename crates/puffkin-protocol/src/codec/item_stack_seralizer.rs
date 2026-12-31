@@ -892,7 +892,7 @@ mod tests {
     use super::*;
     use puffkin_data::custom_item;
     use puffkin_data::data_component_impl::{
-        BundleContentsImpl, DamageImpl, ItemModelImpl, MaxDamageImpl, MaxStackSizeImpl,
+        BundleContentsImpl, DamageImpl, ItemModelImpl, LoreImpl, MaxDamageImpl, MaxStackSizeImpl,
         RepairCostImpl, UnbreakableImpl,
     };
     use puffkin_util::text::color::NamedColor;
@@ -1146,16 +1146,59 @@ mod tests {
         let item = cost.as_slice().get_var_int().unwrap();
         assert_eq!(item, VarInt::from(Item::EMERALD.id));
 
-        let hash = OptionalItemStackHash(Some(ItemStackHash {
-            item_id: Item::EMERALD.id.into(),
-            count: VarInt(5),
-            components: ItemComponentHash {
-                added: vec![(VarInt::from(DataComponent::CustomData.to_id()), 0)],
-                removed: Vec::new(),
-            },
-        }));
+        let hash = client_hash(&ItemStack::new(5, gem));
         assert!(hash.hash_equals(&ItemStack::new(5, gem)));
         assert!(!hash.hash_equals(&ItemStack::new(5, &Item::EMERALD)));
+    }
+
+    /// What a client sends for `stack` after it got it from the server.
+    fn client_hash(stack: &ItemStack) -> OptionalItemStackHash {
+        let mut sent = Vec::new();
+        ItemStackSerializer::from(stack.clone())
+            .write_with_version(&mut sent, &JavaMinecraftVersion::V_26_4)
+            .unwrap();
+        let mut sent = sent.as_slice();
+        let count = sent.get_var_int().unwrap();
+        let item_id = sent.get_var_int().unwrap();
+        let (added, removed) = (sent.get_var_int().unwrap(), sent.get_var_int().unwrap());
+        let mut components = ItemComponentHash {
+            added: Vec::new(),
+            removed: Vec::new(),
+        };
+        for _ in 0..added.0 {
+            let id = sent.get_var_int().unwrap();
+            let component = DataComponent::try_from_id(id.0 as u8).unwrap();
+            let value = crate::codec::data_component::deserialize(component, &mut sent).unwrap();
+            components.added.push((id, value.get_hash()));
+        }
+        for _ in 0..removed.0 {
+            components.removed.push(sent.get_var_int().unwrap());
+        }
+        OptionalItemStackHash(Some(ItemStackHash {
+            item_id,
+            count,
+            components,
+        }))
+    }
+
+    #[test]
+    fn clients_and_the_server_agree_about_described_items() {
+        let with_lore = |line: TextComponent| {
+            let mut stack = ItemStack::new(3, &Item::STONE);
+            stack.set_data_component(LoreImpl { lines: vec![line] });
+            stack
+        };
+        let plain = with_lore(TextComponent::text("Hello"));
+        let red = with_lore(TextComponent::text("Hello").color_named(NamedColor::Red));
+        let other = with_lore(TextComponent::text("Goodbye"));
+
+        let stacks = [plain, red, other];
+        for (i, shown) in stacks.iter().enumerate() {
+            let hash = client_hash(shown);
+            for (j, stack) in stacks.iter().enumerate() {
+                assert_eq!(hash.hash_equals(stack), i == j, "{i} and {j}");
+            }
+        }
     }
 
     #[test]

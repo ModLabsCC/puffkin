@@ -524,9 +524,9 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
         let stack = accessor.get_res(&res)?;
         let mut stack = stack.lock().await;
         if let Some(model) = model {
-            stack.set_data_component(puffkin_data::data_component_impl::ItemModelImpl {
-                id: model.into(),
-            });
+            stack.set_data_component(puffkin_data::data_component_impl::ItemModelImpl::new(
+                &model,
+            ));
         } else {
             stack.remove_data_component(puffkin_data::data_component::DataComponent::ItemModel);
         }

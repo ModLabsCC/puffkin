@@ -82,7 +82,7 @@ pub fn caller_stands_still() -> bool {
 
 /// Bump this whenever the public plugin API or any event layout changes in a way
 /// that makes old binary plugins incompatible.
-pub const PLUGIN_API_VERSION: u32 = 48;
+pub const PLUGIN_API_VERSION: u32 = 49;
 
 pub(crate) const PLUGIN_DIR: &str = "./plugins";
 // Older decisions were keyed by a declared name or a separate read of the path.

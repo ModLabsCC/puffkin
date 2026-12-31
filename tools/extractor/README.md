@@ -48,6 +48,12 @@ A file with `differences_total` 0 can still lack entries. Look at `missing` and
 - **Sounds:** Some mobs pick a sound at random or by their state. The file has
   the sound that a new mob picks most often.
 
+- **Hashes of item components:** `item_component_hashes.json` is for a test, not
+  for the game. Clients send a hash instead of what an item has. The file has
+  examples for each component: how it is written, how the game saves it and its
+  hash. A new component needs one in `ComponentHashes.java`, unless an item has
+  it by default.
+
 ## Not covered
 
 - `multi_noise_sample_no_blend_no_beard_0_0_0.json`, which is a test fixture.

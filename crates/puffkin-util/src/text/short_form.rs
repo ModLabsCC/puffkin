@@ -230,6 +230,27 @@ pub(super) fn optional_component<'de, D: Deserializer<'de>>(
     Ok(Option::<HoverComponents>::deserialize(deserializer)?.map(|c| c.0))
 }
 
+/// The UUID of an entity: four numbers as NBT has them, or a string (`UUIDUtil.LENIENT_CODEC`).
+pub(super) fn uuid<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Cow<'static, str>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Form {
+        Numbers([i32; 4]),
+        Text(Cow<'static, str>),
+    }
+
+    Ok(match Form::deserialize(deserializer)? {
+        Form::Numbers([a, b, c, d]) => {
+            let [a, b, c, d] = [a, b, c, d].map(|part| u128::from(part.cast_unsigned()));
+            let uuid = uuid::Uuid::from_u128(a << 96 | b << 64 | c << 32 | d);
+            Cow::Owned(uuid.to_string())
+        }
+        Form::Text(uuid) => uuid,
+    })
+}
+
 /// A style flag (`Codec.BOOL`): a boolean, or a number as NBT writes it
 /// (`italic: 0b`). A JSON `null` is an absent flag.
 pub(super) fn flag<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {

@@ -1,7 +1,7 @@
-use super::Digest;
 use crate::data_component_impl::basic::read_rgb_color;
 use crate::data_component_impl::combat::SwingAnimationImpl;
-use crate::data_component_impl::{DataComponentImpl, get_f32_hash, get_i32_hash, get_str_hash};
+use crate::data_component_impl::{DataComponentImpl, full_id, put_unless_default};
+use crate::item_stack::ItemStack;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use std::borrow::Cow;
@@ -212,31 +212,6 @@ impl DataComponentImpl for CookingFuelImpl {
         NbtTag::Compound(compound)
     }
 
-    fn get_hash(&self) -> i32 {
-        let mut digest = Digest::new();
-        match &self.burn_time {
-            IntProvider::Id(id) => {
-                digest.update(&[1u8]);
-                digest.update(&get_str_hash(id).to_le_bytes());
-            }
-            IntProvider::Inline(val) => {
-                digest.update(&[2u8]);
-                digest.update(&get_i32_hash(*val).to_le_bytes());
-            }
-        }
-        match &self.speed_multiplier {
-            FloatProvider::Id(id) => {
-                digest.update(&[3u8]);
-                digest.update(&get_str_hash(id).to_le_bytes());
-            }
-            FloatProvider::Inline(val) => {
-                digest.update(&[4u8]);
-                digest.update(&get_f32_hash(*val).to_le_bytes());
-            }
-        }
-        digest.finalize() as i32
-    }
-
     default_impl!(CookingFuel);
 }
 
@@ -253,9 +228,6 @@ impl WaxedImpl {
 impl DataComponentImpl for WaxedImpl {
     fn write_data(&self) -> NbtTag {
         NbtTag::Compound(NbtCompound::new())
-    }
-    fn get_hash(&self) -> i32 {
-        super::get_map_hash([]) as i32
     }
     default_impl!(Waxed);
 }
@@ -280,9 +252,6 @@ impl DataComponentImpl for DyeImpl {
     fn write_data(&self) -> NbtTag {
         NbtTag::String(self.color.name().into())
     }
-    fn get_hash(&self) -> i32 {
-        get_str_hash(self.color.name()) as i32
-    }
     default_impl!(Dye);
 }
 
@@ -306,9 +275,6 @@ impl DataComponentImpl for BlockTransformerImpl {
     fn write_data(&self) -> NbtTag {
         NbtTag::String(self.transformer.to_string().into())
     }
-    fn get_hash(&self) -> i32 {
-        get_str_hash(&self.transformer) as i32
-    }
     default_impl!(BlockTransformer);
 }
 
@@ -326,9 +292,6 @@ impl DispenseBehaviorImpl {
 impl DataComponentImpl for DispenseBehaviorImpl {
     fn write_data(&self) -> NbtTag {
         NbtTag::String(self.behavior.to_string().into())
-    }
-    fn get_hash(&self) -> i32 {
-        get_str_hash(&self.behavior) as i32
     }
     default_impl!(DispenseBehavior);
 }
@@ -421,31 +384,6 @@ impl DataComponentImpl for BrewingFuelImpl {
         NbtTag::Compound(compound)
     }
 
-    fn get_hash(&self) -> i32 {
-        let mut digest = Digest::new();
-        match &self.uses {
-            IntProvider::Id(id) => {
-                digest.update(&[1u8]);
-                digest.update(&get_str_hash(id).to_le_bytes());
-            }
-            IntProvider::Inline(val) => {
-                digest.update(&[2u8]);
-                digest.update(&get_i32_hash(*val).to_le_bytes());
-            }
-        }
-        match &self.speed_multiplier {
-            FloatProvider::Id(id) => {
-                digest.update(&[3u8]);
-                digest.update(&get_str_hash(id).to_le_bytes());
-            }
-            FloatProvider::Inline(val) => {
-                digest.update(&[4u8]);
-                digest.update(&get_f32_hash(*val).to_le_bytes());
-            }
-        }
-        digest.finalize() as i32
-    }
-
     default_impl!(BrewingFuel);
 }
 
@@ -461,9 +399,6 @@ impl DyedColorImpl {
 impl DataComponentImpl for DyedColorImpl {
     fn write_data(&self) -> NbtTag {
         NbtTag::Int(self.rgb)
-    }
-    fn get_hash(&self) -> i32 {
-        get_i32_hash(self.rgb) as i32
     }
     default_impl!(DyedColor);
 }
@@ -481,9 +416,6 @@ impl DataComponentImpl for MapIdImpl {
     fn write_data(&self) -> NbtTag {
         NbtTag::Int(self.id)
     }
-    fn get_hash(&self) -> i32 {
-        get_i32_hash(self.id) as i32
-    }
     default_impl!(MapId);
 }
 
@@ -496,9 +428,18 @@ pub struct MapDecorationsImpl {
 pub const MapDecorationsImpl: MapDecorationsImpl = MapDecorationsImpl { decorations: None };
 impl MapDecorationsImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        let decorations = data.extract_compound()?;
+        let mut decorations = NbtCompound::new();
+        for (name, decoration) in &data.extract_compound()?.child_tags {
+            let decoration = decoration.extract_compound()?;
+            let mut saved = NbtCompound::new();
+            saved.put_string("type", full_id(decoration.get_string("type")?));
+            saved.put_double("x", decoration.get_numeric_double("x")?);
+            saved.put_double("z", decoration.get_numeric_double("z")?);
+            saved.put_float("rotation", decoration.get_numeric_float("rotation")?);
+            decorations.put_compound(name, saved);
+        }
         Some(Self {
-            decorations: (!decorations.child_tags.is_empty()).then(|| decorations.clone()),
+            decorations: (!decorations.is_empty()).then_some(decorations),
         })
     }
 }
@@ -570,7 +511,7 @@ impl ChargedProjectilesImpl {
         let list = data.extract_list()?;
         let mut projectiles = Vec::new();
         for item in list {
-            projectiles.push(item.extract_compound()?.clone());
+            projectiles.push(ItemStack::read_item_stack_template(item)?.to_nbt()?);
         }
         Some(Self { projectiles })
     }
@@ -579,19 +520,19 @@ impl DataComponentImpl for ChargedProjectilesImpl {
     fn write_data(&self) -> NbtTag {
         let mut list = Vec::new();
         for item in &self.projectiles {
-            list.push(NbtTag::Compound(item.clone()));
+            list.push(ItemStack::read_item_stack(item).map_or_else(
+                || NbtTag::Compound(item.clone()),
+                |item| item.write_item_stack_template(),
+            ));
         }
         NbtTag::List(list)
-    }
-    fn get_hash(&self) -> i32 {
-        0
     }
     default_impl!(ChargedProjectiles);
 }
 
 #[derive(Clone)]
 pub struct BundleContentsImpl {
-    pub items: Vec<crate::item_stack::ItemStack>,
+    pub items: Vec<ItemStack>,
     pub selected_item: i32,
 }
 impl PartialEq for BundleContentsImpl {
@@ -671,7 +612,7 @@ impl BundleContentsImpl {
     };
 
     #[must_use]
-    pub const fn new(items: Vec<crate::item_stack::ItemStack>) -> Self {
+    pub const fn new(items: Vec<ItemStack>) -> Self {
         Self {
             items,
             selected_item: Self::NO_SELECTED_ITEM_INDEX,
@@ -683,7 +624,7 @@ impl BundleContentsImpl {
         if let NbtTag::List(l) = tag {
             for item_tag in l {
                 if let NbtTag::Compound(c) = item_tag
-                    && let Some(stack) = crate::item_stack::ItemStack::read_item_stack(c)
+                    && let Some(stack) = ItemStack::read_item_stack(c)
                 {
                     items.push(stack);
                 }
@@ -693,7 +634,7 @@ impl BundleContentsImpl {
     }
 
     #[must_use]
-    pub fn can_item_be_in_bundle(stack: &crate::item_stack::ItemStack) -> bool {
+    pub fn can_item_be_in_bundle(stack: &ItemStack) -> bool {
         // Vanilla `Item.canFitInsideContainerItems` goes by the block's class, not by the tag.
         !stack.is_empty()
             && !crate::tag::Item::MINECRAFT_SHULKER_BOXES
@@ -701,7 +642,7 @@ impl BundleContentsImpl {
                 .contains(&stack.item.id)
     }
 
-    fn single_item_weight(stack: &crate::item_stack::ItemStack) -> Option<WeightFraction> {
+    fn single_item_weight(stack: &ItemStack) -> Option<WeightFraction> {
         if let Some(nested) = stack.get_data_component::<Self>() {
             return nested
                 .content_weight()?
@@ -731,7 +672,7 @@ impl BundleContentsImpl {
     }
 
     #[must_use]
-    pub fn max_amount_to_add(&self, stack: &crate::item_stack::ItemStack) -> u8 {
+    pub fn max_amount_to_add(&self, stack: &ItemStack) -> u8 {
         if !Self::can_item_be_in_bundle(stack) {
             return 0;
         }
@@ -786,16 +727,17 @@ impl BundleContentsImpl {
         }
     }
 
-    pub fn try_insert(&mut self, stack: &mut crate::item_stack::ItemStack) -> bool {
+    pub fn try_insert(&mut self, stack: &mut ItemStack) -> bool {
         let count_to_add = stack.item_count.min(self.max_amount_to_add(stack));
         if count_to_add == 0 {
             return false;
         }
 
         if stack.get_max_stack_size() > 1
-            && let Some(existing_idx) = self.items.iter().position(|item| {
-                crate::item_stack::ItemStack::are_items_and_components_equal(item, stack)
-            })
+            && let Some(existing_idx) = self
+                .items
+                .iter()
+                .position(|item| ItemStack::are_items_and_components_equal(item, stack))
         {
             let existing = self.items.remove(existing_idx);
             let combined_count = existing.item_count.saturating_add(count_to_add);
@@ -809,7 +751,7 @@ impl BundleContentsImpl {
         true
     }
 
-    pub fn try_extract(&mut self) -> Option<crate::item_stack::ItemStack> {
+    pub fn try_extract(&mut self) -> Option<ItemStack> {
         if self.items.is_empty() {
             return None;
         }
@@ -828,8 +770,8 @@ impl DataComponentImpl for BundleContentsImpl {
         NbtTag::List(
             self.items
                 .iter()
-                .filter_map(crate::item_stack::ItemStack::to_nbt)
-                .map(NbtTag::Compound)
+                .filter(|item| !item.is_empty())
+                .map(ItemStack::write_item_stack_template)
                 .collect(),
         )
     }
@@ -854,7 +796,7 @@ impl LodestoneTrackerImpl {
         let compound = data.extract_compound()?;
         let tracked = compound.get_bool("tracked").unwrap_or(true);
         let target = compound.get_compound("target").and_then(|target| {
-            let dimension = target.get_string("dimension")?.to_string();
+            let dimension = full_id(target.get_string("dimension")?);
             let pos = target.get_int_array("pos")?;
             if pos.len() != 3 {
                 return None;
@@ -878,7 +820,7 @@ impl DataComponentImpl for LodestoneTrackerImpl {
             target_compound.put("pos", NbtTag::IntArray(vec![target.x, target.y, target.z]));
             compound.put_compound("target", target_compound);
         }
-        compound.put_bool("tracked", self.tracked);
+        put_unless_default(&mut compound, "tracked", self.tracked, true);
         NbtTag::Compound(compound)
     }
     default_impl!(LodestoneTracker);
@@ -954,14 +896,16 @@ impl FireworkExplosionImpl {
     pub fn read_data(tag: &NbtTag) -> Option<Self> {
         let compound = tag.extract_compound()?;
         let shape = FireworkExplosionShape::from_name(compound.get_string("shape")?)?;
-        let colors = compound
-            .get_int_array("colors")
-            .map(|v| v.to_vec())
-            .unwrap_or_default();
-        let fade_colors = compound
-            .get_int_array("fade_colors")
-            .map(|v| v.to_vec())
-            .unwrap_or_default();
+        // A list. Puffkin used to save an array.
+        let colors_of = |key: &str| match compound.get(key) {
+            Some(NbtTag::List(colors)) => {
+                colors.iter().filter_map(NbtTag::as_numeric_int).collect()
+            }
+            Some(NbtTag::IntArray(colors)) => colors.clone(),
+            _ => Vec::new(),
+        };
+        let colors = colors_of("colors");
+        let fade_colors = colors_of("fade_colors");
         let has_trail = compound.get_bool("has_trail").unwrap_or(false);
         let has_twinkle = compound.get_bool("has_twinkle").unwrap_or(false);
         Some(Self {
@@ -977,27 +921,14 @@ impl DataComponentImpl for FireworkExplosionImpl {
     fn write_data(&self) -> NbtTag {
         let mut compound = NbtCompound::new();
         compound.put_string("shape", self.shape.to_name().to_string());
-        compound.put("colors", NbtTag::IntArray(self.colors.clone()));
-        compound.put("fade_colors", NbtTag::IntArray(self.fade_colors.clone()));
-        compound.put_bool("has_trail", self.has_trail);
-        compound.put_bool("has_twinkle", self.has_twinkle);
+        for (key, colors) in [("colors", &self.colors), ("fade_colors", &self.fade_colors)] {
+            if !colors.is_empty() {
+                compound.put_list(key, colors.iter().copied().map(NbtTag::Int).collect());
+            }
+        }
+        put_unless_default(&mut compound, "has_trail", self.has_trail, false);
+        put_unless_default(&mut compound, "has_twinkle", self.has_twinkle, false);
         NbtTag::Compound(compound)
-    }
-    fn get_hash(&self) -> i32 {
-        let mut digest = Digest::new();
-        digest.update(&[2u8]);
-        digest.update(&[self.shape.to_id() as u8]);
-        for color in &self.colors {
-            digest.update(&get_i32_hash(*color).to_le_bytes());
-        }
-        digest.update(&[3u8]);
-        for color in &self.fade_colors {
-            digest.update(&get_i32_hash(*color).to_le_bytes());
-        }
-        digest.update(&[4u8]);
-        digest.update(&[self.has_trail as u8]);
-        digest.update(&[self.has_twinkle as u8]);
-        digest.finalize() as i32
     }
     default_impl!(FireworkExplosion);
 }
@@ -1016,7 +947,10 @@ impl FireworksImpl {
     }
     pub fn read_data(tag: &NbtTag) -> Option<Self> {
         let compound = tag.extract_compound()?;
-        let flight_duration = compound.get_numeric_int("flight_duration").unwrap_or(1);
+        // An unsigned byte. Puffkin used to save it as an int.
+        let flight_duration = compound
+            .get_numeric_int("flight_duration")
+            .map_or(0, |duration| i32::from(duration as u8));
         let mut explosions = Vec::new();
         if let Some(list) = compound.get_list("explosions") {
             for item in list {
@@ -1034,20 +968,19 @@ impl FireworksImpl {
 impl DataComponentImpl for FireworksImpl {
     fn write_data(&self) -> NbtTag {
         let mut compound = NbtCompound::new();
-        compound.put_int("flight_duration", self.flight_duration);
-        let explosions_list: Vec<NbtTag> = self.explosions.iter().map(|e| e.write_data()).collect();
-        compound.put_list("explosions", explosions_list);
-        NbtTag::Compound(compound)
-    }
-    fn get_hash(&self) -> i32 {
-        let mut digest = Digest::new();
-        digest.update(&[2u8]);
-        digest.update(&get_i32_hash(self.flight_duration).to_le_bytes());
-        for explosion in &self.explosions {
-            digest.update(&get_i32_hash(explosion.get_hash()).to_le_bytes());
+        if self.flight_duration != 0 {
+            compound.put_byte("flight_duration", self.flight_duration as i8);
         }
-        digest.update(&[3u8]);
-        digest.finalize() as i32
+        if !self.explosions.is_empty() {
+            compound.put_list(
+                "explosions",
+                self.explosions
+                    .iter()
+                    .map(FireworkExplosionImpl::write_data)
+                    .collect(),
+            );
+        }
+        NbtTag::Compound(compound)
     }
     default_impl!(Fireworks);
 }
@@ -1151,47 +1084,6 @@ impl DataComponentImpl for ProfileImpl {
         }
         NbtTag::Compound(compound)
     }
-    fn get_hash(&self) -> i32 {
-        use super::{get_list_hash, get_map_hash};
-        // UUIDUtil.CODEC uses HashOps.createIntList, not a list of individual int hashes.
-        let id = self.id.map(|parts| {
-            let mut digest = Digest::new();
-            digest.update(&[16]);
-            for part in parts {
-                digest.update(&part.to_le_bytes());
-            }
-            digest.update(&[17]);
-            digest.finalize() as u32
-        });
-        let properties = (!self.properties.is_empty()).then(|| {
-            get_list_hash(self.properties.iter().map(|prop| {
-                let fields = [
-                    ("name", get_str_hash(&prop.name)),
-                    ("value", get_str_hash(&prop.value)),
-                ];
-                let signature = prop
-                    .signature
-                    .as_deref()
-                    .map(|s| ("signature", get_str_hash(s)));
-                get_map_hash(fields.into_iter().chain(signature))
-            }))
-        });
-        let fields = [
-            ("name", self.name.as_deref().map(get_str_hash)),
-            ("id", id),
-            ("properties", properties),
-            ("texture", self.texture.as_deref().map(get_str_hash)),
-            ("cape", self.cape.as_deref().map(get_str_hash)),
-            ("elytra", self.elytra.as_deref().map(get_str_hash)),
-            ("model", self.model.as_deref().map(get_str_hash)),
-        ];
-        get_map_hash(
-            fields
-                .into_iter()
-                .filter_map(|(key, hash)| Some((key, hash?))),
-        )
-        .cast_signed()
-    }
     default_impl!(Profile);
 }
 
@@ -1238,7 +1130,7 @@ impl RecipesImpl {
         if let NbtTag::List(list) = data {
             for tag in list {
                 if let NbtTag::String(s) = tag {
-                    recipes.push(Cow::Owned(s.to_string()));
+                    recipes.push(Cow::Owned(full_id(s)));
                 }
             }
         } else if let Some(compound) = data.extract_compound()
@@ -1248,7 +1140,7 @@ impl RecipesImpl {
         {
             for tag in list {
                 if let NbtTag::String(s) = tag {
-                    recipes.push(Cow::Owned(s.to_string()));
+                    recipes.push(Cow::Owned(full_id(s)));
                 }
             }
         }

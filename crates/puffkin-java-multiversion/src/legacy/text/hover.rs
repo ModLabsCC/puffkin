@@ -21,8 +21,16 @@ use crate::translate::{
 pub fn downgrade_contents(hover: &mut NbtCompound, version: JavaMinecraftVersion) {
     match hover.get_string("action") {
         Some("show_item") => item(hover, version),
-        // Only a name to show before 1.16
-        Some("show_entity") if version >= JavaMinecraftVersion::V_1_16 => entity(hover, version),
+        Some("show_entity") => {
+            // Clients only read it as numbers since 1.20.3
+            if let Some(uuid) = hover.get_uuid("uuid") {
+                hover.put_string("uuid", uuid.to_string());
+            }
+            // Only a name to show before 1.16
+            if version >= JavaMinecraftVersion::V_1_16 {
+                entity(hover, version);
+            }
+        }
         _ => {}
     }
 }
