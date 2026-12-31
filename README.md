@@ -271,6 +271,25 @@ Since 1.21.6, Java Edition has a key for quick actions, which is G unless the pl
 - For [a switch without a loading screen](#from-one-server-to-another), both servers need the same dialogs with the same names.
 - Nothing happens for Bedrock players and for older games. `has_quick_actions_key` tells the plugin who has the key.
 
+## Services for plugins
+
+Plugins can use something that you run yourself, such as the API of your hosting platform or a database with an HTTP interface. Give it a name in `puffkin.toml`:
+
+```toml
+[plugins.services.my_cloud]
+address = "http://127.0.0.1:8080/network"
+permission = "my_cloud.network"
+description = "Lets the plugin see and change the network of this server."
+secret = "a long random text"
+```
+
+- A plugin that wants the service asks for its permission. The console shows your description, and `allowed_permissions` and `blocked_permissions` under `[plugins]` work as for every other one.
+- **WebAssembly plugins don't get to the address in any other way,** also not with the permission for web requests. If the service runs on this machine, that is true for all addresses of the machine with this port.
+- Your service sees in `Puffkin-Plugin` which plugin asks, and in `Puffkin-Secret` that the request really comes from your server. Plugins can't change or read either of them. Keep the secret out of everything that they can read.
+- Paths of a plugin always stay below the address. To give two plugins different rights, set up two services with different paths and permissions.
+- Native plugins and `.jar` plugins on Java are not in a sandbox, so nothing stops them from reading the secret. Only install those that you trust with it.
+- The servers read the services at the start. Plugins use them with [`services`](crates/puffkin-plugin-api/src/services.rs).
+
 ## Schematics
 
 Operators can place files from Litematica (`.litematic`) and WorldEdit (`.schem`) without a mod or plugin. Put them into the folder `schematics` next to `puffkin.toml`. New files need no restart.

@@ -57,6 +57,8 @@ world plugin {
     import transfer;
     /// Provides outgoing WebSocket connections.
     import websocket;
+    /// Provides what whoever runs this server offers to plugins.
+    import services;
     /// Provides Bedrock custom forms.
     import forms;
     /// Provides Java Edition dialogs.

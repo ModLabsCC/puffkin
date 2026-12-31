@@ -1,3 +1,7 @@
+use std::collections::HashMap;
+
+use puffkin_config::ServiceConfig;
+
 /// Allows the plugin to perform DNS resolution (resolving hostnames to IP addresses).
 ///
 /// Corresponds to the `wasi:sockets/ip-name-lookup` interface.
@@ -67,6 +71,18 @@ pub const SYS_INFO_OS: &str = "sys.info.os";
 
 /// Allows the plugin to initiate a server shutdown.
 pub const SERVER_SHUTDOWN: &str = "server.shutdown";
+
+/// What a permission is for. None if neither Puffkin nor one of the services has it.
+pub(super) fn describe<'a>(
+    permission: &str,
+    services: &'a HashMap<String, ServiceConfig>,
+) -> Option<&'a str> {
+    get_permission_description(permission).or_else(|| {
+        let mut services = services.values();
+        let service = services.find(|service| service.permission == permission)?;
+        Some(&service.description)
+    })
+}
 
 #[must_use]
 pub fn get_permission_description(permission: &str) -> Option<&'static str> {

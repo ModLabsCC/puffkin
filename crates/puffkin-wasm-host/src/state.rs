@@ -11,6 +11,7 @@ use wasmtime_wasi_http::{
 };
 
 use crate::plugin::WasmPlugin;
+use crate::services::ServiceAddresses;
 use puffkin_core::{entity::player::Player, server::Server, world::World};
 
 pub struct WasmCommand {
@@ -169,7 +170,7 @@ impl PluginHostState {
                 .inherit_stderr() // before `on_load`, e.g. during metadata retrieval
                 .build(),
             wasi_http_ctx: WasiHttpCtx::new(),
-            wasi_http_hooks: PluginHttpHooks::new(),
+            wasi_http_hooks: PluginHttpHooks::default(),
             resource_table,
             limits: wasmtime::StoreLimitsBuilder::new().build(),
             plugin: None,
@@ -246,29 +247,16 @@ where
     type Internal: Send + Sync + 'static;
 }
 
+#[derive(Default)]
 pub struct PluginHttpHooks {
     pub allow_outbound: bool,
-}
-
-impl PluginHttpHooks {
-    #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            allow_outbound: false,
-        }
-    }
-}
-
-impl Default for PluginHttpHooks {
-    fn default() -> Self {
-        Self::new()
-    }
+    pub services: ServiceAddresses,
 }
 
 impl WasiHttpHooks for PluginHttpHooks {
     fn send_request(
         &mut self,
-        request: hyper::Request<WasiBody>,
+        mut request: hyper::Request<WasiBody>,
         options: Option<RequestOptions>,
         fut: Box<dyn Future<Output = wasmtime_wasi_http::Result<()>> + Send>,
     ) -> Box<
@@ -283,7 +271,12 @@ impl WasiHttpHooks for PluginHttpHooks {
             return Box::new(async { Err(wasmtime_wasi_http::Error::HttpRequestDenied) });
         }
 
-        wasmtime_wasi_http::default_hooks().send_request(request, options, fut)
+        let services = self.services.clone();
+        Box::new(async move {
+            services.check_request(&mut request).await?;
+            let sent = wasmtime_wasi_http::default_hooks().send_request(request, options, fut);
+            Box::into_pin(sent).await
+        })
     }
 }
 

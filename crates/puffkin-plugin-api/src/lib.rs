@@ -74,6 +74,7 @@ pub mod gametest;
 mod registry;
 pub mod scheduler;
 pub mod screen_text;
+pub mod services;
 pub mod shape;
 mod shown;
 pub mod sidebar;
@@ -181,6 +182,7 @@ pub use recipe::{
 };
 pub use screen_text::{ScreenText, TextPart};
 pub use screens_wit::Screen;
+pub use services::Service;
 pub use settings::Settings;
 pub use shape::{Particles, Shape};
 pub use sidebar::Sidebar;

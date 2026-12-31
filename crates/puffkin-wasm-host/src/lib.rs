@@ -81,6 +81,7 @@ mod runtime;
 pub mod scheduler;
 pub mod scoreboard;
 pub mod server;
+mod services;
 pub mod state;
 pub mod status_effect;
 pub mod text;
@@ -1236,6 +1237,7 @@ link_interfaces!(
     scheduler,
     scoreboard,
     screens,
+    services,
     sounds,
     statistics,
     status_effect,

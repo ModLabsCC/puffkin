@@ -75,6 +75,8 @@ define_bindings! {
         "puffkin:plugin/server@0.2.1.[method]server.shutdown": async | store | trappable,
         "puffkin:plugin/server@0.2.1.[method]server.unload-world": async | store | trappable,
         "puffkin:plugin/server@0.2.1.[method]whitelist-manager.set-enabled": async | store | trappable,
+        "puffkin:plugin/services@0.2.1.connect": async | store | trappable,
+        "puffkin:plugin/services@0.2.1.send": async | store | trappable,
         "puffkin:plugin/walking@0.2.1.follow": async | store | trappable,
         "puffkin:plugin/walking@0.2.1.walk-to": async | store | trappable,
         "puffkin:plugin/websocket@0.2.1.[method]websocket.close": async | store | trappable,

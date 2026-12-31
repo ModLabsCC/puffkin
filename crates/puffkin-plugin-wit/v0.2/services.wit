@@ -1,0 +1,46 @@
+/// What whoever runs this server offers to plugins, such as an API of a hosting platform. Each
+/// service is in `[plugins.services]` of the settings and has a permission of its own.
+///
+/// This is the only way to a service. Its address is closed for all other connections of plugins.
+@since(version = 0.2.1)
+interface services {
+    use websocket.{websocket};
+
+    record service-request {
+        /// `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` or `OPTIONS`.
+        method: string,
+        /// What comes behind the address of the service, such as `/servers?online=true`. It cannot
+        /// lead out of there with `..`.
+        path: string,
+        /// Fails with `Host` and others that belong to the connection, and with those that start
+        /// with `Puffkin-`. The server tells the service in `Puffkin-Plugin` which plugin asks.
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+    }
+
+    record service-response {
+        status: u16,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+    }
+
+    variant service-error {
+        /// This server doesn't offer the service.
+        unknown-service,
+        /// The plugin didn't ask for the permission of the service or didn't get it.
+        no-permission,
+        /// There is no answer, for this reason.
+        failed(string),
+    }
+
+    /// Whether this server offers the service and the plugin has its permission.
+    is-available: func(service: string) -> bool;
+
+    /// Sends a request and waits for the whole answer. Redirects are not followed.
+    ///
+    /// Fails after 30 seconds and if the answer has more than 16 MiB.
+    send: async func(service: string, request: service-request) -> result<service-response, service-error>;
+
+    /// Connects to the service with a WebSocket. Otherwise like `send` and `websocket.connect`.
+    connect: async func(service: string, path: string, headers: list<tuple<string, string>>) -> result<websocket, service-error>;
+}
