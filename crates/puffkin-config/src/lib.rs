@@ -47,6 +47,7 @@ pub use networking::java::JavaConfig;
 pub use networking::lan_broadcast::LANBroadcastConfig;
 pub use networking::management::ManagementServerConfig;
 pub use networking::packet_limiter::PacketLimiterConfig;
+pub use networking::seamless_transfer::SeamlessTransferConfig;
 pub use plugins::{PluginOverride, PluginsConfig};
 pub use profiler::ProfilerConfig;
 pub use pvp::PVPConfig;
@@ -148,6 +149,13 @@ impl LoadConfiguration for PuffkinConfig {
         assert!(
             self.advanced.networking.java.view_distance <= max_vd,
             "Java View distance must be at most {MAX_VIEW_DISTANCE}"
+        );
+        let seamless_transfer = &self.advanced.networking.java.seamless_transfer;
+        assert!(
+            !seamless_transfer.enabled
+                || seamless_transfer.secret.len() >= SeamlessTransferConfig::MIN_SECRET_LENGTH,
+            "The secret for seamless transfers must have at least {} characters",
+            SeamlessTransferConfig::MIN_SECRET_LENGTH
         );
         if self.advanced.networking.java.online_mode {
             assert!(

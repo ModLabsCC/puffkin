@@ -24,6 +24,10 @@ const IPV4_ADDR_LEN: usize = 12;
 const IPV6_ADDR_LEN: usize = 36;
 const UNIX_ADDR_LEN: usize = 216;
 
+/// From the range that is free for applications. The value is an HTTP address where the server can
+/// ask for this connection to be led to another server.
+const V2_TYPE_RELAY: u8 = 0xE9;
+
 #[derive(Error, Debug)]
 pub enum HAProxyError {
     #[error("I/O error while reading HAProxy header: {0}")]
@@ -38,19 +42,32 @@ pub enum HAProxyError {
     InvalidV2Header,
 }
 
+/// What is said about a connection before it starts.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Header {
+    /// The IPv4/IPv6 address of the client. `None` when the connection uses `UNKNOWN` / `LOCAL` /
+    /// `AF_UNSPEC` / `AF_UNIX`, in which case the caller keeps the existing socket address.
+    pub address: Option<SocketAddr>,
+    /// See [`V2_TYPE_RELAY`].
+    pub relay: Option<String>,
+}
+
+impl From<Option<SocketAddr>> for Header {
+    fn from(address: Option<SocketAddr>) -> Self {
+        Self {
+            address,
+            relay: None,
+        }
+    }
+}
+
 /// Reads an `HAProxy` PROXY protocol (v1 or v2) header from the start of a stream.
-///
-/// Returns `Ok(Some(addr))` when the header carries a forwarded IPv4/IPv6 client address,
-/// or `Ok(None)` when the connection uses `UNKNOWN` / `LOCAL` / `AF_UNSPEC` / `AF_UNIX`
-/// (in which case the caller keeps the existing socket address).
-pub async fn read_header<R: AsyncRead + Unpin>(
-    reader: &mut R,
-) -> Result<Option<SocketAddr>, HAProxyError> {
+pub async fn read_header<R: AsyncRead + Unpin>(reader: &mut R) -> Result<Header, HAProxyError> {
     let mut prefix = [0u8; 6];
     reader.read_exact(&mut prefix).await?;
 
     if prefix == V1_PREFIX {
-        read_v1_header(reader).await
+        read_v1_header(reader).await.map(Header::from)
     } else if prefix == V2_SIGNATURE[..6] {
         read_v2_header(reader).await
     } else {
@@ -137,9 +154,7 @@ fn parse_v1_port(s: &str) -> Result<u16, HAProxyError> {
     s.parse::<u16>().map_err(|_| HAProxyError::InvalidV1Header)
 }
 
-async fn read_v2_header<R: AsyncRead + Unpin>(
-    reader: &mut R,
-) -> Result<Option<SocketAddr>, HAProxyError> {
+async fn read_v2_header<R: AsyncRead + Unpin>(reader: &mut R) -> Result<Header, HAProxyError> {
     let mut header = [0u8; 10];
     reader.read_exact(&mut header).await?;
 
@@ -160,12 +175,12 @@ async fn read_v2_header<R: AsyncRead + Unpin>(
     match command {
         V2_CMD_LOCAL => {
             skip_bytes(reader, payload_len).await?;
-            Ok(None)
+            Ok(Header::default())
         }
         V2_CMD_PROXY => match fam_proto {
             V2_FAM_UNSPEC => {
                 skip_bytes(reader, payload_len).await?;
-                Ok(None)
+                Ok(Header::default())
             }
             V2_FAM_INET_STREAM | V2_FAM_INET_DGRAM => {
                 if payload_len < IPV4_ADDR_LEN {
@@ -173,11 +188,14 @@ async fn read_v2_header<R: AsyncRead + Unpin>(
                 }
                 let mut addr_buf = [0u8; IPV4_ADDR_LEN];
                 reader.read_exact(&mut addr_buf).await?;
-                skip_bytes(reader, payload_len - IPV4_ADDR_LEN).await?;
+                let relay = read_relay(reader, payload_len - IPV4_ADDR_LEN).await?;
 
                 let src_ip = Ipv4Addr::new(addr_buf[0], addr_buf[1], addr_buf[2], addr_buf[3]);
                 let src_port = u16::from_be_bytes([addr_buf[8], addr_buf[9]]);
-                Ok(Some(SocketAddr::new(IpAddr::V4(src_ip), src_port)))
+                Ok(Header {
+                    address: Some(SocketAddr::new(IpAddr::V4(src_ip), src_port)),
+                    relay,
+                })
             }
             V2_FAM_INET6_STREAM | V2_FAM_INET6_DGRAM => {
                 if payload_len < IPV6_ADDR_LEN {
@@ -185,24 +203,48 @@ async fn read_v2_header<R: AsyncRead + Unpin>(
                 }
                 let mut addr_buf = [0u8; IPV6_ADDR_LEN];
                 reader.read_exact(&mut addr_buf).await?;
-                skip_bytes(reader, payload_len - IPV6_ADDR_LEN).await?;
+                let relay = read_relay(reader, payload_len - IPV6_ADDR_LEN).await?;
 
                 let mut src_octets = [0u8; 16];
                 src_octets.copy_from_slice(&addr_buf[..16]);
                 let src_ip = Ipv6Addr::from(src_octets);
                 let src_port = u16::from_be_bytes([addr_buf[32], addr_buf[33]]);
-                Ok(Some(SocketAddr::new(IpAddr::V6(src_ip), src_port)))
+                Ok(Header {
+                    address: Some(SocketAddr::new(IpAddr::V6(src_ip), src_port)),
+                    relay,
+                })
             }
             V2_FAM_UNIX_STREAM | V2_FAM_UNIX_DGRAM => {
                 if payload_len < UNIX_ADDR_LEN {
                     return Err(HAProxyError::InvalidV2Header);
                 }
                 skip_bytes(reader, payload_len).await?;
-                Ok(None)
+                Ok(Header::default())
             }
             _ => Err(HAProxyError::InvalidV2Header),
         },
         _ => Err(HAProxyError::InvalidV2Header),
+    }
+}
+
+/// Reads the additional values behind the addresses. Nothing in them is an error.
+async fn read_relay<R: AsyncRead + Unpin>(
+    reader: &mut R,
+    len: usize,
+) -> Result<Option<String>, std::io::Error> {
+    let mut values = vec![0; len];
+    reader.read_exact(&mut values).await?;
+    Ok(find_relay(&values))
+}
+
+fn find_relay(mut values: &[u8]) -> Option<String> {
+    loop {
+        let ([kind, len @ ..], rest) = values.split_first_chunk::<3>()?;
+        let (value, rest) = rest.split_at_checked(u16::from_be_bytes(*len).into())?;
+        if *kind == V2_TYPE_RELAY {
+            return str::from_utf8(value).ok().map(str::to_owned);
+        }
+        values = rest;
     }
 }
 
@@ -231,6 +273,7 @@ mod tests {
         let addr = read_header(&mut stream)
             .await
             .expect("valid v1 TCP4 header")
+            .address
             .expect("forwarded address");
 
         assert_eq!(addr, "203.0.113.195:56324".parse::<SocketAddr>().unwrap());
@@ -244,6 +287,7 @@ mod tests {
         let addr = read_header(&mut stream)
             .await
             .expect("valid v1 TCP6 header")
+            .address
             .expect("forwarded address");
 
         assert_eq!(addr, "[2001:db8::1]:43210".parse::<SocketAddr>().unwrap());
@@ -252,12 +296,15 @@ mod tests {
     #[tokio::test]
     async fn parses_v1_unknown_as_none() {
         let mut bare = &b"PROXY UNKNOWN\r\nnext"[..];
-        assert_eq!(read_header(&mut bare).await.unwrap(), None);
+        assert_eq!(read_header(&mut bare).await.unwrap(), Header::default());
         assert_eq!(bare, b"next");
 
         let mut with_addrs =
             &b"PROXY UNKNOWN ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 65535 65535\r\nnext"[..];
-        assert_eq!(read_header(&mut with_addrs).await.unwrap(), None);
+        assert_eq!(
+            read_header(&mut with_addrs).await.unwrap(),
+            Header::default()
+        );
         assert_eq!(with_addrs, b"next");
     }
 
@@ -298,22 +345,22 @@ mod tests {
         bytes.extend_from_slice(&V2_SIGNATURE);
         bytes.push(0x21); // v2, PROXY
         bytes.push(0x11); // AF_INET, STREAM
-        // 12 bytes IPv4 + 4 bytes dummy TLV = 16 bytes
-        bytes.extend_from_slice(&16u16.to_be_bytes());
+        // 12 bytes IPv4 + 4 bytes dummy TLV + 21 bytes relay TLV
+        bytes.extend_from_slice(&37u16.to_be_bytes());
         bytes.extend_from_slice(&[203, 0, 113, 42]); // src ip
         bytes.extend_from_slice(&[198, 51, 100, 1]); // dst ip
         bytes.extend_from_slice(&54321u16.to_be_bytes()); // src port
         bytes.extend_from_slice(&25565u16.to_be_bytes()); // dst port
         bytes.extend_from_slice(&[0x01, 0x00, 0x01, 0x02]); // TLV
+        bytes.extend_from_slice(&[0xE9, 0x00, 18]);
+        bytes.extend_from_slice(b"http://10.0.0.1/c1");
         bytes.extend_from_slice(b"handshake");
 
         let mut slice = &bytes[..];
-        let addr = read_header(&mut slice)
-            .await
-            .expect("valid v2 IPv4 header")
-            .expect("forwarded address");
+        let header = read_header(&mut slice).await.expect("valid v2 IPv4 header");
 
-        assert_eq!(addr, "203.0.113.42:54321".parse::<SocketAddr>().unwrap());
+        assert_eq!(header.address, "203.0.113.42:54321".parse().ok());
+        assert_eq!(header.relay.as_deref(), Some("http://10.0.0.1/c1"));
         assert_eq!(slice, b"handshake");
     }
 
@@ -336,6 +383,7 @@ mod tests {
         let addr = read_header(&mut slice)
             .await
             .expect("valid v2 IPv6 header")
+            .address
             .expect("forwarded address");
 
         assert_eq!(addr, SocketAddr::new(IpAddr::V6(src_ip), 60000));
@@ -352,7 +400,7 @@ mod tests {
         bytes.extend_from_slice(b"after");
 
         let mut slice = &bytes[..];
-        assert_eq!(read_header(&mut slice).await.unwrap(), None);
+        assert_eq!(read_header(&mut slice).await.unwrap(), Header::default());
         assert_eq!(slice, b"after");
     }
 

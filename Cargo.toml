@@ -352,6 +352,13 @@ zrip = { version = "0.8.35", default-features = false, features = [
     "simd",
 ] }
 sha1 = { version = "=0.11.0", default-features = false, features = ["oid"] }
+snow = { version = "0.10.3", default-features = false, features = [
+    "std",
+    "use-aes-gcm",
+    "use-curve25519",
+    "use-getrandom",
+    "use-sha2",
+] }
 sha2 = { version = "0.11", default-features = false, features = ["oid"] }
 tracing = { version = "0.1.44", default-features = false, features = [
     "std",

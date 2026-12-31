@@ -10,7 +10,7 @@ use puffkin_protocol::{
         client::{
             config::{CFinishConfig, CKnownPacks},
             login::CLoginSuccess,
-            play::{CChunkBatchEnd, CLogin, CPlayerPosition},
+            play::{CChunkBatchEnd, CLogin, CPlayerPosition, CStartConfiguration},
         },
         packet_decoder::TCPNetworkDecoder,
         packet_encoder::TCPNetworkEncoder,
@@ -18,7 +18,10 @@ use puffkin_protocol::{
             config::{SAcknowledgeFinishConfig, SClientInformationConfig, SKnownPacks},
             handshake::SHandShake,
             login::{SLoginAcknowledged, SLoginStart},
-            play::{SChunkBatch, SConfirmTeleport, SPlayerLoaded, SPlayerPosition},
+            play::{
+                SChunkBatch, SConfigurationAcknowledged, SConfirmTeleport, SPlayerLoaded,
+                SPlayerPosition,
+            },
         },
     },
     packet::MultiVersionJavaPacket,
@@ -153,7 +156,25 @@ impl HeadlessBot {
             server_listing: true,
         })
         .await?;
+        bot.finish_configuration().await?;
+        Ok(bot)
+    }
 
+    /// Goes through the configuration phase again when the server asks for it, and joins.
+    pub async fn configure_again(&mut self) -> Result<(), String> {
+        self.start_configuration().await?;
+        self.finish_configuration().await
+    }
+
+    pub async fn start_configuration(&mut self) -> Result<(), String> {
+        let start_configuration_id = CStartConfiguration::to_id(CURRENT_MC_VERSION);
+        while self.next_packet().await?.id != start_configuration_id {}
+        self.send_packet(&SConfigurationAcknowledged).await
+    }
+
+    /// The configuration phase, and the play phase until the player is in the world.
+    async fn finish_configuration(&mut self) -> Result<(), String> {
+        let bot = self;
         let known_packs_id = CKnownPacks::to_id(CURRENT_MC_VERSION);
         let finish_config_id = CFinishConfig::to_id(CURRENT_MC_VERSION);
         loop {
@@ -206,7 +227,7 @@ impl HeadlessBot {
             }
         }
 
-        Ok(bot)
+        Ok(())
     }
 
     pub async fn move_to(&mut self, position: Vector3<f64>, on_ground: bool) -> Result<(), String> {

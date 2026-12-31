@@ -149,7 +149,7 @@ fn seconds_since_1970() -> u64 {
 }
 
 /// Empty if the packs do not fit, which the next server treats like no cookie.
-fn write_pack_cookie(packs: &[ClientPack], host: &str, port: u16) -> Vec<u8> {
+pub(super) fn write_pack_cookie(packs: &[ClientPack], host: &str, port: u16) -> Vec<u8> {
     let packs = packs.iter().map(|pack| {
         let sha1 = if pack.loaded { &pack.sha1 } else { "" };
         (pack.id, sha1.to_owned(), pack.owner != PackOwner::Server)

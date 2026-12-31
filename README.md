@@ -17,7 +17,7 @@
 | :-- | :-- | :-- |
 | **Speed** | A server is ready before anybody has to wait for it, and keeps 20 ticks per second when it is full. | [Compared with other servers](benchmarks/servers.md) |
 | **Next to no resources** | A server without players costs almost nothing, so one machine can hold many. What nobody uses takes no memory and no CPU. | [Hosting behavior](#hosting-behavior), [measurements](benchmarks/servers.md) |
-| **Scalability** | The same program runs a server for five friends, a full event and the servers of a network. | Supports the proxies Velocity and BungeeCord. How many players one survival world can take is not known yet. |
+| **Scalability** | The same program runs a server for five friends, a full event and the servers of a network. | Supports the proxies Velocity and BungeeCord. Players can [change the server](#from-one-server-to-another) without a new connection. How many players one survival world can take is not known yet. |
 | **Integrations** | What most hosts and networks need is built in and works without setup. | Older Java versions, Bedrock, [voice chat](#voice-chat), [Axiom](#axiom), [resource packs](#resource-packs), and a part of the [Bukkit API](#bukkit-plugins) |
 | **Custom content** | Owners add content of their own, and players join with the normal game. | [Items, enchantments, biomes and dimensions](docs/superpowers/specs/2026-12-29-plugin-content.md) from plugins and data packs. New blocks and mobs are missing. |
 | **Map makers** | Building, moving and testing a map needs no other server. | [Axiom](#axiom) and [schematics](#schematics) |
@@ -121,6 +121,12 @@ A server counts as crashed when a single tick takes longer than a minute, like i
 - If the hanging tick blocks that for another minute, the server restarts anyway. Everyone has to join again, and the worlds and players are as in the last autosave.
 - If it hangs again within ten minutes, it saves and stops with exit code 1 instead. Other systems do that the first time, because a program cannot replace itself there.
 - `max_tick_time` in `puffkin.toml` changes the minute, in milliseconds. The [crash report](#crash-reports) comes after a quarter of it. `-1` turns both off.
+
+## From one server to another
+
+Java players of a network can go to another Puffkin server over the connection they already have, without a new login and without loading the same packs again. This needs something in front of the servers that can lead a connection elsewhere. [How to set it up, and what a host has to build](docs/seamless-transfer.md)
+
+Without it, players go with the transfer packet of the game.
 
 ## Resource packs
 

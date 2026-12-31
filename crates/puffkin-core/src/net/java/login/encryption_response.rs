@@ -1,7 +1,30 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::plugin::api::events::player::async_player_pre_login::AsyncPlayerPreLoginEvent;
 use puffkin_util::version::JavaMinecraftVersion;
+use std::net::SocketAddr;
 use tracing::warn;
+
+/// Fires the pre login event. The error is the message of a plugin that refused the player.
+pub(crate) async fn pre_login(
+    server: &Arc<Server>,
+    profile: &GameProfile,
+    address: SocketAddr,
+) -> Result<(), TextComponent> {
+    let mut event = AsyncPlayerPreLoginEvent {
+        player_name: profile.name.clone(),
+        player_uuid: profile.id,
+        ip_address: address,
+        kick_message: TextComponent::text("Disconnected"),
+        cancelled: false,
+    };
+    event = server.plugin_manager.fire(server, event).await;
+    if event.cancelled {
+        Err(event.kick_message)
+    } else {
+        Ok(())
+    }
+}
 
 impl PendingConnection {
     /// Checks the client's decrypted verify token against the one sent with the request.
@@ -195,30 +218,14 @@ impl PendingConnection {
         self.finish_login(server, &profile).await
     }
 
-    /// Fires the pre login event. `false` if a plugin refused the player, who is kicked then.
-    pub(crate) async fn pre_login(&mut self, server: &Arc<Server>, profile: &GameProfile) -> bool {
-        let mut pre_login_event =
-            crate::plugin::api::events::player::async_player_pre_login::AsyncPlayerPreLoginEvent {
-                player_name: profile.name.clone(),
-                player_uuid: profile.id,
-                ip_address: self.address,
-                kick_message: TextComponent::text("Disconnected"),
-                cancelled: false,
-            };
-        pre_login_event = server.plugin_manager.fire(server, pre_login_event).await;
-        if pre_login_event.cancelled {
-            self.kick(pre_login_event.kick_message).await;
-        }
-        !pre_login_event.cancelled
-    }
-
     /// Fires the pre login event and sends the login success packet.
     pub(super) async fn finish_login(
         &mut self,
         server: &Arc<Server>,
         profile: &GameProfile,
     ) -> Option<PacketHandlerResult> {
-        if !self.pre_login(server, profile).await {
+        if let Err(reason) = pre_login(server, profile, self.address).await {
+            self.kick(reason).await;
             return Some(PacketHandlerResult::Stop);
         }
 

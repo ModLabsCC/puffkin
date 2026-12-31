@@ -1,4 +1,7 @@
-use crate::{AuthenticationConfig, BookSizeConfig, CompressionConfig, PacketLimiterConfig};
+use crate::{
+    AuthenticationConfig, BookSizeConfig, CompressionConfig, PacketLimiterConfig,
+    SeamlessTransferConfig,
+};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::num::NonZero;
@@ -54,6 +57,9 @@ pub struct JavaConfig {
     /// Byte limits for books edited by clients.
     #[toml(default = Self::default().book_size)]
     pub book_size: BookSizeConfig,
+    /// Sends players to other servers of a network over the connection they already have.
+    #[toml(default = Self::default().seamless_transfer)]
+    pub seamless_transfer: SeamlessTransferConfig,
 }
 
 impl Default for JavaConfig {
@@ -77,6 +83,7 @@ impl Default for JavaConfig {
             authentication: AuthenticationConfig::default(),
             packet_limiter: PacketLimiterConfig::default(),
             book_size: BookSizeConfig::default(),
+            seamless_transfer: SeamlessTransferConfig::default(),
         }
     }
 }

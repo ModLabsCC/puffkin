@@ -20,8 +20,8 @@ use std::time::{Duration, SystemTime};
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_nbt::deserializer::{NbtReadHelperJava, NbtStreamReader};
 use puffkin_nbt::tag::NbtTag;
-use puffkin_protocol::Property;
 use puffkin_protocol::java::client::config::CUpdateTags;
+use puffkin_protocol::{ConnectionState, Property};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::net::{TcpListener, TcpStream};
@@ -35,6 +35,7 @@ use crate::net::java::{
     JavaClient,
     client_packs::{ClientPack, PackChanges},
     hand_over::{HandedConnection, PlaySession},
+    login::pre_login,
     pending::PendingConnection,
 };
 use crate::net::{GameProfile, PacketRateLimiter, PlayerConfig};
@@ -82,8 +83,15 @@ struct HandedPlayer {
     name: String,
     properties: Vec<Property>,
     config: PlayerConfig,
-    connection: HandedConnection,
+    connection: HandedSocket,
     session: Option<Box<PlaySession>>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct HandedSocket {
+    socket: i32,
+    #[serde(flatten)]
+    connection: HandedConnection,
 }
 
 #[derive(thiserror::Error, Debug)]
@@ -352,7 +360,10 @@ impl Departure {
             }
         }
         // Afterwards, so no player sees another one leave.
-        players.retain(|(player, _)| player.client.java().is_some_and(JavaClient::detach));
+        players.retain(|(player, _)| {
+            let client = player.client.java();
+            client.is_some_and(|client| client.socket.is_some() && client.detach())
+        });
         Self {
             configuration: configuration_fingerprint(server),
             paused_at,
@@ -386,7 +397,7 @@ impl Departure {
 
 impl HandedPlayer {
     fn new(player: &Player, mut session: Option<Box<PlaySession>>) -> Option<Self> {
-        let connection = player.client.java()?.take_connection()?;
+        let connection = HandedSocket::take_from(player.client.java()?)?;
         if let Some(session) = &mut session {
             player.finish_play_session(session);
         }
@@ -399,6 +410,37 @@ impl HandedPlayer {
             session,
         })
     }
+}
+
+impl HandedSocket {
+    fn take_from(client: &JavaClient) -> Option<Self> {
+        let (reader, writer, connection) = client.take_connection()?;
+        // Dropping the halves would shut the socket down.
+        std::mem::forget((reader, writer));
+        Some(Self {
+            socket: client.socket?,
+            connection,
+        })
+    }
+}
+
+/// Continues a connection that the previous process left to this one.
+fn resume_connection(
+    handed: HandedSocket,
+    id: u64,
+    limiter: PacketRateLimiter,
+    server: &Arc<Server>,
+) -> Result<PendingConnection, String> {
+    // SAFETY: the previous process left this descriptor to this one, and `handed` is used up.
+    let socket = unsafe { OwnedFd::from_raw_fd(handed.socket) };
+    let stream =
+        TcpStream::from_std(std::net::TcpStream::from(socket)).map_err(|err| err.to_string())?;
+    let address = handed.connection.address();
+    let weak = Arc::downgrade(server);
+    let mut pending = PendingConnection::new(stream, address, id, limiter, weak);
+    pending.restore(handed.connection, server)?;
+    pending.connection_state.store(ConnectionState::Play);
+    Ok(pending)
 }
 
 impl Handover {
@@ -535,25 +577,11 @@ pub(crate) fn resume_players(server: &Arc<Server>, tasks: &TaskTracker, next_cli
         }
         let id = *next_client_id;
         *next_client_id += 1;
-        // SAFETY: the previous process left this descriptor to this one, and each player is
-        // resumed once.
-        let socket = unsafe { OwnedFd::from_raw_fd(player.connection.socket) };
         let limiter =
             PacketRateLimiter::from_config(&server.advanced_config.networking.java.packet_limiter)
                 .with_backlog(pause);
         let name = player.name.clone();
-        let pending = TcpStream::from_std(std::net::TcpStream::from(socket))
-            .map_err(|err| err.to_string())
-            .and_then(|stream| {
-                PendingConnection::resume(
-                    player.connection,
-                    stream,
-                    id,
-                    limiter,
-                    Arc::downgrade(server),
-                )
-            });
-        let pending = match pending {
+        let pending = match resume_connection(player.connection, id, limiter, server) {
             Ok(pending) => pending,
             Err(err) => {
                 warn!("Failed to resume the connection of {name}: {err}");
@@ -584,7 +612,8 @@ async fn resume_player(
     mut session: Option<Box<PlaySession>>,
 ) {
     // Plugins load a player's data in this event, and this process has not fired it yet.
-    if !pending.pre_login(&server, &profile).await {
+    if let Err(reason) = pre_login(&server, &profile, pending.address).await {
+        pending.kick(reason).await;
         return;
     }
     let resource_packs = server
@@ -612,8 +641,11 @@ async fn resume_player(
     }
     pending.gameprofile = Some(profile);
     pending.config = Some(config);
+    let configuring = async {
+        pending.start_configuration().await && pending.configure_again(&server).await.is_none()
+    };
     tokio::select! {
-        () = pending.reconfigure(&server) => {}
+        started = configuring => if !started { return },
         () = server.stop_token.cancelled() => return,
     }
     serve_java_connection(server, pending).await;
@@ -621,9 +653,60 @@ async fn resume_player(
 
 #[cfg(test)]
 mod tests {
+    use std::net::Ipv4Addr;
+    use std::os::fd::IntoRawFd;
+
     use puffkin_nbt::{Nbt, compound::NbtCompound};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     use super::*;
+    use crate::net::java::login::tests::encrypting_server;
+
+    /// The old process must not close the socket.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_handed_socket_stays_open() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = encrypting_server(&folder).await?;
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let mut stream = TcpStream::connect(listener.local_addr()?).await?;
+        let (accepted, address) = listener.accept().await?;
+        let limiter = || PacketRateLimiter::new(false, 0.0, 0.0);
+        let pending =
+            PendingConnection::new(accepted, address, 0, limiter(), Arc::downgrade(&server));
+        let profile = GameProfile {
+            id: Uuid::nil(),
+            name: "Steve".to_string(),
+            properties: arc_swap::ArcSwap::default(),
+            profile_actions: None,
+        };
+        let mut client = JavaClient::from_pending(pending, profile, PlayerConfig::default());
+        client.start_outgoing_packet_task();
+        assert!(client.detach());
+        client.await_tasks().await;
+        let handed = HandedSocket::take_from(&client).ok_or("no connection")?;
+        drop(client);
+
+        let mut handed: HandedSocket = serde_json::from_slice(&serde_json::to_vec(&handed)?)?;
+        // This process's runtime already knows the old descriptor, unlike a new process's.
+        // SAFETY: `take_from` left the socket open without an owner.
+        let socket = unsafe { OwnedFd::from_raw_fd(handed.socket) };
+        handed.socket = socket.try_clone()?.into_raw_fd();
+        drop(socket);
+        let mut resumed = resume_connection(handed, 1, limiter(), &server)?;
+        stream.write_all(&[2, 0x2A, 7]).await?;
+        let packet = resumed.get_packet().await.ok_or("no packet")?;
+        assert_eq!((packet.id, &packet.payload[..]), (0x2A, &[7][..]));
+        resumed
+            .network_writer
+            .write_packet(vec![0x2A, 8].into())
+            .await?;
+        resumed.network_writer.flush().await?;
+        drop(resumed);
+        let mut received = Vec::new();
+        stream.read_to_end(&mut received).await?;
+        assert_eq!(received, [2, 0x2A, 8]);
+        Ok(())
+    }
 
     #[test]
     fn registry_entries_are_compared_by_content() {

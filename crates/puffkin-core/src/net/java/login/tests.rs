@@ -40,7 +40,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 const SECRET: [u8; 16] = [7; 16];
 
 /// An offline server that still encrypts, so no session server is involved.
-async fn encrypting_server(
+pub async fn encrypting_server(
     folder: &tempfile::TempDir,
 ) -> Result<Arc<Server>, Box<dyn std::error::Error>> {
     let basic = BasicConfiguration {
