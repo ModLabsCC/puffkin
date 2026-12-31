@@ -44,6 +44,9 @@ impl BedrockClient {
     }
 
     pub fn handle_network_stack_latency(&self, player: &Player, packet: NetworkStackLatency) {
+        if self.is_menu_probe(player, packet.timestamp) {
+            return;
+        }
         let send_time = {
             let mut pending = self
                 .pending_latencies

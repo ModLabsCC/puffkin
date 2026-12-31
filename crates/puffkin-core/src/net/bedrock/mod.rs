@@ -260,6 +260,7 @@ pub struct BedrockClient {
     pending_latencies: std::sync::Mutex<VecDeque<(u64, Instant)>>,
     next_latency_id: AtomicU64,
     last_latency_send: AtomicCell<Instant>,
+    menus: std::sync::Mutex<play::menu_block::Menus>,
     /// Inputs since the last teleport without handling it. Resent past a threshold.
     pub teleport_unconfirmed_inputs: AtomicU32,
     /// What the client shows instead of the view of its player.
@@ -333,6 +334,7 @@ impl BedrockClient {
             pending_latencies: std::sync::Mutex::new(VecDeque::new()),
             next_latency_id: AtomicU64::new(1),
             last_latency_send: AtomicCell::new(Instant::now()),
+            menus: std::sync::Mutex::default(),
             teleport_unconfirmed_inputs: AtomicU32::new(0),
             camera: AtomicCell::new(None),
             last_food_rejection_tick: AtomicCell::new(None),
@@ -405,6 +407,7 @@ impl BedrockClient {
             pending_latencies: std::sync::Mutex::new(VecDeque::new()),
             next_latency_id: AtomicU64::new(1),
             last_latency_send: AtomicCell::new(Instant::now()),
+            menus: std::sync::Mutex::default(),
             teleport_unconfirmed_inputs: AtomicU32::new(0),
             camera: AtomicCell::new(None),
             last_food_rejection_tick: AtomicCell::new(None),
