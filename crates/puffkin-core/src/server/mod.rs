@@ -10,7 +10,9 @@ use crate::entity::player::simulated_player::SimulatedPlayer;
 use crate::item::registry::ItemRegistry;
 use crate::net::authentication::fetch_mojang_public_keys;
 use crate::net::java::{
-    JavaClient, resource_packs::ResourcePackFolder, seamless_transfer::Arrivals,
+    JavaClient,
+    resource_packs::ResourcePackFolder,
+    seamless_transfer::{self, Arrivals},
 };
 use crate::net::{ClientPlatform, DisconnectReason, EncryptionError, GameProfile, PlayerConfig};
 use crate::plugin::loader::PluginLoader;
@@ -539,6 +541,9 @@ impl Server {
             arrivals: Arrivals::default(),
         };
         let server = Arc::new(server);
+        if seamless_transfer::is_enabled(&server) {
+            crate::entity::Entity::scatter_ids();
+        }
 
         // Fetch / generate keys in background tasks to avoid blocking startup
         let server_clone = server.clone();
@@ -1631,6 +1636,9 @@ impl Server {
             .gamemode;
 
         let (world, nbt) = self.load_player_world(&profile.id)?;
+        if let Some(client) = client.java() {
+            client.enter(self, &world);
+        }
 
         let mut player = Player::new(
             client,

@@ -75,7 +75,7 @@ impl World {
     }
 
     /// The position, yaw and pitch for a player with neither a saved place nor a respawn point.
-    pub(in crate::world) async fn find_world_spawn(&self) -> (Vector3<f64>, f32, f32) {
+    pub(crate) async fn find_world_spawn(&self) -> (Vector3<f64>, f32, f32) {
         let (spawn, yaw, pitch) = self.get_spawn_location();
         let position = self.find_player_spawn(spawn).await.unwrap_or(spawn);
         (position.to_f64(), yaw, pitch)

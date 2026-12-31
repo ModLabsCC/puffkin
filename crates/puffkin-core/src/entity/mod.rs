@@ -74,9 +74,9 @@ use puffkin_util::text::hover::HoverEvent;
 use puffkin_util::translation::Locale;
 use puffkin_util::version::JavaMinecraftVersion;
 use puffkin_util::wide_cell::WideCell;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::{
-    Arc, Weak,
+    Arc, Mutex, Weak,
     atomic::{
         AtomicBool, AtomicI32, AtomicU8, AtomicU32,
         Ordering::{self, Relaxed},
@@ -1810,6 +1810,43 @@ impl RemovalReason {
 
 // IMPORTANT: have that 1 and not 0 because fetch_add returns previous value and 0 would be invalid
 static CURRENT_ID: AtomicI32 = AtomicI32::new(1);
+/// Where [`Entity::scatter_ids`] starts at most. IDs up to twice as high take three bytes.
+const MAX_FIRST_ID: i32 = 1 << 20;
+/// IDs that are taken although this server did not give them out.
+static KEPT_IDS: Mutex<BTreeSet<i32>> = Mutex::new(BTreeSet::new());
+static HAS_KEPT_IDS: AtomicBool = AtomicBool::new(false);
+
+/// The ID of a player whose client knows it from another server. No entity gets it until this is
+/// dropped.
+pub(crate) struct KeptId(i32);
+
+impl KeptId {
+    /// `None` if the ID belongs to somebody else here.
+    pub fn claim(id: i32, server: &Server) -> Option<Self> {
+        let is_free = KEPT_IDS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id);
+        // Not `then_some`, because dropping it would free the ID of the other one
+        let kept = is_free.then(|| Self(id))?;
+        HAS_KEPT_IDS.store(true, Relaxed);
+        let worlds = server.worlds.load();
+        let is_taken = worlds
+            .iter()
+            .any(|world| world.get_entity_by_id(id).is_some());
+        (!is_taken).then_some(kept)
+    }
+}
+
+impl Drop for KeptId {
+    fn drop(&mut self) {
+        let mut ids = KEPT_IDS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        ids.remove(&self.0);
+        HAS_KEPT_IDS.store(!ids.is_empty(), Relaxed);
+    }
+}
 
 /// Position, motion and packed rotation for spawn packets.
 struct SpawnState {
@@ -2448,7 +2485,25 @@ impl Entity {
     }
 
     pub fn reserve_ids(count: i32) -> i32 {
-        CURRENT_ID.fetch_add(count, Relaxed)
+        loop {
+            let first = CURRENT_ID.fetch_add(count, Relaxed);
+            let is_free = !HAS_KEPT_IDS.load(Relaxed)
+                || KEPT_IDS
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .range(first..first.saturating_add(count))
+                    .next()
+                    .is_none();
+            if is_free {
+                return first;
+            }
+        }
+    }
+
+    /// Continues with other IDs than most servers of a network, so that players who come from
+    /// there can nearly always keep theirs.
+    pub(crate) fn scatter_ids() {
+        CURRENT_ID.fetch_max(rand::random_range(1..MAX_FIRST_ID), Relaxed);
     }
 
     /// Leaves out the IDs that clients know from before a hot restart.

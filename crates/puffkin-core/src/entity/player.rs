@@ -3664,6 +3664,9 @@ impl Player {
 
         // Vanilla ServerGamePacketListenerImpl#tick: floating player and vehicle kicks.
         if let ClientPlatform::Java(client) = self.client.as_ref() {
+            if client.transferring.load(Ordering::Relaxed) {
+                seamless_transfer::leave(server, self, client);
+            }
             let allow_flight = server
                 .management_hub
                 .settings
@@ -5526,7 +5529,7 @@ impl Player {
     }
 
     /// What a client needs to know of `world` and the player to appear in it.
-    fn spawn_data(&self, world: &World) -> PlayerSpawnData {
+    pub(crate) fn spawn_data(&self, world: &World) -> PlayerSpawnData {
         let gamemode = self.gamemode.load();
         PlayerSpawnData::new(
             world.dimension.clone(),

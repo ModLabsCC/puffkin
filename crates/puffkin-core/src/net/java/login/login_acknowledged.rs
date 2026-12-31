@@ -2,6 +2,33 @@
 use super::*;
 use puffkin_util::version::JavaMinecraftVersion;
 
+/// The links in the pause menu of the client.
+pub(crate) fn server_links(server: &Server) -> Vec<Link<'_>> {
+    let config = &server.advanced_config.server_links;
+    if !config.enabled {
+        return Vec::new();
+    }
+    let built_in = [
+        (LinkType::BugReport, &config.bug_report),
+        (LinkType::Support, &config.support),
+        (LinkType::Status, &config.status),
+        (LinkType::Feedback, &config.feedback),
+        (LinkType::Community, &config.community),
+        (LinkType::Website, &config.website),
+        (LinkType::Forums, &config.forums),
+        (LinkType::News, &config.news),
+        (LinkType::Announcements, &config.announcements),
+    ]
+    .into_iter()
+    .filter(|(_, url)| !url.is_empty())
+    .map(|(label, url)| Link::new(Label::BuiltIn(label), url));
+    let custom = config.custom.iter().map(|(label, url)| {
+        let label = TextComponent::text(label.clone());
+        Link::new(Label::TextComponent(label.into()), url)
+    });
+    built_in.chain(custom).collect()
+}
+
 impl PendingConnection {
     pub async fn handle_login_acknowledged(
         &mut self,
@@ -28,64 +55,9 @@ impl PendingConnection {
                 .await;
         }
 
-        if server.advanced_config.server_links.enabled {
-            let mut links: Vec<Link> = Vec::new();
-
-            let bug_report = &server.advanced_config.server_links.bug_report;
-            if !bug_report.is_empty() {
-                links.push(Link::new(Label::BuiltIn(LinkType::BugReport), bug_report));
-            }
-
-            let support = &server.advanced_config.server_links.support;
-            if !support.is_empty() {
-                links.push(Link::new(Label::BuiltIn(LinkType::Support), support));
-            }
-
-            let status = &server.advanced_config.server_links.status;
-            if !status.is_empty() {
-                links.push(Link::new(Label::BuiltIn(LinkType::Status), status));
-            }
-
-            let feedback = &server.advanced_config.server_links.feedback;
-            if !feedback.is_empty() {
-                links.push(Link::new(Label::BuiltIn(LinkType::Feedback), feedback));
-            }
-
-            let community = &server.advanced_config.server_links.community;
-            if !community.is_empty() {
-                links.push(Link::new(Label::BuiltIn(LinkType::Community), community));
-            }
-
-            let website = &server.advanced_config.server_links.website;
-            if !website.is_empty() {
-                links.push(Link::new(Label::BuiltIn(LinkType::Website), website));
-            }
-
-            let forums = &server.advanced_config.server_links.forums;
-            if !forums.is_empty() {
-                links.push(Link::new(Label::BuiltIn(LinkType::Forums), forums));
-            }
-
-            let news = &server.advanced_config.server_links.news;
-            if !news.is_empty() {
-                links.push(Link::new(Label::BuiltIn(LinkType::News), news));
-            }
-
-            let announcements = &server.advanced_config.server_links.announcements;
-            if !announcements.is_empty() {
-                links.push(Link::new(
-                    Label::BuiltIn(LinkType::Announcements),
-                    announcements,
-                ));
-            }
-
-            for (key, value) in &server.advanced_config.server_links.custom {
-                links.push(Link::new(
-                    Label::TextComponent(TextComponent::text(key.clone()).into()),
-                    value,
-                ));
-            }
-
+        let links = server_links(server);
+        // Whoever comes from another server still has the links of that one
+        if !links.is_empty() || self.session.is_some() {
             self.send_packet_now(&CConfigServerLinks::new(&links)).await;
         }
 

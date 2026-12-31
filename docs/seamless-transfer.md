@@ -1,6 +1,6 @@
 # Seamless transfers
 
-Java players can go from one Puffkin server to another over the connection they already have. They do not log in again, and packs that both servers have stay loaded. `transfer` does this by itself wherever it is possible, and sends the normal transfer packet everywhere else.
+Java players can go from one Puffkin server to another over the connection they already have. They do not log in again, packs that both servers have stay loaded, and mostly there is not even a loading screen. `transfer` does this by itself wherever it is possible, and sends the normal transfer packet everywhere else.
 
 It needs a **relay**: something in front of the servers that passes on the bytes of the players and can lead a connection to another server. It never has to read those bytes. Without a relay, players go with the transfer packet.
 
@@ -27,13 +27,30 @@ secret = "a long random text, the same on all servers"
 
 ## What happens
 
-1. The old server asks the new one, over an encrypted connection, whether the player may come. Bans, the whitelist, the player limit and `AsyncPlayerPreLoginEvent` count like on every login. The player keeps playing until the answer.
+1. The old server asks the new one, over an encrypted connection, whether the player may come. Bans, the whitelist, the player limit and `AsyncPlayerPreLoginEvent` count like on every login. The new server also starts to load the chunks around the player. They keep playing until the answer.
 2. If the new server refuses or takes longer than 5 seconds, the player stays and sees why.
-3. Otherwise the player leaves the old server, which saves them, and their client goes to the configuration phase.
-4. The relay leads the connection to the new server, and the player joins there. A plugin that refuses them in `PlayerLoginEvent` disconnects them, because they have left the old server.
+3. Otherwise the player leaves the old server, which saves them.
+4. The relay leads the connection to the new server, and the player joins there in the first of the [ways below](#what-players-see) that is possible. A plugin that refuses them in `PlayerLoginEvent` disconnects them, because they have left the old server.
 5. If the connection does not get there, it comes back, and the player joins the old server again.
 
 Bedrock players still go with the transfer packet, and so does everybody whose target does not answer like a Puffkin server with the same secret. Java clients only know that packet since 1.20.5. The seamless way works from 1.20.2 on.
+
+## What players see
+
+| Way | What the player sees | Needs |
+| :-- | :------------------- | :---- |
+| The world stays | The new world appears around them, like after a teleport | The same world name, dimension type, sea level, `hardcore` and `online_mode`, and both worlds flat or both not |
+| New world | A loading screen for a moment | The same packs, datapack registries and Minecraft version, and a client of that version |
+| Configuration phase | The loading screens of a login. Packs that both servers have stay loaded | A client since 1.20.2 |
+| Transfer packet | A new connection, with all screens | A client since 1.20.5 |
+
+Each way also needs everything below it in the table, and the first three need the relay. Tags of datapacks may differ in all of them. A player also gets a new world or goes to the configuration phase
+
+- if they are dead or still see a loading screen when they leave,
+- after a plugin sent them packets of its own, because the server does not know what their client shows then,
+- if something on the new server already has their entity ID. The servers start with random IDs, so this is rare.
+
+If the world stays, the biome colors at the borders between biomes can differ slightly, because clients only get the seed for them with a new world.
 
 ## The interface of the relay
 

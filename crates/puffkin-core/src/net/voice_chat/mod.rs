@@ -218,7 +218,6 @@ impl VoiceChat {
         broadcast_removed_group(server, &registry, removed);
     }
 
-    #[cfg(target_os = "linux")]
     pub(crate) fn is_compatible(&self, id: Uuid) -> bool {
         self.registry().is_compatible(id)
     }
