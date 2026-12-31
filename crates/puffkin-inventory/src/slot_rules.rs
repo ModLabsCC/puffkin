@@ -53,7 +53,7 @@ impl SlotAccess {
             && self
                 .items
                 .as_ref()
-                .is_none_or(|names| names.iter().any(|name| is_named(stack.get_item(), name)))
+                .is_none_or(|names| is_listed(stack.get_item(), names))
     }
 
     fn from_nbt(nbt: &NbtCompound) -> Self {
@@ -82,11 +82,15 @@ impl SlotAccess {
     }
 }
 
-fn is_named(item: &Item, name: &str) -> bool {
-    name.strip_prefix('#').map_or_else(
-        || name.strip_prefix("minecraft:").unwrap_or(name) == item.registry_key,
-        |tag| item.is_tagged_with(tag) == Some(true),
-    )
+/// Whether one of the `names` is the one of the item, or with a `#` the one of a tag it has.
+#[must_use]
+pub fn is_listed(item: &Item, names: &[String]) -> bool {
+    names.iter().any(|name| {
+        name.strip_prefix('#').map_or_else(
+            || name.strip_prefix("minecraft:").unwrap_or(name) == item.registry_key,
+            |tag| item.is_tagged_with(tag) == Some(true),
+        )
+    })
 }
 
 /// What comes into a slot and what goes out.

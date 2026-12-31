@@ -129,6 +129,7 @@ impl<'a> PistonHandler<'a> {
                 allow_destroyable,
                 connection_direction,
             )
+            && self.world.get_custom_container(pos).is_none()
     }
 
     fn is_sticky(&self, block: &Block) -> bool {

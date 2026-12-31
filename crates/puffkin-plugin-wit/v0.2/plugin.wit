@@ -47,6 +47,8 @@ world plugin {
     import packet-listeners;
     /// Provides placeholders in texts.
     import placeholders;
+    /// Provides containers of plugins, such as machines with slots.
+    import containers;
     /// Provides outgoing WebSocket connections.
     import websocket;
     /// Provides Bedrock custom forms.

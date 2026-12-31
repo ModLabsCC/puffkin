@@ -66,6 +66,7 @@ pub mod build_info;
 pub mod command;
 pub mod content;
 pub mod crash;
+pub mod custom_container;
 pub mod data;
 pub mod enchantment;
 pub mod entity;

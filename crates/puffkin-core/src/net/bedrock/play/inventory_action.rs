@@ -160,6 +160,9 @@ impl BedrockClient {
                 // Actions are already applied to the inventory screen handler above.
             }
             TransactionData::UseItem(data) => {
+                if player.open_custom_container().is_some() {
+                    return;
+                }
                 let face = match data.block_face {
                     0 => BlockDirection::Down,
                     2 => BlockDirection::North,

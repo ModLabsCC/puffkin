@@ -50,6 +50,10 @@ impl JavaClient {
             resend_use_item_on(player, &world, position, face, hand);
             return Ok(());
         }
+        if player.open_custom_container().is_some() {
+            resend_use_item_on(player, &world, position, face, hand);
+            return Ok(());
+        }
 
         if player.gamemode.load() == GameMode::Spectator {
             let entity = &player.get_entity();
@@ -358,6 +362,10 @@ fn resend_use_item_on(
 ) {
     player.sync_block_state(world, position);
     player.sync_block_state(world, position.offset(face.to_offset()));
+    resend_hand(player, hand);
+}
+
+pub(super) fn resend_hand(player: &Player, hand: Hand) {
     let inventory = player.inventory();
     let slot_index = hand_slot_index(inventory, hand);
     player.try_send_slot_set_packet(&CSetPlayerInventory::new(

@@ -1,5 +1,6 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::custom_container::shown_container;
 use puffkin_data::screen::WindowType;
 use puffkin_inventory::mount_screen_handler::MountScreenHandler;
 use puffkin_inventory::{
@@ -85,12 +86,12 @@ impl BedrockClient {
             *name = player.typed_item_name(name).into_owned();
         }
 
+        let current_screen_handler = player
+            .current_screen_handler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         let (responses, inventory_updated) = {
-            let current_screen_handler = player
-                .current_screen_handler
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .clone();
             let mut screen_handler = current_screen_handler
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -971,6 +972,10 @@ impl BedrockClient {
 
             (responses, inventory_updated)
         };
+
+        if let Some((container, place)) = shown_container(&current_screen_handler) {
+            container.report_changes(&place, Some(player.clone()));
+        }
 
         // Send Bedrock specific responses and updates
         self.try_enqueue_client_packet(&CItemStackResponse { responses });

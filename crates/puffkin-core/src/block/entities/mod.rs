@@ -7,6 +7,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::identifier::Identifier;
 use puffkin_util::math::position::BlockPos;
 
+use crate::custom_container::CustomContainerBlockEntity;
 use crate::world::World;
 use crate::world::loot::ContainerLoot;
 use puffkin_data::BlockStateId;
@@ -754,6 +755,14 @@ const BLOCK_ENTITY_FACTORIES: &[BlockEntityFactory] = &[
         create: Some(|pos| Arc::new(map::MapBlockEntity::new(pos, 0))),
         create_for_state: None,
         sends_saved_update_tag: <map::MapBlockEntity as BlockEntity>::sends_saved_update_tag,
+    },
+    BlockEntityFactory {
+        id: CustomContainerBlockEntity::ID,
+        name: "container",
+        from_nbt: |nbt, pos| Arc::new(CustomContainerBlockEntity::from_nbt(nbt, pos)),
+        create: None,
+        create_for_state: None,
+        sends_saved_update_tag: CustomContainerBlockEntity::sends_saved_update_tag,
     },
 ];
 

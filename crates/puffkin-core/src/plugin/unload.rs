@@ -429,6 +429,7 @@ impl PluginManager {
         context.unregister_permissions();
         context.unregister_worldgen_overlays();
         context.stop_areas();
+        context.stop_containers();
 
         if let Some(instance) = &instance {
             let mut unloading = UNLOADING_PLUGINS.try_with(Clone::clone).unwrap_or_default();
@@ -454,6 +455,7 @@ impl PluginManager {
         context.unregister_permissions();
         context.unregister_worldgen_overlays();
         context.stop_areas();
+        context.stop_containers();
         self.pin_owner(&context, owner.as_deref());
         self.release_data_pack(token, &context.server).await;
 

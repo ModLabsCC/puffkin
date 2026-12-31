@@ -412,6 +412,9 @@ impl HopperBlockEntity {
         let (block, state) = world.get_block_and_state(pos);
         // Checked first like vanilla, a miss here skips the block entity lookup.
         if !state.has_block_entity() {
+            if let Some(container) = world.get_custom_container(pos) {
+                return Some(container);
+            }
             // `WorldlyContainerHolder`: the composter has no block entity.
             return world
                 .block_registry
@@ -492,11 +495,9 @@ impl HopperBlockEntity {
 
     /// What a plugin decided about the slot, if anything.
     fn slot_rule(container: &dyn Inventory, slot: usize) -> Option<SlotRule> {
-        if !container.has_slot_rules() {
-            return None;
-        }
-        let (rules, slot) = container.slot_rules(slot)?;
-        rules.get(slot)
+        container
+            .has_slot_rules()
+            .then(|| container.slot_rule(slot))?
     }
 
     /// Whether the container itself offers the slot at the face.
@@ -924,7 +925,7 @@ impl HopperBlockEntity {
                 hopper.set_cooldown_after_insert(from);
             }
         } else if !to.update_stack(slot, &mut |dst| {
-            Self::merge_into_slot(dst, stack, to.get_max_count_per_stack())
+            Self::merge_into_slot(dst, stack, to.get_max_count_in(slot))
         }) {
             // One lock for read and write: a parallel write would otherwise be overwritten by a stale copy.
             return;
@@ -969,9 +970,12 @@ impl HopperBlockEntity {
         if !dst.are_items_and_components_equal(stack) {
             return false;
         }
-        let moved = stack
-            .item_count
-            .min(stack.get_max_stack_size().saturating_sub(dst.item_count));
+        let moved = stack.item_count.min(
+            stack
+                .get_max_stack_size()
+                .min(max_count)
+                .saturating_sub(dst.item_count),
+        );
         stack.decrement(moved);
         dst.increment(moved);
         moved > 0

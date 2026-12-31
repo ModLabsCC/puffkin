@@ -21,6 +21,7 @@ use puffkin_core::{
         furnace_like_block_entity::CookingBlockEntityBase, hopper::HopperBlockEntity,
     },
     content::Content,
+    custom_container::{ContainerHolder, ContainerPlace},
     entity::EntityBase,
     plugin::PluginManager,
     server::{Server, recipe::Cooking},
@@ -93,7 +94,7 @@ impl Plugin {
     }
 }
 
-fn saved(block_entity: &impl BlockEntity) -> NbtCompound {
+fn saved(block_entity: &(impl BlockEntity + ?Sized)) -> NbtCompound {
     let mut nbt = NbtCompound::new();
     block_entity.write_nbt(&mut nbt);
     nbt
@@ -527,6 +528,95 @@ async fn plugins_read_change_and_remove_recipes() -> Result<(), Box<dyn Error>> 
         ]
     );
     assert_eq!(first_change(&before), None);
+
+    plugin.server.stop();
+    plugin.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_add_containers_of_their_own() -> Result<(), Box<dyn Error>> {
+    let plugin = Plugin::load().await?;
+    let world = plugin
+        .server
+        .get_world_from_dimension(&Dimension::OVERWORLD);
+    let tell = async |step: &str| plugin.tell(&format!("kind: {step}")).await;
+    let cauldron = Block::CAULDRON.default_state.id;
+    world.set_block_state(&POS, cauldron, BlockFlags::empty());
+    assert_eq!(
+        tell("mistakes").await?.lines().collect::<Vec<_>>(),
+        [
+            r#""Crucible" is not a name like "example:crucible""#,
+            "a container can't have this screen",
+            "the screen has 5 slots, so there is no slot 5",
+            r#"there is no item or tag "ore""#,
+            r#"there are two recipes "wrong""#,
+            r#"recipe "wrong": there is no item "minecraft:ore""#,
+            r#"recipe "wrong": slot 2 is not for inputs"#,
+            r#"recipe "wrong": slot 0 is not for outputs"#,
+            r#"recipe "wrong": the outputs don't fit into the container"#,
+            r#"there is no item "minecraft:ore""#,
+            r#"there is no kind of container "fixture:a""#,
+        ]
+    );
+    tell("register").await?;
+    assert_eq!(tell("place").await?, "fixture:crucible");
+    let container = world.get_custom_container(&POS).ok_or("no container")?;
+    let place = ContainerPlace {
+        world: world.clone(),
+        holder: ContainerHolder::Block(POS),
+    };
+    let run = |ticks: usize| {
+        for _ in 0..ticks {
+            container.tick(&place);
+        }
+        [0, 1, 2].map(|slot| container.get_stack(slot).item_count)
+    };
+
+    assert_eq!(
+        tell("fill").await?,
+        "fixture:crucible at 64, made None, 1 dirt left\n\
+         ContainerWork { recipe: None, spent: 0, total: 0, burn-left: 0, burn-total: 0 }"
+    );
+    let work = container.work();
+    assert_eq!((work.spent, work.total), (1, 3));
+    let (player, _peer) = java_sound_recipient(&plugin.server, &world, "Smith")?;
+    player.get_entity().set_pos(POS.up().to_f64());
+    world.players.store(Arc::new(vec![player.clone()]));
+    assert_eq!(tell("open").await?, "true");
+    // Not hot yet, so it cools down.
+    assert_eq!(run(5), [5, 2, 0]);
+    assert_eq!(container.work().spent, 0);
+    tell("heat").await?;
+    assert_eq!(run(25), [2, 1, 5]);
+    assert_eq!(container.get_stack(2).get_hover_name(), "Made here");
+    player.close_handled_screen();
+    assert_eq!(
+        plugin.tell("events").await?.lines().collect::<Vec<_>>(),
+        [
+            "Smith opened, 1 there",
+            "nobody changed 0: nothing -> 5 copper_ingot called Made here",
+            "nobody changed 1: nothing -> 2 iron_ingot",
+            "start bronze 200",
+            "done bronze: 4 gold_ingot",
+            "a stack of minecraft:stick holds 64 at most",
+            "the outputs don't fit into the container",
+            "Smith closed, 0 there",
+        ]
+    );
+    let nbt = saved(&*world.get_block_entity(&POS).ok_or("no block entity")?);
+    let made = nbt
+        .get_compound("data")
+        .and_then(|data| data.get_compound("fixture"));
+    assert_eq!(made.and_then(|data| data.get_int("made")), Some(1));
+
+    tell("unregister").await?;
+    assert_eq!(tell("open").await?, "false");
+    assert_eq!(run(1), [2, 1, 5]);
+    tell("register").await?;
+    assert_eq!(tell("remove").await?, "[true, false] true");
+    assert!(world.get_custom_container(&POS).is_none());
+    assert_eq!(world.get_block(&POS), &Block::CAULDRON);
 
     plugin.server.stop();
     plugin.server.shutdown().await;

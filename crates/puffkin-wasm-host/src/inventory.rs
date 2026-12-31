@@ -44,6 +44,14 @@ fn provider_max_stack_size(provider: &InventoryProvider) -> u8 {
     }
 }
 
+/// How many items fit into a slot. In a container of a plugin, some of them stay empty.
+fn provider_max_count_in(provider: &InventoryProvider, slot: usize) -> u8 {
+    match provider {
+        InventoryProvider::Generic(inv) => inv.get_max_count_in(slot),
+        _ => provider_max_stack_size(provider),
+    }
+}
+
 fn provider_get_slot(
     provider: &InventoryProvider,
     slot: usize,
@@ -103,15 +111,14 @@ fn insert_into_provider(
         return None;
     }
     let size = provider_size(provider);
-    let max_per_slot = stack
-        .get_max_stack_size()
-        .min(provider_max_stack_size(provider));
+    let max_count = stack.get_max_stack_size();
 
-    if max_per_slot > 1 && stack.get_damage() == 0 {
+    if max_count > 1 && stack.get_damage() == 0 {
         for slot in 0..size {
             if stack.is_empty() {
                 break;
             }
+            let max_per_slot = max_count.min(provider_max_count_in(provider, slot));
             let mut existing = provider_get_slot(provider, slot);
             if !existing.is_empty()
                 && existing.item_count < max_per_slot
@@ -133,6 +140,7 @@ fn insert_into_provider(
         }
         let existing = provider_get_slot(provider, slot);
         if existing.is_empty() {
+            let max_per_slot = max_count.min(provider_max_count_in(provider, slot));
             let transfer = stack.item_count.min(max_per_slot);
             if transfer > 0 {
                 let inserted = stack.split(transfer);
@@ -288,7 +296,9 @@ impl HostInventory for PluginHostState {
         let provider = self.get(&res)?;
         let size = provider_size(provider);
         for slot in 0..size {
-            if provider_get_slot(provider, slot).is_empty() {
+            if provider_get_slot(provider, slot).is_empty()
+                && provider_max_count_in(provider, slot) > 0
+            {
                 return Ok(Some(slot as u32));
             }
         }
@@ -738,15 +748,14 @@ impl HostInventoryWithStore<PluginHostState> for HasSelf<PluginHostState> {
         }
         let provider = accessor.get_res(&res)?;
         let size = provider_size(&provider);
-        let max_per_slot = target
-            .get_max_stack_size()
-            .min(provider_max_stack_size(&provider));
+        let max_count = target.get_max_stack_size();
         let mut remaining = u32::from(target.item_count);
 
         for slot in 0..size {
             if remaining == 0 {
                 return Ok(true);
             }
+            let max_per_slot = max_count.min(provider_max_count_in(&provider, slot));
             let existing = provider_get_slot(&provider, slot);
             if existing.is_empty() {
                 remaining = remaining.saturating_sub(u32::from(max_per_slot));

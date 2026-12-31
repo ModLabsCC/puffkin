@@ -24,6 +24,9 @@ macro_rules! define_bindings {
 define_bindings! {
     imports: {
         "puffkin:plugin/command@0.2.1.[method]command-sender.has-permission": async | store | trappable,
+        "puffkin:plugin/containers@0.2.1.[method]container-kind.add-recipe": async | store | trappable,
+        "puffkin:plugin/containers@0.2.1.[method]placed-container.open": async | store | trappable,
+        "puffkin:plugin/containers@0.2.1.[method]placed-container.remove": async | store | trappable,
         "puffkin:plugin/context@0.2.1.[method]context.register-command": async | store | trappable,
         "puffkin:plugin/context@0.2.1.[method]context.reload-commands-for-everyone": async | store | trappable,
         "puffkin:plugin/datapack@0.2.1.[method]datapack-manager.disable-pack": async | store | trappable,

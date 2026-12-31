@@ -92,6 +92,22 @@ pub(super) struct RecipeReader<'a> {
     error: Option<String>,
 }
 
+/// Whether the items exist.
+pub(super) fn check_ingredient(items: &OwnedRecipeIngredient) -> Result<(), String> {
+    let names = match items {
+        OwnedRecipeIngredient::Simple(name) => slice::from_ref(name),
+        OwnedRecipeIngredient::OneOf(names) if names.is_empty() => {
+            return Err("an input has no items".to_owned());
+        }
+        OwnedRecipeIngredient::OneOf(names) => names,
+        _ => &[],
+    };
+    names
+        .iter()
+        .find(|name| Item::from_registry_key(name).is_none())
+        .map_or(Ok(()), |name| Err(format!("there is no item \"{name}\"")))
+}
+
 impl<'a> RecipeReader<'a> {
     pub const fn new(accessor: &'a Accessor<PluginHostState, HasSelf<PluginHostState>>) -> Self {
         Self {
@@ -112,18 +128,8 @@ impl<'a> RecipeReader<'a> {
 
     async fn input(&mut self, input: RecipeInput) -> wasmtime::Result<OwnedRecipeIngredient> {
         let items = to_owned_ingredient(input.items);
-        let names = match &items {
-            OwnedRecipeIngredient::Simple(name) => slice::from_ref(name),
-            OwnedRecipeIngredient::OneOf(names) => {
-                self.check(!names.is_empty(), || "an input has no items".to_owned());
-                names
-            }
-            _ => &[],
-        };
-        for name in names {
-            self.check(Item::from_registry_key(name).is_some(), || {
-                format!("there is no item \"{name}\"")
-            });
+        if let Err(error) = check_ingredient(&items) {
+            self.check(false, || error);
         }
         let count = input.count;
         self.check((1..=MAX_COUNT).contains(&count), || {
@@ -266,6 +272,15 @@ impl<'a> RecipeReader<'a> {
             reagent: self.input(inputs.reagent).await?,
             output,
         }))
+    }
+
+    /// The input, or why it cannot work.
+    pub async fn read_input(
+        mut self,
+        input: RecipeInput,
+    ) -> wasmtime::Result<Result<OwnedRecipeIngredient, String>> {
+        let input = self.input(input).await?;
+        Ok(self.error.map_or(Ok(input), Err))
     }
 
     /// The recipe, or why it cannot work.

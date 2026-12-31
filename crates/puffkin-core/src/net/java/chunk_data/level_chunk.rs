@@ -3,6 +3,7 @@
 use super::light;
 use super::util::write_compound_nbt;
 use crate::block::entities::block_entity_sends_saved_update_tag;
+use crate::custom_container::CustomContainerBlockEntity;
 use puffkin_data::block_properties::{TrialSpawnerLikeProperties, TrialSpawnerState};
 use puffkin_data::packet::clientbound::play::LEVEL_CHUNK_WITH_LIGHT;
 use puffkin_nbt::compound::NbtCompound;
@@ -135,8 +136,11 @@ impl CChunkData<'_> {
                 .pending_block_entities
                 .lock()
                 .map_err(|_| WritingError::Message("block_entities lock poisoned".into()))?;
-            write.write_var_int(&VarInt(block_entities.len() as i32))?;
-            for (pos, nbt) in block_entities.iter() {
+            // Clients only know the block entities of the game.
+            let is_shown = |nbt: &NbtCompound| !CustomContainerBlockEntity::is_saved_in(nbt);
+            let count = block_entities.values().filter(|nbt| is_shown(nbt)).count();
+            write.write_var_int(&VarInt(count as i32))?;
+            for (pos, nbt) in block_entities.iter().filter(|(_, nbt)| is_shown(nbt)) {
                 let id = nbt.get_string("id").map_or(0, |id_str| {
                     let name = id_str.split(':').next_back().unwrap_or(id_str);
                     puffkin_data::block_properties::BLOCK_ENTITY_TYPES

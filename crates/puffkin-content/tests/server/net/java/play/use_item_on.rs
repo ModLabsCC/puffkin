@@ -1,4 +1,5 @@
 use crate::test_support;
+use puffkin_core::custom_container::ContainerKind;
 use puffkin_core::entity::EntityBase;
 use puffkin_core::entity::player::Player;
 use puffkin_core::plugin::api::events::EventPriority;
@@ -11,16 +12,19 @@ use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_data::packet::clientbound::play::{BLOCK_UPDATE, SET_PLAYER_INVENTORY};
+use puffkin_data::screen::WindowType;
 use puffkin_data::{Block, BlockDirection};
 use puffkin_inventory::Inventory;
+use puffkin_inventory::player::player_inventory::PlayerInventory;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::java::client::play::CKeepAlive;
 use puffkin_protocol::java::packet_decoder::TCPNetworkDecoder;
-use puffkin_protocol::java::server::play::{SUpdateSign, SUseItemOn};
+use puffkin_protocol::java::server::play::{SUpdateSign, SUseItem, SUseItemOn};
 use puffkin_protocol::ser::NetworkReadExt;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::permission::PermissionLvl;
+use puffkin_util::text::TextComponent;
 use puffkin_util::{GameMode, Hand};
 use puffkin_world::chunk::ChunkData;
 use puffkin_world::world::BlockFlags;
@@ -104,6 +108,67 @@ async fn sign_formatting_and_applicator_statistics() -> Result<(), Box<dyn std::
         );
         assert_eq!(player.inventory().get_stack(0).item_count, 1);
     }
+    Ok(())
+}
+
+/// A client doesn't know what a cauldron opens. It sends the click for both hands, and uses what they
+/// hold.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_click_opens_the_container_of_a_plugin_once() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
+    let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Smith")?;
+    let pos = BlockPos::new(8, 64, 8);
+    let chunk = ChunkData::empty_sync(0, 0);
+    let chunks = &world.level.loaded_chunks;
+    chunks.insert(pos.chunk_position(), chunk);
+    let cauldron = Block::CAULDRON.default_state.id;
+    world.set_block_state(&pos, cauldron, BlockFlags::NOTIFY_ALL);
+    let kind = ContainerKind::new(
+        "example:crucible".to_owned(),
+        TextComponent::text("Crucible"),
+        WindowType::Hopper,
+        Vec::new(),
+    )?;
+    server.container_kinds.register("example", kind)?;
+    let container = world.place_container(pos, "example:crucible")?;
+    player.set_client_loaded(true);
+    let entity = player.get_entity();
+    entity.set_pos(Vector3::new(8.5, 64.0, 10.5));
+    let pearls = ItemStack::new(3, &Item::ENDER_PEARL);
+    player.inventory().set_held_item(pearls.clone());
+    let off_hand = PlayerInventory::OFF_HAND_SLOT;
+    player.inventory().set_stack(off_hand, pearls);
+
+    let client = player.client.java().ok_or("missing Java client")?;
+    let mut opened = Vec::new();
+    for hand in [Hand::Right, Hand::Left] {
+        let hand = VarInt(i32::from(hand.packet_id()));
+        let click = SUseItemOn {
+            hand,
+            position: pos,
+            face: VarInt(BlockDirection::Up.to_index().into()),
+            cursor_pos: Vector3::new(0.5, 1.0, 0.5),
+            inside_block: false,
+            is_against_world_border: false,
+            sequence: VarInt(1),
+        };
+        client.handle_use_item_on(&player, &click, &server)?;
+        let use_item = SUseItem {
+            hand,
+            sequence: VarInt(2),
+            yaw: 0.0,
+            pitch: 0.0,
+        };
+        client.handle_use_item(&player, &use_item, &server);
+        opened.push(player.screen_handler_sync_id.load(Ordering::Relaxed));
+    }
+    assert_eq!(opened[0], opened[1]);
+    assert_eq!(container.viewers().len(), 1);
+    assert_eq!(player.inventory().held_item().item_count, 3);
+    assert_eq!(player.inventory().get_stack(off_hand).item_count, 3);
+    assert!(world.entities.load().is_empty());
     Ok(())
 }
 

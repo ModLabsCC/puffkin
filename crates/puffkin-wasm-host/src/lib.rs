@@ -48,6 +48,7 @@ pub mod commands;
 pub mod common;
 mod compiled;
 pub mod concurrent_store;
+mod containers;
 pub mod context;
 pub mod datapack;
 pub mod display;
@@ -1141,6 +1142,12 @@ mod resource_with {
     impl FromResource for plugin::event::Event {
         type Internal = SharedEvent;
     }
+    impl FromResource for plugin::containers::ContainerKind {
+        type Internal = crate::containers::KindBuilder;
+    }
+    impl FromResource for plugin::containers::PlacedContainer {
+        type Internal = crate::containers::Placed;
+    }
     impl FromResource for plugin::websocket::Websocket {
         type Internal = Arc<crate::websocket::Connection>;
     }
@@ -1193,6 +1200,7 @@ link_interfaces!(
     boss_bar,
     command,
     common,
+    containers,
     context,
     damage_types,
     data_components,
