@@ -172,7 +172,7 @@ impl JavaClient {
                         }
                     }
                     Some(ingredient) => {
-                        if stack.is_empty() || !ingredient.match_item(stack.item) {
+                        if stack.is_empty() || !ingredient.matches(&stack) {
                             ok = false;
                             break;
                         }
@@ -186,10 +186,10 @@ impl JavaClient {
         let current_min = if recipe_matches && !use_max {
             let mut min = u8::MAX;
             for (idx, ing) in ingredient_slots.iter().enumerate() {
-                if ing.is_some() {
+                if let Some(ingredient) = ing {
                     let stack = crafting_inv.get_stack(idx);
                     if !stack.is_empty() {
-                        min = min.min(stack.item_count);
+                        min = min.min(stack.item_count / ingredient.count().max(1));
                     }
                 }
             }
@@ -230,10 +230,11 @@ impl JavaClient {
             return;
         }
 
-        // Fill each grid slot with exactly `amount_to_craft` matching items.
+        // Fill each grid slot with exactly what `amount_to_craft` results take.
         for (idx, ing) in ingredient_slots.iter().enumerate() {
             let Some(ingredient) = ing else { continue };
-            let taken = take_n_ingredient(&player.inventory, ingredient, amount_to_craft);
+            let count = amount_to_craft.saturating_mul(ingredient.count());
+            let taken = take_n_ingredient(&player.inventory, ingredient, count);
             if !taken.is_empty() {
                 crafting_inv.set_stack(idx, taken);
             }

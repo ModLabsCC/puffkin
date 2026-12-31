@@ -305,6 +305,7 @@ macro_rules! impl_cooking_block_entity_base {
                 // A player, a hopper or a plugin can have changed the slots since the tick began.
                 if input.is_empty()
                     || !items[0].are_items_and_components_equal(input)
+                    || items[0].item_count < recipe.ingredient_count()
                     || !has_room_for(&items[2], &result, self.get_max_count_per_stack())
                 {
                     return false;
@@ -325,7 +326,7 @@ macro_rules! impl_cooking_block_entity_base {
                     items[1] = ItemStack::new(1, &puffkin_data::item::Item::WATER_BUCKET);
                 }
 
-                items[0].decrement(1);
+                items[0].decrement(recipe.ingredient_count());
                 true
             }
         }
@@ -388,8 +389,7 @@ macro_rules! impl_experience_container_for_cooking {
         {
             fn has_recipe(&self, item: &puffkin_data::item::Item) -> bool {
                 let world = self.world();
-                $crate::server::recipe::Cooking::find(world.as_deref(), item, $recipe_kind)
-                    .is_some()
+                $crate::server::recipe::Cooking::accepts(world.as_deref(), item, $recipe_kind)
             }
 
             fn extract_experience(&self, random: &puffkin_util::random::RandomSource) -> i32 {
@@ -550,9 +550,10 @@ macro_rules! impl_inventory_for_cooking {
             /// Vanilla `AbstractFurnaceBlockEntity.setItem`: a different input item restarts cooking.
             fn on_stack_set(&self, slot: usize, is_same_item: bool, stack: &ItemStack) {
                 if slot == 0 && !is_same_item {
+                    // More of it can still come before the recipe has enough.
                     let recipe = $crate::server::recipe::Cooking::find(
                         self.world().as_deref(),
-                        stack.item,
+                        &stack.copy_with_count(u8::MAX),
                         $recipe_kind,
                     );
                     self.set_cooking_total_time(recipe.map_or(
@@ -648,7 +649,7 @@ macro_rules! impl_block_entity_for_cooking {
                 }
                 $crate::server::recipe::Cooking::find(
                     self.world().as_deref(),
-                    input.item,
+                    &input,
                     $recipe_kind,
                 )
             }
@@ -728,7 +729,7 @@ macro_rules! impl_block_entity_for_cooking {
 
                 let furnace_recipe = $crate::server::recipe::Cooking::find(
                     Some(world),
-                    top_item.item,
+                    &top_item,
                     $recipe_kind,
                 );
                 let furnace_recipe = furnace_recipe.as_ref();

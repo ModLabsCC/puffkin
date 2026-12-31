@@ -3548,6 +3548,7 @@ dependencies = [
  "puffkin-inventory",
  "puffkin-mobs",
  "puffkin-nbt",
+ "puffkin-protocol",
  "puffkin-util",
  "puffkin-world",
  "serde_json",

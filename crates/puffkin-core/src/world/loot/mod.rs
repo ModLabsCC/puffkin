@@ -141,14 +141,14 @@ fn direct_attacker_weapon_has_enchantment(params: &LootContextParameters, tag: &
         })
 }
 
-fn smelt(item: &Item, world: Option<&World>) -> Option<ItemStack> {
-    let result = Cooking::find(world, item, CookingRecipeKind::Smelting)
+fn smelt(stack: &ItemStack, world: Option<&World>) -> Option<ItemStack> {
+    let result = Cooking::find(world, stack, CookingRecipeKind::Smelting)
         .map(|recipe| recipe.result())
         .filter(|result| !result.is_empty());
     if result.is_none() {
         tracing::warn!(
             "Couldn't smelt {} because there is no smelting recipe",
-            item.registry_key
+            stack.item.registry_key
         );
     }
     result

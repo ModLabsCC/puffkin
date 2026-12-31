@@ -996,6 +996,19 @@ impl ItemStack {
         true
     }
 
+    /// Whether every component that is set or removed on `other` is the same here. This stack can
+    /// have more of them.
+    #[must_use]
+    pub fn has_components_of(&self, other: &Self) -> bool {
+        other.patch.iter().all(
+            |(id, wanted)| match (self.get_data_component_by_id(*id), wanted) {
+                (Some(own), Some(wanted)) => own.equal(wanted.as_ref()),
+                (None, None) => true,
+                _ => false,
+            },
+        )
+    }
+
     #[must_use]
     pub fn are_equal(&self, other: &Self) -> bool {
         self.item_count == other.item_count && self.are_items_and_components_equal(other)

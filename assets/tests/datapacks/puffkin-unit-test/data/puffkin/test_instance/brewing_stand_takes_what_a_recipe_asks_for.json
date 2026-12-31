@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:brewing_stand_takes_what_a_recipe_asks_for",
+  "max_ticks": 430,
+  "setup_ticks": 0
+}

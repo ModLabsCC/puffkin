@@ -290,14 +290,18 @@ fn parse_cooking(
 
 fn parse_brewing(recipe_id: String, value: &Value) -> Option<OwnedBrewingRecipe> {
     let input = value.get("input")?;
-    let input_item = normalize_id(input.get("item")?.as_str()?);
+    let item = |value: &Value| {
+        let item = value.get("item")?.as_str()?;
+        Some(OwnedRecipeIngredient::Simple(normalize_id(item)))
+    };
+    let input_item = item(input)?;
     let input_potion = input
         .get("potion_contents")
         .and_then(|pc| pc.get("potions").or_else(|| pc.get("potion")))
         .and_then(Value::as_str)
         .map(normalize_id);
 
-    let reagent = normalize_id(value.get("reagent")?.get("item")?.as_str()?);
+    let reagent = item(value.get("reagent")?)?;
 
     let output = value.get("output")?;
     let output_item = normalize_id(output.get("id").or_else(|| output.get("item"))?.as_str()?);
@@ -310,7 +314,7 @@ fn parse_brewing(recipe_id: String, value: &Value) -> Option<OwnedBrewingRecipe>
 
     Some(OwnedBrewingRecipe {
         recipe_id,
-        input_item,
+        input: input_item,
         input_potion,
         reagent,
         output_item,
@@ -596,6 +600,7 @@ fn parse_smithing_trim(recipe_id: String, value: &Value) -> Option<OwnedSmithing
 
 #[cfg(test)]
 mod tests {
+    use puffkin_data::item::Item;
     use puffkin_data::packet::CURRENT_MC_VERSION;
     use puffkin_protocol::ClientPacket;
     use puffkin_protocol::codec::recipe::Recipes;
@@ -1013,9 +1018,9 @@ mod tests {
                 brewing.recipe_id,
                 "minecraft:brewing/potion_water_nether_wart"
             );
-            assert_eq!(brewing.input_item, "minecraft:potion");
+            assert!(brewing.input.match_item(&Item::POTION));
             assert_eq!(brewing.input_potion.as_deref(), Some("minecraft:water"));
-            assert_eq!(brewing.reagent, "minecraft:nether_wart");
+            assert!(brewing.reagent.match_item(&Item::NETHER_WART));
             assert_eq!(brewing.output_item, "minecraft:potion");
             assert_eq!(brewing.output_potion.as_deref(), Some("minecraft:awkward"));
         } else {

@@ -6,11 +6,13 @@ use puffkin_core::{
 };
 use puffkin_data::{
     Block, block_properties::FurnaceLikeProperties, item::Item, item_stack::ItemStack,
+    recipes::RecipeCategoryTypes,
 };
 use puffkin_gametest::{GameTestContext, GameTestResult};
+use puffkin_protocol::codec::recipe::{DynamicRecipe, OwnedCookingRecipe, OwnedCookingRecipeType};
 use puffkin_util::math::position::BlockPos;
 
-use super::TestEventHandlers;
+use super::{TestEventHandlers, add_test_recipe, set_test_items, test_ingredient, test_result};
 
 pub async fn test_furnace_ignites_and_smelts(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 4, 3).await?;
@@ -123,6 +125,54 @@ pub async fn test_blast_furnace_makes_what_a_plugin_says(
                 drop(handlers);
                 Ok(())
             }
+        })
+        .then_succeed();
+    Ok(())
+}
+
+pub async fn test_smoker_takes_what_a_recipe_asks_for(test: GameTestContext) -> GameTestResult<()> {
+    test.set_dimensions(4, 4, 3).await?;
+    test.build_floor(4, 3, &Block::STONE).await?;
+
+    let recipe = OwnedCookingRecipe {
+        recipe_id: "puffkin_test:smoking".to_owned(),
+        category: RecipeCategoryTypes::Misc,
+        group: None,
+        show_notification: false,
+        ingredient: test_ingredient(&Item::STICK, 3),
+        cooking_time: 20,
+        experience: 0.0,
+        result: test_result("minecraft:diamond"),
+    };
+    let recipe = OwnedCookingRecipeType::Smoking(recipe);
+    add_test_recipe(&test, DynamicRecipe::Cooking(recipe))?;
+
+    let named = BlockPos::new(1, 1, 1);
+    let unnamed = BlockPos::new(2, 1, 1);
+    for pos in [named, unnamed] {
+        test.set_block_default(&pos, &Block::SMOKER).await?;
+        test.set_container_item(&pos, 1, "minecraft:coal", 1)
+            .await?;
+    }
+    set_test_items(&test, &named, 0, "minecraft:stick", 7).await?;
+    test.set_container_item(&unnamed, 0, "minecraft:stick", 7)
+        .await?;
+
+    test.start_sequence()
+        .then_idle(70)
+        .then_execute(move |test| async move {
+            for (pos, item, count) in [
+                (named, "minecraft:diamond", 2),
+                (named, "minecraft:stick", 1),
+                (named, "minecraft:coal", 0),
+                (unnamed, "minecraft:diamond", 0),
+                (unnamed, "minecraft:stick", 7),
+                (unnamed, "minecraft:coal", 1),
+            ] {
+                test.assert_container_contains_count(&pos, item, count)
+                    .await?;
+            }
+            Ok(())
         })
         .then_succeed();
     Ok(())

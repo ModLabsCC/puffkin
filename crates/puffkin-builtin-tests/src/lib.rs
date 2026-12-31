@@ -81,6 +81,10 @@ use puffkin_core::{
     plugin::{EventRwHandler, Payload, PluginManager, api::events::EventPriority},
     server::server_test_manager::server_world,
 };
+use puffkin_data::{item::Item, item_stack::ItemStack};
+use puffkin_protocol::codec::recipe::{
+    DynamicRecipe, IngredientComponents, OwnedRecipeIngredient, OwnedRecipeResult, StackIngredient,
+};
 use puffkin_util::math::position::BlockPos;
 
 struct TestEventHandlers {
@@ -116,6 +120,49 @@ impl Drop for TestEventHandlers {
     fn drop(&mut self) {
         self.manager.unregister_handlers(&self.source);
     }
+}
+
+/// Adds a recipe that no other test notices, because it needs items with the name "Test".
+fn add_test_recipe(test: &GameTestContext, recipe: DynamicRecipe) -> GameTestResult<()> {
+    let server = server_world(test)?
+        .server
+        .upgrade()
+        .ok_or_else(|| GameTestError::World("Server stopped".to_string()))?;
+    server.recipe_manager.add_recipe(recipe);
+    Ok(())
+}
+
+fn test_ingredient(item: &'static Item, count: u8) -> OwnedRecipeIngredient {
+    let mut named = ItemStack::new(1, item);
+    named.set_custom_name("Test".to_owned());
+    OwnedRecipeIngredient::Stack(Box::new(StackIngredient {
+        items: OwnedRecipeIngredient::Simple(item.full_name().into_owned()),
+        count,
+        components: Some(IngredientComponents::Of(named)),
+    }))
+}
+
+fn test_result(item: &str) -> OwnedRecipeResult {
+    OwnedRecipeResult {
+        item_id: item.to_owned(),
+        count: 1,
+        stack: None,
+    }
+}
+
+/// Puts items for [`add_test_recipe`] into a container.
+async fn set_test_items(
+    test: &GameTestContext,
+    pos: &BlockPos,
+    slot: usize,
+    item: &str,
+    count: u8,
+) -> GameTestResult<()> {
+    let command = format!(
+        "item replace block ~ ~ ~ container.{slot} with {item}[minecraft:custom_name=\"Test\"] {count}"
+    );
+    test.execute_command(pos, &command).await?;
+    Ok(())
 }
 
 static REGISTER_BUILTIN_TEST_FUNCTIONS: Once = Once::new();
@@ -251,6 +298,9 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:brewing_returns_glass_bottle_from_dragon_breath", brewing_stand::test_brewing_returns_glass_bottle_from_dragon_breath);
         register_test_function("puffkin:blast_furnace_makes_what_a_plugin_says", furnace_smelting::test_blast_furnace_makes_what_a_plugin_says);
         register_test_function("puffkin:brewing_stand_makes_what_a_plugin_says", brewing_stand::test_brewing_stand_makes_what_a_plugin_says);
+        register_test_function("puffkin:smoker_takes_what_a_recipe_asks_for", furnace_smelting::test_smoker_takes_what_a_recipe_asks_for);
+        register_test_function("puffkin:brewing_stand_takes_what_a_recipe_asks_for", brewing_stand::test_brewing_stand_takes_what_a_recipe_asks_for);
+        register_test_function("puffkin:crafter_takes_what_a_recipe_asks_for", dispensers_and_crafters::test_crafter_takes_what_a_recipe_asks_for);
         register_test_function("puffkin:powered_rail_propagation", rails::test_powered_rail_propagation);
         register_test_function("puffkin:activator_rail_propagation", rails::test_activator_rail_propagation);
         register_test_function("puffkin:detector_rail_minecart", rails::test_detector_rail_minecart);

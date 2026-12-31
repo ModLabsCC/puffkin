@@ -208,6 +208,14 @@ fn owned_ingredient_options(
     known_items: KnownItems,
 ) -> Vec<ItemDescriptorCount> {
     match ingredient {
+        // Bedrock's recipes cannot ask for components.
+        OwnedRecipeIngredient::Stack(stack) => {
+            let mut options = owned_ingredient_options(&stack.items, known_items);
+            for option in &mut options {
+                option.count = stack.count.into();
+            }
+            options
+        }
         OwnedRecipeIngredient::Simple(identifier) => item_descriptor(identifier, known_items)
             .into_iter()
             .collect(),

@@ -72,6 +72,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:brewing_stand_makes_what_a_plugin_says" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/brewing_stand_makes_what_a_plugin_says.json"
         )),
+        "puffkin:brewing_stand_takes_what_a_recipe_asks_for" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/brewing_stand_takes_what_a_recipe_asks_for.json"
+        )),
         "puffkin:bubble_column_forms_under_existing_water" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/bubble_column_forms_under_existing_water.json"
         )),
@@ -188,6 +191,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         )),
         "puffkin:crafter_dispenses_crafting_remainders" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/crafter_dispenses_crafting_remainders.json"
+        )),
+        "puffkin:crafter_takes_what_a_recipe_asks_for" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/crafter_takes_what_a_recipe_asks_for.json"
         )),
         "puffkin:creaking_accepts_protected_hits" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/creaking_accepts_protected_hits.json"
@@ -894,6 +900,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:smoker_cooks_raw_beef" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/smoker_cooks_raw_beef.json"
         )),
+        "puffkin:smoker_takes_what_a_recipe_asks_for" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/smoker_takes_what_a_recipe_asks_for.json"
+        )),
         "puffkin:snow_golem_horizontal_pattern_spawns" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/snow_golem_horizontal_pattern_spawns.json"
         )),
@@ -1145,6 +1154,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:boat_takes_in_mobs",
         "puffkin:brewing_returns_glass_bottle_from_dragon_breath",
         "puffkin:brewing_stand_makes_what_a_plugin_says",
+        "puffkin:brewing_stand_takes_what_a_recipe_asks_for",
         "puffkin:bubble_column_forms_under_existing_water",
         "puffkin:bubble_column_upward_and_downward",
         "puffkin:button_breaks_when_support_removed",
@@ -1184,6 +1194,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:crafter_crafts_iron_ingot_from_nuggets",
         "puffkin:crafter_crafts_sticks_from_two_planks",
         "puffkin:crafter_dispenses_crafting_remainders",
+        "puffkin:crafter_takes_what_a_recipe_asks_for",
         "puffkin:creaking_accepts_protected_hits",
         "puffkin:creeper_should_run_from_cat",
         "puffkin:data_pack_biomes",
@@ -1419,6 +1430,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:slime_scales_in_place",
         "puffkin:slime_splits_into_named_halves",
         "puffkin:smoker_cooks_raw_beef",
+        "puffkin:smoker_takes_what_a_recipe_asks_for",
         "puffkin:snow_golem_horizontal_pattern_spawns",
         "puffkin:snow_golem_pattern_spawns",
         "puffkin:snow_golem_shearing_leash_and_snow_formation",

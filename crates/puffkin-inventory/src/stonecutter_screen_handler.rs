@@ -20,7 +20,7 @@ use puffkin_data::recipes::RECIPES_STONECUTTING;
 use puffkin_data::screen::WindowType;
 use puffkin_data::sound::Sound;
 use puffkin_data::statistic::StatisticCategory;
-use puffkin_protocol::codec::recipe::DynamicRecipe;
+use puffkin_protocol::codec::recipe::{DynamicRecipe, OwnedRecipeIngredient};
 use puffkin_protocol::java::server::play::SlotActionType;
 
 pub struct StonecutterRecipeChoice {
@@ -29,6 +29,8 @@ pub struct StonecutterRecipeChoice {
     pub components: &'static [(DataComponent, &'static dyn DataComponentImpl)],
     /// The whole result of a datapack recipe with data components.
     pub stack: Option<ItemStack>,
+    /// What an added recipe asks for.
+    pub ingredient: Option<OwnedRecipeIngredient>,
 }
 
 impl StonecutterRecipeChoice {
@@ -78,6 +80,7 @@ pub fn get_stonecutter_recipes(
                 count: r.result.count,
                 components: r.result.components,
                 stack: None,
+                ingredient: None,
             };
             results.push(r.ingredient.match_item(item).then(choice));
         }
@@ -91,6 +94,7 @@ pub fn get_stonecutter_recipes(
                 count: r.result.count,
                 components: &[],
                 stack: r.result.stack.clone(),
+                ingredient: Some(r.ingredient.clone()),
             };
             results.push(r.ingredient.match_item(item).then(choice));
         }
@@ -132,13 +136,26 @@ impl StonecutterState {
                 .recipes_for_input
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner) = recipes.into();
+        } else if let Some(OwnedRecipeIngredient::Stack(_)) = self.selected_ingredient() {
+            // It also depends on the count and the components.
+            self.setup_result_slot(self.selected_recipe_index.load(Ordering::Relaxed));
         }
+    }
+
+    fn selected_ingredient(&self) -> Option<OwnedRecipeIngredient> {
+        let index = usize::try_from(self.selected_recipe_index.load(Ordering::Relaxed)).ok()?;
+        let recipes = self.recipes_for_input();
+        recipes.get(index)?.as_ref()?.ingredient.clone()
     }
 
     pub fn setup_result_slot(&self, index: i32) {
         let recipes = self.recipes_for_input();
         let result = if index >= 0
             && let Some(Some(recipe)) = recipes.get(index as usize)
+            && recipe
+                .ingredient
+                .as_ref()
+                .is_none_or(|ingredient| ingredient.matches(&self.input_inventory.get_stack(0)))
         {
             recipe.assemble()
         } else {
@@ -431,7 +448,14 @@ impl Slot for StonecutterOutputSlot {
             stack.item_count as i32,
         );
         player.on_recipe_crafted(stack);
-        let remaining = self.state.input_inventory.remove_stack_specific(0, 1);
+        let consumed = self
+            .state
+            .selected_ingredient()
+            .map_or(1, |ingredient| ingredient.count());
+        let remaining = self
+            .state
+            .input_inventory
+            .remove_stack_specific(0, consumed);
         if !remaining.is_empty() {
             self.state
                 .setup_result_slot(self.state.selected_recipe_index.load(Ordering::Relaxed));
@@ -484,27 +508,21 @@ impl Slot for StonecutterOutputSlot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::crafting::recipe_provider::AddedRecipes as Recipes;
     use puffkin_data::custom_item;
     use puffkin_protocol::codec::recipe::{
-        OwnedRecipeIngredient, OwnedRecipeResult, OwnedStonecutterRecipe,
+        OwnedRecipeResult, OwnedStonecutterRecipe, StackIngredient,
     };
 
-    struct Recipes(Mutex<Vec<DynamicRecipe>>);
-
-    impl RecipeProvider for Recipes {
-        fn recipes(&self) -> Arc<puffkin_protocol::codec::recipe::Recipes> {
-            Arc::new(puffkin_protocol::codec::recipe::Recipes {
-                added: self.0.lock().unwrap().clone(),
-                ..Default::default()
-            })
-        }
+    fn recipe(input: &str, output: &str) -> DynamicRecipe {
+        recipe_of(OwnedRecipeIngredient::Simple(input.into()), output)
     }
 
-    fn recipe(input: &str, output: &str) -> DynamicRecipe {
+    fn recipe_of(ingredient: OwnedRecipeIngredient, output: &str) -> DynamicRecipe {
         DynamicRecipe::Stonecutting(OwnedStonecutterRecipe {
             recipe_id: format!("test:{output}"),
             group: None,
-            ingredient: OwnedRecipeIngredient::Simple(input.into()),
+            ingredient,
             result: OwnedRecipeResult {
                 item_id: output.into(),
                 count: 1,
@@ -541,6 +559,30 @@ mod tests {
         state.setup_result_slot(1);
 
         assert_eq!(state.output_inventory.get_stack(0).item.id, Item::BRICKS.id);
+    }
+
+    #[test]
+    fn the_result_follows_the_number_of_items() {
+        let (state, _) = state(vec![recipe_of(
+            OwnedRecipeIngredient::Stack(Box::new(StackIngredient {
+                items: OwnedRecipeIngredient::Simple("minecraft:dirt".into()),
+                count: 2,
+                components: None,
+            })),
+            "stone",
+        )]);
+        let result_of = |count| {
+            let input = ItemStack::new(count, &Item::DIRT);
+            state.input_inventory.set_stack(0, input);
+            state.slots_changed();
+            state.output_inventory.get_stack(0).item.registry_key
+        };
+        assert_eq!(result_of(2), "air");
+        state.selected_recipe_index.store(0, Ordering::Relaxed);
+        assert_eq!(
+            [1, 2, 1, 3].map(result_of),
+            ["air", "stone", "air", "stone"]
+        );
     }
 
     /// Clients take a custom item for its base, so they list the recipes of both for either one.

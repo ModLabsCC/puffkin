@@ -10,12 +10,83 @@ pub enum OwnedRecipeIngredient {
     Simple(String),
     Tagged(String),
     OneOf(Vec<String>),
+    /// Only from plugins.
+    Stack(Box<StackIngredient>),
+}
+
+/// More than one item, or only those with certain data components.
+#[derive(Clone)]
+pub struct StackIngredient {
+    pub items: OwnedRecipeIngredient,
+    pub count: u8,
+    pub components: Option<IngredientComponents>,
+}
+
+#[derive(Clone)]
+pub enum IngredientComponents {
+    /// At least those that are set or removed on this stack.
+    Of(ItemStack),
+    /// Exactly those of one of these stacks, which also has to be the same item.
+    Exact(Vec<ItemStack>),
+}
+
+impl std::fmt::Debug for StackIngredient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StackIngredient")
+            .field("items", &self.items)
+            .field("count", &self.count)
+            .field("has_components", &self.components.is_some())
+            .finish()
+    }
 }
 
 impl OwnedRecipeIngredient {
+    /// Whether `stack` has everything that the recipe takes from it.
+    #[must_use]
+    pub fn matches(&self, stack: &ItemStack) -> bool {
+        self.matches_except_count(stack) && stack.item_count >= self.count()
+    }
+
+    #[must_use]
+    pub fn matches_except_count(&self, stack: &ItemStack) -> bool {
+        if stack.is_empty() || !self.match_item(stack.item) {
+            return false;
+        }
+        let Self::Stack(ingredient) = self else {
+            return true;
+        };
+        match &ingredient.components {
+            None => true,
+            Some(IngredientComponents::Of(components)) => stack.has_components_of(components),
+            Some(IngredientComponents::Exact(stacks)) => stacks
+                .iter()
+                .any(|wanted| wanted.are_items_and_components_equal(stack)),
+        }
+    }
+
+    /// How many items the recipe takes.
+    #[must_use]
+    pub const fn count(&self) -> u8 {
+        match self {
+            Self::Stack(ingredient) => ingredient.count,
+            _ => 1,
+        }
+    }
+
+    /// The items without what else they need.
+    #[must_use]
+    pub fn items(&self) -> &Self {
+        match self {
+            Self::Stack(ingredient) => ingredient.items.items(),
+            _ => self,
+        }
+    }
+
+    /// Whether the item is right. The recipe can ask for more.
     #[must_use]
     pub fn match_item(&self, item: &Item) -> bool {
         match self {
+            Self::Stack(ingredient) => ingredient.items.match_item(item),
             Self::Simple(id) => id.strip_prefix("minecraft:").unwrap_or(id) == item.registry_key,
             Self::Tagged(tag) => item.is_tagged_with(tag).unwrap_or(false),
             Self::OneOf(ids) => ids
@@ -87,9 +158,9 @@ pub enum OwnedCookingRecipeType {
 #[derive(Clone, Debug)]
 pub struct OwnedBrewingRecipe {
     pub recipe_id: String,
-    pub input_item: String,
+    pub input: OwnedRecipeIngredient,
     pub input_potion: Option<String>,
-    pub reagent: String,
+    pub reagent: OwnedRecipeIngredient,
     pub output_item: String,
     pub output_potion: Option<String>,
 }
@@ -151,6 +222,37 @@ pub enum DynamicRecipe {
 }
 
 impl DynamicRecipe {
+    /// Whether it asks for more than an item. Such a recipe comes before those of the game,
+    /// because it is for something that only looks like their ingredients.
+    #[must_use]
+    pub fn is_specific(&self) -> bool {
+        let is_specific = |ingredient: &_| matches!(ingredient, OwnedRecipeIngredient::Stack(_));
+        match self {
+            Self::Crafting(OwnedCraftingRecipe::Shaped { key, .. }) => {
+                key.iter().any(|(_, ingredient)| is_specific(ingredient))
+            }
+            Self::Crafting(OwnedCraftingRecipe::Shapeless { ingredients, .. }) => {
+                ingredients.iter().any(is_specific)
+            }
+            Self::Cooking(
+                OwnedCookingRecipeType::Blasting(r)
+                | OwnedCookingRecipeType::Smelting(r)
+                | OwnedCookingRecipeType::Smoking(r)
+                | OwnedCookingRecipeType::CampfireCooking(r),
+            ) => is_specific(&r.ingredient),
+            Self::Brewing(r) => is_specific(&r.input) || is_specific(&r.reagent),
+            Self::Stonecutting(r) => is_specific(&r.ingredient),
+            Self::SmithingTransform(r) => [r.template.as_ref(), Some(&r.base), r.addition.as_ref()]
+                .into_iter()
+                .flatten()
+                .any(is_specific),
+            Self::SmithingTrim(r) => [&r.template, &r.base, &r.addition]
+                .into_iter()
+                .any(is_specific),
+            Self::SpecialCrafting(_) => false,
+        }
+    }
+
     #[must_use]
     pub fn recipe_id(&self) -> Option<&str> {
         match self {
@@ -188,5 +290,22 @@ impl Recipes {
     #[must_use]
     pub fn has_built_in(&self, id: &str) -> bool {
         !self.removed.contains(id)
+    }
+
+    /// The first recipe that fits, in the order in which the server tries them.
+    pub fn find<T>(
+        &self,
+        built_in: impl FnOnce() -> Option<T>,
+        added: impl Fn(&DynamicRecipe) -> Option<T>,
+    ) -> Option<T> {
+        let find_added = |is_specific| {
+            self.added
+                .iter()
+                .filter(|recipe| recipe.is_specific() == is_specific)
+                .find_map(&added)
+        };
+        find_added(true)
+            .or_else(built_in)
+            .or_else(|| find_added(false))
     }
 }

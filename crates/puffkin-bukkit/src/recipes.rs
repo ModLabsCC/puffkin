@@ -5,8 +5,8 @@ use std::borrow::Cow;
 use puffkin_data::{item::Item, item_stack::ItemStack, recipes::RecipeCategoryTypes};
 use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 use puffkin_protocol::codec::recipe::{
-    DynamicRecipe, OwnedCraftingRecipe, OwnedRecipeIngredient, OwnedRecipeResult,
-    OwnedSmithingTransformRecipe, OwnedStonecutterRecipe,
+    DynamicRecipe, IngredientComponents, OwnedCraftingRecipe, OwnedRecipeIngredient,
+    OwnedRecipeResult, OwnedSmithingTransformRecipe, OwnedStonecutterRecipe, StackIngredient,
 };
 use soulshale_abi::{
     Items, Str, Uuid,
@@ -21,6 +21,7 @@ use crate::{convert, items, server::GameServer, world::WorldView};
 
 fn ingredient(raw: &RecipeIngredient) -> Result<OwnedRecipeIngredient> {
     let mut names = Vec::new();
+    let mut exact = Vec::new();
     for choice in convert::items_of(&raw.choices)? {
         let key = convert::str_of(&choice.key)?;
         names.push(match choice.kind {
@@ -30,19 +31,28 @@ fn ingredient(raw: &RecipeIngredient) -> Result<OwnedRecipeIngredient> {
                     convert::qualified(key).into_owned(),
                 ));
             }
-            // The server matches items only, so any stack of the item will do
             choice_kind::STACK => {
                 let stack = items::from_nbt(&convert::snbt_compound(key)?)?;
-                convert::qualified(stack.item.registry_key).into_owned()
+                let name = stack.item.full_name().into_owned();
+                exact.push(stack);
+                name
             }
             _ => return Err(Error::invalid("no such recipe choice")),
         });
     }
-    match names.len() {
-        0 => Err(Error::invalid("an ingredient without choices")),
-        1 => Ok(OwnedRecipeIngredient::Simple(names.remove(0))),
-        _ => Ok(OwnedRecipeIngredient::OneOf(names)),
+    let items = match names.len() {
+        0 => return Err(Error::invalid("an ingredient without choices")),
+        1 => OwnedRecipeIngredient::Simple(names.remove(0)),
+        _ => OwnedRecipeIngredient::OneOf(names),
+    };
+    if exact.is_empty() {
+        return Ok(items);
     }
+    Ok(OwnedRecipeIngredient::Stack(Box::new(StackIngredient {
+        items,
+        count: 1,
+        components: Some(IngredientComponents::Exact(exact)),
+    })))
 }
 
 const fn category(category: u32) -> RecipeCategoryTypes {
@@ -162,6 +172,13 @@ fn choices(ingredient: &OwnedRecipeIngredient) -> Vec<RecipeChoice> {
         OwnedRecipeIngredient::OneOf(ids) => {
             ids.iter().map(|id| choice(choice_kind::ITEM, id)).collect()
         }
+        OwnedRecipeIngredient::Stack(stack) => match &stack.components {
+            Some(IngredientComponents::Exact(stacks)) => stacks
+                .iter()
+                .map(|stack| choice(choice_kind::STACK, &items::text(stack)))
+                .collect(),
+            _ => choices(&stack.items),
+        },
     }
 }
 

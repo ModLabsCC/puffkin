@@ -608,7 +608,9 @@ impl Generator<'_, '_> {
                         if stack.count <= 0 {
                             continue;
                         }
-                        if let Some(result) = smelt(stack.item, self.params.world) {
+                        let mut input = ItemStack::new(1, stack.item);
+                        input.patch.clone_from(&stack.patch);
+                        if let Some(result) = smelt(&input, self.params.world) {
                             stack.count = stack.count.saturating_mul(result.item_count.into());
                             stack.item = result.item;
                             stack.patch = result.patch;

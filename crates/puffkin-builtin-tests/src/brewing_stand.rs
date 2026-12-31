@@ -6,9 +6,10 @@ use puffkin_core::{
 };
 use puffkin_data::{Block, item::Item, item_stack::ItemStack};
 use puffkin_gametest::{GameTestContext, GameTestResult};
+use puffkin_protocol::codec::recipe::{DynamicRecipe, OwnedBrewingRecipe};
 use puffkin_util::math::position::BlockPos;
 
-use super::TestEventHandlers;
+use super::{TestEventHandlers, add_test_recipe, set_test_items, test_ingredient};
 
 pub async fn test_brewing_returns_glass_bottle_from_dragon_breath(
     test: GameTestContext,
@@ -110,6 +111,49 @@ pub async fn test_brewing_stand_makes_what_a_plugin_says(
                 drop(handlers);
                 Ok(())
             }
+        })
+        .then_succeed();
+    Ok(())
+}
+
+pub async fn test_brewing_stand_takes_what_a_recipe_asks_for(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(3, 4, 3).await?;
+    test.build_floor(3, 3, &Block::STONE).await?;
+
+    let recipe = OwnedBrewingRecipe {
+        recipe_id: "puffkin_test:brewing".to_owned(),
+        input: test_ingredient(&Item::GLASS_BOTTLE, 1),
+        input_potion: None,
+        reagent: test_ingredient(&Item::HONEY_BOTTLE, 2),
+        output_item: "minecraft:experience_bottle".to_owned(),
+        output_potion: None,
+    };
+    add_test_recipe(&test, DynamicRecipe::Brewing(recipe))?;
+
+    let stand = BlockPos::new(1, 1, 1);
+    test.set_block_default(&stand, &Block::BREWING_STAND)
+        .await?;
+    test.set_container_item(&stand, 4, "minecraft:blaze_powder", 1)
+        .await?;
+    set_test_items(&test, &stand, 0, "minecraft:glass_bottle", 1).await?;
+    test.set_container_item(&stand, 1, "minecraft:glass_bottle", 1)
+        .await?;
+    set_test_items(&test, &stand, 3, "minecraft:honey_bottle", 3).await?;
+
+    test.start_sequence()
+        .then_idle(410)
+        .then_execute(move |test| async move {
+            for (item, count) in [
+                ("minecraft:experience_bottle", 1),
+                ("minecraft:glass_bottle", 1),
+                ("minecraft:honey_bottle", 1),
+            ] {
+                test.assert_container_contains_count(&stand, item, count)
+                    .await?;
+            }
+            Ok(())
         })
         .then_succeed();
     Ok(())

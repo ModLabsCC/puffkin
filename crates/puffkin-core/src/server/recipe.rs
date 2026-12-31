@@ -34,20 +34,41 @@ pub enum Cooking {
 }
 
 impl Cooking {
-    /// The recipe for `item` in `world`. Built-in ones come first, like in crafting.
+    /// The recipe for `stack` in `world`.
     #[must_use]
-    pub fn find(world: Option<&World>, item: &Item, kind: CookingRecipeKind) -> Option<Self> {
-        if item == &Item::AIR {
+    pub fn find(world: Option<&World>, stack: &ItemStack, kind: CookingRecipeKind) -> Option<Self> {
+        if stack.is_empty() {
             return None;
         }
-        Self::find_in(&recipes_of(world), item, kind)
+        Self::find_in(&recipes_of(world), stack, kind)
     }
 
-    fn find_in(recipes: &Recipes, item: &Item, kind: CookingRecipeKind) -> Option<Self> {
+    fn find_in(recipes: &Recipes, stack: &ItemStack, kind: CookingRecipeKind) -> Option<Self> {
+        let built_in = || {
+            cooking_recipes_with_ingredient(stack.item, kind)
+                .find(|recipe| recipes.has_built_in(recipe.recipe_id))
+        };
+        recipes.find(
+            || built_in().map(Self::BuiltIn),
+            |recipe| {
+                let (recipe, of) = cooking(recipe)?;
+                (of == kind && recipe.ingredient.matches(stack))
+                    .then(|| Self::Added(recipe.clone()))
+            },
+        )
+    }
+
+    /// Whether the item can be cooked, if there is enough of it.
+    #[must_use]
+    pub fn accepts(world: Option<&World>, item: &Item, kind: CookingRecipeKind) -> bool {
+        let recipes = recipes_of(world);
         cooking_recipes_with_ingredient(item, kind)
-            .find(|recipe| recipes.has_built_in(recipe.recipe_id))
-            .map(Self::BuiltIn)
-            .or_else(|| cooking(recipes, item, kind).map(Self::Added))
+            .any(|recipe| recipes.has_built_in(recipe.recipe_id))
+            || recipes
+                .added
+                .iter()
+                .filter_map(cooking)
+                .any(|(recipe, of)| of == kind && recipe.ingredient.match_item(item))
     }
 
     /// The experience that the recipe `id` gives.
@@ -61,6 +82,15 @@ impl Cooking {
         match self {
             Self::BuiltIn(recipe) => recipe.recipe_id,
             Self::Added(recipe) => &recipe.recipe_id,
+        }
+    }
+
+    /// How many items it takes.
+    #[must_use]
+    pub const fn ingredient_count(&self) -> u8 {
+        match self {
+            Self::BuiltIn(_) => 1,
+            Self::Added(recipe) => recipe.ingredient.count(),
         }
     }
 
@@ -103,16 +133,39 @@ impl Brewing {
         let potion = bottle
             .get_data_component::<PotionContentsImpl>()
             .and_then(|contents| contents.potion_id);
-        BREWING_RECIPES
-            .iter()
-            .find(|recipe| {
+        let built_in = || {
+            BREWING_RECIPES.iter().find(|recipe| {
                 recipe.from_item().id == bottle.item.id
                     && recipe.ingredient().id == ingredient.item.id
                     && potion == Some(recipe.from_potion().id.into())
                     && recipes.has_built_in(recipe.recipe_id)
             })
-            .map(Self::BuiltIn)
-            .or_else(|| brewing(recipes, bottle.item, potion, ingredient.item).map(Self::Added))
+        };
+        let is_potion = |name: &str| {
+            potion_from_name(name).is_some_and(|needed| potion == Some(needed.id.into()))
+        };
+        recipes.find(
+            || built_in().map(Self::BuiltIn),
+            |recipe| {
+                let DynamicRecipe::Brewing(recipe) = recipe else {
+                    return None;
+                };
+                (recipe.input.matches(bottle)
+                    && recipe.reagent.matches(ingredient)
+                    && recipe.input_potion.as_deref().is_none_or(is_potion)
+                    && Item::from_registry_key(&recipe.output_item).is_some())
+                .then(|| Self::Added(recipe.clone()))
+            },
+        )
+    }
+
+    /// How many of the ingredient it takes.
+    #[must_use]
+    pub const fn ingredient_count(&self) -> u8 {
+        match self {
+            Self::BuiltIn(_) => 1,
+            Self::Added(recipe) => recipe.reagent.count(),
+        }
     }
 
     /// The bottle afterwards, which keeps its other effects.
@@ -153,56 +206,22 @@ fn recipes_of(world: Option<&World>) -> Arc<Recipes> {
         .map_or_else(Arc::default, |server| server.recipe_manager.recipes())
 }
 
-fn find_cooking<T>(
-    recipes: &Recipes,
-    find: impl Fn(&OwnedCookingRecipe, CookingRecipeKind) -> Option<T>,
-) -> Option<T> {
-    recipes.added.iter().find_map(|recipe| {
-        let DynamicRecipe::Cooking(recipe) = recipe else {
-            return None;
-        };
-        match recipe {
-            OwnedCookingRecipeType::Blasting(r) => find(r, CookingRecipeKind::Blasting),
-            OwnedCookingRecipeType::Smelting(r) => find(r, CookingRecipeKind::Smelting),
-            OwnedCookingRecipeType::Smoking(r) => find(r, CookingRecipeKind::Smoking),
-            OwnedCookingRecipeType::CampfireCooking(r) => {
-                find(r, CookingRecipeKind::CampfireCooking)
-            }
-        }
-    })
-}
-
-fn cooking(recipes: &Recipes, item: &Item, kind: CookingRecipeKind) -> Option<OwnedCookingRecipe> {
-    find_cooking(recipes, |recipe, of| {
-        (of == kind && recipe.ingredient.match_item(item)).then(|| recipe.clone())
+const fn cooking(recipe: &DynamicRecipe) -> Option<(&OwnedCookingRecipe, CookingRecipeKind)> {
+    let DynamicRecipe::Cooking(recipe) = recipe else {
+        return None;
+    };
+    Some(match recipe {
+        OwnedCookingRecipeType::Blasting(r) => (r, CookingRecipeKind::Blasting),
+        OwnedCookingRecipeType::Smelting(r) => (r, CookingRecipeKind::Smelting),
+        OwnedCookingRecipeType::Smoking(r) => (r, CookingRecipeKind::Smoking),
+        OwnedCookingRecipeType::CampfireCooking(r) => (r, CookingRecipeKind::CampfireCooking),
     })
 }
 
 fn cooking_experience(recipes: &Recipes, id: &str) -> Option<f32> {
-    find_cooking(recipes, |recipe, _| {
-        (recipe.recipe_id == id).then_some(recipe.experience)
-    })
-}
-
-fn brewing(
-    recipes: &Recipes,
-    bottle: &Item,
-    potion: Option<i32>,
-    ingredient: &Item,
-) -> Option<OwnedBrewingRecipe> {
-    let (bottle, ingredient) = (bottle.full_name(), ingredient.full_name());
-    recipes.added.iter().find_map(|recipe| {
-        let DynamicRecipe::Brewing(recipe) = recipe else {
-            return None;
-        };
-        let is_potion =
-            |name| potion_from_name(name).is_some_and(|needed| potion == Some(needed.id.into()));
-        (recipe.input_item == bottle
-            && recipe.reagent == ingredient
-            && recipe.input_potion.as_deref().is_none_or(is_potion)
-            && Item::from_registry_key(&recipe.output_item).is_some())
-        .then(|| recipe.clone())
-    })
+    let mut added = recipes.added.iter().filter_map(cooking);
+    let (recipe, _) = added.find(|(recipe, _)| recipe.recipe_id == id)?;
+    Some(recipe.experience)
 }
 
 fn have_same_type(a: &DynamicRecipe, b: &DynamicRecipe) -> bool {
@@ -428,8 +447,9 @@ mod tests {
             )))
         };
         let manager = RecipeManager::new();
-        let smelt = |item: &Item| {
-            Cooking::find_in(&manager.recipes(), item, CookingRecipeKind::Smelting)
+        let smelt = |item: &'static Item| {
+            let stack = ItemStack::new(1, item);
+            Cooking::find_in(&manager.recipes(), &stack, CookingRecipeKind::Smelting)
                 .map(|recipe| recipe.result().item)
         };
         let mut awkward = ItemStack::new(1, &Item::POTION);
@@ -458,7 +478,8 @@ mod tests {
         assert_eq!(smelt(&Item::BEEF), None);
         assert!(!brew());
         let smoking = CookingRecipeKind::Smoking;
-        assert!(Cooking::find_in(&manager.recipes(), &Item::BEEF, smoking).is_some());
+        let beef = ItemStack::new(1, &Item::BEEF);
+        assert!(Cooking::find_in(&manager.recipes(), &beef, smoking).is_some());
 
         manager.add_recipe(smelting(CHARCOAL, "minecraft:oak_log", "minecraft:diamond"));
         manager.add_recipe(smelting(CHARCOAL, "minecraft:oak_log", "minecraft:emerald"));
@@ -544,7 +565,7 @@ mod tests {
         }
 
         let recipes = recipes.recipes();
-        let find = |item, kind| cooking(&recipes, item, kind).map(Cooking::Added);
+        let find = |item, kind| Cooking::find_in(&recipes, &ItemStack::new(1, item), kind);
         let smelting = find(&Item::STICK, CookingRecipeKind::Smelting).unwrap();
         assert_eq!((smelting.id(), smelting.time()), ("a:smelt", 50));
         let result = smelting.result();

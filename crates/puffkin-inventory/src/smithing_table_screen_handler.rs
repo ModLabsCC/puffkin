@@ -112,6 +112,7 @@ impl SmithingTableScreenHandler {
             id: AtomicU8::new(0),
             recipe_provider,
             recipe_used: Mutex::new(None),
+            consumed: Mutex::new([1; 3]),
             has_recipe_error: has_recipe_error.clone(),
         });
 
@@ -261,6 +262,8 @@ struct SmithingOutputSlot {
     id: AtomicU8,
     recipe_provider: Option<Arc<dyn RecipeProvider>>,
     recipe_used: Mutex<Option<String>>,
+    /// How many items that recipe takes from each input slot.
+    consumed: Mutex<[u8; 3]>,
     has_recipe_error: Arc<AtomicI32>,
 }
 
@@ -268,17 +271,20 @@ impl SmithingOutputSlot {
     fn update_output(&self) {
         let [template, base, addition] =
             std::array::from_fn(|slot| self.input_inventory.get_stack(slot));
-        let (recipe, result) = self
-            .find_recipe(&template, &base, &addition)
-            .map_or((None, ItemStack::EMPTY.clone()), |(id, stack)| {
-                (Some(id), stack)
-            });
+        let (recipe, result, consumed) = self.find_recipe(&template, &base, &addition).map_or_else(
+            || (None, ItemStack::EMPTY.clone(), [1; 3]),
+            |(id, stack, consumed)| (Some(id), stack, consumed),
+        );
         let error =
             result.is_empty() && !template.is_empty() && !base.is_empty() && !addition.is_empty();
         *self
             .recipe_used
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = recipe;
+        *self
+            .consumed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = consumed;
         self.inventory.set_stack(0, result);
         self.has_recipe_error
             .store(i32::from(error), Ordering::Relaxed);
@@ -289,7 +295,7 @@ impl SmithingOutputSlot {
         template: &ItemStack,
         base: &ItemStack,
         addition: &ItemStack,
-    ) -> Option<(String, ItemStack)> {
+    ) -> Option<(String, ItemStack, [u8; 3])> {
         if base.is_empty() {
             return None;
         }
@@ -298,6 +304,43 @@ impl SmithingOutputSlot {
             .recipe_provider
             .as_deref()
             .map_or_else(Arc::default, RecipeProvider::recipes);
+        let find_added = |is_specific: bool, with_trims: bool| {
+            let mut added = recipes
+                .added
+                .iter()
+                .filter(|recipe| recipe.is_specific() == is_specific);
+            added.find_map(|recipe| {
+                let (id, inputs) = match recipe {
+                    DynamicRecipe::SmithingTransform(r) => (
+                        &r.recipe_id,
+                        [r.template.as_ref(), Some(&r.base), r.addition.as_ref()],
+                    ),
+                    DynamicRecipe::SmithingTrim(r) if with_trims => (
+                        &r.recipe_id,
+                        [Some(&r.template), Some(&r.base), Some(&r.addition)],
+                    ),
+                    _ => return None,
+                };
+                let fits = inputs
+                    .iter()
+                    .zip([template, base, addition])
+                    .all(|(input, stack)| input.map_or(stack.is_empty(), |i| i.matches(stack)));
+                if !fits {
+                    return None;
+                }
+                let result = match recipe {
+                    DynamicRecipe::SmithingTrim(r) => Self::apply_trim(base, addition, r.pattern),
+                    DynamicRecipe::SmithingTransform(r) => Self::transform(base, r.result.clone()),
+                    _ => return None,
+                };
+                let consumed = inputs.map(|input| input.map_or(1, OwnedRecipeIngredient::count));
+                Some((id.clone(), result, consumed))
+            })
+        };
+        if let Some(found) = find_added(true, true) {
+            return Some(found);
+        }
+
         // Splitting the last item leaves its type on a zero-count stack.
         let complete = !template.is_empty() && !addition.is_empty();
         if complete
@@ -310,7 +353,8 @@ impl SmithingOutputSlot {
             for (id, value) in recipe.result.components {
                 result.patch.push((*id, Some(value.clone_dyn())));
             }
-            return Some((recipe.recipe_id.to_owned(), Self::transform(base, result)));
+            let result = Self::transform(base, result);
+            return Some((recipe.recipe_id.to_owned(), result, [1; 3]));
         }
         // Datapack transforms historically take priority over built-in trims.
         let builtin_trim = RECIPES_SMITHING_TRIM.iter().find(|recipe| {
@@ -318,42 +362,13 @@ impl SmithingOutputSlot {
                 && recipe.matches(template.item, base.item, addition.item)
                 && recipes.has_built_in(recipe.recipe_id)
         });
-
-        let matches = |ingredient: &Option<OwnedRecipeIngredient>, stack: &ItemStack| {
-            ingredient.as_ref().map_or(stack.is_empty(), |i| {
-                !stack.is_empty() && i.match_item(stack.item)
-            })
-        };
-        for recipe in &recipes.added {
-            match recipe {
-                DynamicRecipe::SmithingTransform(r)
-                    if matches(&r.template, template)
-                        && r.base.match_item(base.item)
-                        && matches(&r.addition, addition) =>
-                {
-                    return Some((r.recipe_id.clone(), Self::transform(base, r.result.clone())));
-                }
-                DynamicRecipe::SmithingTrim(r)
-                    if builtin_trim.is_none()
-                        && complete
-                        && r.template.match_item(template.item)
-                        && r.base.match_item(base.item)
-                        && r.addition.match_item(addition.item) =>
-                {
-                    return Some((
-                        r.recipe_id.clone(),
-                        Self::apply_trim(base, addition, r.pattern),
-                    ));
-                }
-                _ => {}
-            }
+        if let Some(found) = find_added(false, builtin_trim.is_none()) {
+            return Some(found);
         }
         let recipe = builtin_trim?;
         let pattern = TrimPattern::from_name(recipe.pattern)?;
-        Some((
-            recipe.recipe_id.to_owned(),
-            Self::apply_trim(base, addition, pattern),
-        ))
+        let result = Self::apply_trim(base, addition, pattern);
+        Some((recipe.recipe_id.to_owned(), result, [1; 3]))
     }
 
     fn transform(base: &ItemStack, template: ItemStack) -> ItemStack {
@@ -446,8 +461,12 @@ impl Slot for SmithingOutputSlot {
         if let Some(id) = recipe {
             player.on_recipe_crafted_by_id(&id);
         }
-        for slot in 0..3 {
-            self.input_inventory.remove_stack_specific(slot, 1);
+        let consumed = *self
+            .consumed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (slot, count) in consumed.into_iter().enumerate() {
+            self.input_inventory.remove_stack_specific(slot, count);
         }
         self.update_output();
         player.sync_container_world_event(WorldEvent::SoundSmithingTableUsed);
@@ -474,13 +493,16 @@ impl Slot for SmithingOutputSlot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::crafting::recipe_provider::AddedRecipes as Recipes;
     use crate::entity_equipment::EntityEquipment;
     use puffkin_data::Enchantment;
     use puffkin_data::data_component_impl::{DamageImpl, EquipmentSlot};
     use puffkin_data::item::Item;
     use puffkin_data::sound::Sound;
     use puffkin_nbt::tag::NbtTag;
-    use puffkin_protocol::codec::recipe::{OwnedSmithingTransformRecipe, OwnedSmithingTrimRecipe};
+    use puffkin_protocol::codec::recipe::{
+        OwnedSmithingTransformRecipe, OwnedSmithingTrimRecipe, StackIngredient,
+    };
     use puffkin_protocol::java::client::play::{
         CSetContainerContent, CSetContainerProperty, CSetContainerSlot, CSetCursorItem,
         CSetPlayerInventory, CSetSelectedSlot,
@@ -548,17 +570,6 @@ mod tests {
         fn award_experience(&self, _amount: i32) {}
         fn increment_stat(&self, _category: StatisticCategory, _stat_id: i32, _amount: i32) {}
         fn play_block_sound(&self, _sound: Sound, _pitch: f32) {}
-    }
-
-    struct Recipes(Mutex<Vec<DynamicRecipe>>);
-
-    impl RecipeProvider for Recipes {
-        fn recipes(&self) -> Arc<puffkin_protocol::codec::recipe::Recipes> {
-            Arc::new(puffkin_protocol::codec::recipe::Recipes {
-                added: self.0.lock().unwrap().clone(),
-                ..Default::default()
-            })
-        }
     }
 
     fn player() -> TestPlayer {
@@ -653,6 +664,32 @@ mod tests {
         assert_eq!(*player.drops.lock().unwrap(), [4, 4, 4]);
         assert!(handler.input_inventory.is_empty());
         assert_eq!(*player.crafted.lock().unwrap(), ["test:planks"; 4]);
+    }
+
+    #[test]
+    fn smithing_takes_as_many_items_as_the_recipe_says() {
+        let player = player();
+        let mut handler = menu(vec![DynamicRecipe::SmithingTransform(
+            OwnedSmithingTransformRecipe {
+                recipe_id: "test:planks".into(),
+                template: None,
+                base: OwnedRecipeIngredient::Stack(Box::new(StackIngredient {
+                    items: ingredient("stick"),
+                    count: 3,
+                    components: None,
+                })),
+                addition: Some(ingredient("oak_log")),
+                result: ItemStack::new(1, &Item::OAK_PLANKS),
+            },
+        )]);
+        let inputs = handler.input_inventory.clone();
+        inputs.set_stack(1, ItemStack::new(7, &Item::STICK));
+        inputs.set_stack(2, ItemStack::new(7, &Item::OAK_LOG));
+        handler.update_output();
+        handler.on_slot_click(3, 1, SlotActionType::Throw, &player);
+        assert_eq!(*player.drops.lock().unwrap(), [1, 1]);
+        assert_eq!([1, 2].map(|slot| inputs.get_stack(slot).item_count), [1, 5]);
+        assert!(handler.output_inventory.is_empty());
     }
 
     #[test]

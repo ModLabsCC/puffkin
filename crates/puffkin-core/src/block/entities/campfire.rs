@@ -109,7 +109,7 @@ impl BlockEntity for CampfireBlockEntity {
             }
 
             let Some(recipe) =
-                Cooking::find(Some(world), stack.item, CookingRecipeKind::CampfireCooking)
+                Cooking::find(Some(world), &stack, CookingRecipeKind::CampfireCooking)
             else {
                 continue;
             };

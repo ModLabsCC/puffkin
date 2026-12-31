@@ -20,7 +20,7 @@ use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 use puffkin_inventory::{Inventory, sync_read_items_from_nbt, sync_write_items_to_nbt};
 use puffkin_nbt::compound::NbtCompound;
-use puffkin_protocol::codec::recipe::DynamicRecipe;
+use puffkin_protocol::codec::recipe::{DynamicRecipe, OwnedBrewingRecipe, OwnedRecipeIngredient};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 
@@ -37,6 +37,20 @@ pub struct BrewingStandBlockEntity {
     pub last_potion_count: StdMutex<Option<[bool; 3]>>,
     pub ingredient_item: StdMutex<Option<&'static puffkin_data::item::Item>>,
     pub metadata: super::ContainerMetadata,
+}
+
+/// Takes the items that a recipe needs. What is left of them stays in the slot, or is returned if
+/// there is no room.
+fn take_ingredient(slot: &mut ItemStack, count: u8) -> Option<ItemStack> {
+    let remainder = slot.crafting_remainder();
+    slot.decrement(count);
+    let mut remainder = remainder?;
+    remainder.item_count = remainder.item_count.saturating_mul(count);
+    if !slot.is_empty() {
+        return Some(remainder);
+    }
+    *slot = remainder;
+    None
 }
 
 impl BrewingStandBlockEntity {
@@ -71,36 +85,19 @@ impl BrewingStandBlockEntity {
         (Self::DEFAULT_BREW_TICKS / clamped_speed).ceil() as i32
     }
 
-    fn is_dynamic_reagent(&self, stack: &ItemStack) -> bool {
-        let Some(world) = self.world.get().and_then(std::sync::Weak::upgrade) else {
+    /// Whether a recipe of a data pack or plugin has the item in that place.
+    fn is_added_input(
+        &self,
+        stack: &ItemStack,
+        input: fn(&OwnedBrewingRecipe) -> &OwnedRecipeIngredient,
+    ) -> bool {
+        let world = self.world.get().and_then(std::sync::Weak::upgrade);
+        let Some(server) = world.and_then(|world| world.server.upgrade()) else {
             return false;
         };
-        let Some(server) = world.server.upgrade() else {
-            return false;
-        };
-        let key = stack.get_item().full_name();
-        server
-            .recipe_manager
-            .recipes()
-            .added
-            .iter()
-            .any(|recipe| matches!(recipe, DynamicRecipe::Brewing(r) if r.reagent == key))
-    }
-
-    fn is_dynamic_potion_input(&self, stack: &ItemStack) -> bool {
-        let Some(world) = self.world.get().and_then(std::sync::Weak::upgrade) else {
-            return false;
-        };
-        let Some(server) = world.server.upgrade() else {
-            return false;
-        };
-        let key = stack.get_item().full_name();
-        server
-            .recipe_manager
-            .recipes()
-            .added
-            .iter()
-            .any(|recipe| matches!(recipe, DynamicRecipe::Brewing(r) if r.input_item == key))
+        server.recipe_manager.recipes().added.iter().any(|recipe| {
+            matches!(recipe, DynamicRecipe::Brewing(recipe) if input(recipe).match_item(stack.item))
+        })
     }
 
     /// Vanilla `setChanged` only persists the entity, comparators react to slot changes instead.
@@ -168,9 +165,13 @@ impl BrewingStandBlockEntity {
         }
 
         let bottles = self.bottles();
-        let brewed = bottles
+        let recipes = bottles
             .each_ref()
-            .map(|bottle| Some(Brewing::find(world, bottle, ingredient)?.brew(bottle)));
+            .map(|bottle| Brewing::find(world, bottle, ingredient));
+        let counts = recipes.iter().flatten().map(Brewing::ingredient_count);
+        let consumed = counts.max().unwrap_or(1);
+        let brewed: [_; Self::BOTTLES] =
+            std::array::from_fn(|slot| Some(recipes[slot].as_ref()?.brew(&bottles[slot])));
         let mut results: [ItemStack; Self::BOTTLES] =
             std::array::from_fn(|slot| brewed[slot].as_ref().unwrap_or(&bottles[slot]).clone());
 
@@ -201,7 +202,9 @@ impl BrewingStandBlockEntity {
             };
 
             // A player, a hopper or the plugin can have taken something out during the event.
-            if items[3].are_items_and_components_equal(ingredient) {
+            if items[3].are_items_and_components_equal(ingredient)
+                && items[3].item_count >= consumed
+            {
                 for (slot, result) in results.into_iter().enumerate() {
                     let is_brewed = brewed[slot].is_some() || !result.are_equal(&bottles[slot]);
                     if is_brewed && items[slot].are_equal(&bottles[slot]) {
@@ -211,17 +214,8 @@ impl BrewingStandBlockEntity {
                 }
             }
 
-            // Consume one ingredient
             if ingredient_used {
-                let remainder = items[3].crafting_remainder();
-                items[3].decrement(1);
-                if let Some(remainder) = remainder {
-                    if items[3].is_empty() {
-                        items[3] = remainder;
-                    } else {
-                        dropped_remainder = Some(remainder);
-                    }
-                }
+                dropped_remainder = take_ingredient(&mut items[3], consumed);
             }
         }
 
@@ -446,14 +440,14 @@ impl puffkin_inventory::Inventory for BrewingStandBlockEntity {
                     ) || BREWING_RECIPES
                         .iter()
                         .any(|r| r.from_item().id == stack.get_item().id)
-                        || self.is_dynamic_potion_input(stack))
+                        || self.is_added_input(stack, |recipe| &recipe.input))
             }
             // Slot 3: brewing reagent.
             3 => {
                 BREWING_RECIPES
                     .iter()
                     .any(|r| r.ingredient().id == stack.get_item().id)
-                    || self.is_dynamic_reagent(stack)
+                    || self.is_added_input(stack, |recipe| &recipe.reagent)
             }
             // Slot 4: fuel (`minecraft:brewing_fuel` data component, 26.3+).
             4 => stack.get_data_component::<BrewingFuelImpl>().is_some(),

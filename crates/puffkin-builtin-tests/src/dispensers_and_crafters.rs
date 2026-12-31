@@ -1,11 +1,16 @@
 use puffkin_data::{
     Block,
     block_properties::{CrafterLikeProperties, DispenserLikeProperties, Facing, Orientation},
+    item::Item,
+    recipes::RecipeCategoryTypes,
 };
 use puffkin_gametest::{GameTestContext, GameTestResult};
+use puffkin_protocol::codec::recipe::{DynamicRecipe, OwnedCraftingRecipe};
 use puffkin_util::math::position::BlockPos;
 
-use super::redstone_computers::rotated;
+use super::{
+    add_test_recipe, redstone_computers::rotated, set_test_items, test_ingredient, test_result,
+};
 
 pub async fn test_dispenser_and_dropper(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 6).await?;
@@ -107,6 +112,65 @@ pub async fn test_crafter_crafts_into_chest(test: GameTestContext) -> GameTestRe
             test.assert_container_empty(&crafter_pos).await?;
             test.assert_container_contains_count(&chest_pos, "minecraft:oak_planks", 4)
                 .await
+        })
+        .then_succeed();
+    Ok(())
+}
+
+pub async fn test_crafter_takes_what_a_recipe_asks_for(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(3, 4, 3).await?;
+    test.build_floor(3, 3, &Block::STONE).await?;
+
+    let recipe = OwnedCraftingRecipe::Shapeless {
+        recipe_id: Some("puffkin_test:crafting".to_owned()),
+        category: RecipeCategoryTypes::Misc,
+        group: None,
+        show_notification: false,
+        ingredients: vec![
+            test_ingredient(&Item::STICK, 1),
+            test_ingredient(&Item::HONEY_BOTTLE, 3),
+        ],
+        result: test_result("minecraft:diamond"),
+    };
+    add_test_recipe(&test, DynamicRecipe::Crafting(recipe))?;
+
+    let crafter = BlockPos::new(1, 1, 1);
+    let chest = crafter.up();
+    let mut props = CrafterLikeProperties::default(&Block::CRAFTER);
+    props.orientation = Orientation::UpNorth;
+    test.set_block(&crafter, props.to_state_id(&Block::CRAFTER))
+        .await?;
+    test.set_block_default(&chest, &Block::CHEST).await?;
+    set_test_items(&test, &crafter, 0, "minecraft:honey_bottle", 5).await?;
+    set_test_items(&test, &crafter, 1, "minecraft:stick", 5).await?;
+    let power = crafter.down();
+    test.set_block_default(&power, &Block::REDSTONE_BLOCK)
+        .await?;
+
+    test.start_sequence()
+        .then_idle(6)
+        .then_execute(
+            move |test| async move { test.set_block_default(&power, &Block::STONE).await },
+        )
+        .then_idle(2)
+        .then_execute(move |test| async move {
+            // What is left is not enough for another one.
+            test.set_block_default(&power, &Block::REDSTONE_BLOCK).await
+        })
+        .then_idle(6)
+        .then_execute(move |test| async move {
+            for (pos, item, count) in [
+                (crafter, "minecraft:honey_bottle", 2),
+                (crafter, "minecraft:stick", 4),
+                (chest, "minecraft:diamond", 1),
+                (chest, "minecraft:glass_bottle", 3),
+            ] {
+                test.assert_container_contains_count(&pos, item, count)
+                    .await?;
+            }
+            Ok(())
         })
         .then_succeed();
     Ok(())
