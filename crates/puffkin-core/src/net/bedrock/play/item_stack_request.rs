@@ -21,10 +21,7 @@ const ENCHANTING_MATERIAL_SLOT: u8 = 15;
 
 fn can_insert_stack(handler: &dyn ScreenHandler, index: usize, stack: &ItemStack) -> bool {
     let slot = &handler.get_behaviour().slots[index];
-    slot.can_insert(stack)
-        && (handler.window_type() != Some(WindowType::Beacon)
-            || index != 0
-            || stack.item_count <= slot.get_max_item_count_for_stack(stack))
+    slot.can_insert(stack) && stack.item_count <= slot.get_max_item_count_for_stack(stack)
 }
 
 /// Whether `slot` may give up its stack and accept `incoming`, like a vanilla slot click.
@@ -1822,9 +1819,13 @@ mod tests {
     }
 
     #[test]
-    fn beacon_payment_slot_rejects_stacked_transfers() {
+    fn slots_for_one_item_reject_stacked_transfers() {
         use crate::block::entities::beacon::BeaconBlockEntity;
-        use puffkin_inventory::beacon_screen_handler::create_beacon_handler;
+        use puffkin_inventory::{
+            Inventory, beacon_screen_handler::create_beacon_handler,
+            enchanting::enchanting_screen_handler::EnchantingTableScreenHandler,
+            inventory::SimpleInventory,
+        };
         use puffkin_util::math::position::BlockPos;
 
         let inventory = Arc::new(PlayerInventory::new(
@@ -1832,17 +1833,21 @@ mod tests {
             Arc::new(build_equipment_slots()),
         ));
         let beacon = Arc::new(BeaconBlockEntity::new(BlockPos::ZERO));
-        let menu = create_beacon_handler(1, &inventory, beacon);
-        let payment = map_bedrock_container_slot(&menu, ContainerName::BeaconPayment, 0).unwrap();
-        assert!(can_insert_stack(
-            &menu,
-            payment,
-            &ItemStack::new(1, &Item::EMERALD)
-        ));
-        let stack = ItemStack::new(2, &Item::EMERALD);
-        assert!(!can_insert_stack(&menu, payment, &stack));
-        let hotbar = map_bedrock_container_slot(&menu, ContainerName::HotBar, 0).unwrap();
-        assert!(can_insert_stack(&menu, hotbar, &stack));
+        let beacon = create_beacon_handler(1, &inventory, beacon);
+        let table: Arc<dyn Inventory> = Arc::new(SimpleInventory::new(2));
+        let table = EnchantingTableScreenHandler::new(1, &inventory, &table, 0, 0);
+        let screens: [(&dyn ScreenHandler, _, _); 2] = [
+            (&beacon, ContainerName::BeaconPayment, &Item::EMERALD),
+            (&table, ContainerName::EnchantingInput, &Item::BOOK),
+        ];
+        for (screen, name, item) in screens {
+            let slot = map_bedrock_container_slot(screen, name, 0).unwrap();
+            assert!(can_insert_stack(screen, slot, &ItemStack::new(1, item)));
+            let stack = ItemStack::new(2, item);
+            assert!(!can_insert_stack(screen, slot, &stack), "{name:?}");
+            let hotbar = map_bedrock_container_slot(screen, ContainerName::HotBar, 0).unwrap();
+            assert!(can_insert_stack(screen, hotbar, &stack));
+        }
     }
 
     #[test]
