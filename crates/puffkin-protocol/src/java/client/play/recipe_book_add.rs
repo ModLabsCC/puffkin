@@ -44,7 +44,10 @@ const CATEGORY_BLAST_FURNACE_MISC: i32 = 8;
 const CATEGORY_SMOKER_FOOD: i32 = 9;
 const CATEGORY_CAMPFIRE: i32 = 12;
 
-use crate::codec::recipe::{DynamicRecipe, OwnedCookingRecipeType, OwnedCraftingRecipe, Recipes};
+use crate::codec::recipe::{
+    DynamicRecipe, IngredientComponents, OwnedCookingRecipeType, OwnedCraftingRecipe,
+    OwnedRecipeIngredient, Recipes, StackIngredient,
+};
 
 /// A recipe that the recipe book shows.
 pub enum DisplayedRecipe<'a> {
@@ -791,12 +794,55 @@ fn write_recipes(
     Ok(())
 }
 
+/// The stacks that the recipe book shows for the ingredient.
+fn shown_stacks(ingredient: &StackIngredient) -> Vec<ItemStack> {
+    if let Some(IngredientComponents::Exact(stacks)) = &ingredient.components {
+        return stacks
+            .iter()
+            .map(|stack| stack.copy_with_count(ingredient.count))
+            .collect();
+    }
+    let items = match ingredient.items.items() {
+        OwnedRecipeIngredient::Tagged(tag) => resolve_item_tag(tag).unwrap_or_default(),
+        OwnedRecipeIngredient::Simple(id) => Item::from_registry_key(id).into_iter().collect(),
+        OwnedRecipeIngredient::OneOf(ids) => ids
+            .iter()
+            .filter_map(|id| Item::from_registry_key(id))
+            .collect(),
+        OwnedRecipeIngredient::Stack(_) => Vec::new(),
+    };
+    items
+        .into_iter()
+        .map(|item| {
+            let mut stack = ItemStack::new(ingredient.count, item);
+            if let Some(IngredientComponents::Of(components)) = &ingredient.components {
+                stack.patch.clone_from(&components.patch);
+            }
+            stack
+        })
+        .collect()
+}
+
 fn write_dynamic_ingredient_slot_display(
     write: &mut impl Write,
     ingredient: &crate::codec::recipe::OwnedRecipeIngredient,
     version: JavaMinecraftVersion,
 ) -> Result<(), WritingError> {
     match ingredient {
+        crate::codec::recipe::OwnedRecipeIngredient::Stack(ingredient) => {
+            let stacks = shown_stacks(ingredient);
+            match stacks.as_slice() {
+                [] => write_empty_slot_display(write, version)?,
+                [stack] => write_stack_slot_display(write, stack.clone(), version)?,
+                stacks => {
+                    write.write_var_int(&VarInt(SLOT_DISPLAY_COMPOSITE as i32))?;
+                    write.write_var_int(&VarInt(stacks.len() as i32))?;
+                    for stack in stacks {
+                        write_stack_slot_display(write, stack.clone(), version)?;
+                    }
+                }
+            }
+        }
         crate::codec::recipe::OwnedRecipeIngredient::Simple(id) => {
             let key = id.strip_prefix("minecraft:").unwrap_or(id);
             if let Some(item) = Item::from_registry_key(key) {
@@ -850,6 +896,9 @@ fn write_dynamic_ingredient_holderset(
     ingredient: &crate::codec::recipe::OwnedRecipeIngredient,
 ) -> Result<(), WritingError> {
     match ingredient {
+        crate::codec::recipe::OwnedRecipeIngredient::Stack(ingredient) => {
+            write_dynamic_ingredient_holderset(write, &ingredient.items)?;
+        }
         crate::codec::recipe::OwnedRecipeIngredient::Simple(id) => {
             let key = id.strip_prefix("minecraft:").unwrap_or(id);
             write.write_var_int(&VarInt(2))?;
@@ -1054,7 +1103,7 @@ pub(super) fn write_stonecutter_recipes(
         // An unknown tag never matches on the server, listing it would shift the client's indices.
         .filter(|recipe| {
             !matches!(
-                &recipe.ingredient,
+                recipe.ingredient.items(),
                 crate::codec::recipe::OwnedRecipeIngredient::Tagged(tag)
                     if resolve_item_tag(tag).is_none()
             )

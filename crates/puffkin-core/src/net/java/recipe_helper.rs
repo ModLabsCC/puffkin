@@ -1,4 +1,3 @@
-use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::recipes::RecipeIngredientTypes;
 use puffkin_inventory::player::player_inventory::PlayerInventory;
@@ -11,12 +10,26 @@ pub enum GenericIngredient<'a> {
 }
 
 impl GenericIngredient<'_> {
+    /// Whether the recipe takes such items. It can need more of them.
     #[must_use]
-    pub fn match_item(&self, item: &Item) -> bool {
+    pub fn matches(&self, stack: &ItemStack) -> bool {
         match self {
-            Self::Vanilla(v) => v.match_item(item),
-            Self::Dynamic(d) => d.match_item(item),
+            Self::Vanilla(v) => v.match_item(stack.item),
+            Self::Dynamic(d) => d.matches_except_count(stack),
         }
+    }
+
+    /// How many items the recipe takes.
+    #[must_use]
+    pub const fn count(&self) -> u8 {
+        match self {
+            Self::Vanilla(_) => 1,
+            Self::Dynamic(d) => d.count(),
+        }
+    }
+
+    const fn needs_components(&self) -> bool {
+        matches!(self, Self::Dynamic(OwnedRecipeIngredient::Stack(_)))
     }
 }
 
@@ -33,7 +46,7 @@ pub fn take_n_ingredient(
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     for stack in main_inventory.iter_mut() {
-        if !stack.is_empty() && ingredient.match_item(stack.item) {
+        if !stack.is_empty() && ingredient.matches(stack) {
             if let Some(existing) = &result
                 && !existing.are_items_and_components_equal(stack)
             {
@@ -67,34 +80,46 @@ pub fn compute_biggest_craftable(
     ingredients: &[GenericIngredient<'_>],
     inventory: &PlayerInventory,
 ) -> u8 {
-    let mut available: Vec<(&'static Item, u8, u32)> = Vec::new();
+    let by_components = ingredients.iter().any(GenericIngredient::needs_components);
+    let mut available: Vec<(ItemStack, u32)> = Vec::new();
     let main_inventory = inventory
         .main_inventory
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     for stack in main_inventory.iter() {
         if !stack.is_empty() {
-            let max_stack = stack.get_max_stack_size();
-            if let Some(e) = available
-                .iter_mut()
-                .find(|(i, ms, _)| i.id == stack.item.id && *ms == max_stack)
-            {
-                e.2 += u32::from(stack.item_count);
+            let is_same = |other: &ItemStack| {
+                if by_components {
+                    other.are_items_and_components_equal(stack)
+                } else {
+                    other.item.id == stack.item.id
+                        && other.get_max_stack_size() == stack.get_max_stack_size()
+                }
+            };
+            if let Some(e) = available.iter_mut().find(|(other, _)| is_same(other)) {
+                e.1 += u32::from(stack.item_count);
             } else {
-                available.push((stack.item, max_stack, u32::from(stack.item_count)));
+                available.push((stack.clone(), u32::from(stack.item_count)));
             }
         }
     }
 
     'outer: for amount in (1u32..=64).rev() {
-        let mut budget = available.clone();
+        let mut budget: Vec<_> = available.iter().map(|(_, count)| *count).collect();
         for ing in ingredients {
-            let Some(idx) = budget.iter().position(|(item, max_stack, count)| {
-                *count >= amount && u32::from(*max_stack) >= amount && ing.match_item(item)
-            }) else {
+            let needed = amount * u32::from(ing.count());
+            let Some(idx) = available
+                .iter()
+                .zip(&budget)
+                .position(|((stack, _), count)| {
+                    *count >= needed
+                        && u32::from(stack.get_max_stack_size()) >= needed
+                        && ing.matches(stack)
+                })
+            else {
                 continue 'outer;
             };
-            budget[idx].2 -= amount;
+            budget[idx] -= needed;
         }
         return amount as u8;
     }

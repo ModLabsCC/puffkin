@@ -16,6 +16,7 @@ puffkin-data = { workspace = true, features = ["default"] }
 puffkin-gametest.workspace = true
 puffkin-inventory.workspace = true
 puffkin-nbt.workspace = true
+puffkin-protocol.workspace = true
 puffkin-util.workspace = true
 puffkin-world.workspace = true
 

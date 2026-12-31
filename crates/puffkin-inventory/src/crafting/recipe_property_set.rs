@@ -129,23 +129,17 @@ impl RecipePropertySet {
                 Self::CampfireInput,
                 DynamicRecipe::Cooking(OwnedCookingRecipeType::CampfireCooking(r)),
             ) => Some(&r.ingredient),
-            (Self::BrewingInputs, DynamicRecipe::Brewing(r)) => {
-                add_items(items, [r.input_item.as_str()]);
-                None
-            }
-            (Self::BrewingReagents, DynamicRecipe::Brewing(r)) => {
-                add_items(items, [r.reagent.as_str()]);
-                None
-            }
+            (Self::BrewingInputs, DynamicRecipe::Brewing(r)) => Some(&r.input),
+            (Self::BrewingReagents, DynamicRecipe::Brewing(r)) => Some(&r.reagent),
             _ => None,
         };
-        match ingredient {
+        match ingredient.map(OwnedRecipeIngredient::items) {
             Some(OwnedRecipeIngredient::Simple(id)) => add_items(items, [id.as_str()]),
             Some(OwnedRecipeIngredient::Tagged(tag)) => add_tag(items, tag),
             Some(OwnedRecipeIngredient::OneOf(ids)) => {
                 add_items(items, ids.iter().map(String::as_str));
             }
-            None => {}
+            Some(OwnedRecipeIngredient::Stack(_)) | None => {}
         }
     }
 
@@ -233,9 +227,9 @@ mod tests {
 
         let brewing = DynamicRecipe::Brewing(OwnedBrewingRecipe {
             recipe_id: "test:brewing".into(),
-            input_item: "minecraft:honey_bottle".into(),
+            input: OwnedRecipeIngredient::Simple("minecraft:honey_bottle".into()),
             input_potion: None,
-            reagent: "minecraft:stick".into(),
+            reagent: OwnedRecipeIngredient::Simple("minecraft:stick".into()),
             output_item: "minecraft:potion".into(),
             output_potion: None,
         });

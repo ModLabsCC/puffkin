@@ -208,7 +208,7 @@ impl CrafterBlock {
             for i in 0..CrafterBlockEntity::INVENTORY_SIZE {
                 let mut stack = crafter.get_stack(i);
                 if !stack.is_empty() {
-                    stack.decrement(1);
+                    stack.decrement(recipe_result.consumed(i));
                     crafter.set_stack(i, stack);
                 }
             }

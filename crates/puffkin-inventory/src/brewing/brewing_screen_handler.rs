@@ -124,12 +124,15 @@ impl ScreenHandler for BrewingScreenHandler {
 
             let mut stack = slot.get_stack();
             clicked = stack.clone();
+            let fits = |index: usize| self.behaviour.slots[index].can_insert(&clicked);
+            let is_ingredient = fits(Self::INGREDIENT_SLOT);
+            let is_bottle = is_potion_item(clicked.item)
+                || (Self::BOTTLE_SLOT_START..=Self::BOTTLE_SLOT_END).any(fits);
 
             if slot_index >= 5 {
                 if is_fuel(&clicked) {
                     if self.insert_item(&mut stack, 4, 5, false)
-                        || (is_ingredient(clicked.item)
-                            && !self.insert_item(&mut stack, 3, 4, false))
+                        || (is_ingredient && !self.insert_item(&mut stack, 3, 4, false))
                     {
                         // Unlike the arms below this one returns after a successful
                         // move, so the source slot has to be written back here.
@@ -140,11 +143,11 @@ impl ScreenHandler for BrewingScreenHandler {
                         }
                         return ItemStack::EMPTY.clone();
                     }
-                } else if is_ingredient(clicked.item) {
+                } else if is_ingredient {
                     if !self.insert_item(&mut stack, 3, 4, false) {
                         return ItemStack::EMPTY.clone();
                     }
-                } else if is_potion_item(clicked.item) {
+                } else if is_bottle {
                     if !self.insert_item(&mut stack, 0, 3, false) {
                         return ItemStack::EMPTY.clone();
                     }
@@ -213,7 +216,8 @@ impl Slot for BrewingPotionSlot {
     }
 
     fn can_insert(&self, stack: &ItemStack) -> bool {
-        is_potion_item(stack.item)
+        // The brewing stand also knows what added recipes take.
+        is_potion_item(stack.item) || self.inventory.is_valid_slot_for(self.index, stack)
     }
 
     fn get_max_item_count(&self) -> u8 {
@@ -284,7 +288,7 @@ impl Slot for BrewingIngredientSlot {
     }
 
     fn can_insert(&self, stack: &ItemStack) -> bool {
-        is_ingredient(stack.item)
+        is_ingredient(stack.item) || self.inventory.is_valid_slot_for(self.index, stack)
     }
 
     fn get_stack(&self) -> ItemStack {

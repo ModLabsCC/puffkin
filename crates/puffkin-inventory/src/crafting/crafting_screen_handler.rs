@@ -67,6 +67,8 @@ pub struct RecipeResult {
     pub components: &'static [(DataComponent, &'static dyn DataComponentImpl)],
     pub assembled_stack: Option<ItemStack>,
     pub remaining_items: Option<Vec<Option<ItemStack>>>,
+    /// How many items the recipe takes from each slot, one if it says nothing.
+    consumed: Option<Vec<u8>>,
 }
 
 impl RecipeResult {
@@ -83,6 +85,7 @@ impl RecipeResult {
             components,
             assembled_stack: None,
             remaining_items: None,
+            consumed: None,
         }
     }
 
@@ -95,6 +98,14 @@ impl RecipeResult {
             components: &[],
             assembled_stack: Some(stack),
             remaining_items,
+            consumed: None,
+        }
+    }
+
+    fn with_consumed(self, consumed: Vec<u8>) -> Self {
+        Self {
+            consumed: Some(consumed),
+            ..self
         }
     }
 
@@ -138,13 +149,44 @@ impl RecipeResult {
         slot: usize,
         ingredient: &ItemStack,
     ) -> Option<ItemStack> {
-        ingredient.crafting_remainder().or_else(|| {
-            self.remaining_items
-                .as_ref()
-                .and_then(|rems| rems.get(slot))
-                .and_then(Clone::clone)
-        })
+        if let Some(mut remainder) = ingredient.crafting_remainder() {
+            remainder.item_count = remainder.item_count.saturating_mul(self.consumed(slot));
+            return Some(remainder);
+        }
+        self.remaining_items
+            .as_ref()
+            .and_then(|rems| rems.get(slot))
+            .and_then(Clone::clone)
     }
+
+    /// How many items the recipe takes from the slot, if there is something in it.
+    #[must_use]
+    pub fn consumed(&self, slot: usize) -> u8 {
+        self.consumed
+            .as_ref()
+            .and_then(|consumed| consumed.get(slot))
+            .map_or(1, |count| *count)
+    }
+}
+
+/// Finds a slot for the ingredient and moves others to another slot that they fit in, if needed.
+fn place_ingredient(
+    ingredient: usize,
+    fits: &impl Fn(usize, usize) -> bool,
+    tried: &mut [bool],
+    slots: &mut [Option<usize>],
+) -> bool {
+    for slot in 0..slots.len() {
+        if tried[slot] || !fits(ingredient, slot) {
+            continue;
+        }
+        tried[slot] = true;
+        if slots[slot].is_none_or(|other| place_ingredient(other, fits, tried, slots)) {
+            slots[slot] = Some(ingredient);
+            return true;
+        }
+    }
+    false
 }
 
 fn resolve_result_item(result: &RecipeResultStruct, fallback: &'static Item) -> &'static Item {
@@ -944,6 +986,7 @@ fn recipe_matches(
                 components: &[],
                 assembled_stack: None,
                 remaining_items: None,
+                consumed: None,
             })
         }
         GenericRecipe::Vanilla(CraftingRecipeTypes::CraftingSpecial { recipe, .. }) => {
@@ -969,33 +1012,25 @@ fn recipe_matches(
             {
                 return None;
             }
-            let x_offset = top_x;
-            let y_offset = top_y;
-            let mut matched = true;
-            'outer: for (y, row_str) in pattern.iter().enumerate() {
+            let mut consumed = vec![1; inventory.stacks.len()];
+            for (y, row_str) in pattern.iter().enumerate() {
                 for (x, current_key) in row_str.chars().enumerate() {
-                    let slot =
-                        inventory.get_stack((y + y_offset) * inventory.width + (x + x_offset));
+                    let index = (y + top_y) * inventory.width + (x + top_x);
+                    let slot = inventory.get_stack(index);
                     if current_key == ' ' {
                         if !slot.is_empty() {
-                            matched = false;
-                            break 'outer;
+                            return None;
                         }
                         continue;
                     }
-                    let Some(ingredient) =
-                        key.iter().find(|(k, _)| *k == current_key).map(|(_, v)| v)
-                    else {
-                        matched = false;
-                        break 'outer;
-                    };
-                    if !ingredient.match_item(slot.item) {
-                        matched = false;
-                        break 'outer;
+                    let (_, ingredient) = key.iter().find(|(k, _)| *k == current_key)?;
+                    if !ingredient.matches(slot) {
+                        return None;
                     }
+                    consumed[index] = ingredient.count();
                 }
             }
-            matched.then(|| RecipeResult::from_owned(result))
+            Some(RecipeResult::from_owned(result).with_consumed(consumed))
         }
         GenericRecipe::Dynamic(OwnedCraftingRecipe::Shapeless {
             ingredients,
@@ -1005,21 +1040,22 @@ fn recipe_matches(
             if count != ingredients.len() {
                 return None;
             }
-            let mut ingredient_used = vec![false; ingredients.len()];
-            'next_slot: for i in 0..inventory.stacks.len() {
-                let slot = inventory.get_stack(i);
-                if slot.is_empty() {
-                    continue 'next_slot;
+            // Several ingredients can fit one item, and only some of them another one.
+            let fits = |ingredient: usize, slot: usize| {
+                ingredients[ingredient].matches(inventory.get_stack(slot))
+            };
+            let mut slots = vec![None; inventory.stacks.len()];
+            for ingredient in 0..ingredients.len() {
+                let mut tried = vec![false; slots.len()];
+                if !place_ingredient(ingredient, &fits, &mut tried, &mut slots) {
+                    return None;
                 }
-                for i in 0..ingredients.len() {
-                    if !ingredient_used[i] && ingredients[i].match_item(slot.item) {
-                        ingredient_used[i] = true;
-                        continue 'next_slot;
-                    }
-                }
-                return None;
             }
-            Some(RecipeResult::from_owned(result))
+            let consumed = slots
+                .iter()
+                .map(|ingredient| ingredient.map_or(1, |index| ingredients[index].count()))
+                .collect();
+            Some(RecipeResult::from_owned(result).with_consumed(consumed))
         }
     }
 }
@@ -1053,7 +1089,7 @@ pub fn match_crafting_recipe(
     let input_height = bottom_y + 1 - top_y;
 
     let recipes = provider.map_or_else(Arc::default, RecipeProvider::recipes);
-    let matches = |recipe| {
+    let matches = |recipe: GenericRecipe<'_>| {
         recipe_matches(
             recipe,
             input_height,
@@ -1064,15 +1100,18 @@ pub fn match_crafting_recipe(
             &input,
         )
     };
-    let built_in = RECIPES_CRAFTING.iter().find_map(|recipe| {
-        matches(GenericRecipe::Vanilla(recipe)).filter(|_| recipes.has_built_in(recipe.recipe_id()))
-    });
-    built_in.or_else(|| {
-        recipes.added.iter().find_map(|recipe| match recipe {
+    recipes.find(
+        || {
+            RECIPES_CRAFTING.iter().find_map(|recipe| {
+                matches(GenericRecipe::Vanilla(recipe))
+                    .filter(|_| recipes.has_built_in(recipe.recipe_id()))
+            })
+        },
+        |recipe| match recipe {
             DynamicRecipe::Crafting(recipe) => matches(GenericRecipe::Dynamic(recipe)),
             _ => None,
-        })
-    })
+        },
+    )
 }
 
 impl ResultSlot {
@@ -1135,7 +1174,8 @@ impl Slot for ResultSlot {
                 .as_ref()
                 .and_then(|m| m.remaining_item_for_slot(i, &ingredient))
                 .or_else(|| ingredient.crafting_remainder());
-            self.inventory.remove_stack_specific(i, 1);
+            let consumed = matched_recipe.as_ref().map_or(1, |m| m.consumed(i));
+            self.inventory.remove_stack_specific(i, consumed);
             let Some(remainder) = remainder else {
                 continue;
             };
@@ -1354,7 +1394,12 @@ mod tests {
     use super::*;
     use puffkin_data::data_component_impl::EquipmentSlot;
     use puffkin_data::item::Item;
+    use puffkin_data::recipes::RecipeCategoryTypes;
     use puffkin_data::sound::Sound;
+    use puffkin_nbt::tag::NbtTag;
+    use puffkin_protocol::codec::recipe::{
+        IngredientComponents, OwnedRecipeIngredient, OwnedRecipeResult, StackIngredient,
+    };
     use puffkin_protocol::java::client::play::{
         CSetContainerContent, CSetContainerProperty, CSetContainerSlot, CSetCursorItem,
         CSetPlayerInventory, CSetSelectedSlot,
@@ -1362,6 +1407,7 @@ mod tests {
     use puffkin_protocol::java::server::play::SlotActionType;
     use puffkin_util::published_mutex::PublishedMutex;
 
+    use crate::crafting::recipe_provider::AddedRecipes;
     use crate::entity_equipment::EntityEquipment;
     use crate::screen_handler::InventoryPlayer;
 
@@ -1454,12 +1500,19 @@ mod tests {
     }
 
     fn test_handler() -> (CraftingTableScreenHandler, Arc<PlayerInventory>, TestPlayer) {
+        handler_with(Vec::new())
+    }
+
+    fn handler_with(
+        recipes: Vec<DynamicRecipe>,
+    ) -> (CraftingTableScreenHandler, Arc<PlayerInventory>, TestPlayer) {
         let player_inventory = Arc::new(PlayerInventory::new(
             Arc::new(PublishedMutex::new(EntityEquipment::new())),
             Arc::new(rustc_hash::FxHashMap::default()),
         ));
         let player = TestPlayer::new(player_inventory.clone());
-        let handler = CraftingTableScreenHandler::new(1, &player_inventory, None);
+        let recipes = Arc::new(AddedRecipes(Mutex::new(recipes)));
+        let handler = CraftingTableScreenHandler::new(1, &player_inventory, Some(recipes));
         (handler, player_inventory, player)
     }
 
@@ -1495,6 +1548,136 @@ mod tests {
             ItemStack::new(1, &Item::BREEZE_ROD),
         );
         match_crafting_recipe(&inventory, None).map(|result| result.item_id)
+    }
+
+    fn stack_of(
+        items: &str,
+        count: u8,
+        components: Option<IngredientComponents>,
+    ) -> OwnedRecipeIngredient {
+        OwnedRecipeIngredient::Stack(Box::new(StackIngredient {
+            items: OwnedRecipeIngredient::Simple(items.into()),
+            count,
+            components,
+        }))
+    }
+
+    fn shapeless(ingredients: Vec<OwnedRecipeIngredient>) -> DynamicRecipe {
+        DynamicRecipe::Crafting(OwnedCraftingRecipe::Shapeless {
+            recipe_id: Some("test:diamond".into()),
+            category: RecipeCategoryTypes::Misc,
+            group: None,
+            show_notification: true,
+            ingredients,
+            result: diamond(),
+        })
+    }
+
+    fn diamond() -> OwnedRecipeResult {
+        OwnedRecipeResult {
+            item_id: "minecraft:diamond".into(),
+            count: 1,
+            stack: None,
+        }
+    }
+
+    #[test]
+    fn crafting_takes_as_many_items_as_the_recipe_says() {
+        let honey = || stack_of("minecraft:honey_bottle", 3, None);
+        let stick = || OwnedRecipeIngredient::Simple("minecraft:stick".into());
+        let shaped = DynamicRecipe::Crafting(OwnedCraftingRecipe::Shaped {
+            recipe_id: Some("test:diamond".into()),
+            category: RecipeCategoryTypes::Misc,
+            group: None,
+            show_notification: true,
+            key: vec![('h', honey()), ('s', stick())],
+            pattern: vec!["hs".into()],
+            result: diamond(),
+        });
+        for recipe in [shaped, shapeless(vec![stick(), honey()])] {
+            let (mut handler, inventory, player) = handler_with(vec![recipe]);
+            set_slot(&handler, 5, ItemStack::new(2, &Item::HONEY_BOTTLE));
+            set_slot(&handler, 6, ItemStack::new(9, &Item::STICK));
+            refresh_result(&handler);
+            assert!(grid_stack(&handler, 0).is_empty());
+
+            set_slot(&handler, 5, ItemStack::new(7, &Item::HONEY_BOTTLE));
+            refresh_result(&handler);
+            handler.on_slot_click(0, 0, SlotActionType::QuickMove, &player);
+            assert_eq!(
+                [5, 6].map(|slot| grid_stack(&handler, slot).item_count),
+                [1, 7]
+            );
+            assert!(grid_stack(&handler, 0).is_empty());
+            for (item, count) in [(&Item::DIAMOND, 2), (&Item::GLASS_BOTTLE, 6)] {
+                let found: u8 = (0..inventory.size())
+                    .map(|slot| inventory.get_stack(slot))
+                    .filter(|stack| stack.item == item)
+                    .map(|stack| stack.item_count)
+                    .sum();
+                assert_eq!(found, count, "{}", item.registry_key);
+            }
+        }
+    }
+
+    #[test]
+    fn recipes_with_components_come_before_those_of_the_game() {
+        let log = |name: Option<&str>| {
+            let mut stack = ItemStack::new(1, &Item::OAK_LOG);
+            if let Some(name) = name {
+                stack.set_custom_name(name.to_owned());
+            }
+            stack
+        };
+        let mut old_log = log(Some("Magic"));
+        old_log.set_custom_data("test", "age", NbtTag::Int(3));
+        let result = |components, stack: &ItemStack| {
+            let magic = shapeless(vec![stack_of("minecraft:oak_log", 1, Some(components))]);
+            let (handler, ..) = handler_with(vec![magic]);
+            set_slot(&handler, 1, stack.clone());
+            refresh_result(&handler);
+            grid_stack(&handler, 0).item.registry_key
+        };
+        let magic = || log(Some("Magic"));
+        for (stack, of, exact) in [
+            (log(None), "oak_planks", "oak_planks"),
+            (log(Some("Other")), "oak_planks", "oak_planks"),
+            (magic(), "diamond", "diamond"),
+            (old_log, "diamond", "oak_planks"),
+        ] {
+            assert_eq!(result(IngredientComponents::Of(magic()), &stack), of);
+            assert_eq!(
+                result(IngredientComponents::Exact(vec![magic()]), &stack),
+                exact
+            );
+        }
+    }
+
+    #[test]
+    fn shapeless_ingredients_share_the_items_that_fit_several_of_them() {
+        let one_of = |ids: &[&str]| {
+            OwnedRecipeIngredient::OneOf(ids.iter().map(|id| format!("minecraft:{id}")).collect())
+        };
+        let recipe = || {
+            shapeless(vec![
+                one_of(&["stick", "coal", "flint"]),
+                one_of(&["stick", "coal"]),
+                one_of(&["stick"]),
+            ])
+        };
+        for (items, fits) in [
+            ([&Item::STICK, &Item::COAL, &Item::FLINT], true),
+            ([&Item::STICK, &Item::STICK, &Item::STICK], true),
+            ([&Item::STICK, &Item::FLINT, &Item::FLINT], false),
+            ([&Item::COAL, &Item::COAL, &Item::FLINT], false),
+        ] {
+            let (handler, ..) = handler_with(vec![recipe()]);
+            for (slot, item) in items.into_iter().enumerate() {
+                set_slot(&handler, slot + 1, ItemStack::new(1, item));
+            }
+            refresh_result(&handler);
+            assert_eq!(!grid_stack(&handler, 0).is_empty(), fits);
+        }
     }
 
     #[test]

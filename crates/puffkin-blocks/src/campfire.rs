@@ -32,7 +32,7 @@ impl BlockBehaviour for CampfireBlock {
             && let Some(campfire) = block_entity.as_any().downcast_ref::<CampfireBlockEntity>()
             && let Some(recipe) = Cooking::find(
                 Some(args.world),
-                args.item_stack.item,
+                &args.item_stack.copy_with_count(1),
                 CookingRecipeKind::CampfireCooking,
             )
         {

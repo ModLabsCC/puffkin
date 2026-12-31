@@ -6,6 +6,20 @@ pub trait RecipeProvider: Send + Sync {
     fn recipes(&self) -> Arc<Recipes>;
 }
 
+/// The recipes of the game and these.
+#[cfg(test)]
+pub struct AddedRecipes(pub std::sync::Mutex<Vec<puffkin_protocol::codec::recipe::DynamicRecipe>>);
+
+#[cfg(test)]
+impl RecipeProvider for AddedRecipes {
+    fn recipes(&self) -> Arc<Recipes> {
+        Arc::new(Recipes {
+            added: self.0.lock().unwrap().clone(),
+            ..Default::default()
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum GenericRecipe<'a> {
     Vanilla(&'a puffkin_data::recipes::CraftingRecipeTypes),
