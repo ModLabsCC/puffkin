@@ -545,11 +545,14 @@ impl BedrockClient {
                         let mut stack = player.inventory().held_item();
                         let item_id = stack.item.id;
                         let before = stack.clone();
-                        let native_interaction = event.target.interact_with_hand(
-                            player,
-                            &mut stack,
-                            puffkin_util::Hand::Right,
-                        );
+                        let native_interaction =
+                            player.use_container_on(&event.target).or_else(|| {
+                                event.target.interact_with_hand(
+                                    player,
+                                    &mut stack,
+                                    puffkin_util::Hand::Right,
+                                )
+                            });
                         if !native_interaction
                             .unwrap_or_else(|| event.target.interact(player, &mut stack))
                         {

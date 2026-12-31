@@ -227,7 +227,7 @@ pub mod waypoints;
 pub use environment::{EnvironmentAttributes, brightness, sleep_status, time, weather};
 pub use puffkin_data::environment_attribute::{Activity, MoonPhase};
 
-use crate::custom_container::{ContainerKinds, stays_on};
+use crate::custom_container::{ContainerCarriers, ContainerKinds, stays_on};
 use crate::entity::mob::{
     Mob,
     spawn::{EntitySpawnReason, SpawnRuleLevel, finalize_spawn, save_with_riders},
@@ -476,6 +476,7 @@ pub struct World {
     pub(crate) container_kinds: Arc<ContainerKinds>,
     /// Whether there was a saved container of a plugin, which can be missing now.
     pub(crate) has_saved_containers: std::sync::atomic::AtomicBool,
+    pub(crate) container_carriers: ContainerCarriers,
     /// Vanilla's `ObjectLinkedOpenHashSet<BlockEventData>`: FIFO, and an event equal to one
     /// still waiting is not queued twice.
     pub synced_block_event_queue: std::sync::Mutex<RingSet<BlockEvent, FxBuildHasher>>,
@@ -756,6 +757,7 @@ impl World {
             plugin_handlers,
             container_kinds,
             has_saved_containers: std::sync::atomic::AtomicBool::new(false),
+            container_carriers: ContainerCarriers::default(),
             worldborder: std::sync::Mutex::new(worldborder),
             areas: Arc::new(areas),
             level_time: PublishedMutex::new(level_time),
@@ -3228,6 +3230,7 @@ impl World {
 
         let t_be = std::time::Instant::now();
         self.tick_block_entities(&ticking_block_entities);
+        self.tick_containers_on_entities(&active_chunks);
         if self.level.chunk_save_hook.load().is_none() {
             self.attach_level_hooks();
         }
@@ -7849,6 +7852,11 @@ impl World {
             return false;
         }
         entity.on_remove(reason);
+        if reason.should_destroy() {
+            let world = base_entity.world.load();
+            let drops_items = world.level_info.load().game_rules.entity_drops;
+            world.remove_container_from(base_entity, drops_items);
+        }
         base_entity.removed.store(true, Ordering::Release);
 
         if let Some(vehicle) = base_entity.get_vehicle() {
@@ -7952,6 +7960,9 @@ impl World {
             });
             new_entities
         });
+        for entity in &entities_to_remove {
+            entity.get_entity().close_custom_container();
+        }
 
         self.save_entities_by_chunk(&entities_to_remove, chunks_set.iter().copied(), true)
             .await;

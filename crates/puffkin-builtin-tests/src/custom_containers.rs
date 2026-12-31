@@ -126,20 +126,22 @@ struct Crucible {
     container: Arc<CustomContainer>,
 }
 
+/// Every run has a kind of its own, because many can run at the same time.
+fn register(test: &GameTestContext) -> GameTestResult<(Arc<World>, Arc<Server>, String)> {
+    let Vector3 { x, y, z } = test.absolute_pos(&BlockPos::ZERO).0;
+    let name = format!("gametest:crucible/{x}_{y}_{z}").replace('-', "m");
+    let world = server_world(test)?;
+    let server = world.server.upgrade();
+    let server = server.ok_or_else(|| failed("Server stopped"))?;
+    let kind = crucible(&name).map_err(failed)?;
+    let kinds = &server.container_kinds;
+    kinds.register(PLUGIN, kind).map_err(failed)?;
+    Ok((world, server, name))
+}
+
 impl Crucible {
-    /// Every run has a kind of its own, because many can run at the same time.
     async fn place(test: &GameTestContext, position: BlockPos) -> GameTestResult<Self> {
-        let Vector3 { x, y, z } = test.absolute_pos(&position).0;
-        let name = format!("gametest:crucible/{x}_{y}_{z}").replace('-', "m");
-        let world = server_world(test)?;
-        let server = world
-            .server
-            .upgrade()
-            .ok_or_else(|| failed("Server stopped"))?;
-        server
-            .container_kinds
-            .register(PLUGIN, crucible(&name).map_err(failed)?)
-            .map_err(failed)?;
+        let (world, server, name) = register(test)?;
         test.set_block_default(&position, &Block::CAULDRON).await?;
         let container = world
             .place_container(test.absolute_pos(&position), &name)
@@ -503,6 +505,74 @@ pub async fn test_custom_container_stays_with_its_block(
                     .await
             }
         })
+        .then_succeed();
+    Ok(())
+}
+
+/// Hoppers find a container on an entity, a click opens it, and its items fall out in the end.
+pub async fn test_custom_container_works_on_an_entity(test: GameTestContext) -> GameTestResult<()> {
+    test.set_dimensions(5, 5, 5).await?;
+    test.build_floor(5, 5, &Block::STONE).await?;
+    let (above, middle, below) = (
+        BlockPos::new(2, 3, 2),
+        BlockPos::new(2, 2, 2),
+        BlockPos::new(2, 1, 2),
+    );
+    for position in [above, below] {
+        test.set_block(&position, hopper(FacingHopper::Down))
+            .await?;
+    }
+    for (slot, item, count) in [
+        (0, "minecraft:iron_ingot", 1),
+        (1, "minecraft:copper_ingot", 4),
+    ] {
+        test.set_container_item(&above, slot, item, count).await?;
+    }
+    let (world, _, name) = register(&test)?;
+    // It has no gravity and does nothing by itself.
+    let stand = test
+        .spawn_entity("minecraft:interaction", Vector3::new(2.5, 2.0, 2.5))
+        .await?;
+    let entity = world.get_entity_by_id(stand.entity_id());
+    let entity = entity.ok_or_else(|| failed("The entity is missing"))?;
+    let container = world
+        .place_container_on(entity.as_ref(), &name)
+        .map_err(failed)?;
+    container.set_stack(FUEL, ItemStack::new(1, &Item::COAL));
+    let player = test
+        .spawn_simulated_player(
+            "EntitySmelter",
+            Vector3::new(1.5, 1.0, 1.5),
+            GameMode::Survival,
+        )
+        .await?;
+    player.interact_with(&stand, Hand::Right)?;
+    test.assert_true(
+        container.viewers().len() == 1,
+        "The click did not open the container",
+    )?;
+    let player = player.entity_id();
+
+    test.start_sequence()
+        .then_idle(110)
+        .then_execute(move |test| {
+            let (container, world, entity) = (container.clone(), world.clone(), entity.clone());
+            async move {
+                test.assert_container_contains_count(&below, "minecraft:gold_ingot", 4)
+                    .await?;
+                test.assert_container_contains_count(&below, "minecraft:gravel", 1)
+                    .await?;
+                test.assert_container_empty(&above).await?;
+                let copper = container.get_stack(COPPER).item_count;
+                test.assert_true(copper == 1, format!("{copper} copper is left"))?;
+                test.set_air(&below).await?;
+                world.remove_entity(entity.as_ref());
+                test.assert_item_entity_count("minecraft:copper_ingot", &middle, 2.0, 1)
+                    .await
+            }
+        })
+        .then_idle(3)
+        .then_execute(move |test| async move { assert_screens_closed(&test, &[player]) })
         .then_succeed();
     Ok(())
 }

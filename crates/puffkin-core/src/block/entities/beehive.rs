@@ -2,6 +2,7 @@ use super::BlockEntity;
 use crate::block::common::beehive;
 use crate::block::common::campfire;
 use crate::block::entities::BlockEntityChanges;
+use crate::custom_container::SAVED_IN_ENTITY;
 use crate::entity::mob::role::{Bee, MobRole};
 use crate::entity::player::Player;
 use crate::entity::r#type::from_entity;
@@ -30,6 +31,7 @@ pub const MAX_OCCUPANTS: usize = 3;
 const MIN_TICKS_BEFORE_REENTERING_HIVE: i32 = 400;
 pub const MAX_HONEY_LEVEL: u8 = 5;
 const IGNORED_BEE_TAGS: &[&str] = &[
+    SAVED_IN_ENTITY,
     "Air",
     "drop_chances",
     "equipment",

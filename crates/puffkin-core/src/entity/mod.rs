@@ -1,5 +1,6 @@
 use crate::block::common::bubble_column;
 use crate::block::entities::piston;
+use crate::custom_container::{CustomContainer, SAVED_IN_ENTITY};
 use crate::plugin::api::events::entity::entity_teleport::EntityTeleportEvent;
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::{
@@ -16,7 +17,7 @@ use crate::{
         portal::{NetherPortal, PortalProcessor, PortalType, SourcePortalInfo},
     },
 };
-use arc_swap::ArcSwap;
+use arc_swap::{ArcSwap, ArcSwapOption};
 use bytes::BufMut;
 use crossbeam::atomic::AtomicCell;
 use living::LivingEntity;
@@ -431,6 +432,9 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         if let Some(owner) = self.get_projectile_owner() {
             owner.remove_nbt(removed);
         }
+        if removed.iter().any(|key| &**key == SAVED_IN_ENTITY) {
+            self.get_entity().delete_custom_container();
+        }
         self.remove_custom_nbt(removed);
     }
 
@@ -720,11 +724,11 @@ pub trait EntityBase: Send + Sync + std::any::Any {
     }
 
     fn has_container_inventory(&self) -> bool {
-        false
+        self.get_entity().get_custom_container().is_some()
     }
 
     fn get_container_inventory(&self) -> Option<Arc<dyn puffkin_inventory::Inventory>> {
-        None
+        Some(self.get_entity().get_custom_container()?)
     }
 
     /// Players are tracked by profile name, every other entity by its UUID.
@@ -2241,6 +2245,7 @@ pub struct Entity {
     pub last_sent_velocity: WideCell<Vector3<f64>>,
     /// Persistent custom data container for plugins
     pub custom_data: std::sync::Mutex<NbtCompound>,
+    pub(crate) custom_container: ArcSwapOption<CustomContainer>,
 }
 
 /// Overrides for APIs that operate directly on `Entity` or `LivingEntity`.
@@ -2611,6 +2616,7 @@ impl Entity {
             last_sent_pos: WideCell::new(position),
             last_sent_velocity: WideCell::new(Vector3::default()),
             custom_data: std::sync::Mutex::new(NbtCompound::new()),
+            custom_container: ArcSwapOption::empty(),
         }
     }
 
@@ -5789,6 +5795,7 @@ impl Entity {
         }
 
         // Snapshot entity state into NBT before tearing down source-world links.
+        self.close_custom_container();
         let mut nbt = NbtCompound::new();
         old_arc.write_nbt(&mut nbt);
         nbt.child_tags.remove("Passengers");
@@ -7714,6 +7721,7 @@ impl Entity {
         if !custom_data.is_empty() {
             nbt.put_compound("data", custom_data.clone());
         }
+        self.write_custom_container(nbt);
     }
 
     pub fn read_placement_nbt(&self, nbt: &NbtCompound) {
@@ -7827,6 +7835,7 @@ impl Entity {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) =
             custom_data.cloned().unwrap_or_default();
+        self.read_custom_container(nbt);
 
         {
             let mut tags = self

@@ -1,4 +1,5 @@
 use super::ParrotEntity;
+use puffkin_core::custom_container::SAVED_IN_ENTITY;
 use puffkin_core::entity::{
     EntityBase,
     ai::goal::{Controls, Goal},
@@ -73,6 +74,8 @@ impl Goal for LandOnShoulderGoal {
             let mut nbt = NbtCompound::new();
             EntityBase::write_nbt(parrot.as_ref(), &mut nbt);
             nbt.put_string("id", "minecraft:parrot".to_string());
+            // The items fall out when it leaves the world.
+            nbt.child_tags.remove(SAVED_IN_ENTITY);
             if owner.accept_shoulder_parrot(nbt) {
                 self.perched = true;
                 e.remove();

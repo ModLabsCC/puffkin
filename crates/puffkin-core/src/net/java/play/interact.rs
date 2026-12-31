@@ -40,6 +40,9 @@ impl JavaClient {
             if !player.can_interact_with_entity(target.as_ref(), 1.0) {
                 return;
             }
+            if action != ActionType::Attack && player.open_custom_container().is_some() {
+                return;
+            }
             let is_only_shown = target.get_entity().is_only_shown();
             if player.gamemode.load() == GameMode::Spectator {
                 if is_only_shown {
@@ -130,12 +133,15 @@ impl JavaClient {
                                 return;
                             }
                             let before = stack.clone();
-                            let native_interaction = event.target.interact_with_hand_at(
-                                player,
-                                &mut stack,
-                                hand,
-                                interact.target_position,
-                            );
+                            let native_interaction =
+                                player.use_container_on(&event.target).or_else(|| {
+                                    event.target.interact_with_hand_at(
+                                        player,
+                                        &mut stack,
+                                        hand,
+                                        interact.target_position,
+                                    )
+                                });
                             let mut interacted = native_interaction
                                 .unwrap_or_else(|| event.target.interact(player, &mut stack));
                             let item_id = before.item.id;

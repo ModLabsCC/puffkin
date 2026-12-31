@@ -211,9 +211,20 @@ impl ScreenHandler for CustomContainerScreenHandler {
         &mut self.behaviour
     }
 
-    fn can_use(&self, _player: &dyn InventoryPlayer) -> bool {
+    fn can_use(&self, player: &dyn InventoryPlayer) -> bool {
         let is_same_kind = |kind| Arc::ptr_eq(&kind, &self.kind);
-        !self.container.is_removed() && self.container.kind().is_some_and(is_same_kind)
+        let is_in_reach = match &self.place.holder {
+            // The player checks the block.
+            ContainerHolder::Block(_) => true,
+            ContainerHolder::Entity(entity) => {
+                let player = player.as_any().downcast_ref::<Player>();
+                !entity.get_entity().is_removed()
+                    && player.is_some_and(|player| player.is_near_container_on(entity.as_ref()))
+            }
+        };
+        is_in_reach
+            && !self.container.is_removed()
+            && self.container.kind().is_some_and(is_same_kind)
     }
 
     fn quick_move(&mut self, _player: &dyn InventoryPlayer, slot_index: i32) -> ItemStack {
@@ -270,7 +281,12 @@ impl ScreenHandlerFactory for Factory<'_> {
     }
 
     fn get_display_name(&self) -> TextComponent {
-        self.kind.title.clone()
+        // The name of a block counts more as well.
+        let name = match &self.place.holder {
+            ContainerHolder::Block(_) => None,
+            ContainerHolder::Entity(entity) => (**entity.get_entity().custom_name.load()).clone(),
+        };
+        name.unwrap_or_else(|| self.kind.title.clone())
     }
 }
 

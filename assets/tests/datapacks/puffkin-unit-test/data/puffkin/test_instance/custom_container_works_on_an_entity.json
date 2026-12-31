@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:custom_container_works_on_an_entity",
+  "max_ticks": 140,
+  "setup_ticks": 0
+}

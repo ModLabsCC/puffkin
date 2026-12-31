@@ -435,6 +435,7 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:custom_container_is_shared_by_players", custom_containers::test_custom_container_is_shared_by_players);
         register_test_function("puffkin:custom_container_waits_for_its_plugin", custom_containers::test_custom_container_waits_for_its_plugin);
         register_test_function("puffkin:custom_container_stays_with_its_block", custom_containers::test_custom_container_stays_with_its_block);
+        register_test_function("puffkin:custom_container_works_on_an_entity", custom_containers::test_custom_container_works_on_an_entity);
 
         // containers_and_hoppers_extended
         register_test_function("puffkin:hopper_pulls_item_entity_from_above", containers_and_hoppers_extended::test_hopper_pulls_item_entity_from_above);

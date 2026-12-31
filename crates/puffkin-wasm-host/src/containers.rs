@@ -32,6 +32,7 @@ use crate::{
             ContainerStart, ContainerWork, Host, HostContainerKind, HostContainerKindWithStore,
             HostPlacedContainer, HostPlacedContainerWithStore, PlacedContainer, SlotRole,
         },
+        entity::Entity as WitEntity,
         inventory::Inventory as WitInventory,
         item_stack::ItemStack as WitItemStack,
         player::Player as WitPlayer,
@@ -175,6 +176,31 @@ impl Host for PluginHostState {
             world,
             holder: ContainerHolder::Block(position),
         };
+        self.add(Placed { container, place }).map(Some)
+    }
+
+    fn place_container_on_entity(
+        &mut self,
+        entity: Resource<WitEntity>,
+        kind: String,
+    ) -> wasmtime::Result<Result<Resource<PlacedContainer>, String>> {
+        let entity = self.get(&entity)?;
+        let place = ContainerPlace::on_entity(entity);
+        match place.world.place_container_on(entity.as_ref(), &kind) {
+            Ok(container) => Ok(Ok(self.add(Placed { container, place })?)),
+            Err(error) => Ok(Err(error)),
+        }
+    }
+
+    fn get_entity_container(
+        &mut self,
+        entity: Resource<WitEntity>,
+    ) -> wasmtime::Result<Option<Resource<PlacedContainer>>> {
+        let entity = self.get(&entity)?;
+        let Some(container) = entity.get_entity().get_custom_container() else {
+            return Ok(None);
+        };
+        let place = ContainerPlace::on_entity(entity);
         self.add(Placed { container, place }).map(Some)
     }
 }
@@ -322,6 +348,17 @@ impl HostPlacedContainer for PluginHostState {
         Ok(Some((self.add(world)?, to_wit_block_pos(position))))
     }
 
+    fn get_entity(
+        &mut self,
+        placed: Resource<PlacedContainer>,
+    ) -> wasmtime::Result<Option<Resource<WitEntity>>> {
+        let ContainerHolder::Entity(entity) = &self.get(&placed)?.place.holder else {
+            return Ok(None);
+        };
+        let entity = entity.clone();
+        self.add(entity).map(Some)
+    }
+
     fn get_inventory(
         &mut self,
         placed: Resource<PlacedContainer>,
@@ -438,13 +475,20 @@ impl HostPlacedContainerWithStore<PluginHostState> for HasSelf<PluginHostState> 
     ) -> wasmtime::Result<bool> {
         let Placed { container, place } = accessor.get_res(&placed)?;
         run_blocking(accessor, move || {
-            let ContainerHolder::Block(position) = place.holder else {
-                return false;
-            };
-            let there = place.world.get_custom_container(&position);
             // Another one can be there by now.
-            there.is_some_and(|there| Arc::ptr_eq(&there, &container))
-                && place.world.remove_custom_container(&position, drop_items)
+            let is_there = |there| Arc::ptr_eq(&there, &container);
+            match &place.holder {
+                ContainerHolder::Block(position) => {
+                    let there = place.world.get_custom_container(position);
+                    there.is_some_and(is_there)
+                        && place.world.remove_custom_container(position, drop_items)
+                }
+                ContainerHolder::Entity(entity) => {
+                    let entity = entity.get_entity();
+                    entity.get_custom_container().is_some_and(is_there)
+                        && place.world.remove_container_from(entity, drop_items)
+                }
+            }
         })
         .await
     }

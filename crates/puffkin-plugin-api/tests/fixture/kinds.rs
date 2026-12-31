@@ -3,8 +3,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use puffkin_plugin_api::{
-    ContainerKind, ContainerRecipe, ContainerSlot, PersistentDataHolder, PlacedContainer,
-    RecipeInput, Result, Screen, Server, Sides, World,
+    ContainerKind, ContainerRecipe, ContainerSlot, EntityType, PersistentDataHolder,
+    PlacedContainer, RecipeInput, Result, Screen, Server, Sides, World,
     container::{self, ContainerOutput, ContainerWork},
     item_stack::ItemStack,
 };
@@ -156,6 +156,25 @@ async fn fill(crucible: &PlacedContainer) -> String {
     format!("{kind} at {y}, made {made:?}, {left} left\n{before:?}")
 }
 
+/// Puts one on an entity and on the player, and takes it off again.
+async fn on_entities(server: &Server, world: &World) -> Result<String> {
+    let entity = world
+        .spawn_entity(EntityType::Interaction, (8.5, 70.0, 8.5))
+        .await;
+    let placed = container::place_on(&entity, NAME)?;
+    let iron = ItemStack::new("minecraft:iron_ingot", 2);
+    placed.get_inventory().set_item(1, Some(iron)).await;
+    let found = container::get_on(&entity).ok_or("there is no container")?;
+    let has_block = found.position().is_some();
+    let is_same = found.get_entity().map(|on| on.get_id()) == Some(entity.get_id());
+    let items = found.get_inventory().get_all_items();
+    let items = describe(&items).await;
+    let removed = found.remove(true).await && container::get_on(&entity).is_none();
+    let player = server.get_all_players().remove(0).as_entity();
+    let error = container::place_on(&player, NAME).err().unwrap_or_default();
+    Ok(format!("{is_same} {has_block} {removed}, {items}\n{error}"))
+}
+
 pub async fn handle(step: &[u8], server: &Server, world: &World) -> Result<String> {
     let placed = || container::get(world, POS).ok_or("there is no container");
     Ok(match step {
@@ -178,6 +197,7 @@ pub async fn handle(step: &[u8], server: &Server, world: &World) -> Result<Strin
             let player = server.get_all_players().remove(0);
             placed()?.open(&player).await.to_string()
         }
+        b"entity" => on_entities(server, world).await?,
         b"remove" => {
             let placed = placed()?;
             let removed = [placed.remove(true).await, placed.remove(true).await];

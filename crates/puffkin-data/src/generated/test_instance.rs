@@ -210,6 +210,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:custom_container_waits_for_its_plugin" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/custom_container_waits_for_its_plugin.json"
         )),
+        "puffkin:custom_container_works_on_an_entity" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/custom_container_works_on_an_entity.json"
+        )),
         "puffkin:custom_container_works_with_hoppers" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/custom_container_works_with_hoppers.json"
         )),
@@ -1224,6 +1227,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:custom_container_is_shared_by_players",
         "puffkin:custom_container_stays_with_its_block",
         "puffkin:custom_container_waits_for_its_plugin",
+        "puffkin:custom_container_works_on_an_entity",
         "puffkin:custom_container_works_with_hoppers",
         "puffkin:data_pack_biomes",
         "puffkin:data_pack_enchantment",
