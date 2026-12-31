@@ -342,7 +342,20 @@ impl Inventory for ChiseledBookshelfBlockEntity {
     }
 
     fn update_stack(&self, slot: usize, update: &mut dyn FnMut(&mut ItemStack) -> bool) -> bool {
-        let changed = puffkin_inventory::update_locked_stack(&self.items, slot, update);
+        use puffkin_data::tag::Taggable;
+        let changed = puffkin_inventory::update_locked_stack(&self.items, slot, &mut |stack| {
+            let old = stack.clone();
+            // Like `set_stack`, it only takes books.
+            let is_changed = update(stack)
+                && (stack.is_empty()
+                    || stack
+                        .item
+                        .has_tag(&puffkin_data::tag::Item::MINECRAFT_BOOKSHELF_BOOKS));
+            if !is_changed {
+                *stack = old;
+            }
+            is_changed
+        });
         // The lock is released, like `set_stack` the block state follows the slot.
         if changed {
             self.sync_state_if_attached(slot);

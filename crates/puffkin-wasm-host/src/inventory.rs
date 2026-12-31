@@ -14,6 +14,7 @@ use crate::puffkin::plugin::{
     item_stack::ItemStack as WitHostItemStack,
 };
 use crate::state::{InventoryProvider, PluginHostState};
+use puffkin_core::entity::player::Player;
 use puffkin_inventory::player::player_inventory::PlayerInventory;
 use puffkin_inventory::{Clearable, Inventory};
 use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
@@ -98,6 +99,107 @@ fn provider_set_slot(
     }
 }
 
+/// Changes one slot in a single step, because hoppers and furnaces change it at the same time.
+///
+/// Like [`puffkin_inventory::Inventory::update_stack`], it returns whether the slot changed.
+fn provider_update_slot(
+    provider: &InventoryProvider,
+    slot: usize,
+    update: &mut dyn FnMut(&mut puffkin_data::item_stack::ItemStack) -> bool,
+) -> bool {
+    match provider {
+        InventoryProvider::Generic(inv) => {
+            let changed = inv.update_stack(slot, update);
+            if changed {
+                inv.mark_dirty();
+            }
+            changed
+        }
+        InventoryProvider::PlayerMain(player) => {
+            slot < 36 && update_player_slot(player, slot, update)
+        }
+        InventoryProvider::PlayerEnderChest(player) => {
+            player.ender_chest_inventory().update_stack(slot, update)
+        }
+    }
+}
+
+fn update_player_slot(
+    player: &Player,
+    slot: usize,
+    update: &mut dyn FnMut(&mut puffkin_data::item_stack::ItemStack) -> bool,
+) -> bool {
+    let changed = player.inventory().update_stack(slot, update);
+    if changed {
+        player.sync_hand_slot(slot, player.inventory().get_stack(slot));
+    }
+    changed
+}
+
+/// Puts as much of `stack` as fits on top of the same items. `update` changes the slot.
+fn stack_onto_slot(
+    stack: &mut puffkin_data::item_stack::ItemStack,
+    max_per_slot: u8,
+    update: impl FnOnce(&mut dyn FnMut(&mut puffkin_data::item_stack::ItemStack) -> bool) -> bool,
+) {
+    let mut transfer = 0;
+    let changed = update(&mut |existing| {
+        if existing.is_empty()
+            || existing.item_count >= max_per_slot
+            || !existing.are_items_and_components_equal(stack)
+        {
+            return false;
+        }
+        transfer = stack.item_count.min(max_per_slot - existing.item_count);
+        existing.increment(transfer);
+        transfer > 0
+    });
+    if changed {
+        stack.decrement(transfer);
+    }
+}
+
+/// Puts as much of `stack` as fits into a slot that is empty. `update` changes the slot.
+fn fill_empty_slot(
+    stack: &mut puffkin_data::item_stack::ItemStack,
+    max_per_slot: u8,
+    update: impl FnOnce(&mut dyn FnMut(&mut puffkin_data::item_stack::ItemStack) -> bool) -> bool,
+) {
+    let transfer = stack.item_count.min(max_per_slot);
+    let changed = update(&mut |existing| {
+        if !existing.is_empty() || transfer == 0 {
+            return false;
+        }
+        *existing = stack.copy_with_count(transfer);
+        true
+    });
+    if changed {
+        stack.decrement(transfer);
+    }
+}
+
+/// Takes up to `amount` of the items for which `matches` holds out of a slot. Returns how many.
+fn take_from_slot(
+    provider: &InventoryProvider,
+    slot: usize,
+    amount: u32,
+    matches: impl Fn(&puffkin_data::item_stack::ItemStack) -> bool,
+) -> u32 {
+    let mut taken = 0;
+    provider_update_slot(provider, slot, &mut |existing| {
+        if existing.is_empty() || !matches(existing) {
+            return false;
+        }
+        taken = amount.min(existing.item_count.into());
+        existing.decrement(taken as u8);
+        if existing.is_empty() {
+            existing.clear();
+        }
+        true
+    });
+    taken
+}
+
 fn item_id_matches(registry_key: &str, item_id: &str) -> bool {
     let normalized = item_id.strip_prefix("minecraft:").unwrap_or(item_id);
     registry_key == normalized || registry_key.strip_prefix("minecraft:") == Some(normalized)
@@ -119,18 +221,9 @@ fn insert_into_provider(
                 break;
             }
             let max_per_slot = max_count.min(provider_max_count_in(provider, slot));
-            let mut existing = provider_get_slot(provider, slot);
-            if !existing.is_empty()
-                && existing.item_count < max_per_slot
-                && existing.are_items_and_components_equal(&stack)
-            {
-                let transfer = stack.item_count.min(max_per_slot - existing.item_count);
-                if transfer > 0 {
-                    existing.increment(transfer);
-                    stack.decrement(transfer);
-                    provider_set_slot(provider, slot, existing);
-                }
-            }
+            stack_onto_slot(&mut stack, max_per_slot, |update| {
+                provider_update_slot(provider, slot, update)
+            });
         }
     }
 
@@ -138,15 +231,10 @@ fn insert_into_provider(
         if stack.is_empty() {
             break;
         }
-        let existing = provider_get_slot(provider, slot);
-        if existing.is_empty() {
-            let max_per_slot = max_count.min(provider_max_count_in(provider, slot));
-            let transfer = stack.item_count.min(max_per_slot);
-            if transfer > 0 {
-                let inserted = stack.split(transfer);
-                provider_set_slot(provider, slot, inserted);
-            }
-        }
+        let max_per_slot = max_count.min(provider_max_count_in(provider, slot));
+        fill_empty_slot(&mut stack, max_per_slot, |update| {
+            provider_update_slot(provider, slot, update)
+        });
     }
 
     if stack.is_empty() { None } else { Some(stack) }
@@ -396,11 +484,7 @@ impl HostInventoryWithStore<PluginHostState> for HasSelf<PluginHostState> {
             }
             InventoryProvider::PlayerMain(player) => {
                 if slot < 36 {
-                    let s = player.inventory().get_stack(slot as usize);
-                    player.inventory().set_stack(
-                        slot as usize,
-                        puffkin_data::item_stack::ItemStack::EMPTY.clone(),
-                    );
+                    let s = player.inventory().remove_stack(slot as usize);
                     player.sync_hand_slot(
                         slot as usize,
                         puffkin_data::item_stack::ItemStack::EMPTY.clone(),
@@ -412,11 +496,7 @@ impl HostInventoryWithStore<PluginHostState> for HasSelf<PluginHostState> {
             }
             InventoryProvider::PlayerEnderChest(player) => {
                 if slot < 27 {
-                    let s = player.ender_chest_inventory().get_stack(slot as usize);
-                    player.ender_chest_inventory().set_stack(
-                        slot as usize,
-                        puffkin_data::item_stack::ItemStack::EMPTY.clone(),
-                    );
+                    let s = player.ender_chest_inventory().remove_stack(slot as usize);
                     if s.is_empty() { None } else { Some(s) }
                 } else {
                     None
@@ -554,13 +634,10 @@ impl HostInventoryWithStore<PluginHostState> for HasSelf<PluginHostState> {
             if target.is_empty() {
                 break;
             }
-            let mut existing = provider_get_slot(&provider, slot);
-            if !existing.is_empty() && existing.are_items_and_components_equal(&target) {
-                let to_remove = existing.item_count.min(target.item_count);
-                existing.decrement(to_remove);
-                target.decrement(to_remove);
-                provider_set_slot(&provider, slot, existing);
-            }
+            let taken = take_from_slot(&provider, slot, target.item_count.into(), |existing| {
+                existing.are_items_and_components_equal(&target)
+            });
+            target.decrement(taken as u8);
         }
 
         if target.is_empty() {
@@ -603,18 +680,9 @@ impl HostInventoryWithStore<PluginHostState> for HasSelf<PluginHostState> {
             if remaining == 0 {
                 break;
             }
-            let mut existing = provider_get_slot(&provider, slot);
-            if !existing.is_empty() && existing.are_items_and_components_equal(&target) {
-                let take = u32::from(existing.item_count).min(remaining);
-                existing.decrement(take as u8);
-                remaining -= take;
-                let updated = if existing.is_empty() {
-                    puffkin_data::item_stack::ItemStack::EMPTY.clone()
-                } else {
-                    existing
-                };
-                provider_set_slot(&provider, slot, updated);
-            }
+            remaining -= take_from_slot(&provider, slot, remaining, |existing| {
+                existing.are_items_and_components_equal(&target)
+            });
         }
 
         Ok(remaining)
@@ -637,18 +705,9 @@ impl HostInventoryWithStore<PluginHostState> for HasSelf<PluginHostState> {
             if remaining == 0 {
                 break;
             }
-            let mut existing = provider_get_slot(&provider, slot);
-            if !existing.is_empty() && item_id_matches(existing.item.registry_key, &item_id) {
-                let take = u32::from(existing.item_count).min(remaining);
-                existing.decrement(take as u8);
-                remaining -= take;
-                let updated = if existing.is_empty() {
-                    puffkin_data::item_stack::ItemStack::EMPTY.clone()
-                } else {
-                    existing
-                };
-                provider_set_slot(&provider, slot, updated);
-            }
+            remaining -= take_from_slot(&provider, slot, remaining, |existing| {
+                item_id_matches(existing.item.registry_key, &item_id)
+            });
         }
 
         Ok(remaining)
@@ -664,15 +723,9 @@ impl HostInventoryWithStore<PluginHostState> for HasSelf<PluginHostState> {
         let mut removed = 0u32;
 
         for slot in 0..size {
-            let existing = provider_get_slot(&provider, slot);
-            if !existing.is_empty() && item_id_matches(existing.item.registry_key, &item_id) {
-                removed += u32::from(existing.item_count);
-                provider_set_slot(
-                    &provider,
-                    slot,
-                    puffkin_data::item_stack::ItemStack::EMPTY.clone(),
-                );
-            }
+            removed += take_from_slot(&provider, slot, u32::MAX, |existing| {
+                item_id_matches(existing.item.registry_key, &item_id)
+            });
         }
 
         Ok(removed)
@@ -1017,19 +1070,9 @@ impl HostPlayerInventoryWithStore<PluginHostState> for HasSelf<PluginHostState> 
                 if stack.is_empty() {
                     break;
                 }
-                let mut existing = inv.get_stack(slot);
-                if !existing.is_empty()
-                    && existing.item_count < max_per_slot
-                    && existing.are_items_and_components_equal(&stack)
-                {
-                    let transfer = stack.item_count.min(max_per_slot - existing.item_count);
-                    if transfer > 0 {
-                        existing.increment(transfer);
-                        stack.decrement(transfer);
-                        inv.set_stack(slot, existing.clone());
-                        player.sync_hand_slot(slot, existing);
-                    }
-                }
+                stack_onto_slot(&mut stack, max_per_slot, |update| {
+                    update_player_slot(&player, slot, update)
+                });
             }
         }
 
@@ -1037,15 +1080,9 @@ impl HostPlayerInventoryWithStore<PluginHostState> for HasSelf<PluginHostState> 
             if stack.is_empty() {
                 break;
             }
-            let existing = inv.get_stack(slot);
-            if existing.is_empty() {
-                let transfer = stack.item_count.min(max_per_slot);
-                if transfer > 0 {
-                    let inserted = stack.split(transfer);
-                    inv.set_stack(slot, inserted.clone());
-                    player.sync_hand_slot(slot, inserted);
-                }
-            }
+            fill_empty_slot(&mut stack, max_per_slot, |update| {
+                update_player_slot(&player, slot, update)
+            });
         }
 
         if stack.is_empty() {
@@ -1276,5 +1313,66 @@ impl HostPlayerInventoryWithStore<PluginHostState> for HasSelf<PluginHostState> 
         Self::clear_armor(accessor, Resource::new_borrow(res.rep())).await?;
         Self::set_off_hand(accessor, Resource::new_borrow(res.rep()), None).await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use puffkin_core::block::entities::chiseled_bookshelf::ChiseledBookshelfBlockEntity;
+    use puffkin_data::item::Item;
+    use puffkin_data::item_stack::ItemStack;
+    use puffkin_inventory::{Inventory, SimpleInventory};
+    use puffkin_util::math::position::BlockPos;
+
+    use super::{InventoryProvider, insert_into_provider, take_from_slot};
+
+    #[test]
+    fn plugins_and_hoppers_can_use_a_slot_at_once() {
+        const ROUNDS: u32 = 50_000;
+
+        let chest = Arc::new(SimpleInventory::new(1));
+        let provider = InventoryProvider::Generic(chest.clone());
+        let is_done = AtomicBool::new(false);
+        let (refused, taken_by_plugin, taken_by_hopper) = std::thread::scope(|scope| {
+            let hopper = scope.spawn(|| {
+                let mut taken = 0;
+                while !is_done.load(Ordering::Relaxed) {
+                    taken += u32::from(chest.remove_stack_specific(0, 1).item_count);
+                }
+                taken
+            });
+            let mut refused = 0;
+            let mut taken = 0;
+            for _ in 0..ROUNDS {
+                let two = ItemStack::new(2, &Item::DIRT);
+                refused += insert_into_provider(&provider, two)
+                    .map_or(0, |rest| u32::from(rest.item_count));
+                taken += take_from_slot(&provider, 0, 1, |stack| stack.item == &Item::DIRT);
+            }
+            is_done.store(true, Ordering::Relaxed);
+            (refused, taken, hopper.join().unwrap())
+        });
+
+        let left = u32::from(chest.get_stack(0).item_count);
+        assert_eq!(
+            refused + taken_by_plugin + taken_by_hopper + left,
+            ROUNDS * 2
+        );
+    }
+
+    #[test]
+    fn a_bookshelf_gives_back_what_is_not_a_book() {
+        let shelf = Arc::new(ChiseledBookshelfBlockEntity::new(BlockPos::ZERO));
+        let provider = InventoryProvider::Generic(shelf.clone());
+
+        let rest = insert_into_provider(&provider, ItemStack::new(3, &Item::STICK));
+        assert_eq!(rest.map(|rest| rest.item_count), Some(3));
+        assert!(shelf.is_empty());
+
+        assert!(insert_into_provider(&provider, ItemStack::new(1, &Item::BOOK)).is_none());
+        assert_eq!(shelf.get_stack(0).item, &Item::BOOK);
     }
 }
