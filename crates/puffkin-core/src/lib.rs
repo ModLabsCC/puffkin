@@ -951,40 +951,42 @@ fn setup_console(mut rl: Editor<PuffkinCommandCompleter, FileHistory>, server: A
     }
 
     std::thread::spawn(move || {
+        let mut end = None;
         while !SHOULD_STOP.load(Ordering::Relaxed) {
-            let readline = rl.readline("$ ");
-            match readline {
-                Ok(line) => {
-                    // Vanilla ignores an empty console line instead of answering with an unknown-command error.
-                    if line.trim().is_empty() {
-                        continue;
-                    }
-                    let _ = rl.add_history_entry(line.clone());
-                    if tx.blocking_send(line).is_err() {
-                        break;
-                    }
-
-                    // Wait for the command to be fully processed before continuing
-                    let _ = rx_reply.blocking_recv();
-                }
-                Err(ReadlineError::Interrupted) => {
-                    info!("CTRL-C");
-                    stop_or_exit_server();
-                    break;
-                }
-                Err(ReadlineError::Eof) => {
-                    info!("CTRL-D");
-                    stop_server();
-                    break;
-                }
+            let line = match rl.readline("$ ") {
+                Ok(line) => line,
                 Err(err) => {
-                    error!("Error reading console input: {err}");
+                    end = Some(err);
                     break;
                 }
+            };
+            // Vanilla ignores an empty console line instead of answering with an unknown-command error.
+            if line.trim().is_empty() {
+                continue;
             }
+            let _ = rl.add_history_entry(line.clone());
+            if tx.blocking_send(line).is_err() {
+                break;
+            }
+
+            // Wait for the command to be fully processed before continuing
+            let _ = rx_reply.blocking_recv();
         }
+        // Before anything is logged, which can wait for the editor if the terminal is gone
         if let Some((wrapper, _, _)) = LOGGER_IMPL.wait() {
             wrapper.return_readline(rl);
+        }
+        match end {
+            Some(ReadlineError::Interrupted) => {
+                info!("CTRL-C");
+                stop_or_exit_server();
+            }
+            Some(ReadlineError::Eof) => {
+                info!("CTRL-D");
+                stop_server();
+            }
+            Some(err) => error!("Error reading console input: {err}"),
+            None => {}
         }
     });
 
