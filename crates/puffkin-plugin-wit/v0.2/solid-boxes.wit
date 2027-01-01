@@ -1,0 +1,34 @@
+/// Boxes of any size and at any place that are solid, for models that are made of displays.
+@since(version = 0.2.1)
+interface solid-boxes {
+    use common.{position};
+    use %world.{%world};
+
+    /// The corners with the smallest and the largest coordinates, from the place of the boxes on.
+    record solid-box {
+        low: position,
+        high: position,
+    }
+
+    /// Boxes that belong together. They stay when the plugin drops the handle, go away with the plugin
+    /// and are never saved. Once they are removed, changes have no effect.
+    resource solid-boxes {
+        /// Makes them solid for players, mobs, items and projectiles. If that is not possible, it says
+        /// which box is the reason, counted from 0.
+        add: static func(world-ref: borrow<%world>, place: position, boxes: list<solid-box>) -> result<solid-boxes, string>;
+
+        get-place: func() -> position;
+
+        /// Moves all of them. What stands on them does not move along.
+        move-to: func(place: position) -> result<_, string>;
+
+        /// Replaces all of them.
+        set-boxes: func(boxes: list<solid-box>) -> result<_, string>;
+
+        remove: func();
+
+        /// Which of them an entity belongs to that a player clicked or a projectile hit, as the events
+        /// have its ID.
+        find-box: func(entity-id: s32) -> option<u32>;
+    }
+}

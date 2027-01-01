@@ -65,6 +65,14 @@ impl PathfindingContext {
     }
 
     pub fn get_path_type_from_state(&mut self, pos: Vector3<i32>) -> PathType {
+        if (self.world.solid_boxes.way_through(pos)).is_some_and(|way| way.is_blocked) {
+            return PathType::Blocked;
+        }
+        self.get_path_type_of_block(pos)
+    }
+
+    /// Without the solid boxes, which can move without a block change.
+    fn get_path_type_of_block(&mut self, pos: Vector3<i32>) -> PathType {
         if let Some(ref cache) = self.path_type_cache
             && let Some(pt) = cache.get(pos)
         {
@@ -186,7 +194,16 @@ impl PathfindingContext {
         let raw_type = self.get_path_type_from_state(pos);
 
         if raw_type == PathType::Open && pos.y > self.min_y() {
-            let below_type = self.get_path_type_from_state(Vector3::new(pos.x, pos.y - 1, pos.z));
+            let below = Vector3::new(pos.x, pos.y - 1, pos.z);
+            let boxes = &self.world.solid_boxes;
+            let stands_on_box = (boxes.way_through(pos)).is_some_and(|way| way.floor.is_some())
+                || (boxes.way_through(below))
+                    .is_some_and(|way| way.is_blocked && way.floor.is_some());
+            let below_type = if stands_on_box {
+                PathType::Blocked
+            } else {
+                self.get_path_type_of_block(below)
+            };
             return match below_type {
                 PathType::Open | PathType::Water | PathType::Lava | PathType::Walkable => {
                     PathType::Open
@@ -249,10 +266,16 @@ impl PathfindingContext {
             .get_block_collision_shapes_at(&target)
             .map(|s| s.max.y)
             .fold(0.0f64, f64::max);
-        f64::from(target.0.y) + max_y
+        [*pos, target]
+            .iter()
+            .filter_map(|pos| self.world.solid_boxes.way_through(pos.0)?.floor)
+            .fold(f64::from(target.0.y) + max_y, f64::max)
     }
 
     pub fn has_collision(&mut self, bb: &BoundingBox) -> bool {
+        if self.world.solid_boxes.any(bb, |_| true) {
+            return true;
+        }
         let key = [
             bb.min.x.to_bits(),
             bb.min.y.to_bits(),

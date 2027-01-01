@@ -34,7 +34,8 @@ impl JavaClient {
             .as_ref()
             .map(|p| Arc::clone(p) as Arc<dyn EntityBase>)
             .or_else(|| world.get_entity_or_part(entity_id.0))
-            .or_else(|| world.get_shown_entity(entity_id.0));
+            .or_else(|| world.get_shown_entity(entity_id.0))
+            .or_else(|| world.solid_boxes.get_clicked(entity_id.0));
 
         if let Some(target) = target {
             if !player.can_interact_with_entity(target.as_ref(), 1.0) {

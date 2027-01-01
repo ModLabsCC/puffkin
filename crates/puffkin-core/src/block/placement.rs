@@ -70,6 +70,9 @@ fn non_living_type_blocks_building(entity_type: &EntityType) -> bool {
 }
 
 fn has_blocking_entity_in_box(world: &World, placed_box: &BoundingBox) -> bool {
+    if world.solid_boxes.any(placed_box, |_| true) {
+        return true;
+    }
     let players = world.players.load();
     if players.iter().any(|player| {
         entity_blocks_block_placement(player.as_ref())

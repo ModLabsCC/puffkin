@@ -8,7 +8,7 @@ use puffkin_core::entity::decoration::armor_stand::ArmorStandEntity;
 use puffkin_core::entity::decoration::painting::PaintingEntity;
 use puffkin_core::entity::projectile::arrow::ArrowEntity;
 use puffkin_core::entity::projectile::snowball::SnowballEntity;
-use puffkin_core::entity::projectile::{ProjectileHit, hit_target_or_deflect_self};
+use puffkin_core::entity::projectile::{HitSurface, ProjectileHit, hit_target_or_deflect_self};
 use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_core::plugin::api::events::EventPriority;
 use puffkin_core::plugin::api::events::block::block_physics::BlockPhysicsEvent;
@@ -382,7 +382,7 @@ async fn sculk_sensor_filters_projectile_land_on_carpet() -> Result<(), Box<dyn 
                 face: BlockDirection::Up,
                 hit_pos,
                 normal: Vector3::new(0.0, 1.0, 0.0),
-                world_border: false,
+                surface: HitSurface::Block,
             },
             &server,
         );

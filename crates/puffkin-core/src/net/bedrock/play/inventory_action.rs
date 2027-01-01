@@ -501,6 +501,7 @@ impl BedrockClient {
                 let Some(target) = world
                     .get_entity_by_id(target_runtime_id)
                     .or_else(|| world.get_shown_entity(target_runtime_id))
+                    .or_else(|| world.solid_boxes.get_clicked(target_runtime_id))
                 else {
                     return;
                 };

@@ -64,7 +64,7 @@ async fn a_thrown_water_potion_rehydrates_the_axolotls_it_lands_next_to() -> Tes
             face: puffkin_data::BlockDirection::Up,
             hit_pos: Vector3::new(0.0, 64.0, 0.0),
             normal: Vector3::new(0.0, 1.0, 0.0),
-            world_border: false,
+            surface: puffkin_core::entity::projectile::HitSurface::Block,
         });
     };
     let air =
@@ -90,7 +90,7 @@ async fn a_thrown_water_potion_rehydrates_the_axolotls_it_lands_next_to() -> Tes
         face: puffkin_data::BlockDirection::Up,
         hit_pos: Vector3::new(0.0, 64.0, 0.0),
         normal: Vector3::new(0.0, 1.0, 0.0),
-        world_border: false,
+        surface: puffkin_core::entity::projectile::HitSurface::Block,
     });
     let lingering_water = (air(&near), air(&far));
     world.level.shutdown().await;

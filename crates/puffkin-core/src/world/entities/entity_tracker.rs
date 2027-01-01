@@ -1797,15 +1797,20 @@ impl TrackedEntity {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn java_removal(&self) -> Vec<Bytes> {
+        let shown = self.entity.shown_as();
+        let ids: Vec<_> = shown.ids.iter().copied().map(VarInt).collect();
+        let entities = JavaClient::encode_packet(&CRemoveEntities::new(&ids));
+        let team = shown.team_removal();
+        let team = team.and_then(|team| JavaClient::encode_packet(&team).ok());
+        entities.into_iter().chain(team).collect()
+    }
+
     // Called under the transition lock. Java events run later on the writer.
-    fn begin_removal(&self, player: &Player, java_data: &OnceCell<Option<Bytes>>) -> bool {
+    fn begin_removal(&self, player: &Player, java_data: &OnceCell<Vec<Bytes>>) -> bool {
         match player.client.as_ref() {
             ClientPlatform::Java(client) => {
-                if let Some(data) = java_data.get_or_init(|| {
-                    client
-                        .serialize_packet(&CRemoveEntities::new(&[self.entity_id.into()]))
-                        .ok()
-                }) {
+                for data in java_data.get_or_init(|| self.java_removal()) {
                     client.try_enqueue_packet(data.clone());
                 }
                 false
@@ -1827,7 +1832,9 @@ impl TrackedEntity {
             });
         }
         // A synchronous observer may re-pair this viewer, even on a replacement tracker.
-        client.try_enqueue_client_packet(&CRemoveActor::new(VarLong(i64::from(self.entity_id))));
+        for id in self.entity.shown_as().ids {
+            client.try_enqueue_client_packet(&CRemoveActor::new(VarLong(i64::from(id))));
+        }
         let transition = self.lock_pairing_transitions();
         client.pending_actor_removals().remove(&self.entity_id);
         let current = world.entity_tracker.get_tracked_entity(self.entity_id);
@@ -1967,6 +1974,22 @@ impl TrackedEntity {
             return;
         }
         world.broadcast_tracked(packet, seen_by.values().map(|viewer| &viewer.player));
+    }
+
+    /// Sends encoded packets to the players who have this entity.
+    pub(crate) fn send_encoded(&self, java: &[Bytes], bedrock: &[Bytes]) {
+        let seen_by = self.seen_by.read().unwrap_or_else(PoisonError::into_inner);
+        for viewer in seen_by.values() {
+            match viewer.player.client.as_ref() {
+                ClientPlatform::Java(client) => {
+                    (java.iter().cloned()).for_each(|data| client.try_enqueue_packet(data));
+                }
+                ClientPlatform::Bedrock(client) => {
+                    (bedrock.iter().cloned()).for_each(|data| client.try_enqueue_packet(data));
+                }
+                ClientPlatform::SimulatedPlayer(_) => {}
+            }
+        }
     }
 
     /// Sends entity data to the viewers. Those with texts of their own keep them.

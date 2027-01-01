@@ -19,9 +19,9 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::version::JavaMinecraftVersion;
 
-use super::ProjectileHit;
 use super::abstract_arrow::{self, AbstractArrow, ArrowFlight, get_entity_hit_result};
 use super::arrow::ArrowPickup;
+use super::{HitSurface, ProjectileHit};
 use crate::block::common::bubble_column;
 use crate::enchantment::EnchantmentHelper;
 use crate::entity::projectile::owner::ProjectileOwner;
@@ -308,9 +308,9 @@ impl TridentEntity {
         true
     }
 
-    fn on_hit_block(&self, pos: &BlockPos, hit_pos: Vector3<f64>, world_border: bool) {
+    fn on_hit_block(&self, pos: &BlockPos, hit_pos: Vector3<f64>, surface: HitSurface) {
         let world = self.entity.world.load();
-        if !world_border {
+        if surface == HitSurface::Block {
             let weapon_stack = self.item();
             let owner_player = self.owner.get_player(&world);
             EnchantmentHelper::on_hit_block(
@@ -629,9 +629,9 @@ impl EntityBase for TridentEntity {
             ProjectileHit::Block {
                 pos,
                 hit_pos,
-                world_border,
+                surface,
                 ..
-            } => self.on_hit_block(&pos, hit_pos, world_border),
+            } => self.on_hit_block(&pos, hit_pos, surface),
             ProjectileHit::Entity {
                 entity: target,
                 hit_pos,

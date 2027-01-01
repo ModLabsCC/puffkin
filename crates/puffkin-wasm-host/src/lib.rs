@@ -82,6 +82,7 @@ pub mod scheduler;
 pub mod scoreboard;
 pub mod server;
 mod services;
+mod solid_boxes;
 pub mod state;
 pub mod status_effect;
 pub mod text;
@@ -1153,6 +1154,9 @@ mod resource_with {
     impl FromResource for plugin::containers::PlacedContainer {
         type Internal = crate::containers::Placed;
     }
+    impl FromResource for plugin::solid_boxes::SolidBoxes {
+        type Internal = Arc<puffkin_core::world::solid_boxes::SolidBoxes>;
+    }
     impl FromResource for plugin::websocket::Websocket {
         type Internal = Arc<crate::websocket::Connection>;
     }
@@ -1238,6 +1242,7 @@ link_interfaces!(
     scoreboard,
     screens,
     services,
+    solid_boxes,
     sounds,
     statistics,
     status_effect,

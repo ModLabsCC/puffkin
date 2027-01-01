@@ -21,7 +21,9 @@ use puffkin_util::{
 };
 
 use puffkin_core::entity::decoration::painting::PaintingEntity;
-use puffkin_core::entity::projectile::{ProjectileHit, splash_potion::SplashPotionEntity};
+use puffkin_core::entity::projectile::{
+    HitSurface, ProjectileHit, splash_potion::SplashPotionEntity,
+};
 use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_core::server::server_test_manager::server_world;
 use puffkin_core::world::BlockFlags;
@@ -182,7 +184,7 @@ pub async fn test_water_potion_douses_fires(test: GameTestContext) -> GameTestRe
         face: BlockDirection::Up,
         hit_pos,
         normal: Vector3::new(0.0, 1.0, 0.0),
-        world_border: false,
+        surface: HitSurface::Block,
     });
 
     let lit = [

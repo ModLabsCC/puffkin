@@ -1,4 +1,5 @@
-//! What NPCs and holograms have in common: players click them and read texts of their own
+//! What NPCs, holograms and solid boxes have in common: players click them, and some show each player
+//! texts of their own
 
 use std::{
     cell::OnceCell,
@@ -10,7 +11,7 @@ use std::{
 use crate::{
     Event, EventType, Player, TextComponent, events,
     ext::uuid::UuidKey,
-    host::uuid::Uuid,
+    host::{event::EntityInteractionAction, uuid::Uuid},
     registry::{LocalBoxFuture, lock},
     runtime, scheduler,
 };
@@ -48,6 +49,7 @@ pub trait Shown: Send + Sync {
 pub struct Clicked {
     pub entity_id: i32,
     pub player: Player,
+    pub is_attack: bool,
     uuid: OnceCell<Option<Uuid>>,
 }
 
@@ -93,6 +95,7 @@ async fn clicked(event: &Event) {
     let clicked = Clicked {
         entity_id: click.entity_id,
         player: click.player.clone(),
+        is_attack: click.action == EntityInteractionAction::Attack,
         uuid: OnceCell::new(),
     };
     if all().into_iter().any(|shown| shown.click(&clicked)) {

@@ -41,6 +41,8 @@ world plugin {
     import boss-bar;
     /// Provides areas with their own rules.
     import areas;
+    /// Provides solid boxes for models.
+    import solid-boxes;
     /// Provides mannequins that walk.
     import walking;
     /// Provides handlers for single kinds of packets.

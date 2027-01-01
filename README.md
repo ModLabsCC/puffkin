@@ -290,6 +290,17 @@ secret = "a long random text"
 - Native plugins and `.jar` plugins on Java are not in a sandbox, so nothing stops them from reading the secret. Only install those that you trust with it.
 - The servers read the services at the start. Plugins use them with [`services`](crates/puffkin-plugin-api/src/services.rs).
 
+## Solid models
+
+Displays show any model at any place, but players walk through it. With [`SolidBoxes`](crates/puffkin-plugin-api/src/solid_boxes.rs), a plugin makes it solid: a statue, a machine, a door that opens, or a bridge that doesn't fit the blocks.
+
+- The boxes have any size from 1/16 of a block on. They can be anywhere, also between two blocks, and can move and change at any time.
+- Players, mobs, items and projectiles stop at them. Mobs walk around and over them.
+- The plugin hears which box a player clicked, or an arrow hit.
+- They have no slopes and don't turn. Players can't click or break blocks behind them, and light, water and explosions go through.
+- Nothing has to be installed. The game gets invisible shulkers for them, so thin and long boxes cost more than thick ones, and there is a limit for each box.
+- Bedrock players get them too, but nobody has tested that with the real game yet.
+
 ## Schematics
 
 Operators can place files from Litematica (`.litematic`) and WorldEdit (`.schem`) without a mod or plugin. Put them into the folder `schematics` next to `puffkin.toml`. New files need no restart.
