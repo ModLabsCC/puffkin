@@ -209,7 +209,7 @@ mod tests {
     fn motifs_of_data_packs_look_like_the_largest_that_fits() {
         let size = |variant: PaintingVariant| (variant.width(), variant.height());
         for known in PaintingVariant::all() {
-            assert!(shown_as(Some(*known), size(*known)) == *known);
+            assert_eq!(shown_as(Some(*known), size(*known)), *known);
             assert_eq!(size(shown_as(None, size(*known))), size(*known));
         }
         // A data pack can also give one of the game's motifs another size
