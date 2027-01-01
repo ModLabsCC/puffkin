@@ -33,7 +33,7 @@ use crate::{
     uuid::UuidExt,
 };
 use puffkin_core::plugin::events::{
-    block::{AnvilDamageEvent, GeneratorDelayEvent},
+    block::{AnvilDamageEvent, BlockBreakEvent, GeneratorDelayEvent},
     inventory::InventoryDragEvent,
     player::{
         InventoryClickEvent, InventoryCloseEvent, PlayerCrossAreaEvent, PlayerTeleportEvent,
@@ -273,6 +273,14 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         value.pitch = data.pitch;
         value.cause = player::from_wasm_teleport_cause(data.cause);
         Ok(Ok(()))
+    }
+
+    fn has_right_tool(&mut self, event: Resource<WasmEvent>) -> wasmtime::Result<Result<bool, ()>> {
+        let event = lock_event(self.get(&event)?);
+        let event = event
+            .as_ref()
+            .and_then(QueuedEvent::read::<BlockBreakEvent>);
+        Ok(event.map(|event| event.right_tool).ok_or(()))
     }
 
     fn listed_players(

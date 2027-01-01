@@ -1026,17 +1026,8 @@ impl ItemStack {
                 let Some(speed) = rule.speed else {
                     continue;
                 };
-                match &rule.blocks {
-                    IDSet::Tag(tag) => {
-                        if block.is_tagged_with(tag).unwrap_or(false) {
-                            return speed;
-                        }
-                    }
-                    IDSet::IDs(blocks) => {
-                        if blocks.contains(&block) {
-                            return speed;
-                        }
-                    }
+                if rule.blocks.contains(block) {
+                    return speed;
                 }
             }
             tool.default_mining_speed
@@ -1055,17 +1046,8 @@ impl ItemStack {
                 let Some(correct) = rule.correct_for_drops else {
                     continue;
                 };
-                match &rule.blocks {
-                    IDSet::Tag(tag) => {
-                        if block.is_tagged_with(tag).unwrap_or(false) {
-                            return correct;
-                        }
-                    }
-                    IDSet::IDs(blocks) => {
-                        if blocks.contains(&block) {
-                            return correct;
-                        }
-                    }
+                if rule.blocks.contains(block) {
+                    return correct;
                 }
             }
         }

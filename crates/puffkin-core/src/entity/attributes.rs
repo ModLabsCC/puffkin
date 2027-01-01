@@ -428,6 +428,7 @@ pub fn send_attribute_updates_for_living(
 
     let mut je_properties: Vec<JeProperty> = Vec::with_capacity(attributes.len());
     let mut be_attributes: Vec<BeAttribute> = Vec::with_capacity(attributes.len());
+    let has_break_speed = (attributes.iter()).any(|a| a.id == Attributes::BLOCK_BREAK_SPEED.id);
 
     for attribute in attributes {
         let base_value = living.get_attribute_base(&attribute);
@@ -501,6 +502,9 @@ pub fn send_attribute_updates_for_living(
             };
             world.broadcast_editioned(&je_packet, &be_packet);
         }
+    }
+    if has_break_speed && let Some(player) = world.get_player_by_id(living.entity.entity_id) {
+        player.hold_break_speed_again();
     }
 }
 

@@ -220,8 +220,16 @@ impl ToFromWasmEvent for BlockBreakEvent {
             block_position: from_wasm_block_position(data.block_pos),
             exp: data.exp,
             drop: data.should_drop,
+            // The record does not have it, so `apply_wasm_event` keeps that of the event
+            right_tool: false,
             cancelled: data.cancelled,
         }
+    }
+
+    fn apply_wasm_event(&mut self, data: Self::Wit, state: &mut PluginHostState) {
+        let right_tool = self.right_tool;
+        *self = Self::from_wasm_event(data, state);
+        self.right_tool = right_tool;
     }
 }
 

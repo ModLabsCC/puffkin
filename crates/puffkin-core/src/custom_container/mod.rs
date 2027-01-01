@@ -27,7 +27,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 
 pub use block::CustomContainerBlockEntity;
-pub(crate) use block::stays_on;
+pub(crate) use block::{is_same_to_players, stays_on};
 pub(crate) use entity::ContainerCarriers;
 pub use entity::SAVED_IN_ENTITY;
 pub use event::{

@@ -2660,6 +2660,9 @@ interface event {
 
         get-block-break: func() -> result<block-break-event>;
         set-block-break: func(data: block-break-event) -> result;
+        /// Whether the player of `block-break` has the right tool for the block, or it needs none.
+        /// Separate from the record, so older handlers can still read and update it.
+        has-right-tool: func() -> result<bool>;
 
         get-block-burn: func() -> result<block-burn-event>;
         set-block-burn: func(data: block-burn-event) -> result;

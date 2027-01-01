@@ -92,10 +92,15 @@ impl JavaClient {
                         self.update_sequence(player_action.sequence.0);
                         return;
                     }
-                    player.start_mining_time.store(
-                        player.tick_counter.load(Ordering::Relaxed),
-                        Ordering::Relaxed,
-                    );
+                    let goes_on = player.is_ruled_mining(position);
+                    if !goes_on {
+                        // A client that took the last block for broken didn't say that it left it.
+                        player.stop_ruled_mining_in(&world);
+                        player.start_mining_time.store(
+                            player.tick_counter.load(Ordering::Relaxed),
+                            Ordering::Relaxed,
+                        );
+                    }
                     if !state.is_air() {
                         server
                             .block_registry
@@ -105,35 +110,23 @@ impl JavaClient {
                             self.update_sequence(player_action.sequence.0);
                             return;
                         }
-                        let speed = block::calc_block_breaking(player, state, block);
+                        let own_speed = block::calc_block_breaking(player, state, block);
+                        let is_gone = own_speed >= 1.0;
+                        let has_rule = world.breaking_rules.get(&position, block).is_some();
+                        let speed = player.breaking_speed(&world, &position, state, block);
+                        player
+                            .mining_face
+                            .store(player_action.face, Ordering::Relaxed);
                         // Instant break
-                        if speed >= 1.0 {
+                        if speed >= 1.0 && !is_gone {
+                            player.break_ruled(&world, position);
+                        } else if speed >= 1.0 {
                             player.break_block(&world, &position);
                             player.sync_block_state(&world, position);
+                        } else if has_rule {
+                            player.mine_ruled(&world, position, speed, is_gone);
                         } else {
-                            player.mining.store(true, Ordering::Relaxed);
-                            player
-                                .mining_face
-                                .store(player_action.face, Ordering::Relaxed);
-                            *player
-                                .mining_pos
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner) = position;
-                            let progress = (speed * 10.0) as i32;
-                            player
-                                .current_block_breaking_speed
-                                .store(speed.to_bits(), Ordering::Relaxed);
-                            world.set_block_breaking(
-                                entity,
-                                position,
-                                BlockBreakingProgress::Start {
-                                    stage: progress,
-                                    speed,
-                                },
-                            );
-                            player
-                                .current_block_destroy_stage
-                                .store(progress, Ordering::Relaxed);
+                            player.start_mining(&world, position, speed);
                         }
                     }
                     self.update_sequence(player_action.sequence.0);
@@ -167,6 +160,7 @@ impl JavaClient {
                         player_action.position,
                         BlockBreakingProgress::Stop,
                     );
+                    player.stop_ruled_mining_in(&world);
                     self.update_sequence(player_action.sequence.0);
                 }
                 Status::FinishedDigging => {
@@ -201,6 +195,16 @@ impl JavaClient {
                         return;
                     };
                     let block = Block::from_state_id(state.id);
+                    if gamemode != GameMode::Creative
+                        && !state.is_air()
+                        && world.breaking_rules.get(&location, block).is_some()
+                    {
+                        // The client was done before it knew that it has to wait.
+                        let speed = player.breaking_speed(&world, &location, state, block);
+                        player.mine_ruled(&world, location, speed, true);
+                        self.update_sequence(player_action.sequence.0);
+                        return;
+                    }
                     // Vanilla `getDestroyProgress`, which returns 0 for unbreakable blocks.
                     let speed = block::calc_block_breaking(player, state, block);
                     if state.is_air() || speed <= 0.0 {

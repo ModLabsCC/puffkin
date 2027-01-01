@@ -140,6 +140,18 @@ impl EventRef<'_, PlayerTeleportEvent> {
     }
 }
 
+impl EventRef<'_, BlockBreakEvent> {
+    /// Whether the player has the right tool for the block, or the block needs none. Without a player,
+    /// that is `false`
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EventAccessError`] when the event is over
+    pub fn has_right_tool(&self) -> Result<bool, EventAccessError> {
+        self.event.has_right_tool().map_err(|()| EventAccessError)
+    }
+}
+
 impl EventRef<'_, ServerListPingEvent> {
     /// Reads the names that the server list shows when the mouse is over the player count
     ///

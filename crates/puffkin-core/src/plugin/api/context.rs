@@ -335,6 +335,7 @@ impl Context {
         self.unregister_permissions();
         self.unregister_worldgen_overlays();
         self.stop_areas();
+        self.remove_breaking_rules();
         self.stop_containers();
         if let Some(voice_chat) = self.server.voice_chat.get() {
             voice_chat.forget_plugin(&self.metadata.name);
@@ -369,6 +370,12 @@ impl Context {
     fn stop_areas(&self) {
         for world in self.server.worlds.load().iter() {
             world.areas.stop(&self.metadata.name);
+        }
+    }
+
+    fn remove_breaking_rules(&self) {
+        for world in self.server.worlds.load().iter() {
+            world.breaking_rules.remove_all_of(&self.metadata.name);
         }
     }
 

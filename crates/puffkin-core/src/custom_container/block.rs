@@ -130,9 +130,14 @@ impl BlockEntity for CustomContainerBlockEntity {
     }
 }
 
-/// Whether a container stays when `old` turns into `new`: water in a cauldron or patina on copper
-/// don't make it another block for players.
+/// Whether a container stays when `old` turns into `new`.
 pub fn stays_on(old: &Block, new: &Block) -> bool {
+    !new.has_block_entity() && is_same_to_players(old, new)
+}
+
+/// Whether players still take it for the same block when `old` turns into `new`, such as with water
+/// in a cauldron or patina on copper.
+pub fn is_same_to_players(old: &Block, new: &Block) -> bool {
     let is_cauldron = |block: &Block| block.has_tag(&tag::Block::MINECRAFT_CAULDRONS);
     let without_patina = |name: &'static str| {
         let name = name.strip_prefix("waxed_").unwrap_or(name);
@@ -142,9 +147,9 @@ pub fn stays_on(old: &Block, new: &Block) -> bool {
             // Only `copper_block` loses the end of its name.
             .unwrap_or_else(|| name.strip_suffix("copper_block").map_or(name, |_| "copper"))
     };
-    !new.has_block_entity()
-        && (is_cauldron(old) && is_cauldron(new)
-            || without_patina(old.name) == without_patina(new.name))
+    old == new
+        || is_cauldron(old) && is_cauldron(new)
+        || without_patina(old.name) == without_patina(new.name)
 }
 
 impl World {

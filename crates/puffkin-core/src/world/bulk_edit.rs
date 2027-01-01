@@ -140,6 +140,7 @@ impl World {
                 continue;
             }
             self.count_block_change(pos);
+            self.breaking_rules.on_block_changed(pos, old, *state);
             edit.blocks += 1;
             self.replace_block_entity(pos, old, *state);
             self.update_poi(pos, old, *state);

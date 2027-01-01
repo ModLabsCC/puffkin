@@ -36,6 +36,7 @@ pub use registry::LocalBoxFuture;
 
 pub mod areas;
 pub mod block;
+pub mod breaking;
 pub mod container;
 pub mod cooldown;
 pub mod countdown;
@@ -140,6 +141,7 @@ pub use wit::puffkin::plugin::{
 // name them directly (e.g. build an `ItemStack` for a GUI or `/give`).
 pub use areas::Area;
 pub use block::{BlockStateTypeExt, BlockTypeExt, IntoBlockKey};
+pub use breaking::{BreakingRule, BreakingTool, WithoutTool};
 pub use container::{ContainerKind, ContainerRecipe, ContainerSlot, PlacedContainer};
 pub use cooldown::Cooldowns;
 pub use countdown::{Countdown, RunningCountdown};

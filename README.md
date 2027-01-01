@@ -302,6 +302,17 @@ Displays show any model at any place, but players walk through it. With [`SolidB
 - Nothing has to be installed. The game gets invisible shulkers for them, so thin and long boxes cost more than thick ones, and there is a limit for each box.
 - Bedrock players get them too, but nobody has tested that with the real game yet.
 
+## Harder and softer blocks
+
+Plugins decide how long a block takes to break and which tools are right for it, with [`BreakingRule`](crates/puffkin-plugin-api/src/breaking.rs): a machine that only comes off with an iron pickaxe, harder stone in one world, or a drill for obsidian.
+
+- A rule is for one position, or for every block of a type in a world. All other blocks stay as they are.
+- Enchantments, Haste, water and the attributes of the player count as always. Players with other tools are slower, get nothing, or can't break the block at all.
+- The item in the hand can be a tool of its own, with any speed and level. Commands and data packs can make one too.
+- Java players see the cracks as always. Barriers show none, because they are invisible. Blocks that usually break at once, such as grass, disappear for a moment before they come back.
+- In games before 1.20.5, harder blocks also come back until the time is over.
+- The rules work for Bedrock players too, but nobody has tested that with the real game yet.
+
 ## Schematics
 
 Operators can place files from Litematica (`.litematic`) and WorldEdit (`.schem`) without a mod or plugin. Put them into the folder `schematics` next to `puffkin.toml`. New files need no restart.
