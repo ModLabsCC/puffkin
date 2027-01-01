@@ -312,5 +312,6 @@ event_kinds! {
     }
     own_registration {
         AnvilDamageEvent => register_anvil_damage_handler, get_anvil_damage, set_anvil_damage;
+        GeneratorDelayEvent => register_generator_delay_handler, get_generator_delay, set_generator_delay;
     }
 }

@@ -881,6 +881,11 @@ impl Level {
         }
     }
 
+    /// The tick that runs, or the last one between two. Scheduled ticks count from it.
+    pub fn game_time(&self) -> i64 {
+        self.tick_clock.load(Ordering::Relaxed)
+    }
+
     /// The tick of the redstone clock. Differences between two times are in redstone ticks.
     pub fn redstone_time(&self) -> i64 {
         self.redstone_clock.load(Ordering::Relaxed)

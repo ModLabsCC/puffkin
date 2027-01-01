@@ -15,8 +15,8 @@ use puffkin_plugin_api::{
     common::BlockPos,
     events::{
         AnvilDamageCause, AnvilDamageEvent, BrewEvent, ContainerEvent, EventHandler, EventPriority,
-        EventRef, FurnaceBurnEvent, FurnaceSmeltEvent, InventoryCloseEvent, InventoryDragEvent,
-        InventoryMoveItemEvent, PlayerDropItemEvent,
+        EventRef, FurnaceBurnEvent, FurnaceSmeltEvent, GeneratorDelayEvent, InventoryCloseEvent,
+        InventoryDragEvent, InventoryMoveItemEvent, PlayerDropItemEvent,
     },
     item_stack::ItemStack,
     register_plugin,
@@ -238,6 +238,22 @@ impl Plugin for Fixture {
                 }
                 AnvilDamageCause::Fell => {}
             });
+            return Ok(IpcMessage::default());
+        }
+        if &*step == b"set the speed of generators" {
+            let server = SERVER.get().ok_or("the plugin was not loaded")?;
+            let world = server.get_all_worlds().remove(0);
+            world.set_generator_ticks(Some(40));
+            context.listen_mut::<GeneratorDelayEvent>(async |_server, generator| {
+                if generator.block_pos.x < 0 {
+                    generator.ticks /= 2;
+                }
+            });
+            return Ok(world.get_generator_ticks().to_string().into());
+        }
+        if &*step == b"reset the speed of generators" {
+            let server = SERVER.get().ok_or("the plugin was not loaded")?;
+            server.get_all_worlds().remove(0).set_generator_ticks(None);
             return Ok(IpcMessage::default());
         }
         if &*step == b"events" {

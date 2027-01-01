@@ -35,6 +35,7 @@ use crate::{
         CrafterCraftEvent as CrafterCraftEventData,
         EntityBlockFormEvent as EntityBlockFormEventData,
         FluidLevelChangeEvent as FluidLevelChangeEventData,
+        GeneratorDelayEvent as GeneratorDelayEventData,
         InventoryBlockStartEvent as InventoryBlockStartEventData,
         LeavesDecayEvent as LeavesDecayEventData, MoistureChangeEvent as MoistureChangeEventData,
         NotePlayEvent as NotePlayEventData, SculkBloomEvent as SculkBloomEventData,
@@ -80,6 +81,7 @@ use puffkin_core::plugin::block::{
     crafter_craft::CrafterCraftEvent,
     entity_block_form::EntityBlockFormEvent,
     fluid_level_change::FluidLevelChangeEvent,
+    generator_delay::GeneratorDelayEvent,
     inventory_block_start::InventoryBlockStartEvent,
     leaves_decay::LeavesDecayEvent,
     moisture_change::MoistureChangeEvent,
@@ -117,6 +119,28 @@ impl ToFromWasmEvent for BlockRedstoneEvent {
             old_current: data.old_current,
             new_current: data.new_current,
             cancelled: data.cancelled,
+        }
+    }
+}
+
+impl ToFromWasmEvent for GeneratorDelayEvent {
+    type Wit = GeneratorDelayEventData;
+
+    fn to_wasm_event(&self, state: &mut PluginHostState) -> Self::Wit {
+        Self::Wit {
+            target_world: state
+                .add(self.world.clone())
+                .expect("failed to add world resource"),
+            block_pos: to_wasm_block_position(self.block_pos),
+            ticks: self.ticks,
+        }
+    }
+
+    fn from_wasm_event(data: Self::Wit, state: &mut PluginHostState) -> Self {
+        Self {
+            world: consume_world(state, &data.target_world),
+            block_pos: from_wasm_block_position(data.block_pos),
+            ticks: data.ticks,
         }
     }
 }

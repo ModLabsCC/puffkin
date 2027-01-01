@@ -66,6 +66,8 @@ pub mod profiler;
 mod chat;
 /// Chunk loading and saving configuration options.
 pub mod chunk;
+/// Configuration options for water and lava.
+pub mod fluids;
 /// Lighting engine configuration options.
 pub mod lighting;
 /// Operator permission level configuration options.

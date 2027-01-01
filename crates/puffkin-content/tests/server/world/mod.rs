@@ -7,6 +7,7 @@ mod explosion;
 mod generated_area;
 mod generated_entities;
 mod generation;
+mod generators;
 mod late_peaceful_tests;
 mod loot;
 mod map;

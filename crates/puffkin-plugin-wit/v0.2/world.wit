@@ -969,6 +969,15 @@ interface %world {
         /// Gets the world border associated with this world.
         get-world-border: func() -> world-border;
 
+        /// Ticks between two blocks of a generator for cobblestone, stone or basalt. With 0, lava
+        /// decides, as in vanilla.
+        get-generator-ticks: func() -> u32;
+
+        /// Changes how fast generators are, from the next block on and until the server stops.
+        /// None goes back to `generator_ticks` in the configuration. Stone takes at least 5 ticks,
+        /// because its water has to flow back. For single places, there is `generator-delay-event`.
+        set-generator-ticks: func(ticks: option<u32>);
+
         /// Gets the chunk at the specified chunk coordinates.
         get-chunk: func(x: s32, z: s32) -> option<chunk>;
 

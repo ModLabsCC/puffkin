@@ -140,27 +140,83 @@ pub trait FlowingFluid: Send + Sync {
         state: &BlockState,
         props: FlowingFluidProperties,
     ) {
+        let below_state = world.get_block_state(&block_pos.down());
+        let new_below = self.get_new_below(world, fluid, block_pos, state, below_state);
+        if let Some(new_below) = new_below {
+            self.spread_to(world, fluid, block_pos, BlockDirection::Down, new_below);
+        }
+        let falls = new_below.is_some();
+        if self.flows_to_sides(world, fluid, block_pos, state, props, below_state, falls) {
+            for (direction, props) in self.get_side_spread(world, fluid, block_pos, state, props) {
+                self.spread_to(world, fluid, block_pos, direction, props);
+            }
+        }
+    }
+
+    /// What the block below gets from the fluid at `block_pos`, if it falls.
+    fn get_new_below(
+        &self,
+        world: &Arc<World>,
+        fluid: &'static Fluid,
+        block_pos: &BlockPos,
+        state: &BlockState,
+        below_state: &BlockState,
+    ) -> Option<FlowingFluidProperties> {
         let down = BlockDirection::Down;
         let below_pos = block_pos.down();
-        let below_state = world.get_block_state(&below_pos);
-
-        if self.can_maybe_pass_through(fluid, block_pos, state, down, &below_pos, below_state)
-            && let Some(new_below) = self.get_new_liquid(world, fluid, &below_pos, below_state)
-            && physics::can_be_replaced_with(world, &below_pos, below_state, fluid, down)
-            && physics::can_hold_specific_fluid(below_state, fluid, new_below)
-        {
-            self.spread_to(world, fluid, block_pos, down, new_below);
-            if self.count_source_neighbors(world, fluid, block_pos) >= 3 {
-                self.spread_to_sides(world, fluid, block_pos, state, props);
-            }
-            return;
+        if !self.can_maybe_pass_through(fluid, block_pos, state, down, &below_pos, below_state) {
+            return None;
         }
+        let new_below = self.get_new_liquid(world, fluid, &below_pos, below_state)?;
+        (physics::can_be_replaced_with(world, &below_pos, below_state, fluid, down)
+            && physics::can_hold_specific_fluid(below_state, fluid, new_below))
+        .then_some(new_below)
+    }
 
-        if props.is_source()
-            || !self.is_water_hole(fluid, block_pos, state, &below_pos, below_state)
-        {
-            self.spread_to_sides(world, fluid, block_pos, state, props);
+    /// Whether the fluid at `block_pos` spreads to the sides. `falls` is whether it does downwards.
+    #[expect(clippy::too_many_arguments)]
+    fn flows_to_sides(
+        &self,
+        world: &Arc<World>,
+        fluid: &'static Fluid,
+        block_pos: &BlockPos,
+        state: &BlockState,
+        props: FlowingFluidProperties,
+        below_state: &BlockState,
+        falls: bool,
+    ) -> bool {
+        if falls {
+            return self.count_source_neighbors(world, fluid, block_pos) >= 3;
         }
+        props.is_source()
+            || !self.is_water_hole(fluid, block_pos, state, &block_pos.down(), below_state)
+    }
+
+    /// What the block in `direction` gets if the fluid at `block_pos` spreads now. Nothing if that
+    /// fluid is about to drain.
+    fn get_spread_toward(
+        &self,
+        world: &Arc<World>,
+        fluid: &'static Fluid,
+        block_pos: &BlockPos,
+        direction: BlockDirection,
+    ) -> Option<FlowingFluidProperties> {
+        let state = world.get_block_state(block_pos);
+        let props = self.get_effective_props(fluid, state.id)?;
+        if !props.is_source() {
+            self.get_new_liquid(world, fluid, block_pos, state)?;
+        }
+        let below_state = world.get_block_state(&block_pos.down());
+        let new_below = self.get_new_below(world, fluid, block_pos, state, below_state);
+        if direction == BlockDirection::Down {
+            return new_below;
+        }
+        let falls = new_below.is_some();
+        if !self.flows_to_sides(world, fluid, block_pos, state, props, below_state, falls) {
+            return None;
+        }
+        self.get_side_spread(world, fluid, block_pos, state, props)
+            .find_map(|(side, props)| (side == direction).then_some(props))
     }
 
     /// Vanilla `FlowingFluid.canMaybePassThrough`. Doesn't check which fluid the target takes.
@@ -353,18 +409,18 @@ pub trait FlowingFluid: Send + Sync {
         self.apply_spread(world, fluid, from_pos, direction, props);
     }
 
-    /// Vanilla `FlowingFluid.spreadToSides`.
+    /// Where vanilla `FlowingFluid.spreadToSides` spreads the fluid.
     ///
     /// Uses `get_spread` to find optimal flow directions (shortest distance to holes)
     /// and the computed fluid state for each target position.
-    fn spread_to_sides(
+    fn get_side_spread(
         &self,
         world: &Arc<World>,
         fluid: &'static Fluid,
         block_pos: &BlockPos,
         state: &BlockState,
         props: FlowingFluidProperties,
-    ) {
+    ) -> impl Iterator<Item = (BlockDirection, FlowingFluidProperties)> {
         let drop_off = self.get_level_decrease_per_block(world);
         let current_level = i32::from(props.level.to_index()) + 1;
         let effective_level = if props.falling == Falling::True {
@@ -373,15 +429,11 @@ pub trait FlowingFluid: Send + Sync {
             current_level - drop_off
         };
 
-        if effective_level <= 0 {
-            return;
-        }
-
-        for (direction, props) in pathfinder::get_spread(self, world, fluid, block_pos, state)
-            .into_iter()
-            .flatten()
-        {
-            self.spread_to(world, fluid, block_pos, direction, props);
-        }
+        let spread = if effective_level > 0 {
+            pathfinder::get_spread(self, world, fluid, block_pos, state)
+        } else {
+            [None; 4]
+        };
+        spread.into_iter().flatten()
     }
 }

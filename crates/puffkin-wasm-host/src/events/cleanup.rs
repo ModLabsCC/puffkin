@@ -220,6 +220,12 @@ impl CleanupEvent for wit_event::AnvilDamageEvent {
     }
 }
 
+impl CleanupEvent for wit_event::GeneratorDelayEvent {
+    fn cleanup_event(&self, state: &mut PluginHostState) {
+        cleanup_world(state, &self.target_world);
+    }
+}
+
 impl CleanupEvent for wit_event::BlockBreakEvent {
     fn cleanup_event(&self, state: &mut PluginHostState) {
         cleanup_world(state, &self.target_world);

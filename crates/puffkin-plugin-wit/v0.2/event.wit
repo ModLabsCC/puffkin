@@ -300,6 +300,16 @@ interface event {
         cancelled: bool,
     }
 
+    /// Lava made cobblestone, stone or basalt. This decides how long the next block in the same
+    /// place takes.
+    record generator-delay-event {
+        target-world: %world,
+        block-pos: block-pos,
+        /// Ticks from this block to the next one, at first those of the world. With 0, lava
+        /// decides, as in vanilla.
+        ticks: u32,
+    }
+
     record block-break-event {
         target-world: %world,
         player: option<player>,
@@ -2489,6 +2499,9 @@ interface event {
     /// there would break plugins that are already compiled.
     register-anvil-damage-handler: func(handler-id: u32, event-priority: event-priority, blocking: bool);
 
+    /// Registers a handler for `generator-delay-event`, which has no `event-type` either.
+    register-generator-delay-handler: func(handler-id: u32, event-priority: event-priority, blocking: bool);
+
     /// Stops calling the handler that was registered with this ID.
     unregister-handler: func(handler-id: u32);
 
@@ -2631,6 +2644,10 @@ interface event {
         /// For handlers from `register-anvil-damage-handler`.
         get-anvil-damage: func() -> result<anvil-damage-event>;
         set-anvil-damage: func(data: anvil-damage-event) -> result;
+
+        /// For handlers from `register-generator-delay-handler`.
+        get-generator-delay: func() -> result<generator-delay-event>;
+        set-generator-delay: func(data: generator-delay-event) -> result;
 
         get-block-break: func() -> result<block-break-event>;
         set-block-break: func(data: block-break-event) -> result;
