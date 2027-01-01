@@ -24,6 +24,14 @@
 //! fail with [`EventAccessError`]. So read the event before you wait, and keep what you need to
 //! decide at hand
 //!
+//! # Events that the plugin causes itself
+//!
+//! A plugin also gets the events of its own calls. A call that it awaits, such as
+//! [`Player::teleport`](crate::player::Player::teleport), returns when their handlers are done. A
+//! call without `await`, such as
+//! [`Player::set_velocity`](crate::player::Player::set_velocity), cannot wait for a handler. If a
+//! plugin listens to its event, the call returns at once and takes effect right after that
+//!
 //! # Reading and editing
 //!
 //! An event kind is the WIT record for that event, such as [`PlayerChatEvent`]

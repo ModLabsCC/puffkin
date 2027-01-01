@@ -12,7 +12,7 @@ use wasmtime_wasi_http::{
 
 use crate::plugin::WasmPlugin;
 use crate::services::ServiceAddresses;
-use puffkin_core::{entity::player::Player, server::Server, world::World};
+use puffkin_core::{entity::player::Player, plugin::PluginManager, server::Server, world::World};
 
 pub struct WasmCommand {
     pub names: Vec<String>,
@@ -182,6 +182,25 @@ impl PluginHostState {
             cache_dir: None,
             unloading: CancellationToken::new(),
         }
+    }
+
+    /// Runs server work that fires events, for a call that the plugin does not await.
+    ///
+    /// The plugin stands still during such a call, so a handler of it could only run afterwards.
+    /// If a plugin `listens` to one of the events, the call does not wait for the work.
+    pub(crate) fn run_firing(
+        &self,
+        listens: impl FnOnce(&PluginManager) -> bool,
+        operation: impl FnOnce() + Send + 'static,
+    ) -> wasmtime::Result<()> {
+        if let Some(plugin) = self.plugin.as_ref().and_then(Weak::upgrade)
+            && let Some(server) = &self.server
+            && (listens(&server.plugin_manager) || plugin.store.has_unawaited_work())
+        {
+            return plugin.store.run_unawaited(operation);
+        }
+        operation();
+        Ok(())
     }
 
     /// get a **borrowed** (or **owned**) [`Resource`]'s value from the resource table

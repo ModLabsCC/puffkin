@@ -73,6 +73,11 @@ name = "transfer_fixture"
 path = "tests/fixture/transfer.rs"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "own_event_fixture"
+path = "tests/fixture/own_events.rs"
+crate-type = ["cdylib"]
+
 [lints]
 workspace = true
 

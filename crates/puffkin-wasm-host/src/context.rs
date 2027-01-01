@@ -1,4 +1,7 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{Arc, atomic::AtomicBool},
+};
 use wasmtime::component::{Accessor, HasSelf, Resource};
 
 use crate::state::PluginHostState;
@@ -677,6 +680,7 @@ impl PluginHostState {
             blocking,
             plugin,
             source: context.get_metadata().name.clone(),
+            has_missed: AtomicBool::new(false),
         })
     }
 
