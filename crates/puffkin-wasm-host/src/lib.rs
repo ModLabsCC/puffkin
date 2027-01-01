@@ -860,7 +860,7 @@ mod resource_with {
         world::World,
     };
     use puffkin_util::text::TextComponent;
-    use std::sync::{Arc, Weak};
+    use std::sync::Arc;
     use tokio::sync::Mutex;
 
     impl FromResource for plugin::server::Server {
@@ -885,7 +885,7 @@ mod resource_with {
         type Internal = Arc<World>;
     }
     impl FromResource for plugin::world::Chunk {
-        type Internal = (Arc<World>, Weak<puffkin_world::chunk::ChunkData>);
+        type Internal = crate::state::PluginChunk;
     }
     impl FromResource for plugin::world::WorldBorder {
         type Internal = Arc<World>;
