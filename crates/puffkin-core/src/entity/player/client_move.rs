@@ -11,7 +11,7 @@ use puffkin_protocol::java::client::play::{
 };
 use puffkin_protocol::java::server::play::SPlayerInput;
 use puffkin_util::GameMode;
-use puffkin_util::math::{vector3::Vector3, wrap_degrees};
+use puffkin_util::math::{vector2::Vector2, vector3::Vector3, wrap_degrees};
 use puffkin_util::text::TextComponent;
 
 use crate::entity::{EntityBase, MoverType};
@@ -45,6 +45,18 @@ pub enum ClientMoveOutcome {
     Rejected,
     Ignored,
 }
+
+/// A teleport that ended where the client may still lack the chunks.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Landing {
+    /// The `tick_counter` value of the teleport.
+    since: i32,
+    /// Whether the client sank meanwhile, so it has to go back to where it landed.
+    has_sunk: bool,
+}
+
+/// Most ticks to wait for the chunks, so nobody stays stuck where none ever come.
+const MAX_LANDING_TICKS: i32 = 200;
 
 impl Player {
     pub(crate) const fn clamp_horizontal(pos: f64) -> f64 {
@@ -180,6 +192,65 @@ impl Player {
         }
     }
 
+    /// Waits for the chunks at the place of a teleport, unless the client has them already.
+    pub(super) fn start_landing(&self) {
+        let landing = (self.has_loading_client() && !self.has_chunks_around()).then(|| Landing {
+            since: self.tick_counter.load(Ordering::Relaxed),
+            has_sunk: false,
+        });
+        self.landing.store(landing);
+    }
+
+    /// Whether the client has every chunk that the player touches.
+    fn has_chunks_around(&self) -> bool {
+        let bounds = self.get_entity().bounding_box.load();
+        let chunk = |position: f64| (position.floor() as i32) >> 4;
+        let sender = self
+            .chunk_sender
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (chunk(bounds.min.x)..=chunk(bounds.max.x)).all(|x| {
+            (chunk(bounds.min.z)..=chunk(bounds.max.z))
+                .all(|z| sender.is_chunk_ready(&Vector2::new(x, z)))
+        })
+    }
+
+    /// Clients without the chunk at their position sink by 0.1 blocks per tick (vanilla
+    /// `LivingEntity.travelInAir`), and would be below thin ground once it arrives. Vanilla refuses
+    /// each of these moves, as they end in the ground. Here they do not count, and the client goes
+    /// back to where it landed right after the chunks.
+    fn sinks_while_landing(&self, requested: ClientMove) -> bool {
+        let Some(landing) = self.landing.load() else {
+            return false;
+        };
+        // Passengers go with their vehicle.
+        if self.get_entity().has_vehicle() {
+            self.landing.store(None);
+            return false;
+        }
+        let waited = self.tick_counter.load(Ordering::Relaxed) - landing.since;
+        if waited <= MAX_LANDING_TICKS && !self.has_chunks_around() {
+            let height = self.get_entity().pos.load().y;
+            let sinks = requested.position.is_some_and(|pos| pos.y < height)
+                && !self.is_spectator()
+                && !self.is_flying();
+            if sinks {
+                self.landing.store(Some(Landing {
+                    has_sunk: true,
+                    ..landing
+                }));
+                self.apply_and_broadcast_look(requested);
+            }
+            return sinks;
+        }
+        self.landing.store(None);
+        if landing.has_sunk {
+            self.apply_and_broadcast_look(requested);
+            self.reject_client_move();
+        }
+        landing.has_sunk
+    }
+
     /// Vanilla `handlePlayerPositionChange`. Does not write `Entity.velocity`; that stays server
     /// owned (`deltaMovement`). Client motion this tick is `Entity.movement`.
     #[allow(clippy::too_many_lines)]
@@ -212,6 +283,10 @@ impl Player {
         // sends its teleport last, and moves from the world the player left can arrive before.
         if self.is_awaiting_teleport() || self.is_changing_dimension.load(Ordering::Relaxed) {
             self.apply_and_broadcast_look(requested);
+            return ClientMoveOutcome::Ignored;
+        }
+
+        if self.sinks_while_landing(requested) {
             return ClientMoveOutcome::Ignored;
         }
 

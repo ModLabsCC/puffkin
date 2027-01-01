@@ -21,6 +21,7 @@ pub mod simulated_player;
 pub mod statistics;
 mod transfer;
 
+pub(crate) use client_move::Landing;
 pub use client_move::{ClientMove, ClientMoveOutcome};
 pub use transfer::{TransferArrival, TransferError, TransferRequest, TransferWay};
 
@@ -835,6 +836,8 @@ pub struct Player {
     pub is_changing_dimension: AtomicBool,
     /// The pending teleport information, including the teleport ID and target location.
     pub awaiting_teleport: Mutex<Option<(VarInt, Vector3<f64>)>>,
+    /// Set while the client may lack the chunks where a teleport put it.
+    pub(crate) landing: AtomicCell<Option<Landing>>,
     /// The coordinates of the chunk section the player is currently watching.
     pub watched_section: AtomicCell<Cylindrical>,
     /// The last time the player performed an action (for idle timeout).
@@ -1056,6 +1059,7 @@ impl Player {
             gameprofile,
             client,
             awaiting_teleport: Mutex::new(None),
+            landing: AtomicCell::new(None),
             breath_manager: BreathManager::default(),
             // TODO: Load this from previous instance
             hunger_manager: HungerManager::default(),
@@ -6464,6 +6468,7 @@ impl Player {
         let teleport_id = self.start_teleport(position);
         self.living_entity.entity.set_pos(position);
         self.living_entity.entity.forget_movement();
+        self.start_landing();
         let entity = &self.living_entity.entity;
         let (new_yaw, new_pitch) = (
             yaw.unwrap_or_else(|| entity.yaw.load()),
@@ -6515,6 +6520,7 @@ impl Player {
         let teleport_id = self.start_teleport(position);
         entity.set_pos(position);
         entity.forget_movement();
+        self.start_landing();
         match self.client.as_ref() {
             ClientPlatform::Java(client) => {
                 client.reset_flying_ticks();
