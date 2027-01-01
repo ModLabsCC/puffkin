@@ -1,6 +1,8 @@
 use crate::test_support;
 use puffkin_core::command::client_suggestions::send_c_commands_packet;
 use puffkin_data::command_registry::{argument_type, suggestion_type};
+use puffkin_data::custom_item;
+use puffkin_data::item::Item;
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_data::packet::clientbound::play::{COMMAND_SUGGESTIONS, COMMANDS, SOUND};
 use puffkin_data::sound::Sound;
@@ -56,6 +58,42 @@ async fn items_are_suggested_where_they_belong() -> Result<(), Box<dyn std::erro
             assert!(!payload.get_bool()?);
         }
         assert!(texts.contains(&expected), "{command}: {texts:?}");
+    }
+    Ok(())
+}
+
+/// A client marks items that it doesn't know as a mistake, so it gets a second way to read them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn clients_accept_items_that_only_the_server_knows() -> Result<(), Box<dyn std::error::Error>>
+{
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
+    let (player, peer) = test_support::java_sound_recipient(&server, &world, "Giver")?;
+    player.permission_lvl.store(PermissionLvl::Four);
+    let client = player.client.java().ok_or("missing Java client")?;
+    let mut decoder = TCPNetworkDecoder::new(tokio::io::BufReader::new(peer));
+    custom_item::add("command_test:ruby", &Item::EMERALD, Vec::new(), None)?;
+
+    send_c_commands_packet(&player, &server, &server.command_dispatcher.load());
+    assert!(client.try_send_packet(&CKeepAlive::new(1)));
+    let packets =
+        test_support::read_java_packets_through_marker(&mut decoder, CURRENT_MC_VERSION, 1).await?;
+    let commands = packets.iter().find(|packet| packet.id == COMMANDS.0);
+    let payload = commands.ok_or("no commands")?.payload.as_ref();
+    let arguments = |name: &str, parser: i32| {
+        let mut argument = vec![name.len() as u8];
+        argument.extend(name.as_bytes());
+        argument.push(parser as u8);
+        let nodes = payload.windows(argument.len());
+        nodes.filter(|node| **node == argument).count()
+    };
+    for name in ["item", "tool", "item_predicate"] {
+        let known = arguments(name, argument_type::ITEM_STACK)
+            + arguments(name, argument_type::ITEM_PREDICATE);
+        assert!(known > 0, "{name}");
+        let custom = arguments(&format!("custom {name}"), argument_type::SCORE_HOLDER);
+        assert_eq!(custom, known, "{name}");
     }
     Ok(())
 }
