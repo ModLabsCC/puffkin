@@ -379,11 +379,17 @@ impl ReadlineLogWrapper {
             .map_or_else(|_| None, |mut result| result.take())
     }
 
+    /// Drops the editor if its terminal is gone. It could not leave the raw mode then, in which
+    /// log lines wait until the editor prints them.
     // This isn't really dead code. It is just only used by the lib and not the bin for this
     // crate, and as such creates a compiler warning.
     #[allow(dead_code)]
     pub fn return_readline(&self, rl: Editor<PuffkinCommandCompleter, FileHistory>) {
-        if let Ok(mut result) = self.readline.lock() {
+        // On macOS, only writing fails without a terminal. This does nothing on one
+        let mut stdout = io::stdout().lock();
+        let has_terminal = (stdout.write_all(b"\r").and_then(|()| stdout.flush())).is_ok();
+        drop(stdout);
+        if has_terminal && let Ok(mut result) = self.readline.lock() {
             let _ = result.insert(rl);
         }
     }
