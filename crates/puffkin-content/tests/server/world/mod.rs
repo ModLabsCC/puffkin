@@ -14,6 +14,7 @@ mod map;
 mod poi;
 mod random_ticks;
 mod scoreboard;
+mod solid_boxes;
 mod spawner;
 mod tnt_bench;
 

@@ -224,6 +224,7 @@ pub mod particles;
 mod players;
 pub(crate) use players::player_touch::pickup_area;
 pub mod scoreboard;
+pub mod solid_boxes;
 pub mod waypoints;
 
 pub use environment::{EnvironmentAttributes, brightness, sleep_status, time, weather};
@@ -555,6 +556,7 @@ pub struct World {
     outdated_block_entities: DashMap<Vector2<i32>, (), FxBuildHasher>,
     /// Moving blocks, for their tick order and collisions.
     pub moving_blocks: redstone::moving_blocks::MovingBlocks,
+    pub solid_boxes: solid_boxes::SolidBoxIndex,
     extra_steps: redstone::extra_steps::ExtraSteps,
     pending_block_entity_migrations: crossbeam::queue::SegQueue<Vector2<i32>>,
     /// Persistent custom data for the world (matching Bukkit's `PersistentDataHolder`)
@@ -820,6 +822,7 @@ impl World {
             changed_block_entities: Arc::default(),
             outdated_block_entities: DashMap::default(),
             moving_blocks: redstone::moving_blocks::MovingBlocks::default(),
+            solid_boxes: solid_boxes::SolidBoxIndex::default(),
             extra_steps: redstone::extra_steps::ExtraSteps::default(),
             pending_block_entity_migrations: crossbeam::queue::SegQueue::new(),
             custom_data: std::sync::Mutex::new(custom_data),
@@ -4426,6 +4429,9 @@ impl World {
         }
 
         let area = bounding_box.expand_all(1.0E-7);
+        if self.solid_boxes.any(&area, |_| true) {
+            return false;
+        }
         !self.get_collidable_at_box(&area).iter().any(|entity| {
             let other = entity.get_entity();
             !entity.is_spectator()
@@ -4904,7 +4910,7 @@ impl World {
     /// Block check matches vanilla `ServerGamePacketListenerImpl.noBlocksAround` (inflated by
     /// `0.0625`, expanded `0.55` downward). The entity scan below the subject's feet stands in
     /// for vanilla's server-side `verticalCollisionBelow` on collidable entities (boats, shulkers,
-    /// happy ghasts).
+    /// happy ghasts) and on solid boxes.
     #[must_use]
     pub fn no_blocks_around(&self, subject: &dyn EntityBase, bb: BoundingBox) -> bool {
         let inflated = bb.expand_all(0.0625);
@@ -4927,6 +4933,9 @@ impl World {
             Vector3::new(bb.min.x, check_box.min.y, bb.min.z),
             Vector3::new(bb.max.x, support_top, bb.max.z),
         );
+        if (self.solid_boxes).any(&support_box, |bounds| bounds.max.y <= support_top) {
+            return false;
+        }
         let subject_id = subject.get_entity().entity_id;
         for other in self
             .entity_index

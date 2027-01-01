@@ -12,10 +12,10 @@ use puffkin_util::math::signum;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::random::RandomSource;
 use puffkin_world::block::BlockStateCodec;
-use puffkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
+use puffkin_world::clip::{BlockHitResult, ClipBlock, ClipContext, ClipFluid};
 
 use super::owner::ProjectileOwner;
-use super::{HitOutcome, ProjectileHit, compute_margin, hit_target_or_deflect_self};
+use super::{HitOutcome, HitSurface, ProjectileHit, compute_margin, hit_target_or_deflect_self};
 use crate::entity::player::advancement::predicate::KilledArrowVictim;
 use crate::entity::{Entity, EntityBase, MoverType};
 use crate::server::Server;
@@ -269,12 +269,7 @@ pub fn tick<A: AbstractArrow + ?Sized>(arrow: &A, caller: &dyn EntityBase, serve
     let original = entity.pos.load();
     let movement = entity.velocity.load();
     if physics {
-        let block_hit = world.clip_including_border(&ClipContext::new(
-            original,
-            original + movement,
-            ClipBlock::Collider,
-            ClipFluid::None,
-        ));
+        let block_hit = world.clip_projectile(original, original + movement, ClipBlock::Collider);
         step_move_and_hit(arrow, caller, server, block_hit);
     } else {
         entity.set_pos(original + movement);
@@ -300,7 +295,7 @@ fn step_move_and_hit<A: AbstractArrow + ?Sized>(
     arrow: &A,
     caller: &dyn EntityBase,
     server: &Server,
-    (block_hit, world_border): (puffkin_world::clip::BlockHitResult, bool),
+    (block_hit, surface): (BlockHitResult, HitSurface),
 ) {
     let entity = arrow.get_entity();
     let world = entity.world.load();
@@ -321,7 +316,9 @@ fn step_move_and_hit<A: AbstractArrow + ?Sized>(
         if hits.is_empty() {
             if entity.is_alive() && block_hit.is_hit() {
                 let state = world.get_block_state(&block_hit.block_pos);
-                if !state.is_air() {
+                if matches!(surface, HitSurface::SolidBox(_)) {
+                    arrow.flight().last_state.store(None);
+                } else if !state.is_air() {
                     arrow.flight().last_state.store(Some(state.id));
                 }
                 hit_target_or_deflect_self(
@@ -331,7 +328,7 @@ fn step_move_and_hit<A: AbstractArrow + ?Sized>(
                         face: block_hit.direction,
                         hit_pos: block_hit.location,
                         normal: entity.velocity.load().normalize() * -1.0,
-                        world_border,
+                        surface,
                     },
                     server,
                 );
@@ -373,11 +370,11 @@ fn step_move_and_hit<A: AbstractArrow + ?Sized>(
 fn should_fall<A: AbstractArrow + ?Sized>(arrow: &A) -> bool {
     let entity = arrow.get_entity();
     let position = entity.pos.load();
+    let around = BoundingBox::new(position, position).expand_all(FALL_CHECK_MARGIN);
+    let world = entity.world.load();
     arrow.flight().is_in_ground()
-        && entity
-            .world
-            .load()
-            .is_space_empty(BoundingBox::new(position, position).expand_all(FALL_CHECK_MARGIN))
+        && world.is_space_empty(around)
+        && !world.solid_boxes.any(&around, |_| true)
 }
 
 /// Drops out of the ground with a small random part of the old speed.

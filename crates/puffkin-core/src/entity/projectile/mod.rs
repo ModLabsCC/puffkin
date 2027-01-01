@@ -15,7 +15,7 @@ use puffkin_util::GameMode;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::{atan2_degrees, cos, lerp, position::BlockPos, sin, vector3::Vector3};
 use puffkin_util::random::RandomSource;
-use puffkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
+use puffkin_world::clip::ClipBlock;
 use std::{sync::Arc, sync::atomic::Ordering};
 pub mod abstract_arrow;
 pub mod arrow;
@@ -298,6 +298,10 @@ pub enum HitOutcome {
 fn is_hit_cancelled(projectile: &Entity, world: &World, hit: &ProjectileHit) -> bool {
     let hit_entity_id = match hit {
         ProjectileHit::Entity { entity, .. } => Some(entity.get_entity().entity_id),
+        ProjectileHit::Block {
+            surface: HitSurface::SolidBox(id),
+            ..
+        } => Some(*id),
         ProjectileHit::Block { .. } => None,
     };
     let event = ProjectileHitEvent::new(projectile.entity_id, hit.hit_pos(), hit_entity_id);
@@ -318,7 +322,7 @@ pub fn hit_target_or_deflect_self(
     let world = projectile.get_entity().world.load();
     if let ProjectileHit::Block {
         pos,
-        world_border: false,
+        surface: HitSurface::Block,
         ..
     } = &hit
         && world.get_block_state(pos).is_air()
@@ -349,8 +353,8 @@ pub fn hit_target_or_deflect_self(
                 return HitOutcome::Deflected;
             }
         }
-        ProjectileHit::Block { world_border, .. } => {
-            if *world_border
+        ProjectileHit::Block { surface, .. } => {
+            if *surface == HitSurface::WorldBorder
                 && projectile.should_bounce_on_world_border()
                 && deflect(
                     projectile,
@@ -390,8 +394,13 @@ fn on_hit(
             }
             (*hit_pos, None)
         }
-        ProjectileHit::Block { pos, hit_pos, .. } => {
-            if !block_reaction_cancelled {
+        ProjectileHit::Block {
+            pos,
+            hit_pos,
+            surface,
+            ..
+        } => {
+            if !block_reaction_cancelled && !matches!(surface, HitSurface::SolidBox(_)) {
                 let (block, state) = world.get_block_and_state(pos);
                 world
                     .block_registry
@@ -688,8 +697,7 @@ fn get_hit_result(
     let mut to = from + delta;
     let normal = delta.normalize() * -1.0;
 
-    let (block_hit, world_border) =
-        world.clip_including_border(&ClipContext::new(from, to, clip_block, ClipFluid::None));
+    let (block_hit, surface) = world.clip_projectile(from, to, clip_block);
     let mut hit = block_hit.is_hit().then(|| {
         to = block_hit.location;
         ProjectileHit::Block {
@@ -697,7 +705,7 @@ fn get_hit_result(
             face: block_hit.direction,
             hit_pos: block_hit.location,
             normal,
-            world_border,
+            surface,
         }
     });
 
@@ -788,14 +796,24 @@ fn lerp_rotation(previous: f32, rotation: f32) -> f32 {
     lerp(0.2, previous, rotation)
 }
 
+/// What is at the end of a [`ProjectileHit::Block`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HitSurface {
+    Block,
+    WorldBorder,
+    /// A box that a plugin made solid. [`SolidBoxes::find_box`] knows the ID.
+    ///
+    /// [`SolidBoxes::find_box`]: crate::world::solid_boxes::SolidBoxes::find_box
+    SolidBox(i32),
+}
+
 pub enum ProjectileHit {
     Block {
         pos: BlockPos,
         face: BlockDirection,
         hit_pos: Vector3<f64>,
         normal: Vector3<f64>,
-        /// The ray stopped at the world border, not at a block.
-        world_border: bool,
+        surface: HitSurface,
     },
     Entity {
         entity: Arc<dyn EntityBase>,

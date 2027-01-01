@@ -1,10 +1,10 @@
 use puffkin_macros::{Event, cancellable};
 use puffkin_util::math::vector3::Vector3;
 
-/// An event that occurs when a projectile hits an entity or block.
+/// An event that occurs when a projectile hits an entity, a block or a solid box.
 ///
 /// Cancelling a hit on an entity lets the projectile pass. Cancelling a hit on a block only stops
-/// the block's reaction, the projectile still lands.
+/// the block's reaction, the projectile still lands. So it does on a solid box.
 #[cancellable]
 #[derive(Event, Clone)]
 pub struct ProjectileHitEvent {
@@ -12,7 +12,7 @@ pub struct ProjectileHitEvent {
     pub entity_id: i32,
     /// Hit position.
     pub hit_position: Vector3<f64>,
-    /// ID of hit entity if applicable.
+    /// ID of hit entity if applicable, or the one that `SolidBoxes::find_box` knows.
     pub hit_entity_id: Option<i32>,
 }
 

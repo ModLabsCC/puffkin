@@ -59,6 +59,11 @@ path = "tests/fixture/containers.rs"
 crate-type = ["cdylib"]
 
 [[example]]
+name = "solid_box_fixture"
+path = "tests/fixture/solid_boxes.rs"
+crate-type = ["cdylib"]
+
+[[example]]
 name = "voice_chat_fixture"
 path = "tests/fixture/voice_chat.rs"
 crate-type = ["cdylib"]

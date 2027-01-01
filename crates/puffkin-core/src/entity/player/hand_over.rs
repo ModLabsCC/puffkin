@@ -285,15 +285,19 @@ impl Player {
 
         let own_id = self.entity_id();
         let mut entities = Vec::new();
+        let mut teams = Vec::new();
         self.world()
             .entity_tracker
             .for_each_entity_tracked_by(self, |entity| {
                 let id = entity.get_entity().entity_id;
                 if id != own_id {
-                    entities.push(id.into());
+                    let shown = entity.shown_as();
+                    entities.extend(shown.ids.iter().copied().map(VarInt));
+                    teams.extend(shown.team_removal());
                 }
             });
         packets.extend(encode(&CRemoveEntities::new(&entities)));
+        packets.extend(teams.iter().filter_map(encode));
 
         // The client's own entry stays because its player keeps a reference to it.
         let players: Vec<_> = server

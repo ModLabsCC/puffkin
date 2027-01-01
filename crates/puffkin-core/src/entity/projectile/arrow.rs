@@ -3,7 +3,7 @@ use crate::enchantment::EnchantmentHelper;
 use crate::entity::MoverType;
 use crate::entity::player::advancement::predicate::KilledArrowVictim;
 use crate::entity::player::advancement::trigger::AdvancementTrigger;
-use crate::entity::projectile::owner::ProjectileOwner;
+use crate::entity::projectile::{HitSurface, owner::ProjectileOwner};
 use crossbeam::atomic::AtomicCell;
 use std::sync::Arc;
 use std::sync::RwLock;
@@ -687,9 +687,9 @@ impl EntityBase for ArrowEntity {
             ProjectileHit::Block {
                 pos,
                 hit_pos,
-                world_border,
+                surface,
                 ..
-            } => self.on_hit_block(&pos, hit_pos, world_border),
+            } => self.on_hit_block(&pos, hit_pos, surface),
             ProjectileHit::Entity {
                 entity: target,
                 hit_pos,
@@ -780,16 +780,18 @@ impl EntityBase for ArrowEntity {
 }
 
 impl ArrowEntity {
-    fn on_hit_block(&self, pos: &BlockPos, hit_pos: Vector3<f64>, world_border: bool) {
+    fn on_hit_block(&self, pos: &BlockPos, hit_pos: Vector3<f64>, surface: HitSurface) {
         let entity = self.get_entity();
         let world = entity.world.load();
-        if !world_border
+        if surface == HitSurface::Block
             && world.get_block(pos) == &puffkin_data::Block::TARGET
             && let Some(player) = self.owner.get_player(&world)
         {
             player.trigger_advancement(AdvancementTrigger::Bullseye);
         }
-        if !world_border && let Some(weapon) = self.get_weapon_item() {
+        if surface == HitSurface::Block
+            && let Some(weapon) = self.get_weapon_item()
+        {
             let owner_player = self.owner.get_player(&world);
             EnchantmentHelper::on_hit_block(
                 &world,

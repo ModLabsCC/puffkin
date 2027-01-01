@@ -55,7 +55,7 @@ use puffkin_protocol::{
     codec::var_ulong::VarULong,
     java::client::play::{
         CEntityPositionSync, CEntityVelocity, CPlayerPosition, CSetEntityMetadata, CSetPassengers,
-        CSpawnEntity, Metadata, MetadataSerializer,
+        CSetPlayerTeam, CSpawnEntity, Metadata, MetadataSerializer, TeamMethod,
     },
 };
 use puffkin_util::math::vector3::Axis;
@@ -366,6 +366,25 @@ pub(crate) fn push_entity<T: EntityBase + ?Sized>(this: &T, entity: &dyn EntityB
     // the pusher's own half stays off the Bedrock impulse.
     if !other_entity.has_passengers() && entity.is_pushable() && entity.apply_push_impulse(push) {
         other_entity.velocity_dirty.store(true, Ordering::SeqCst);
+    }
+}
+
+/// What clients get for an entity.
+pub struct ShownAs {
+    pub ids: Vec<i32>,
+    /// The name of a team on Java clients that only they are in.
+    pub team: Option<String>,
+}
+
+impl ShownAs {
+    /// Java clients forget the team together with them.
+    pub(crate) fn team_removal(self) -> Option<CSetPlayerTeam<'static>> {
+        Some(CSetPlayerTeam {
+            team_name: self.team?,
+            method: TeamMethod::Remove,
+            parameters: None,
+            players: Box::default(),
+        })
     }
 }
 
@@ -1355,6 +1374,13 @@ pub trait EntityBase: Send + Sync + std::any::Any {
             send(data);
         }
         self.send_bedrock_spawn_extras(client, send);
+    }
+
+    fn shown_as(&self) -> ShownAs {
+        ShownAs {
+            ids: vec![self.get_entity().entity_id],
+            team: None,
+        }
     }
 
     /// Emits the entity's Java spawn packets through the caller's sender.
@@ -3409,7 +3435,9 @@ impl Entity {
         caller: &dyn EntityBase,
     ) -> Vec<BoundingBox> {
         let mut collisions = Vec::new();
-        for entity in self.world.load().get_collidable_at_box(test_area) {
+        let world = self.world.load();
+        world.solid_boxes.collect_into(test_area, &mut collisions);
+        for entity in world.get_collidable_at_box(test_area) {
             let other = entity.get_entity();
             if other.entity_id != self.entity_id
                 && !entity.is_spectator()

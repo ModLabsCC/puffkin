@@ -188,6 +188,7 @@ async fn cancelled_hit_passes_entities_and_keeps_blocks_from_reacting()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::test_support::server;
     use puffkin_core::entity::mob::Mob;
+    use puffkin_core::entity::projectile::HitSurface;
     use puffkin_core::entity::projectile::arrow::{ArrowPickup, ProjectileHit};
     use puffkin_core::entity::projectile::{HitOutcome, hit_target_or_deflect_self};
     use puffkin_core::entity::{Entity, EntityBase};
@@ -277,7 +278,7 @@ async fn cancelled_hit_passes_entities_and_keeps_blocks_from_reacting()
         face: BlockDirection::West,
         hit_pos: Vector3::new(8.0, 64.5, 0.5),
         normal: Vector3::new(-1.0, 0.0, 0.0),
-        world_border: false,
+        surface: HitSurface::Block,
     };
     assert_eq!(
         hit_target_or_deflect_self(&arrow, hit, &server),
