@@ -746,6 +746,11 @@ interface %world {
         distance: f64,
     }
 
+    /// 16 by 16 columns of blocks in a world.
+    ///
+    /// A chunk can unload at any moment, also between two calls. Then it has no blocks but air, no light,
+    /// no entities and no custom data, its biome is plains, and nothing that is set in it stays.
+    /// Its coordinates, its world and force-loading still work.
     resource chunk {
         /// Gets the chunk's X coordinate.
         get-x: func() -> s32;

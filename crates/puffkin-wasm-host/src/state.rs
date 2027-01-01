@@ -13,6 +13,34 @@ use wasmtime_wasi_http::{
 use crate::plugin::WasmPlugin;
 use crate::services::ServiceAddresses;
 use puffkin_core::{entity::player::Player, plugin::PluginManager, server::Server, world::World};
+use puffkin_util::math::vector2::Vector2;
+use puffkin_world::chunk::ChunkData;
+
+/// A chunk that a plugin holds. It can unload at any moment, also between two calls of the plugin,
+/// so nothing but its place is certain.
+#[derive(Clone)]
+pub struct PluginChunk {
+    pub world: Arc<World>,
+    pub pos: Vector2<i32>,
+    data: Weak<ChunkData>,
+}
+
+impl PluginChunk {
+    #[must_use]
+    pub fn new(world: Arc<World>, chunk: &Arc<ChunkData>) -> Self {
+        let pos = Vector2::new(chunk.x, chunk.z);
+        let data = Arc::downgrade(chunk);
+        Self { world, pos, data }
+    }
+
+    /// What is in the chunk, also if it unloaded and somebody has loaded it again.
+    #[must_use]
+    pub fn loaded(&self) -> Option<Arc<ChunkData>> {
+        let loaded = &self.world.level.loaded_chunks;
+        let now = loaded.get(&self.pos).map(|chunk| chunk.value().clone());
+        now.or_else(|| self.data.upgrade())
+    }
+}
 
 pub struct WasmCommand {
     pub names: Vec<String>,
