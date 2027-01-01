@@ -1,9 +1,12 @@
+mod bedrock;
+
 use core::f32;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
 use crate::block::common::redstone::is_diode;
 use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase, living::LivingEntity};
+use crate::net::bedrock::BedrockClient;
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::server::Server;
 use crate::world::World;
@@ -121,9 +124,12 @@ impl PaintingEntity {
     }
 
     fn store_variant(&self, id: u32, (width, height): (u32, u32)) {
-        self.variant
-            .store(pack_variant(id, width, height), Ordering::Relaxed);
+        let new = pack_variant(id, width, height);
+        let old = self.variant.swap(new, Ordering::Relaxed);
         self.sync_variant();
+        if old != new {
+            self.show_bedrock_motif();
+        }
     }
 
     pub fn set_variant(&self, variant: PaintingVariant) {
@@ -416,6 +422,14 @@ impl EntityBase for PaintingEntity {
     fn init_data_tracker(&self) {
         self.settle();
         self.sync_variant();
+    }
+
+    fn send_bedrock_spawn_packets(
+        &self,
+        client: &BedrockClient,
+        send: &mut dyn FnMut(bytes::Bytes),
+    ) {
+        self.send_bedrock_painting(client, send);
     }
 
     fn java_spawn_metadata(&self, version: JavaMinecraftVersion) -> Option<Box<[u8]>> {

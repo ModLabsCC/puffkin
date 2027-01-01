@@ -1744,7 +1744,7 @@ impl TrackedEntity {
 
     fn is_bedrock_pairing_actor(&self, mut payload: &[u8]) -> bool {
         use puffkin_protocol::bedrock::client::{
-            CAddActor, CAddItemActor, CAddPlayer, CMobEffect,
+            CAddActor, CAddItemActor, CAddPainting, CAddPlayer, CMobEffect,
             mob_armor_equipment::CMobArmorEquipment, mob_equipment::CMobEquipment,
         };
         let Ok(id) = VarUInt::read(&mut payload) else {
@@ -1762,7 +1762,13 @@ impl TrackedEntity {
             let entity = self.entity.get_entity().entity_uuid;
             return Uuid::read(&mut payload).is_ok_and(|uuid| uuid == entity);
         }
-        if id == CAddActor::PACKET_ID || id == CAddItemActor::PACKET_ID {
+        if [
+            CAddActor::PACKET_ID,
+            CAddItemActor::PACKET_ID,
+            CAddPainting::PACKET_ID,
+        ]
+        .contains(&id)
+        {
             return VarLong::read(&mut payload).is_ok_and(|id| id.0 == i64::from(self.entity_id));
         }
         if id == CPrimitiveShapes::PACKET_ID {

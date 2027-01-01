@@ -2,6 +2,7 @@
 
 pub mod add_actor;
 pub mod add_item_actor;
+pub mod add_painting;
 pub mod add_player;
 pub mod available_actor_identifiers;
 pub mod available_commands;
@@ -79,6 +80,7 @@ pub mod voxel_shapes;
 
 pub use add_actor::*;
 pub use add_item_actor::*;
+pub use add_painting::*;
 pub use add_player::*;
 pub use available_actor_identifiers::*;
 pub use available_commands::*;
