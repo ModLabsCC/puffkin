@@ -410,6 +410,13 @@ interface event {
         favicon: option<string>
     }
 
+    /// A name that the server list shows when the mouse is over the player count.
+    record listed-player {
+        name: string,
+        /// A UUID of zeros for players who do not want to be listed.
+        id: uuid,
+    }
+
     enum server-load-type {
         startup,
         reload,
@@ -2685,6 +2692,11 @@ interface event {
 
         get-server-list-ping: func() -> result<server-list-ping-event>;
         set-server-list-ping: func(data: server-list-ping-event) -> result;
+        /// The names of `server-list-ping`. It has only some of them when many players are online,
+        /// and none if the server hides them.
+        /// Separate from the record, so older handlers can still read and update it.
+        listed-players: func() -> result<list<listed-player>>;
+        set-listed-players: func(players: list<listed-player>) -> result;
 
         get-server-load: func() -> result<server-load-event>;
         set-server-load: func(data: server-load-event) -> result;

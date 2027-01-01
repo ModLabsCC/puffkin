@@ -78,6 +78,11 @@ name = "own_event_fixture"
 path = "tests/fixture/own_events.rs"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "server_list_fixture"
+path = "tests/fixture/server_list.rs"
+crate-type = ["cdylib"]
+
 [lints]
 workspace = true
 

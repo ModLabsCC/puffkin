@@ -5,7 +5,7 @@ use std::sync::{
 
 use puffkin_data::{Block, entity::EntityType};
 use puffkin_inventory::screen_handler::ClickType;
-use puffkin_protocol::java::server::play::ActionType;
+use puffkin_protocol::{Sample, java::server::play::ActionType};
 use puffkin_util::{
     GameMode, Hand,
     math::{position::BlockPos, vector3::Vector3},
@@ -18,17 +18,19 @@ use crate::puffkin::{
         AreaCrossing, ArrivedPlayer, ClientboundPacket, ClosedBlock, ContainerDetails,
         ContainerEvent, ContainerOutput, Departure, DragDetails, Event as WasmEvent,
         EventPriority as WasmEventPriority, EventType, ItemLook as WitItemLook,
-        ItemLookRequest as WitItemLookRequest, PlaceholderRequest as WitPlaceholderRequest,
-        RawPacket, ReceivedPacketChange, SentPacketChange, ServerboundPacket, TeleportDetails,
-        TextComponent as WitTextComponent, VoiceEvent,
+        ItemLookRequest as WitItemLookRequest, ListedPlayer,
+        PlaceholderRequest as WitPlaceholderRequest, RawPacket, ReceivedPacketChange,
+        SentPacketChange, ServerboundPacket, TeleportDetails, TextComponent as WitTextComponent,
+        VoiceEvent,
     },
-    plugin::world::Entity,
+    plugin::{uuid::Uuid, world::Entity},
 };
 use crate::{
     containers,
     context::from_wit_priority,
     plugin::{Callback, WasmPlugin},
     state::PluginHostState,
+    uuid::UuidExt,
 };
 use puffkin_core::plugin::events::{
     block::{AnvilDamageEvent, GeneratorDelayEvent},
@@ -38,6 +40,7 @@ use puffkin_core::plugin::events::{
         PlayerTransferArriveEvent, PlayerTransferReadyEvent, PlayerVoiceChatEvent,
         player_drop_item::PlayerDropItemEvent,
     },
+    server::list_ping::ServerListPingEvent,
 };
 use puffkin_core::{
     entity::{EntityBase, player::Player},
@@ -269,6 +272,44 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         value.yaw = data.yaw;
         value.pitch = data.pitch;
         value.cause = player::from_wasm_teleport_cause(data.cause);
+        Ok(Ok(()))
+    }
+
+    fn listed_players(
+        &mut self,
+        event: Resource<WasmEvent>,
+    ) -> wasmtime::Result<Result<Vec<ListedPlayer>, ()>> {
+        let event = lock_event(self.get(&event)?);
+        let Some(value) = event
+            .as_ref()
+            .and_then(QueuedEvent::read::<ServerListPingEvent>)
+        else {
+            return Ok(Err(()));
+        };
+        let players = value.listed_players.iter().map(|player| ListedPlayer {
+            name: player.name.clone(),
+            id: Uuid::to_wit(&player.id),
+        });
+        Ok(Ok(players.collect()))
+    }
+
+    fn set_listed_players(
+        &mut self,
+        event: Resource<WasmEvent>,
+        players: Vec<ListedPlayer>,
+    ) -> wasmtime::Result<Result<(), ()>> {
+        let mut event = lock_event(self.get(&event)?);
+        let Some(value) = event
+            .as_mut()
+            .and_then(QueuedEvent::write::<ServerListPingEvent>)
+        else {
+            return Ok(Err(()));
+        };
+        let players = players.into_iter().map(|player| Sample {
+            id: Uuid::from_wit(&player.id),
+            name: player.name,
+        });
+        value.listed_players = players.collect();
         Ok(Ok(()))
     }
 

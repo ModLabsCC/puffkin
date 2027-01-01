@@ -58,7 +58,7 @@ use std::{
 
 pub use crate::host::event::{
     AnvilDamageCause, ClosedBlock, ContainerDetails, DragDetails, DragKind, DraggedSlot, Event,
-    EventPriority, EventType, TeleportCause, TeleportDetails,
+    EventPriority, EventType, ListedPlayer, TeleportCause, TeleportDetails,
 };
 use crate::{
     Context, Entity, Server,
@@ -136,6 +136,34 @@ impl EventRef<'_, PlayerTeleportEvent> {
     pub fn set_teleport_details(&self, details: TeleportDetails) -> Result<(), EventAccessError> {
         self.event
             .set_teleport_details(details)
+            .map_err(|()| EventAccessError)
+    }
+}
+
+impl EventRef<'_, ServerListPingEvent> {
+    /// Reads the names that the server list shows when the mouse is over the player count
+    ///
+    /// When many players are online, these are only some of them. Players who do not want to be
+    /// listed have another name and a UUID of zeros. The list is empty if the server hides the
+    /// names of all players
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EventAccessError`] when the event is over
+    pub fn listed_players(&self) -> Result<Vec<ListedPlayer>, EventAccessError> {
+        self.event.listed_players().map_err(|()| EventAccessError)
+    }
+
+    /// Changes those names. Each one is a line of its own and does not have to be a player. The
+    /// player count stays the same, it is in the record
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EventAccessError`] when the event is over, or when this handler was registered as
+    /// a notification
+    pub fn set_listed_players(&self, players: &[ListedPlayer]) -> Result<(), EventAccessError> {
+        self.event
+            .set_listed_players(players)
             .map_err(|()| EventAccessError)
     }
 }
