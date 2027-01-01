@@ -230,14 +230,6 @@ impl EntityBase for CushionEntity {
         self.entity.is_alive()
     }
 
-    fn is_collidable(&self, _entity: Option<&dyn EntityBase>) -> bool {
-        true
-    }
-
-    fn may_be_collidable(&self) -> bool {
-        true
-    }
-
     fn write_custom_nbt(&self, nbt: &mut NbtCompound) {
         super::write_block_pos(nbt, self.entity.block_pos.load());
         if let Some(color) = DyeColor::ALL.get(usize::from(self.color())) {
@@ -354,6 +346,28 @@ mod tests {
         old.put_byte("Color", DyeColor::Red.id() as i8);
         cushion.read_custom_nbt(&old);
         assert_eq!(cushion.color(), DyeColor::Red.id());
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn entities_fall_through_cushions() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let position = Vector3::new(0.5, 64.0, 0.5);
+        let entity = |position| Entity::new(world.clone(), position, &EntityType::CUSHION);
+        let cushion = Arc::new(CushionEntity::new(entity(position), 0));
+        assert!(world.spawn_entity(cushion.clone()));
+
+        let other = CushionEntity::new(entity(position), 0);
+        let bounds = cushion.entity.bounding_box.load();
+        assert!(
+            other
+                .entity
+                .get_entity_collisions(&bounds, &other)
+                .is_empty()
+        );
+        assert!(world.no_entity_collision(Some(&other), bounds));
         world.level.shutdown().await;
         Ok(())
     }
