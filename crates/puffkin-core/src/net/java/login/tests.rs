@@ -522,19 +522,16 @@ async fn transferred_players_only_load_packs_they_do_not_have() -> TestResult {
     std::fs::copy(files.path().join("a"), game_packs.path().join("b.zip"))?;
     connection.0.update_resource_packs(game).await;
 
-    // The packs may be others after a server that does not know the cookie
+    // A server that does not know the cookie can send packs of its own
     client
         .leave(connection, "elsewhere.example.com", 25565)
         .await?;
     assert_eq!(client.loaded, 5);
     assert_eq!(client.hashes(), hashes(&["a", "c"]));
+    client.packs.push((Uuid::from_u128(1), "f".repeat(40)));
     let connection = client.join(lobby, LOBBY, Transfer).await?;
     assert_eq!(client.loaded, 7);
-    assert!(
-        client
-            .hashes()
-            .ends_with(&[&hashes(&["a"])[0], &hashes(&["b"])[0]])
-    );
+    assert_eq!(client.hashes(), hashes(&["a", "b"]));
 
     // Everybody else gets everything, even with a cookie
     client.leave(connection, LOBBY.0, LOBBY.1).await?;

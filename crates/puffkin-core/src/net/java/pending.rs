@@ -111,6 +111,8 @@ pub struct PendingConnection {
     pub requested_compression: Option<CompressionInfo>,
     /// Whether the client was asked which packs it brings along from another server.
     pub awaiting_pack_cookie: bool,
+    /// Whether the client may still have packs of another server that this one does not know.
+    pub has_unknown_packs: bool,
     /// The resource packs that the client has or was told to load.
     pub resource_packs: Vec<ClientPack>,
     /// Those of them it has not finished with yet.
@@ -187,6 +189,7 @@ impl PendingConnection {
             login_started: false,
             login_success_sent: false,
             awaiting_pack_cookie: false,
+            has_unknown_packs: false,
             resource_packs: Vec::new(),
             awaited_resource_packs: Vec::new(),
             known_packs_started: false,
