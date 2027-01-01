@@ -328,6 +328,72 @@ async fn silent_clients_are_kept_alive_while_they_answer() -> TestResult {
     Ok(())
 }
 
+/// Before 26.4 a client compresses as soon as it is told to, and it answers the request at once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn older_clients_can_answer_the_cookie_request() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let server = crate::test_support::server(&folder).await?;
+    let compression = server
+        .advanced_config
+        .networking
+        .java
+        .compression
+        .info
+        .clone();
+
+    let (transport, peer) = tokio::io::duplex(1 << 16);
+    let (read, write) = tokio::io::split(transport);
+    let mut connection = PendingConnection::from_transport(
+        Box::new(read),
+        Box::new(write),
+        (Ipv4Addr::LOCALHOST, 0).into(),
+        0,
+        PacketRateLimiter::new(false, 0.0, 0.0),
+        Arc::downgrade(&server),
+    );
+    connection.version.store(JavaMinecraftVersion::V_1_21_11);
+    connection.connection_state.store(ConnectionState::Transfer);
+    connection.requested_compression = Some(compression.clone());
+    let profile = GameProfile {
+        id: Uuid::from_u128(1),
+        name: "Steve".into(),
+        properties: ArcSwap::default(),
+        profile_actions: None,
+    };
+    assert!(connection.finish_login(&server, &profile).await.is_none());
+
+    let (read, write) = tokio::io::split(peer);
+    let mut client = TCPNetworkDecoder::new(read);
+    let mut answers = TCPNetworkEncoder::new(write);
+    loop {
+        let packet =
+            tokio::time::timeout(Duration::from_secs(10), client.get_raw_packet()).await??;
+        if packet.id == CSetCompression::to_id(CURRENT_MC_VERSION) {
+            client.set_compression(compression.threshold as usize);
+            answers.set_compression((compression.threshold as usize, compression.level));
+        } else if packet.id == CLoginCookieRequest::to_id(CURRENT_MC_VERSION) {
+            let answer = SLoginCookieResponse {
+                key: PACK_COOKIE,
+                payload: None,
+            };
+            let mut data = Vec::new();
+            JavaClient::write_packet_for_version(&answer, CURRENT_MC_VERSION, &mut data)?;
+            answers.write_packet(data.into()).await?;
+            answers.flush().await?;
+        } else {
+            assert_eq!(packet.id, CLoginSuccess::to_id(CURRENT_MC_VERSION));
+            break;
+        }
+    }
+    let answer = connection.get_packet().await.ok_or("no answer")?;
+    assert_eq!(answer.id, SLoginCookieResponse::to_id(CURRENT_MC_VERSION));
+    connection.handle_packet(&server, &answer).await?;
+    assert!(!connection.awaiting_pack_cookie);
+
+    server.shutdown().await;
+    Ok(())
+}
+
 /// What a client keeps when it is sent from one server to another.
 #[derive(Default)]
 struct TravellingClient {
