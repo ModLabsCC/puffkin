@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
+use url::Url;
 
 /// Plugin system configuration.
 #[derive(Deserialize, Serialize, Clone, Debug, toml_spanner::Toml)]
@@ -56,9 +57,36 @@ pub struct PluginsConfig {
     /// ```
     #[toml(default = Self::default().overrides)]
     pub overrides: HashMap<String, PluginOverride>,
+    /// What this server offers to plugins, such as an API of a hosting platform, keyed by the name
+    /// that plugins use for it.
+    ///
+    /// Example:
+    ///
+    /// ```toml
+    /// [plugins.services.my_cloud]
+    /// address = "http://127.0.0.1:8080/network"
+    /// permission = "my_cloud.network"
+    /// description = "Lets the plugin see and change the network of this server."
+    /// secret = "a long random text"
+    /// ```
+    #[toml(default = Self::default().services)]
+    pub services: HashMap<String, ServiceConfig>,
     /// Settings for Bukkit, Spigot and Paper plugins (`.jar` files).
     #[toml(default = Self::default().bukkit)]
     pub bukkit: BukkitConfig,
+}
+
+impl PluginsConfig {
+    pub(crate) fn validate(&self) {
+        for (name, service) in &self.services {
+            let problem = service.problem();
+            assert!(
+                problem.is_none(),
+                "The service \"{name}\" in plugins.services {}",
+                problem.unwrap_or_default()
+            );
+        }
+    }
 }
 
 impl Default for PluginsConfig {
@@ -74,6 +102,7 @@ impl Default for PluginsConfig {
             loopback_only: false,
             max_memory_mb: None,
             overrides: HashMap::new(),
+            services: HashMap::new(),
             bukkit: BukkitConfig::default(),
         }
     }
@@ -106,6 +135,53 @@ impl Default for BukkitConfig {
             convert: true,
             download_layer: true,
             download_minecraft: true,
+        }
+    }
+}
+
+/// Something behind an address that plugins only reach with its permission and through Puffkin.
+#[derive(Deserialize, Serialize, Clone, Debug, Default, toml_spanner::Toml)]
+#[serde(default)]
+#[toml(ignore_unknown_fields, recoverable)]
+pub struct ServiceConfig {
+    /// Where the service is, as an `http://` or `https://` address. Plugins reach what is below it.
+    #[toml(default = Self::default().address)]
+    pub address: String,
+    /// What a plugin has to ask for to use the service.
+    #[toml(default = Self::default().permission)]
+    pub permission: String,
+    /// What the console says about the permission.
+    #[toml(default = Self::default().description)]
+    pub description: String,
+    /// Puffkin sends this along with each request, so that the service knows that it comes from
+    /// here. Plugins never see it.
+    #[toml(default = Self::default().secret)]
+    pub secret: String,
+}
+
+impl ServiceConfig {
+    /// What is wrong with these settings.
+    fn problem(&self) -> Option<&'static str> {
+        let has_address = Url::parse(&self.address).is_ok_and(|url| {
+            matches!(url.scheme(), "http" | "https")
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none()
+        });
+        if !has_address {
+            Some("needs an address that starts with http:// or https:// and has no user, ? or #")
+        } else if self.permission.is_empty() {
+            Some("needs a permission")
+        } else if self.secret.trim() != self.secret
+            || !self
+                .secret
+                .bytes()
+                .all(|byte| (b' '..=b'~').contains(&byte))
+        {
+            Some("has a secret with a space at an end, or with other characters than ASCII")
+        } else {
+            None
         }
     }
 }
@@ -217,5 +293,41 @@ mod tests {
         assert_eq!(override_cfg.blocked_permissions, vec!["fs:write:data"]);
         assert_eq!(override_cfg.loopback_only, Some(false));
         assert_eq!(override_cfg.environment.get("API_KEY").unwrap(), "12345");
+    }
+
+    #[test]
+    fn services_need_a_plain_address_and_a_permission() {
+        let is_valid = |address: &str, permission: &str, secret: &str| {
+            let service = ServiceConfig {
+                address: address.to_owned(),
+                permission: permission.to_owned(),
+                description: String::new(),
+                secret: secret.to_owned(),
+            };
+            service.problem().is_none()
+        };
+        for address in [
+            "http://127.0.0.1:8080/network",
+            "https://example.com",
+            "http://[::1]:80/",
+        ] {
+            assert!(is_valid(address, "cloud.network", ""), "{address}");
+        }
+        for address in [
+            "",
+            "127.0.0.1:8080",
+            "ws://127.0.0.1",
+            "http://user@127.0.0.1",
+            "http://127.0.0.1/?server=1",
+            "http://127.0.0.1/#top",
+        ] {
+            assert!(!is_valid(address, "cloud.network", ""), "{address}");
+        }
+        assert!(!is_valid("http://127.0.0.1", "", ""));
+        for secret in ["s3cret==", "a long random text"] {
+            assert!(is_valid("http://127.0.0.1", "cloud.network", secret));
+        }
+        assert!(!is_valid("http://127.0.0.1", "cloud.network", "space "));
+        assert!(!is_valid("http://127.0.0.1", "cloud.network", "two\nlines"));
     }
 }

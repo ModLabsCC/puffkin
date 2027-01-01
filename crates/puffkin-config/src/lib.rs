@@ -51,7 +51,7 @@ pub use networking::lan_broadcast::LANBroadcastConfig;
 pub use networking::management::ManagementServerConfig;
 pub use networking::packet_limiter::PacketLimiterConfig;
 pub use networking::seamless_transfer::SeamlessTransferConfig;
-pub use plugins::{PluginOverride, PluginsConfig};
+pub use plugins::{PluginOverride, PluginsConfig, ServiceConfig};
 pub use profiler::ProfilerConfig;
 pub use pvp::PVPConfig;
 pub use sentry::SentryConfig;
@@ -434,8 +434,9 @@ impl BasicConfiguration {
 
 impl AdvancedConfiguration {
     /// Validates advanced configuration options.
-    pub const fn validate(&self) {
+    pub fn validate(&self) {
         //self.resource_pack.validate();
+        self.plugins.validate();
     }
 }
 

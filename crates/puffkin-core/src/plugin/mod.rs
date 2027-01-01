@@ -1,7 +1,7 @@
 use arc_swap::ArcSwap;
 use futures::{FutureExt, future::join_all};
 use loader::{HashedPluginData, LoaderError, PluginLoader, native::NativePluginLoader};
-use puffkin_config::PluginsConfig;
+use puffkin_config::{PluginsConfig, ServiceConfig};
 use std::{
     any::Any,
     borrow::Cow,
@@ -992,6 +992,7 @@ impl PluginManager {
         &self,
         metadata: &PluginMetadata,
         pending: &[String],
+        services: &HashMap<String, ServiceConfig>,
     ) -> (PermissionDecision, std::time::Duration, bool) {
         use colored::Colorize;
 
@@ -1023,8 +1024,8 @@ impl PluginManager {
             println!(
                 "  - {}: {}",
                 permission.yellow().bold(),
-                permissions::get_permission_description(permission)
-                    .unwrap_or("<unknown permission>")
+                permissions::describe(permission, services)
+                    .unwrap_or_default()
                     .italic()
             );
         }
@@ -1785,9 +1786,17 @@ impl PluginManager {
 
         let mut requested: Vec<String> = Vec::new();
         for permission in &metadata.permissions {
-            if !is_blocked(permission) && !requested.contains(permission) {
-                requested.push(permission.clone());
+            if is_blocked(permission) || requested.contains(permission) {
+                continue;
             }
+            if permissions::describe(permission, &plugin_config.services).is_none() {
+                warn!(
+                    "Plugin \"{}\" wants the permission \"{permission}\", which does not exist on this server",
+                    metadata.name
+                );
+                continue;
+            }
+            requested.push(permission.clone());
         }
 
         // A restriction, not a capability: dropping it would widen the plugin's network access
@@ -1860,7 +1869,7 @@ impl PluginManager {
         }
 
         let (decision, wait_time, cacheable) = if plugin_config.ask_permission_confirmation {
-            self.ask_permission_confirmation(metadata, &pending)
+            self.ask_permission_confirmation(metadata, &pending, &plugin_config.services)
         } else {
             info!(
                 "Auto-approving permissions for plugin \"{}\" (ask_permission_confirmation is disabled)",

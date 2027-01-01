@@ -219,6 +219,7 @@ futures = { version = "0.3", default-features = false, features = ["std"] }
 rayon = { version = "1.12", default-features = false }
 crossbeam = { version = "0.8", default-features = false, features = ["std"] }
 
+url = { version = "2.5.9", default-features = false, features = ["std"] }
 uuid = { version = "1.29", default-features = false, features = [
     "serde",
     "v3",

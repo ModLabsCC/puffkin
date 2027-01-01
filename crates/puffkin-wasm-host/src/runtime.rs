@@ -16,7 +16,8 @@ use crate::{
     concurrent_store::{self, LegacySyncReentry},
     plugin::{PluginInitError, WasmPlugin, scan_component_names},
     scheduler::TaskScheduler,
-    state::PluginHostState,
+    services::ServiceAddresses,
+    state::{PluginHostState, PluginHttpHooks},
 };
 use puffkin_core::plugin::{Context, PluginMetadata, permissions};
 use puffkin_plugin_runtime::{DriverJoin, DriverState, RuntimeSpawner, count_epochs};
@@ -424,8 +425,11 @@ pub async fn on_load(
     builder.allow_tcp(socket_policy.tcp_connect || socket_policy.tcp_bind);
     builder
         .allow_udp(socket_policy.udp_send || socket_policy.udp_receive || socket_policy.udp_bind);
+    let services = ServiceAddresses::new(plugin_config.services.values());
+    let closed = services.clone();
     builder.socket_addr_check(move |addr, reason| {
-        Box::pin(async move { socket_policy.allows(addr, reason) })
+        let closed = closed.clone();
+        Box::pin(async move { socket_policy.allows(addr, reason) && !closed.contain(addr).await })
     });
 
     let allow_http_outbound = has_permission(permissions::HTTP_OUTBOUND);
@@ -505,7 +509,10 @@ pub async fn on_load(
 
                     store.data_mut().permissions = filtered_permissions;
                     store.data_mut().wasi_ctx = wasi_ctx;
-                    store.data_mut().wasi_http_hooks.allow_outbound = allow_http_outbound;
+                    store.data_mut().wasi_http_hooks = PluginHttpHooks {
+                        allow_outbound: allow_http_outbound,
+                        services,
+                    };
                     store.data_mut().server = Some(server);
                     store.data_mut().name = Some(name);
                     store.data_mut().native_data_folder = native_data_folder;

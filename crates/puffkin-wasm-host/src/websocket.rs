@@ -6,7 +6,7 @@ use puffkin_core::plugin::permissions::HTTP_OUTBOUND;
 use puffkin_plugin_runtime::failure_message;
 use reqwest::{
     Upgraded, Url,
-    header::{HeaderMap, HeaderName, HeaderValue},
+    header::{Entry, HOST, HeaderMap, HeaderName, HeaderValue},
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite},
@@ -21,6 +21,7 @@ use crate::{
     puffkin::plugin::websocket::{
         Host, HostWebsocket, HostWebsocketWithStore, Websocket, WebsocketMessage,
     },
+    services::ServiceAddresses,
     state::PluginHostState,
 };
 
@@ -121,11 +122,7 @@ async fn run<S: AsyncRead + AsyncWrite + Unpin>(
     .await;
 }
 
-async fn open(
-    url: &str,
-    headers: Vec<(String, String)>,
-) -> Result<WebSocketStream<Upgraded>, String> {
-    let url = Url::parse(url).map_err(|error| format!("the URL is invalid: {error}"))?;
+pub fn header_map(headers: Vec<(String, String)>) -> Result<HeaderMap, String> {
     if headers.len() > MAX_HEADERS {
         return Err(format!("there are more than {MAX_HEADERS} headers"));
     }
@@ -139,7 +136,11 @@ async fn open(
         };
         map.append(header, value);
     }
-    open_websocket(url, map, MAX_MESSAGE_BYTES)
+    Ok(map)
+}
+
+pub async fn open(url: Url, headers: HeaderMap) -> Result<WebSocketStream<Upgraded>, String> {
+    open_websocket(url, headers, MAX_MESSAGE_BYTES)
         .await
         .map_err(|error| match error {
             // The URL can be a secret, and plugins log what went wrong.
@@ -148,33 +149,61 @@ async fn open(
         })
 }
 
+/// Opens a connection for a plugin that is not one to a service.
+async fn open_elsewhere(
+    url: &str,
+    headers: Vec<(String, String)>,
+    services: ServiceAddresses,
+) -> Result<WebSocketStream<Upgraded>, String> {
+    let mut url = Url::parse(url).map_err(|error| format!("the URL is invalid: {error}"))?;
+    let mut headers = header_map(headers)?;
+    if let (Some(host), Some(port)) = (url.host_str(), url.port_or_known_default()) {
+        let address = services.check(host, port, url.scheme() == "wss").await;
+        if let Some(address) = address.map_err(|error| error.to_string())? {
+            if let Entry::Vacant(name) = headers.entry(HOST) {
+                let host = HeaderValue::try_from(format!("{host}:{port}"));
+                name.insert(host.map_err(|error| error.to_string())?);
+            }
+            url.set_ip_host(address.ip())
+                .map_err(|()| "the URL is invalid")?;
+        }
+    }
+    open(url, headers).await
+}
+
+/// Hands the connection to the plugin once it is there, unless that takes too long.
+pub async fn start(
+    accessor: &Accessor<PluginHostState, HasSelf<PluginHostState>>,
+    opened: impl Future<Output = Result<WebSocketStream<Upgraded>, String>>,
+) -> wasmtime::Result<Result<Resource<Websocket>, String>> {
+    let unloading = accessor.with(|mut host| host.get().unloading.clone());
+    let opened = timeout(CONNECT_TIMEOUT, opened);
+    let socket = match unloading.run_until_cancelled(opened).await {
+        Some(Ok(Ok(socket))) => socket,
+        Some(Ok(Err(error))) => return Ok(Err(error)),
+        Some(Err(_)) => return Ok(Err("it took too long".to_owned())),
+        None => return Ok(Err("the plugin is being unloaded".to_owned())),
+    };
+    let connection = Arc::new(Connection::start(socket));
+    accessor.add_res(connection).map(Ok)
+}
+
 impl HostWebsocketWithStore<PluginHostState> for HasSelf<PluginHostState> {
     async fn connect(
         accessor: &Accessor<PluginHostState, Self>,
         url: String,
         headers: Vec<(String, String)>,
     ) -> wasmtime::Result<Result<Resource<Websocket>, String>> {
-        let (is_allowed, unloading) = accessor.with(|mut host| {
-            let state = host.get();
-            (
-                state.wasi_http_hooks.allow_outbound,
-                state.unloading.clone(),
-            )
+        let (is_allowed, services) = accessor.with(|mut host| {
+            let hooks = &host.get().wasi_http_hooks;
+            (hooks.allow_outbound, hooks.services.clone())
         });
         if !is_allowed {
             return Ok(Err(format!(
                 "the plugin needs the permission {HTTP_OUTBOUND}"
             )));
         }
-        let opened = timeout(CONNECT_TIMEOUT, open(&url, headers));
-        let socket = match unloading.run_until_cancelled(opened).await {
-            Some(Ok(Ok(socket))) => socket,
-            Some(Ok(Err(error))) => return Ok(Err(error)),
-            Some(Err(_)) => return Ok(Err("it took too long".to_owned())),
-            None => return Ok(Err("the plugin is being unloaded".to_owned())),
-        };
-        let connection = Arc::new(Connection::start(socket));
-        accessor.add_res(connection).map(Ok)
+        start(accessor, open_elsewhere(&url, headers, services)).await
     }
 
     async fn send(

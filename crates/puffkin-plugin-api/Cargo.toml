@@ -34,6 +34,11 @@ path = "tests/fixture/websocket.rs"
 crate-type = ["cdylib"]
 
 [[example]]
+name = "service_fixture"
+path = "tests/fixture/services.rs"
+crate-type = ["cdylib"]
+
+[[example]]
 name = "placeholder_fixture"
 path = "tests/fixture/placeholder.rs"
 crate-type = ["cdylib"]

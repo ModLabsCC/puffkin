@@ -3773,6 +3773,7 @@ dependencies = [
  "toml",
  "toml-spanner",
  "tracing",
+ "url",
  "uuid",
 ]
 
