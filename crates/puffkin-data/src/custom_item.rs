@@ -573,6 +573,14 @@ impl ItemStack {
         self.for_client_with(item_text::style())
     }
 
+    /// [`Self::for_client`] for the stack and all in it, such as what a bundle holds.
+    #[must_use]
+    pub fn for_client_with_contents(&self) -> Self {
+        let mut shown = self.clone();
+        show_to_client(&mut shown);
+        shown
+    }
+
     fn for_client_with(&self, style: Option<&ItemTextStyle>) -> Cow<'_, Self> {
         let custom = self.item.custom;
         let style = style.filter(|style| custom.is_some() || style.may_change(self));
