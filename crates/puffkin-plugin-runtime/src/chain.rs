@@ -623,6 +623,12 @@ thread_local! {
     static DRIVER_REENTRY: RefCell<Option<Arc<ReentryState>>> = const { RefCell::new(None) };
 }
 
+/// Whether this thread is polling the driver of the Store that `reentry` belongs to.
+pub fn is_driving(reentry: &Arc<ReentryState>) -> bool {
+    DRIVER_REENTRY
+        .with_borrow(|driven| (driven.as_ref()).is_some_and(|driven| Arc::ptr_eq(driven, reentry)))
+}
+
 /// Swaps its slot with `DRIVER_REENTRY` on creation and again on drop, so a poll costs no
 /// reference count changes and nested drivers restore the outer one.
 struct DriverReentryGuard<'a>(&'a mut Option<Arc<ReentryState>>);

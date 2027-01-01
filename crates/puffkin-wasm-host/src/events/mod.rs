@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{
+    Arc, Mutex, MutexGuard, PoisonError,
+    atomic::{AtomicBool, Ordering},
+};
 
 use puffkin_data::{Block, entity::EntityType};
 use puffkin_inventory::screen_handler::ClickType;
@@ -1931,6 +1934,26 @@ pub struct WasmPluginEventHandler {
     pub blocking: bool,
     pub plugin: Arc<WasmPlugin>,
     pub source: String,
+    /// Whether the log already says that the handler missed an event.
+    pub has_missed: AtomicBool,
+}
+
+impl WasmPluginEventHandler {
+    /// Whether the plugin causes this event in a call it does not await. It stands still until
+    /// the handlers are done then, so this one could never run.
+    fn misses_event(&self) -> bool {
+        if !caller_stands_still() || !self.plugin.store.stands_still_here() {
+            return false;
+        }
+        if !self.has_missed.swap(true, Ordering::Relaxed) {
+            tracing::warn!(
+                "Plugin {} causes {} in a call it does not await, so its own handler misses it",
+                self.source,
+                self.event_name
+            );
+        }
+        true
+    }
 }
 
 pub trait ToFromWasmEvent {
@@ -2198,6 +2221,9 @@ impl Drop for Lent {
 impl DynEventHandler for WasmPluginEventHandler {
     fn handle_dyn<'a>(&'a self, server: &'a Arc<Server>, event: QueuedEvent) -> BoxFuture<'a, ()> {
         Box::pin(async move {
+            if self.misses_event() {
+                return;
+            }
             let guest_server = Arc::clone(server);
             let handler_id = self.handler_id;
             let plugin = Arc::clone(&self.plugin);

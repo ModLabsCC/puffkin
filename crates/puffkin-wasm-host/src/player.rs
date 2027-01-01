@@ -47,12 +47,23 @@ use puffkin_core::{
         },
     },
     net::DisconnectReason,
+    plugin::{
+        PluginManager,
+        events::{
+            entity::{EntityKnockbackEvent, EntityPoseChangeEvent},
+            player::{
+                PlayerLinksSendEvent, PlayerOpenSignEvent, PlayerStatisticIncrementEvent,
+                PlayerVelocityEvent,
+            },
+        },
+    },
     world::particles::ParticleShape,
 };
 use puffkin_inventory::player::player_inventory::PlayerInventory;
 use puffkin_protocol::Property;
 use puffkin_protocol::bedrock::client::modal_form_request::CModalFormRequest;
 use puffkin_protocol::java::client::dialog::DialogNBT;
+use puffkin_util::math::position::BlockPos;
 use puffkin_util::permission::PermissionLvl;
 use puffkin_util::translation::Locale;
 use std::str::FromStr;
@@ -1752,14 +1763,12 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         pos: puffkin::plugin::common::BlockPos,
         is_front_text: bool,
     ) -> wasmtime::Result<()> {
-        let player = self.get(&player)?;
-        player.open_sign_editor(
-            puffkin_util::math::position::BlockPos(puffkin_util::math::vector3::Vector3::new(
-                pos.x, pos.y, pos.z,
-            )),
-            is_front_text,
-        );
-        Ok(())
+        let player = self.get(&player)?.clone();
+        let pos = BlockPos::new(pos.x, pos.y, pos.z);
+        self.run_firing(
+            PluginManager::has_handlers::<PlayerOpenSignEvent>,
+            move || player.open_sign_editor(pos, is_front_text),
+        )
     }
 
     fn set_velocity(
@@ -1767,11 +1776,12 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         player: Resource<Player>,
         velocity: puffkin::plugin::common::Position,
     ) -> wasmtime::Result<()> {
-        let player = self.get(&player)?;
-        player.set_velocity(puffkin_util::math::vector3::Vector3::new(
-            velocity.0, velocity.1, velocity.2,
-        ));
-        Ok(())
+        let player = self.get(&player)?.clone();
+        let velocity = from_wasm_position(velocity);
+        self.run_firing(
+            PluginManager::has_handlers::<PlayerVelocityEvent>,
+            move || player.set_velocity(velocity),
+        )
     }
 
     fn apply_knockback(
@@ -1781,9 +1791,11 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         x: f64,
         z: f64,
     ) -> wasmtime::Result<()> {
-        let player = self.get(&player)?;
-        player.apply_knockback(strength, x, z);
-        Ok(())
+        let player = self.get(&player)?.clone();
+        self.run_firing(
+            PluginManager::has_handlers::<EntityKnockbackEvent>,
+            move || player.apply_knockback(strength, x, z),
+        )
     }
 
     fn is_sneaking(&mut self, player: Resource<Player>) -> wasmtime::Result<bool> {
@@ -1874,12 +1886,16 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         for link in links {
             converted.push(from_wit_server_link(self, link)?);
         }
-        let protocol_links: Vec<puffkin_protocol::Link<'_>> = converted
-            .iter()
-            .map(|(label, url)| puffkin_protocol::Link::new(label.clone(), url))
-            .collect();
-        player.set_server_links(&protocol_links);
-        Ok(())
+        self.run_firing(
+            PluginManager::has_handlers::<PlayerLinksSendEvent>,
+            move || {
+                let links: Vec<puffkin_protocol::Link<'_>> = converted
+                    .iter()
+                    .map(|(label, url)| puffkin_protocol::Link::new(label.clone(), url))
+                    .collect();
+                player.set_server_links(&links);
+            },
+        )
     }
 
     fn remove_effect(
@@ -1990,9 +2006,14 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         stat_id: i32,
         amount: i32,
     ) -> wasmtime::Result<()> {
-        let player = self.get(&player)?;
-        player.increment_stat(from_wit_statistic_category(category), stat_id, amount);
-        Ok(())
+        let player = self.get(&player)?.clone();
+        let category = from_wit_statistic_category(category);
+        self.run_firing(
+            PluginManager::has_handlers::<PlayerStatisticIncrementEvent>,
+            move || {
+                player.increment_stat(category, stat_id, amount);
+            },
+        )
     }
 
     fn get_custom_statistic(
@@ -2021,9 +2042,14 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         stat: WitCustomStatistic,
         amount: i32,
     ) -> wasmtime::Result<()> {
-        let player = self.get(&player)?;
-        player.increment_custom_stat(from_wit_custom_statistic(stat), amount);
-        Ok(())
+        let player = self.get(&player)?.clone();
+        let stat = from_wit_custom_statistic(stat);
+        self.run_firing(
+            PluginManager::has_handlers::<PlayerStatisticIncrementEvent>,
+            move || {
+                player.increment_custom_stat(stat, amount);
+            },
+        )
     }
 
     fn send_stats(&mut self, player: Resource<Player>) -> wasmtime::Result<()> {
@@ -3131,11 +3157,13 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         player: Resource<Player>,
         pos: puffkin::plugin::world::BlockPos,
     ) -> wasmtime::Result<()> {
-        let player = self.get(&player)?;
-        player.sleep(puffkin_util::math::position::BlockPos::new(
-            pos.x, pos.y, pos.z,
-        ));
-        Ok(())
+        let player = self.get(&player)?.clone();
+        let pos = BlockPos::new(pos.x, pos.y, pos.z);
+        let listens = |plugins: &PluginManager| {
+            plugins.has_handlers::<EntityPoseChangeEvent>()
+                || plugins.has_handlers::<PlayerVelocityEvent>()
+        };
+        self.run_firing(listens, move || player.sleep(pos))
     }
 
     fn clear_respawn_location(&mut self, player: Resource<Player>) -> wasmtime::Result<()> {

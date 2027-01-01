@@ -8,12 +8,15 @@ use std::{
     future::Future,
     ops::Deref,
     sync::{
-        Arc,
+        Arc, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
 };
 
-use tokio::sync::{Mutex, mpsc, oneshot};
+use tokio::{
+    sync::{Mutex, mpsc, oneshot},
+    task::JoinHandle,
+};
 use wasmtime::{Store, component::Accessor};
 
 use self::{
@@ -29,7 +32,7 @@ use crate::{
     activity::{GuestCall, ImportWork},
     chain::{
         ReentryContext, ReentryState, RootAdmissionGuard, WriterCallback, current_activity,
-        driver_scope, import_scope, import_sync_scope,
+        driver_scope, import_scope, import_sync_scope, is_driving,
     },
     lifecycle::{DriverError, DriverJoin, DriverState, Lifecycle},
     policy::{LegacySyncReentry, StorePolicy},
@@ -51,6 +54,8 @@ struct StoreShared<T, P> {
     send_gate: Mutex<()>,
     lifecycle: Arc<Lifecycle>,
     reentry: Arc<ReentryState>,
+    /// The latest work of [`StoreHandle::run_unawaited`].
+    unawaited: std::sync::Mutex<Option<JoinHandle<()>>>,
     policy: P,
 }
 
@@ -366,6 +371,51 @@ where
         }
         Ok(output)
     }
+
+    /// Runs the work of a synchronous import without holding it up, after that of earlier ones.
+    ///
+    /// The guest stands still during such an import, so work that calls back into it can only
+    /// finish after the import has returned.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the reentry depth limit is reached. The operation does not run then.
+    pub fn run_unawaited(&self, operation: impl FnOnce() + Send + 'static) -> wasmtime::Result<()> {
+        let (context, lease) = self.submitter_chain()?;
+        let operation = move || {
+            match context {
+                Some(context) => import_sync_scope(context, None, operation),
+                None => operation(),
+            }
+            drop(lease);
+        };
+        let mut latest = self.unawaited_work();
+        let earlier = latest.take();
+        *latest = Some(tokio::spawn(async move {
+            if let Some(earlier) = earlier {
+                let _ = earlier.await;
+            }
+            let _ = tokio::task::spawn_blocking(operation).await;
+        }));
+        Ok(())
+    }
+
+    /// Whether work of [`Self::run_unawaited`] is still going on.
+    #[must_use]
+    pub fn has_unawaited_work(&self) -> bool {
+        (self.unawaited_work().as_ref()).is_some_and(|latest| !latest.is_finished())
+    }
+
+    fn unawaited_work(&self) -> std::sync::MutexGuard<'_, Option<JoinHandle<()>>> {
+        (self.shared.unawaited.lock()).unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the guest of this Store runs on this thread, so that a call of it can only go on
+    /// once this thread does.
+    #[must_use]
+    pub fn stands_still_here(&self) -> bool {
+        is_driving(&self.shared.reentry)
+    }
 }
 
 /// Non-cloneable owner of one Store driver's lifecycle capability.
@@ -402,6 +452,7 @@ where
             send_gate: Mutex::new(()),
             lifecycle: Arc::clone(&lifecycle),
             reentry: Arc::new(ReentryState::new()),
+            unawaited: std::sync::Mutex::new(None),
             policy,
         });
         let (ready_sender, ready) = oneshot::channel();
