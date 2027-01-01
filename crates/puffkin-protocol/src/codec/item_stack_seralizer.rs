@@ -792,7 +792,7 @@ impl OptionalItemStackHash {
     #[must_use]
     pub fn hash_equals(&self, other: &ItemStack) -> bool {
         if let Some(hash) = &self.0 {
-            let other = other.for_client();
+            let other = other.for_client_with_contents();
             if hash.item_id != other.item.id.into() || hash.count != other.item_count.into() {
                 return false;
             }
@@ -1149,6 +1149,18 @@ mod tests {
         let hash = client_hash(&ItemStack::new(5, gem));
         assert!(hash.hash_equals(&ItemStack::new(5, gem)));
         assert!(!hash.hash_equals(&ItemStack::new(5, &Item::EMERALD)));
+
+        let bundle_with = |item| {
+            let mut bundle = ItemStack::new(1, &Item::BUNDLE);
+            bundle.set_data_component(BundleContentsImpl {
+                items: vec![ItemStack::new(5, item)],
+                selected_item: -1,
+            });
+            bundle
+        };
+        let hash = client_hash(&bundle_with(gem));
+        assert!(hash.hash_equals(&bundle_with(gem)));
+        assert!(!hash.hash_equals(&bundle_with(&Item::EMERALD)));
     }
 
     /// What a client sends for `stack` after it got it from the server.
