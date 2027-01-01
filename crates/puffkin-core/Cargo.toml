@@ -125,6 +125,7 @@ libc = { workspace = true }
 rustix.workspace = true
 
 [dev-dependencies]
+aws-lc-rs.workspace = true
 rtc.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

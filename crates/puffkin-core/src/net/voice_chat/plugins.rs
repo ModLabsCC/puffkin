@@ -3,6 +3,7 @@
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
+    time::Instant,
 };
 
 use uuid::Uuid;
@@ -10,6 +11,7 @@ use uuid::Uuid;
 use super::{
     VoiceChat,
     registry::{Channel, ChannelRole, VoiceRegistry},
+    send_state, show_view,
 };
 use crate::{
     entity::player::Player, plugin::api::events::player::PlayerVoiceChatEvent, server::Server,
@@ -52,6 +54,18 @@ impl WaitingEvents {
     }
 }
 
+/// Somebody in a channel.
+#[derive(Clone)]
+pub struct ChannelMember {
+    pub id: Uuid,
+    pub name: String,
+    pub speaks: bool,
+    pub listens: bool,
+    pub is_speaking: bool,
+    /// Set if the player is on this server.
+    pub player: Option<Arc<Player>>,
+}
+
 impl VoiceChat {
     /// Whether a player has the mod, is connected with it and has not turned the voice chat off.
     #[must_use]
@@ -80,24 +94,68 @@ impl VoiceChat {
     }
 
     /// Puts a player into a channel until they leave the server, or changes what they do there.
-    pub fn join_channel(&self, channel: Channel, player: Uuid, role: ChannelRole) {
-        self.registry().join_channel(channel, player, role);
+    pub fn join_channel(&self, channel: &Channel, player: Uuid, role: ChannelRole) {
+        let mut registry = self.registry();
+        change_channels(&mut registry, player, |registry| {
+            registry.join_channel(channel.clone(), player, role);
+        });
+        show_member(&registry, channel, player);
     }
 
     /// Returns whether the player was in the channel.
     pub fn leave_channel(&self, channel: &Channel, player: Uuid) -> bool {
-        self.registry().leave_channel(channel, player)
+        let mut registry = self.registry();
+        let was_in = change_channels(&mut registry, player, |registry| {
+            registry.leave_channel(channel, player)
+        });
+        show_member(&registry, channel, player);
+        was_in
     }
 
+    /// The players of this server in a channel.
     #[must_use]
     pub fn channel_members(&self, channel: &Channel) -> Vec<Arc<Player>> {
         let members = self.registry().channel_members(channel);
         members.iter().filter_map(Weak::upgrade).collect()
     }
 
+    /// Everyone in a channel. With `is_shared`, that includes those on other servers.
+    #[must_use]
+    pub fn all_channel_members(&self, channel: &Channel, is_shared: bool) -> Vec<ChannelMember> {
+        self.registry().all_channel_members(channel, is_shared)
+    }
+
     /// Ends the channels and mutes of a plugin.
     pub(crate) fn forget_plugin(&self, plugin: &str) {
-        self.registry().forget_plugin(plugin);
+        let mut registry = self.registry();
+        registry.unmute_all(plugin);
+        for player in registry.players_with_channels(plugin) {
+            let left = change_channels(&mut registry, player, |registry| {
+                registry.leave_channels(plugin, player)
+            });
+            for channel in left {
+                show_member(&registry, &channel, player);
+            }
+        }
+    }
+
+    /// Notes that a player speaks or stops. Returns the sequence number for those who hear it.
+    pub(super) fn speak(
+        &self,
+        registry: &mut VoiceRegistry,
+        player: Uuid,
+        is_speaking: bool,
+        sequence: i64,
+        now: Instant,
+    ) -> i64 {
+        if is_speaking {
+            registry.speak(player, now);
+        } else {
+            registry.stop_speaking(player);
+        }
+        self.tell_plugins(registry);
+        let continued = registry.sequence(player, None, sequence, now);
+        continued.unwrap_or(sequence)
     }
 
     /// Fires events for what changed. The registry stays locked, so that they are in order.
@@ -122,6 +180,27 @@ impl VoiceChat {
             }
         }
     }
+}
+
+/// Changes the channels of a player, and shows them what that changes.
+fn change_channels<T>(
+    registry: &mut VoiceRegistry,
+    id: Uuid,
+    change: impl FnOnce(&mut VoiceRegistry) -> T,
+) -> T {
+    let Some(player) = registry.client(id) else {
+        return change(registry);
+    };
+    let before = registry.view(id);
+    let result = change(registry);
+    show_view(registry, &player, &before);
+    result
+}
+
+/// Shows the others in a channel whether a player is in it.
+fn show_member(registry: &VoiceRegistry, channel: &Channel, id: Uuid) {
+    let viewers = registry.viewers(channel).into_iter();
+    send_state(registry, id, viewers.filter(|viewer| *viewer != id));
 }
 
 /// Fires one event after the other, so that a slow plugin does not get them in another order.
@@ -203,7 +282,7 @@ mod tests {
         let localhost = SocketAddr::from(([127, 0, 0, 1], 0));
         VoiceChat::start(&server, localhost);
         let voice_chat = server.voice_chat.get().ok_or("the voice chat is off")?;
-        voice_chat.player_joined(&server, &player);
+        voice_chat.player_joined(&player);
 
         let (id, now) = (player.gameprofile.id, Instant::now());
         let change = |change: &dyn Fn(&mut VoiceRegistry)| {
@@ -228,7 +307,7 @@ mod tests {
         plugin.permits.add_permits(1);
         plugin.expect(&[Connected, StartedSpeaking]).await?;
 
-        voice_chat.player_left(&server, &player);
+        voice_chat.player_left(&player);
         plugin.permits.add_permits(3);
         let expected = [Connected, StartedSpeaking, StoppedSpeaking, Disconnected];
         plugin.expect(&expected).await?;

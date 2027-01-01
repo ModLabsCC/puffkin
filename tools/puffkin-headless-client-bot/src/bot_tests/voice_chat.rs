@@ -534,6 +534,8 @@ async fn check_plugins(
         speaks: true,
         listens: true,
         is_private: true,
+        is_shared: false,
+        shown_as: None,
     };
     if !voice_chat.is_connected(anna_id) {
         return Err("voice_chat: a player who can speak is not connected".to_string());
@@ -541,7 +543,7 @@ async fn check_plugins(
     // The last sound of the checks before this has to be over.
     listener.wait_for_silence(voice_chat, anna_id).await?;
     for id in [anna_id, ben_id] {
-        voice_chat.join_channel(channel.clone(), id, role);
+        voice_chat.join_channel(&channel, id, role.clone());
     }
     anna.expect(ben, Some(GROUP_SOUND), "in a channel of a plugin")
         .await?;

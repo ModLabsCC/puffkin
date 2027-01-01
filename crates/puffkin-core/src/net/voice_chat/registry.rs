@@ -13,6 +13,17 @@ use crate::{
     plugin::api::events::player::VoiceChatChange,
 };
 
+use self::shared::{Network, Streams};
+
+mod remote;
+mod shared;
+mod views;
+
+pub use self::{
+    remote::SILENCE,
+    views::{ShownChannel, View},
+};
+
 /// Keep-alives a client can miss before its connection times out.
 const MISSED_KEEP_ALIVES: u32 = 10;
 const NOTICE_INTERVAL: Duration = Duration::from_secs(30);
@@ -80,13 +91,25 @@ pub struct Channel {
 }
 
 /// What a player does in a [`Channel`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChannelRole {
     pub speaks: bool,
     pub listens: bool,
     /// Whether a player who speaks here is only heard in channels, and not by those nearby or in
     /// their group.
     pub is_private: bool,
+    /// Whether it is one channel with those of the same plugin and name on other servers.
+    pub is_shared: bool,
+    /// The name under which the mod shows the channel to the player, like one of its groups.
+    pub shown_as: Option<String>,
+}
+
+/// A player in a [`Channel`].
+struct Membership {
+    channel: Channel,
+    role: ChannelRole,
+    /// What other servers call the channel, if they share it.
+    number: Option<u64>,
 }
 
 /// What plugins have to be told about a player.
@@ -120,7 +143,7 @@ struct VoicePlayer {
     entity_id: i32,
     player: Weak<Player>,
     state: PlayerState,
-    channels: Vec<(Channel, ChannelRole)>,
+    channels: Vec<Membership>,
     /// The plugins that muted this player.
     muted_by: Vec<String>,
     compatible: bool,
@@ -143,16 +166,21 @@ impl VoicePlayer {
 
     /// Whether `receiver` listens in a channel in which this player speaks.
     fn speaks_in_channel_of(&self, receiver: &Self) -> bool {
-        let mut spoken = self.channels.iter().filter(|(_, role)| role.speaks);
-        spoken.any(|(channel, _)| {
-            let mut heard = receiver.channels.iter().filter(|(_, role)| role.listens);
-            heard.any(|(other, _)| other == channel)
+        let mut spoken = self.channels.iter().filter(|member| member.role.speaks);
+        spoken.any(|Membership { channel, .. }| {
+            let mut heard = receiver.channels.iter();
+            heard.any(|member| member.role.listens && member.channel == *channel)
         })
     }
 
     fn is_private(&self) -> bool {
-        let mut roles = self.channels.iter().map(|(_, role)| role);
+        let mut roles = self.channels.iter().map(|member| &member.role);
         roles.any(|role| role.speaks && role.is_private)
+    }
+
+    fn is_in(&self, channel: &Channel) -> bool {
+        let mut channels = self.channels.iter();
+        channels.any(|member| member.channel == *channel)
     }
 }
 
@@ -166,6 +194,9 @@ pub struct VoiceRegistry {
     /// Who speaks, and when their last sound arrived.
     speaking: HashMap<Uuid, Instant>,
     changes: Vec<Change>,
+    streams: Streams,
+    /// Set if this server shares channels with others.
+    network: Option<Network>,
 }
 
 impl VoiceRegistry {
@@ -177,6 +208,8 @@ impl VoiceRegistry {
             groups: HashMap::new(),
             speaking: HashMap::new(),
             changes: Vec::new(),
+            streams: Streams::default(),
+            network: None,
         }
     }
 
@@ -191,6 +224,7 @@ impl VoiceRegistry {
         if self.is_connected(id) {
             self.connection_changed(id, false);
         }
+        self.leave_network(id);
         let player = VoicePlayer {
             entity_id,
             player,
@@ -237,6 +271,7 @@ impl VoiceRegistry {
         if self.is_connected(id) {
             self.connection_changed(id, false);
         }
+        self.leave_network(id);
         let player = self.players.remove(&id)?;
         Some(self.remove_if_empty(player.state.group))
     }
@@ -282,6 +317,18 @@ impl VoiceRegistry {
         self.players.values().map(|player| &player.state)
     }
 
+    /// The players with the mod.
+    pub fn clients(&self) -> impl Iterator<Item = (Uuid, Arc<Player>)> + '_ {
+        let players = self.players.iter().filter(|(_, player)| player.compatible);
+        players.filter_map(|(id, player)| Some((*id, player.player.upgrade()?)))
+    }
+
+    /// A player with the mod.
+    pub fn client(&self, id: Uuid) -> Option<Arc<Player>> {
+        let player = self.players.get(&id).filter(|player| player.compatible)?;
+        player.player.upgrade()
+    }
+
     pub fn groups(&self) -> impl Iterator<Item = &Group> + '_ {
         self.groups.values()
     }
@@ -297,6 +344,7 @@ impl VoiceRegistry {
         if !player.state.disconnected {
             self.connection_changed(id, !disabled);
         }
+        self.tell_network(id);
         true
     }
 
@@ -318,6 +366,7 @@ impl VoiceRegistry {
             let player = player.player.clone();
             self.changes.push(Change { id, player, kind });
         }
+        self.tell_network(id);
     }
 
     /// What happened since the last call, in order.
@@ -376,36 +425,66 @@ impl VoiceRegistry {
 
     /// Puts a player into a channel, or changes what they do there.
     pub fn join_channel(&mut self, channel: Channel, id: Uuid, role: ChannelRole) {
+        self.leave_channel(&channel, id);
+        let number = self.shared_number(&channel, id, &role);
         if let Some(player) = self.players.get_mut(&id) {
-            player.channels.retain(|(other, _)| *other != channel);
-            player.channels.push((channel, role));
+            player.channels.push(Membership {
+                channel,
+                role,
+                number,
+            });
+            self.arrive_in_network(id);
         }
     }
 
     /// Returns whether the player was in the channel.
     pub fn leave_channel(&mut self, channel: &Channel, id: Uuid) -> bool {
-        self.players.get_mut(&id).is_some_and(|player| {
-            let before = player.channels.len();
-            player.channels.retain(|(other, _)| other != channel);
-            player.channels.len() != before
-        })
+        let Some(player) = self.players.get_mut(&id) else {
+            return false;
+        };
+        let mut channels = player.channels.iter();
+        let Some(index) = channels.position(|member| member.channel == *channel) else {
+            return false;
+        };
+        let left = player.channels.remove(index);
+        self.left_channels(id, &[left]);
+        true
     }
 
     pub fn channel_members(&self, channel: &Channel) -> Vec<Weak<Player>> {
-        let is_member = |player: &&VoicePlayer| {
-            let mut channels = player.channels.iter();
-            channels.any(|(other, _)| other == channel)
-        };
-        let members = self.players.values().filter(is_member);
+        let members = self.players.values().filter(|player| player.is_in(channel));
         members.map(|player| player.player.clone()).collect()
     }
 
-    /// Ends the channels and mutes of a plugin.
-    pub fn forget_plugin(&mut self, plugin: &str) {
+    /// Who is in a channel of a plugin.
+    pub fn players_with_channels(&self, plugin: &str) -> Vec<Uuid> {
+        let has_channel = |player: &VoicePlayer| {
+            let mut channels = player.channels.iter();
+            channels.any(|member| member.channel.owner == plugin)
+        };
+        let players = self
+            .players
+            .iter()
+            .filter(|(_, player)| has_channel(player));
+        players.map(|(id, _)| *id).collect()
+    }
+
+    /// Takes a player out of all channels of a plugin, and returns those.
+    pub fn leave_channels(&mut self, plugin: &str, id: Uuid) -> Vec<Channel> {
+        let Some(player) = self.players.get_mut(&id) else {
+            return Vec::new();
+        };
+        let channels = player
+            .channels
+            .extract_if(.., |member| member.channel.owner == plugin);
+        let left: Vec<_> = channels.collect();
+        self.left_channels(id, &left);
+        left.into_iter().map(|member| member.channel).collect()
+    }
+
+    /// Ends the mutes of a plugin.
+    pub fn unmute_all(&mut self, plugin: &str) {
         for player in self.players.values_mut() {
-            player
-                .channels
-                .retain(|(channel, _)| channel.owner != plugin);
             player.muted_by.retain(|other| other != plugin);
         }
     }
@@ -559,6 +638,7 @@ impl VoiceRegistry {
         for id in disconnected {
             self.connection_changed(id, false);
         }
+        self.streams.expire(now);
         expired
     }
 
@@ -906,6 +986,8 @@ mod tests {
         speaks: true,
         listens: true,
         is_private: false,
+        is_shared: false,
+        shown_as: None,
     };
 
     #[test]
@@ -923,8 +1005,8 @@ mod tests {
             speaks: false,
             ..BOTH
         };
-        registry.join_channel(channel("news"), ANNA, speaks);
-        registry.join_channel(channel("news"), CARA, listens);
+        registry.join_channel(channel("news"), ANNA, speaks.clone());
+        registry.join_channel(channel("news"), CARA, listens.clone());
         registry.join_channel(channel("other"), BEN, BOTH);
         assert_eq!(registry.route(ANNA, CARA), Some(Route::Direct));
         assert_eq!(registry.route(CARA, ANNA), None, "only listens");
@@ -955,12 +1037,12 @@ mod tests {
             is_private: true,
             ..BOTH
         };
-        registry.join_channel(channel("call"), ANNA, private);
+        registry.join_channel(channel("call"), ANNA, private.clone());
         assert_eq!(registry.route(ANNA, BEN), None);
         assert_eq!(registry.route(ANNA, CARA), None);
         assert_eq!(registry.route(BEN, ANNA), Some(Route::Direct));
 
-        registry.join_channel(channel("call"), CARA, private);
+        registry.join_channel(channel("call"), CARA, private.clone());
         assert_eq!(registry.route(ANNA, CARA), Some(Route::Direct));
 
         let listens = ChannelRole {
@@ -983,10 +1065,16 @@ mod tests {
         registry.set_muted("radio", ANNA, false);
         assert!(registry.is_muted(ANNA));
 
-        registry.forget_plugin("guard");
+        registry.unmute_all("guard");
+        for id in registry.players_with_channels("guard") {
+            registry.leave_channels("guard", id);
+        }
         assert!(!registry.is_muted(ANNA));
         assert_eq!(registry.route(ANNA, BEN), Some(Route::Direct));
-        registry.forget_plugin("radio");
+        registry.unmute_all("radio");
+        for id in registry.players_with_channels("radio") {
+            registry.leave_channels("radio", id);
+        }
         assert_eq!(registry.route(ANNA, BEN), Some(Route::Proximity));
 
         registry.set_muted("guard", ANNA, true);

@@ -51,6 +51,7 @@ pub use networking::lan_broadcast::LANBroadcastConfig;
 pub use networking::management::ManagementServerConfig;
 pub use networking::packet_limiter::PacketLimiterConfig;
 pub use networking::seamless_transfer::SeamlessTransferConfig;
+pub use networking::voice_chat::SharedVoiceConfig;
 pub use plugins::{PluginOverride, PluginsConfig, ServiceConfig};
 pub use profiler::ProfilerConfig;
 pub use pvp::PVPConfig;
@@ -222,6 +223,7 @@ impl LoadConfiguration for PuffkinConfig {
             voice_chat.login_timeout >= MIN_VOICE_LOGIN_TIMEOUT,
             "Voice chat login_timeout must be at least {MIN_VOICE_LOGIN_TIMEOUT}"
         );
+        voice_chat.shared.validate();
 
         if self.basic.allow_chat_reports {
             let proxy = &self.advanced.networking.proxy;

@@ -2,6 +2,7 @@
 
 pub mod channel;
 pub mod datagram;
+pub mod shared;
 
 /// Version sent by 2.6.x clients. Other versions use a different wire format.
 pub const COMPATIBILITY_VERSION: i32 = 20;

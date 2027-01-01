@@ -79,6 +79,66 @@ pub struct VoiceChatConfig {
     /// Whether to answer voice pings from outside the game, such as monitoring.
     #[toml(default = Self::default().allow_pings)]
     pub allow_pings: bool,
+    /// Lets the voice channels of plugins reach over several servers.
+    #[toml(default = Self::default().shared)]
+    pub shared: SharedVoiceConfig,
+}
+
+/// Connects the servers of a network, so that the shared voice channels of plugins reach over all
+/// of them.
+#[derive(Deserialize, Serialize, Clone, toml_spanner::Toml)]
+#[serde(default)]
+#[toml(ignore_unknown_fields, recoverable)]
+pub struct SharedVoiceConfig {
+    /// Whether this server takes part.
+    #[toml(default = Self::default().enabled)]
+    pub enabled: bool,
+    /// A long random text that is the same on all servers of the network. Whoever knows it can
+    /// listen to shared channels and speak in them.
+    #[toml(default = Self::default().secret)]
+    pub secret: String,
+    /// UDP address where this server takes the others.
+    #[toml(default = Self::default().address, with = toml_spanner::helper::parse_string)]
+    pub address: SocketAddr,
+    /// Where the others are, as `host:port`. It is enough if one of two servers names the other.
+    #[toml(default = Self::default().servers)]
+    pub servers: Vec<String>,
+}
+
+impl SharedVoiceConfig {
+    /// Enough to make guessing hopeless.
+    const MIN_SECRET_LENGTH: usize = 32;
+
+    pub(crate) fn validate(&self) {
+        if !self.enabled {
+            return;
+        }
+        assert!(
+            self.secret.len() >= Self::MIN_SECRET_LENGTH,
+            "The secret for shared voice channels must have at least {} characters",
+            Self::MIN_SECRET_LENGTH
+        );
+        for server in &self.servers {
+            let is_valid = server.rsplit_once(':').is_some_and(|(host, port)| {
+                !host.is_empty() && port.parse::<u16>().is_ok_and(|port| port > 0)
+            });
+            assert!(
+                is_valid,
+                "The servers for shared voice channels must be host:port, and not \"{server}\""
+            );
+        }
+    }
+}
+
+impl Default for SharedVoiceConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            secret: String::new(),
+            address: SocketAddr::from(([0, 0, 0, 0], 24455)),
+            servers: Vec::new(),
+        }
+    }
 }
 
 impl Default for VoiceChatConfig {
@@ -100,6 +160,7 @@ impl Default for VoiceChatConfig {
             force_voice_chat: false,
             login_timeout: 10_000,
             allow_pings: true,
+            shared: SharedVoiceConfig::default(),
         }
     }
 }
@@ -165,5 +226,25 @@ mod tests {
         }
         assert!(is_accepted(|config| config.login_timeout = 100));
         assert!(!is_accepted(|config| config.login_timeout = 99));
+    }
+
+    #[test]
+    fn shared_channels_need_a_secret_and_ports() {
+        for (accepted, secret, server) in [
+            (true, "0123456789abcdef0123456789abcdef", "10.0.0.2:24455"),
+            (true, "0123456789abcdef0123456789abcdef", "lobby:24455"),
+            (false, "0123456789abcdef0123456789abcde", "lobby:24455"),
+            (false, "0123456789abcdef0123456789abcdef", "lobby"),
+            (false, "0123456789abcdef0123456789abcdef", "lobby:0"),
+            (false, "0123456789abcdef0123456789abcdef", ":24455"),
+        ] {
+            let change = |config: &mut VoiceChatConfig| {
+                config.shared.enabled = true;
+                config.shared.secret = secret.to_owned();
+                config.shared.servers = vec![server.to_owned()];
+            };
+            assert_eq!(is_accepted(change), accepted, "{secret} {server}");
+        }
+        assert!(is_accepted(|config| config.shared.secret = "short".into()));
     }
 }

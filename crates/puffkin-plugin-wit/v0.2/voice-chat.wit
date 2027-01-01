@@ -3,6 +3,7 @@
 @since(version = 0.2.1)
 interface voice-chat {
     use player.{player};
+    use uuid.{uuid};
 
     /// What a player does in a channel.
     record channel-role {
@@ -11,6 +12,24 @@ interface voice-chat {
         /// Whether a player who speaks here is only heard in channels, and not by those nearby or in
         /// their group.
         is-private: bool,
+    }
+
+    record channel-options {
+        /// Whether it is one channel with those of this plugin and the same name on the other servers
+        /// of the network. Without a connection to them, it works like any other channel.
+        is-shared: bool,
+        /// The name under which the mod shows the channel to the player, like one of its own groups.
+        shown-as: option<string>,
+    }
+
+    record channel-member {
+        id: uuid,
+        name: string,
+        speaks: bool,
+        listens: bool,
+        is-speaking: bool,
+        /// None if they are on another server.
+        player: option<player>,
     }
 
     enum voice-change {
@@ -45,11 +64,18 @@ interface voice-chat {
     /// server or this plugin unloads.
     join-channel: func(player: borrow<player>, channel: string, role: channel-role);
 
+    /// Like `join-channel`, for a channel that reaches other servers or that the mod shows.
+    join-channel-with: func(player: borrow<player>, channel: string, role: channel-role, options: channel-options);
+
     /// Returns whether the player was in the channel.
     leave-channel: func(player: borrow<player>, channel: string) -> bool;
 
-    /// Everyone who is in a channel of this plugin.
+    /// The players of this server who are in a channel of this plugin.
     get-channel-members: func(channel: string) -> list<player>;
+
+    /// Everyone who is in a channel of this plugin. With `is-shared`, that includes those on other
+    /// servers.
+    get-all-channel-members: func(channel: string, is-shared: bool) -> list<channel-member>;
 
     /// Calls the event handler with this ID when this happens to a player.
     /// `event.unregister-handler` stops that.
