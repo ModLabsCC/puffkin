@@ -47,7 +47,7 @@ use super::{
     client_configuration::Fingerprint,
     client_packs::{ClientPack, PACK_COOKIE, write_pack_cookie},
     hand_over::{HandedConnection, PlaySession, ShownWorld, kept_packs},
-    handshake::refuses_protocol,
+    handshake::{is_translated_by_plugin, refuses_protocol},
     login::pre_login,
     pending::PendingConnection,
 };
@@ -84,7 +84,7 @@ use same_machine::{Meeting, Passage};
 /// whenever a message below does, or a type in it: servers with another one use the transfer
 /// packet. New fields with a default are fine. Behind it is the token of a player, or the UUID of
 /// one whom a server wants to talk about.
-const MARKER: &str = "\0puffkin-transfer-4\0";
+const MARKER: &str = "\0puffkin-transfer-5\0";
 
 const CONNECT_LIMIT: Duration = Duration::from_secs(3);
 /// The same if something else leads to the other server, which may have to wake it first.
@@ -685,9 +685,12 @@ impl PendingConnection {
         };
         let chunks = PreparedChunks::load(server, profile.id, offer.view_distance).await;
         let own_configuration = Fingerprint::of(server);
-        let shown = (offer.shown)
-            .filter(|shown| shown.configuration.registries == own_configuration.registries);
         let version = JavaMinecraftVersion::from_protocol(offer.protocol as u32);
+        let shown = offer.shown.filter(|shown| {
+            shown.configuration.registries == own_configuration.registries
+                // It would know nothing about the client
+                && !is_translated_by_plugin(server, version)
+        });
         let way = match &shown {
             Some(shown) => way_for(server, shown, version, chunks.as_ref(), host, port).await,
             None => TransferWay::Configuration,

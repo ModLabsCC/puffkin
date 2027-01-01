@@ -255,6 +255,7 @@ impl Player {
                 .get()
                 .is_some_and(|voice_chat| voice_chat.is_compatible(self.gameprofile.id)),
             shown_world: for_other_server.then(|| ShownWorld::of(server, &world)),
+            shown_dimension: None,
             wants_tags: false,
             starts_over: false,
         })

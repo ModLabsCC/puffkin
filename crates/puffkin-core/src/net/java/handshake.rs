@@ -38,9 +38,13 @@ impl PendingConnection {
 
     pub(super) fn set_version(&mut self, version: JavaMinecraftVersion, server: &Server) {
         self.version.store(version);
-        self.translated_by_plugin = version != CURRENT_MC_VERSION
-            && server.plugin_manager.java_versions.is_registered(version);
+        self.translated_by_plugin = is_translated_by_plugin(server, version);
     }
+}
+
+/// Whether a plugin converts the packets of clients with this version, and not the server.
+pub(super) fn is_translated_by_plugin(server: &Server, version: JavaMinecraftVersion) -> bool {
+    version != CURRENT_MC_VERSION && server.plugin_manager.java_versions.is_registered(version)
 }
 
 /// Why clients with this protocol version cannot join, if they cannot.

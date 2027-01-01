@@ -28,17 +28,24 @@ use puffkin_core::{
 use puffkin_data::{
     effect::StatusEffect, entity::EntityType, packet::CURRENT_MC_VERSION, potion::Effect,
 };
+use puffkin_inventory::{
+    SimpleInventory,
+    generic_container_screen_handler::create_generic_9x3,
+    player::player_inventory::PlayerInventory,
+    screen_handler::{InventoryPlayer, ScreenHandlerFactory, SharedScreenHandler},
+};
 use puffkin_protocol::{
     ClientPacket, RawPacket,
     java::{
         client::play::{
-            BosseventAction, CBossEvent, CChunkBatchEnd, CChunkData, CCustomPayload, CGameEvent,
-            CLogin, CPlayerInfoUpdate, CPlayerPosition, CRemoveEntities, CRemoveMobEffect,
-            CRemovePlayerInfo, CSetCamera, CSpawnEntity, CStartConfiguration, CSystemChatMessage,
-            CTitleText, CTransfer, CUnloadChunk, CUpdateMobEffect, CWaypoint, GameEvent,
-            Player as PlayerInfo, PlayerAction, PlayerInfoFlags, WaypointIcon,
+            BosseventAction, CBossEvent, CChunkBatchEnd, CChunkData, CCloseContainer,
+            CCustomPayload, CGameEvent, CLogin, COpenScreen, CPlayerInfoUpdate, CPlayerPosition,
+            CRemoveEntities, CRemoveMobEffect, CRemovePlayerInfo, CSetCamera, CSpawnEntity,
+            CStartConfiguration, CSystemChatMessage, CTitleText, CTransfer, CUnloadChunk,
+            CUpdateMobEffect, CWaypoint, GameEvent, Player as PlayerInfo, PlayerAction,
+            PlayerInfoFlags, WaypointIcon,
         },
-        server::play::{SChunkBatch, SCustomPayload, SPlayerLoaded},
+        server::play::{SChunkBatch, SCustomPayload},
     },
     packet::MultiVersionJavaPacket,
     ser::{NetworkReadExt, NetworkReadSliceExt, ReadingError},
@@ -46,6 +53,7 @@ use puffkin_protocol::{
 use puffkin_util::{
     math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
     text::TextComponent,
+    version::JavaMinecraftVersion,
 };
 use serde_json::Value;
 use tokio::{
@@ -70,6 +78,12 @@ const PROXY_CHANNEL: &str = "bungeecord:main";
 const NAME: &str = "TransferBot";
 /// Everything that a plugin shows with raw packets.
 const RAW: Uuid = Uuid::from_u128(0x7261_7700_0000_4000_8000_0000_0000_0001);
+/// The oldest that stays in the game, one from the middle and the one before the current.
+const OLDER_VERSIONS: [JavaMinecraftVersion; 3] = [
+    JavaMinecraftVersion::V_1_20_2,
+    JavaMinecraftVersion::V_1_21_11,
+    JavaMinecraftVersion::V_26_3,
+];
 const TICK: Duration = Duration::from_millis(50);
 const WALKED_STEPS: u8 = 20;
 /// How long the plugin of a server needs until the screen is black.
@@ -423,6 +437,7 @@ struct Shown {
     effects: HashSet<i32>,
     /// The packets with which a plugin showed [`RAW`].
     raw: HashSet<i32>,
+    has_menu: bool,
 }
 
 impl Shown {
@@ -436,6 +451,8 @@ impl Shown {
                     ..Self::default()
                 };
             }
+            id if id == COpenScreen::to_id(version) => self.has_menu = true,
+            id if id == CCloseContainer::to_id(version) => self.has_menu = false,
             id if id == CSpawnEntity::to_id(version) => {
                 self.entities.insert(payload.get_var_int()?.0);
             }
@@ -528,13 +545,33 @@ impl Shown {
                 id if id == CPlayerPosition::to_id(CURRENT_MC_VERSION) => {
                     bot.confirm_position(&packet).await?;
                     if way == TransferWay::NewWorld {
-                        bot.send_packet(&SPlayerLoaded).await?;
+                        bot.say_loaded().await?;
                     }
                     return Ok(way);
                 }
                 _ => {}
             }
         }
+    }
+}
+
+/// Something that is open when a player leaves.
+struct Menu;
+
+impl ScreenHandlerFactory for Menu {
+    fn create_screen_handler(
+        &self,
+        sync_id: u8,
+        player_inventory: &Arc<PlayerInventory>,
+        player: &dyn InventoryPlayer,
+    ) -> Option<SharedScreenHandler> {
+        let inventory = Arc::new(SimpleInventory::new(27));
+        let handler = create_generic_9x3(sync_id, player_inventory, inventory, player);
+        Some(Arc::new(Mutex::new(handler)))
+    }
+
+    fn get_display_name(&self) -> TextComponent {
+        TextComponent::text("Menu")
     }
 }
 
@@ -658,9 +695,12 @@ impl NetworkServer {
         !java.seamless_transfer.through.is_empty()
     }
 
-    async fn join_with_bot(&self) -> Result<(HeadlessBot, Shown), String> {
-        let mut bot = HeadlessBot::connect_and_join(self.address, NAME).await?;
-        bot.send_packet(&SPlayerLoaded).await?;
+    async fn join_with_bot(
+        &self,
+        version: JavaMinecraftVersion,
+    ) -> Result<(HeadlessBot, Shown), String> {
+        let mut bot = HeadlessBot::connect_with_version(self.address, NAME, version).await?;
+        bot.say_loaded().await?;
         let player = self.bot()?;
         while !player.has_client_loaded() {
             tokio::time::sleep(TICK).await;
@@ -693,6 +733,9 @@ impl NetworkServer {
         if !shown.raw.is_empty() {
             let kept = &shown.raw;
             return Err(format!("The client kept raw packets of a plugin: {kept:?}"));
+        }
+        if shown.has_menu {
+            return Err("The client kept a menu of the other server".to_owned());
         }
         // All servers of this test count their entities together
         let world = player.world();
@@ -740,6 +783,7 @@ impl NetworkServer {
         let player = self.bot()?;
         player.add_effect(Effect::new(&StatusEffect::SPEED, 600, 0));
         show_raw_packets(&player)?;
+        (player.open_handled_screen(&Menu, None)).ok_or("The menu did not open")?;
         let request = TransferRequest {
             host: HOST.to_owned(),
             port: to.address.port(),
@@ -915,7 +959,7 @@ pub async fn run_same_machine_transfer_test(summary_lines: &mut Vec<String>) -> 
     ];
     let transfers = async {
         let [lobby, game, hardcore] = &servers;
-        let (mut bot, mut shown) = lobby.join_with_bot().await?;
+        let (mut bot, mut shown) = lobby.join_with_bot(CURRENT_MC_VERSION).await?;
         for (from, to, way) in [
             (lobby, game, TransferWay::SameWorld),
             (game, lobby, TransferWay::SameWorld),
@@ -991,7 +1035,7 @@ pub async fn run_proxy_switch_test(summary_lines: &mut Vec<String>) -> Result<()
                 data: Vec::new(),
                 new_connection: false,
             };
-            let (mut bot, _) = lobby.join_with_bot().await?;
+            let (mut bot, _) = lobby.join_with_bot(CURRENT_MC_VERSION).await?;
             let player = lobby.bot()?;
             let sent = tokio::spawn(async move { player.transfer_with(request).await });
             let asked = act_as_proxy(&mut bot).await?;
@@ -1023,8 +1067,27 @@ async fn run_transfers(
     [lobby, game, hardcore]: &[NetworkServer; 3],
     summary_lines: &mut Vec<String>,
 ) -> Result<(), String> {
-    let (mut bot, mut shown) = lobby.join_with_bot().await?;
+    for version in OLDER_VERSIONS {
+        let (mut bot, mut shown) = lobby.join_with_bot(version).await?;
+        for (from, to, way) in [
+            (lobby, game, TransferWay::SameWorld),
+            (game, hardcore, TransferWay::NewWorld),
+            (hardcore, lobby, TransferWay::NewWorld),
+        ] {
+            let took = from.pass_bot_to(to, &mut bot, &mut shown, way).await;
+            let took = took.map_err(|err| format!("{version}: {err}"))?;
+            summary_lines.push(format!(
+                "[PASS] bot:seamless_transfer {version} {way:?} ({}ms)",
+                took.as_millis()
+            ));
+        }
+        drop(bot);
+        while lobby.has_bot() {
+            tokio::time::sleep(TICK).await;
+        }
+    }
 
+    let (mut bot, mut shown) = lobby.join_with_bot(CURRENT_MC_VERSION).await?;
     for (from, to, way) in [
         (lobby, game, TransferWay::SameWorld),
         (game, lobby, TransferWay::SameWorld),

@@ -97,6 +97,40 @@ pub fn clientbound_id(
     )
 }
 
+/// The other way around: where a table of one version has `id`.
+fn reverse_lookup(
+    tables: &[[&[i16]; VERSIONS]; 5],
+    state: ConnectionState,
+    id: i32,
+    version: JavaMinecraftVersion,
+) -> Option<i32> {
+    let table = tables[state_index(state)].get(version as usize)?;
+    let index = table.iter().position(|other| i32::from(*other) == id)?;
+    i32::try_from(index).ok()
+}
+
+/// What a client sends for the current packet `current_id`, for programs that act as one.
+#[must_use]
+pub fn serverbound_id(
+    state: ConnectionState,
+    current_id: i32,
+    version: JavaMinecraftVersion,
+) -> Option<i32> {
+    let tables = &generated::SERVERBOUND_TO_CURRENT;
+    reverse_lookup(tables, state, current_id, version)
+}
+
+/// The current id of a packet that a client gets as `client_id`, for programs that act as one.
+#[must_use]
+pub fn clientbound_to_current(
+    state: ConnectionState,
+    client_id: i32,
+    version: JavaMinecraftVersion,
+) -> Option<i32> {
+    let tables = &generated::CLIENTBOUND_FROM_CURRENT;
+    reverse_lookup(tables, state, client_id, version)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
