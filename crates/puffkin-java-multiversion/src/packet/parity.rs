@@ -54,7 +54,7 @@ const UNSAMPLED: &[(ids::PacketId, &str)] = &[
     (play::ADD_TRANSIENT_BLOCK, "core has no such packet"),
     (
         play::PLACE_GHOST_RECIPE,
-        "core writes a recipe id where vanilla has a recipe display",
+        "core writes the crafting table or furnace, whose item ids moved",
     ),
     (
         play::RECIPE_BOOK_ADD,
