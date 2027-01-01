@@ -31,6 +31,9 @@ pub struct BlockBreakEvent {
 
     /// A boolean indicating whether the block should drop items.
     pub drop: bool,
+
+    /// Whether the player has the right tool for the block, or it needs none.
+    pub right_tool: bool,
 }
 
 impl BlockBreakEvent {
@@ -42,6 +45,7 @@ impl BlockBreakEvent {
     /// - `block_position`: The position of the block that is being broken.
     /// - `exp`: The amount of experience gained from breaking the block.
     /// - `drop`: A boolean indicating whether the block should drop items.
+    /// - `right_tool`: Whether the player has the right tool for the block, or it needs none.
     ///
     /// # Returns
     /// A new instance of `BlockBreakEvent`.
@@ -53,6 +57,7 @@ impl BlockBreakEvent {
         block_position: BlockPos,
         exp: u32,
         drop: bool,
+        right_tool: bool,
     ) -> Self {
         Self {
             world,
@@ -61,6 +66,7 @@ impl BlockBreakEvent {
             block_position,
             exp,
             drop,
+            right_tool,
             cancelled: false,
         }
     }

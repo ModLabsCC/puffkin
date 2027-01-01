@@ -1,0 +1,61 @@
+/// How long blocks take to break and which tools are right, for one place or for every block of a
+/// type in a world.
+@since(version = 0.2.1)
+interface block-breaking {
+    use common.{block-pos};
+    use %world.{%world};
+
+    variant hardness {
+        /// That of the block.
+        of-block,
+        /// 0 breaks at once, stone has 1.5 and obsidian 50.
+        value(f32),
+        /// Only players in creative mode break it.
+        unbreakable,
+    }
+
+    /// What players do without the right tool.
+    enum without-tool {
+        /// They take longer.
+        slower,
+        /// They take longer, and nothing drops.
+        no-drops,
+        /// They don't break it at all.
+        never,
+    }
+
+    record right-tool {
+        /// Items, item tags with a `#`, and the names that tools have in their custom data. If it is
+        /// empty, every tool with the level is right.
+        names: list<string>,
+        /// The lowest level that is enough: 0 for wood and gold, 1 for stone and copper, 2 for iron, 3
+        /// for diamond and netherite. Tools can have another one in their custom data.
+        level: u8,
+        without: without-tool,
+    }
+
+    record breaking-rule {
+        hardness: hardness,
+        /// Without it, the tools are right that are so for the block in vanilla.
+        tool: option<right-tool>,
+    }
+
+    /// Sets how the block at a position breaks. That goes before a rule for its type, and ends when
+    /// another block is there or the plugin unloads. It fails if there is no block.
+    set-rule-at: func(world-ref: borrow<%world>, position: block-pos, rule: breaking-rule) -> result<_, string>;
+
+    /// The rule for a position, which can be one of another plugin.
+    get-rule-at: func(world-ref: borrow<%world>, position: block-pos) -> option<breaking-rule>;
+
+    /// Returns whether this plugin had a rule for the position.
+    remove-rule-at: func(world-ref: borrow<%world>, position: block-pos) -> bool;
+
+    /// Sets how every block of a type breaks, such as `minecraft:stone`, until the plugin unloads.
+    set-rule-for: func(world-ref: borrow<%world>, block: string, rule: breaking-rule) -> result<_, string>;
+
+    /// The rule for a type of block, which can be one of another plugin.
+    get-rule-for: func(world-ref: borrow<%world>, block: string) -> option<breaking-rule>;
+
+    /// Returns whether this plugin had a rule for the type of block.
+    remove-rule-for: func(world-ref: borrow<%world>, block: string) -> bool;
+}

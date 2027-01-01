@@ -42,6 +42,7 @@ use wasmtime::{Engine, Store};
 pub mod advancement;
 mod areas;
 pub mod args;
+mod block_breaking;
 pub mod block_entity;
 pub mod boss_bar;
 pub mod commands;
@@ -1206,6 +1207,7 @@ link_interfaces!(
     attributes,
     bedrock_packets,
     biomes,
+    block_breaking,
     boss_bar,
     command,
     common,

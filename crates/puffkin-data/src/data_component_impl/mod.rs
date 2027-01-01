@@ -389,6 +389,17 @@ impl<T: IDSetContent + 'static> IDSet<T> {
     }
 }
 
+impl IDSet<Block> {
+    /// Membership by id or block tag.
+    #[must_use]
+    pub fn contains(&self, block: &'static Block) -> bool {
+        match self {
+            Self::Tag(tag) => block.is_tagged_with(tag).unwrap_or(false),
+            Self::IDs(blocks) => blocks.contains(&block),
+        }
+    }
+}
+
 impl IDSet<EntityType> {
     /// Membership by id or entity type tag.
     #[must_use]

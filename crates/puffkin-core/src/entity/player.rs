@@ -14,6 +14,7 @@ pub mod entity_texts;
 mod hand_over;
 mod item_looks;
 mod own_dialogs;
+mod ruled_mining;
 pub mod screen_texts;
 mod shoulders;
 pub mod sidebar;
@@ -400,7 +401,6 @@ use puffkin_world::biome;
 use puffkin_world::cylindrical_chunk_iterator::Cylindrical;
 use puffkin_world::world::BlockFlags;
 
-use crate::block;
 use crate::block::common::chests;
 use crate::block::placement::is_game_master_block;
 use crate::block::viewer::update_container_viewers;
@@ -826,6 +826,8 @@ pub struct Player {
     pub delayed_destroy_pos: Mutex<BlockPos>,
     /// Start tick of the delayed destroy.
     pub delayed_tick_start: AtomicI32,
+    /// How the player mines a block whose breaking a plugin has changed.
+    ruled_mining: ruled_mining::RuledMining,
     pub last_input: AtomicI8,
     /// A counter for teleport IDs used to track pending teleports.
     pub teleport_id_count: AtomicI32,
@@ -1086,6 +1088,7 @@ impl Player {
             mining_face: AtomicU8::new(0),
             has_delayed_destroy: AtomicBool::new(false),
             delayed_destroy_pos: Mutex::new(BlockPos::ZERO),
+            ruled_mining: ruled_mining::RuledMining::default(),
             delayed_tick_start: AtomicI32::new(0),
             abilities: std::sync::Mutex::new(abilities),
             stats: std::sync::Mutex::new(statistics::Statistics::default()),
@@ -2424,12 +2427,13 @@ impl Player {
     pub fn apply_tool_damage_for_block_break(&self, state: &BlockState) {
         self.damage_mining_tool(
             state,
+            Block::from_state_id(state.id).hardness,
             usize::from(self.inventory.get_selected_slot()),
             &self.inventory.held_item(),
         );
     }
 
-    fn damage_mining_tool(&self, state: &BlockState, slot: usize, tool: &ItemStack) {
+    fn damage_mining_tool(&self, state: &BlockState, hardness: f32, slot: usize, tool: &ItemStack) {
         if matches!(
             self.gamemode.load(),
             GameMode::Creative | GameMode::Spectator
@@ -2442,7 +2446,7 @@ impl Player {
         let wears = if tool.item == &puffkin_data::item::Item::SHEARS {
             !block.has_tag(&tag::Block::MINECRAFT_FIRE)
         } else {
-            block.hardness > 0.0
+            hardness > 0.0
         };
         if !wears {
             return;
@@ -3586,9 +3590,11 @@ impl Player {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let world = p.world();
-            let state = world.get_block_state(&pos);
+            let (block, state) = world.get_block_and_state(&pos);
+            let rule = world.breaking_rules.get(&pos, block);
+            p.set_ruled_mining(rule.is_some());
             // Is the block broken?
-            if state.is_air() {
+            if state.is_air() || rule.is_some() && p.has_left_ruled(&pos, block) {
                 p.stop_mining();
             } else {
                 let start = p.start_mining_time.load(Ordering::Relaxed);
@@ -3605,7 +3611,9 @@ impl Player {
                     pos,
                     i32::from(p.mining_face.load(Ordering::Relaxed)),
                 );
-                if finished && matches!(p.client.as_ref(), ClientPlatform::Bedrock(_)) {
+                if finished && rule.is_some() {
+                    p.finish_ruled(&world, pos);
+                } else if finished && matches!(p.client.as_ref(), ClientPlatform::Bedrock(_)) {
                     p.stop_mining();
                     if !p.break_block(&world, &pos) {
                         p.sync_block_state(&world, pos);
@@ -4103,15 +4111,23 @@ impl Player {
         starting_time: i32,
     ) -> bool {
         let time = self.tick_counter.load(Ordering::Relaxed) - starting_time;
-        let speed = block::calc_block_breaking(self, state, Block::from_state_id(state.id));
-        let total_progress = speed * (time + 1) as f32;
+        let block = Block::from_state_id(state.id);
+        let speed = self.breaking_speed(world, &location, state, block);
+        let total_progress = if world.breaking_rules.get(&location, block).is_some() {
+            self.add_ruled_progress(speed)
+        } else {
+            speed * (time + 1) as f32
+        };
         let stage = (total_progress * 10.0) as i32;
         let stage = stage.min(9);
         let old_speed = self
             .current_block_breaking_speed
             .swap(speed.to_bits(), Ordering::Relaxed);
         let speed_changed = old_speed != speed.to_bits();
-        if stage != self.current_block_destroy_stage.load(Ordering::Relaxed) || speed_changed {
+        if stage != self.current_block_destroy_stage.load(Ordering::Relaxed)
+            || speed_changed
+            || self.repeats_cracks()
+        {
             world.set_block_breaking(
                 &self.living_entity.entity,
                 location,
@@ -4160,7 +4176,8 @@ impl Player {
         }
 
         let starting_time = self.delayed_tick_start.load(Ordering::Relaxed);
-        let speed = block::calc_block_breaking(self, state, Block::from_state_id(state.id));
+        let block = Block::from_state_id(state.id);
+        let speed = self.breaking_speed(&world, &position, state, block);
         if speed <= 0.0 {
             self.has_delayed_destroy.store(false, Ordering::Relaxed);
             self.refuse_delayed_destroy(&world, position);
@@ -4261,6 +4278,7 @@ impl Player {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             world.set_block_breaking(&self.living_entity.entity, pos, BlockBreakingProgress::Stop);
         }
+        self.set_ruled_mining(false);
     }
 
     /// Vanilla `Player.jumpFromGround`
@@ -7718,15 +7736,17 @@ impl Player {
         }
 
         let creative = self.gamemode.load() == GameMode::Creative;
-        let block_drop = !creative && self.can_harvest(state, block);
+        // It is gone once the block is.
+        let rule = world.breaking_rules.get(position, block);
+        // Game event listeners may select another hotbar slot during the break.
+        let slot = usize::from(self.inventory.get_selected_slot());
+        let held = self.inventory.get_slot(slot);
+        let block_drop = !creative && self.gets_drops(&held, state, block, rule.as_deref());
         let flags = if block_drop {
             BlockFlags::NOTIFY_ALL
         } else {
             BlockFlags::SKIP_DROPS | BlockFlags::NOTIFY_ALL
         };
-        // Game event listeners may select another hotbar slot during the break.
-        let slot = usize::from(self.inventory.get_selected_slot());
-        let held = self.inventory.get_slot(slot);
         let Some(broken_state_id) = self.destroy_block(&server, world, position, flags, &held)
         else {
             return false;
@@ -7741,7 +7761,9 @@ impl Player {
                 .get_data_component::<ToolImpl>()
                 .is_some()
                 .then_some(held.item.id);
-            self.damage_mining_tool(state, slot, &held);
+            let hardness = rule.and_then(|rule| rule.hardness_of(block));
+            let hardness = hardness.unwrap_or(block.hardness);
+            self.damage_mining_tool(state, hardness, slot, &held);
             // Vanilla `Item.mineBlock`: only tools count as used.
             if let Some(item_id) = used_item {
                 self.increment_stat(statistics::StatisticCategory::Used, item_id as i32, 1);
@@ -7760,8 +7782,11 @@ impl Player {
     }
 
     pub fn get_mining_speed(&self, block: &'static Block) -> f32 {
-        let held_item = self.inventory.held_item();
-        let mut speed = held_item.get_speed(block);
+        self.mining_speed_from(self.inventory.held_item().get_speed(block))
+    }
+
+    /// Vanilla `Player.getDestroySpeed` with a tool that has this speed.
+    pub(crate) fn mining_speed_from(&self, mut speed: f32) -> f32 {
         // Effi only gets applied if tool's break speed for block is alreadyabove 1 (meaning it's
         // the correct tool)
         if speed > 1.0 {

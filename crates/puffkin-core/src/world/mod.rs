@@ -212,6 +212,7 @@ pub mod areas;
 mod block_changes;
 pub mod border;
 pub mod bossbar;
+pub mod breaking_rules;
 pub mod bulk_edit;
 pub mod structure_placement;
 pub use bossbar::custom_bossbar;
@@ -468,6 +469,8 @@ pub struct World {
     generators: generators::Generators,
     /// The areas that plugins set up in this world.
     pub areas: Arc<areas::Areas>,
+    /// How blocks break where plugins say so.
+    pub breaking_rules: breaking_rules::BreakingRules,
     /// The world's time, including counting ticks for weather, time cycles, and statistics.
     pub level_time: PublishedMutex<LevelTime>,
     /// The type of dimension the world is in.
@@ -774,6 +777,7 @@ impl World {
             fluid_limits: AtomicCell::new(None),
             generators: generators::Generators::default(),
             areas: Arc::new(areas),
+            breaking_rules: breaking_rules::BreakingRules::default(),
             level_time: PublishedMutex::new(level_time),
             weather: PublishedMutex::new(weather),
             sleep_status: std::sync::Mutex::new(sleep_status::SleepStatus::default()),
@@ -8116,6 +8120,10 @@ impl World {
             BlockBreakingProgress::Stop => (-1, Some((LevelEvent::BlockStopBreak, 0))),
         };
         let je_packet = CSetBlockDestroyStage::new(from.entity_id.into(), location, stage as i8);
+        let miner = self.get_player_by_uuid(from.entity_uuid);
+        if let Some(player) = &miner {
+            player.show_ruled_cracks(location, stage);
+        }
 
         if let Some((event_id, data)) = bedrock_event {
             let be_packet = CLevelEvent {
@@ -8128,7 +8136,7 @@ impl World {
                 data: VarInt(data),
             };
 
-            if let Some(player) = self.get_player_by_uuid(from.entity_uuid)
+            if let Some(player) = &miner
                 && let ClientPlatform::Bedrock(client) = player.client.as_ref()
                 && let Ok(packet_data) = client.serialize_packet(&be_packet)
             {
@@ -8344,6 +8352,11 @@ impl World {
                 )?;
                 if replaced_block_state_id != block_state_id {
                     self.count_block_change(position);
+                    self.breaking_rules.on_block_changed(
+                        position,
+                        replaced_block_state_id,
+                        block_state_id,
+                    );
                     // Mark chunk dirty if it isn't already
                     if !chunk.is_dirty() {
                         chunk.mark_dirty(true);
@@ -8912,6 +8925,9 @@ impl World {
                     creaking_heart::break_experience(self, state, player)
                 }),
             !flags.contains(BlockFlags::SKIP_DROPS),
+            cause.is_some_and(|player| {
+                player.has_right_tool(self, position, state.to_state(), broken_block)
+            }),
         );
         if let Some(server) = self.server.upgrade() {
             event = server.plugin_manager.fire_blocking(&server, event);

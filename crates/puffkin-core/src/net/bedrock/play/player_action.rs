@@ -65,7 +65,7 @@ impl BedrockClient {
                             return;
                         }
                     }
-                    let speed = crate::block::calc_block_breaking(player, state, block);
+                    let speed = player.breaking_speed(&world, &location, state, block);
                     if speed >= 1.0 {
                         player.stop_mining();
                         if !player.break_block(&world, &location) {
@@ -133,7 +133,7 @@ impl BedrockClient {
 
                 let (block, state) = world.get_block_and_state(&location);
                 if player.gamemode.load() != GameMode::Creative && !state.is_air() {
-                    let speed = crate::block::calc_block_breaking(player, state, block);
+                    let speed = player.breaking_speed(&world, &location, state, block);
                     let elapsed = player.tick_counter.load(Ordering::Relaxed)
                         - player.start_mining_time.load(Ordering::Relaxed)
                         + 1;

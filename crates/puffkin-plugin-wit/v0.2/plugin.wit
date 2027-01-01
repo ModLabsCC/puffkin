@@ -41,6 +41,8 @@ world plugin {
     import boss-bar;
     /// Provides areas with their own rules.
     import areas;
+    /// Provides how long blocks take to break.
+    import block-breaking;
     /// Provides solid boxes for models.
     import solid-boxes;
     /// Provides mannequins that walk.

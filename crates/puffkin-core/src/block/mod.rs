@@ -784,6 +784,11 @@ pub fn play_block_toggle_sound_expect(
     );
 }
 
+/// Vanilla `BlockBehaviour.getDestroyProgress`.
+pub(crate) const DIVISOR_WITH_TOOL: f32 = 30.0;
+pub(crate) const DIVISOR_WITHOUT_TOOL: f32 = 100.0;
+
+/// The part of the block that the player breaks in a tick, without the rules of plugins.
 pub fn calc_block_breaking(player: &Player, state: &BlockState, block: &'static Block) -> f32 {
     let hardness = block.hardness;
     #[expect(clippy::float_cmp)]
@@ -792,9 +797,9 @@ pub fn calc_block_breaking(player: &Player, state: &BlockState, block: &'static 
         return 0.0;
     }
     let i = if player.can_harvest(state, block) {
-        30.0
+        DIVISOR_WITH_TOOL
     } else {
-        100.0
+        DIVISOR_WITHOUT_TOOL
     };
 
     player.get_mining_speed(block) / hardness / i
