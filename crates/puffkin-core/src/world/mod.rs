@@ -5210,7 +5210,9 @@ impl World {
             was_lan_broadcasting_intended: true,
             xbox_live_broadcast_setting: GamePublishSetting::Public,
             platform_broadcast_setting: GamePublishSetting::Public,
-            commands_enabled: level_info.allow_commands,
+            // "Allow Cheats" of a world is for somebody who plays alone, and without it a client
+            // sends no command at all. On a server, the permission of each command decides.
+            commands_enabled: true,
             is_texture_packs_required: false,
             rule_data: Vec::new(),
             experiments: Experiments {
