@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 use std::sync::{MutexGuard, PoisonError, atomic::Ordering};
 use std::time::Duration;
 
-use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_data::{dimension::Dimension, packet::CURRENT_MC_VERSION};
 use puffkin_protocol::{
     ConnectionState,
     java::{
@@ -68,6 +68,9 @@ pub struct PlaySession {
     /// Set for a player who comes from another server.
     #[serde(default)]
     pub shown_world: Option<ShownWorld>,
+    /// The dimension of that world, if this server has it too.
+    #[serde(skip)]
+    pub shown_dimension: Option<Dimension>,
     /// Whether the client has other tags than this server.
     #[serde(skip)]
     pub wants_tags: bool,
@@ -144,7 +147,15 @@ impl JavaClient {
     /// Whether this server knows what the client shows. Without it, only the configuration phase
     /// can clean that up.
     pub(crate) fn can_stay_in_game(&self) -> bool {
-        self.version.load() == CURRENT_MC_VERSION && !self.raw_traces().unknown
+        // If a plugin translates, raw packets are in a format that can't be read
+        !self.translated_by_plugin && !self.raw_traces().unknown
+    }
+
+    /// The own entity ID and the dimension of a client that already shows a world.
+    pub(super) fn shown_world(&self) -> Option<(i32, Dimension)> {
+        let resumed = self.resumed.lock().unwrap_or_else(PoisonError::into_inner);
+        let session = resumed.as_ref()?;
+        Some((session.entity_id, session.shown_dimension.clone()?))
     }
 
     pub(crate) fn raw_traces(&self) -> MutexGuard<'_, RawTraces> {
@@ -418,8 +429,15 @@ impl PendingConnection {
         session: Option<Box<PlaySession>>,
     ) -> Option<PacketHandlerResult> {
         self.connection_state.store(ConnectionState::Play);
-        if let Some(session) = session {
+        if let Some(mut session) = session {
             let is_elsewhere = session.shown_world.is_some();
+            session.shown_dimension = session.shown_world.as_ref().and_then(|shown| {
+                let worlds = server.worlds.load();
+                let mut dimensions = worlds.iter().map(|world| &world.dimension);
+                dimensions
+                    .find(|dimension| dimension.minecraft_name == shown.dimension)
+                    .cloned()
+            });
             let kept = kept_packs(
                 server,
                 self.version.load(),

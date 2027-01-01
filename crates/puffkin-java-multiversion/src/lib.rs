@@ -18,6 +18,7 @@ mod remap;
 mod translate;
 
 pub use block_states::ClientBlockStates;
+pub use legacy::ids::{clientbound_to_current, serverbound_id};
 pub use packet::translator::{
     ChunkTranslator, PlayTranslator, connection_packet_from_current, connection_packet_to_current,
     play_packet_answer, play_packet_to_current,

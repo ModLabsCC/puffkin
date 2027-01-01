@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use puffkin_data::dimension::Dimension;
+use puffkin_data::{dimension::Dimension, entity::EntityType};
 use puffkin_protocol::{
     ConnectionState, VarInt,
     ser::{NetworkReadExt, NetworkWriteExt},
@@ -86,6 +86,15 @@ impl PlayTranslator {
             passengers: Passengers::default(),
             profiles: Profiles::default(),
         }
+    }
+
+    /// For a client that already shows a world with nothing in it but its own player.
+    #[must_use]
+    pub fn in_world(version: JavaMinecraftVersion, own_id: i32, dimension: Dimension) -> Self {
+        let mut translator = Self::new(version);
+        translator.entities.insert(own_id, EntityType::PLAYER.id);
+        translator.world.dimension = dimension;
+        translator
     }
 
     /// Translates `packet`, a packet id followed by the payload, and passes everything the client
@@ -718,6 +727,32 @@ mod tests {
             ),
             Some(clientbound::login::GAME_PROFILE.to_id(v1_20))
         );
+    }
+
+    #[test]
+    fn a_world_from_before_keeps_the_own_player_and_the_dimension() {
+        let own_id = 7;
+        let play = ids::clientbound::play::SET_ENTITY_DATA;
+        // A byte without any flags as the first value
+        let data = [0, 0, 0, u8::MAX];
+        let mut packet = Vec::new();
+        for value in [play.current(), own_id] {
+            packet.write_var_int(&VarInt(value)).unwrap();
+        }
+        packet.extend_from_slice(&data);
+
+        let nether = Dimension::THE_NETHER;
+        let mut translator = PlayTranslator::in_world(V1_21_11, own_id, nether.clone());
+        assert!((translator.for_chunks()).is_some_and(|chunks| chunks.dimension == nether));
+        let mut sent = Vec::new();
+        translator
+            .translate(&packet, |packet| {
+                sent.push(packet.to_vec());
+                Ok::<_, ()>(())
+            })
+            .unwrap();
+        let id = u8::try_from(play.to_id(V1_21_11)).unwrap();
+        assert_eq!(sent, [[&[id, 7], &data[..]].concat()]);
     }
 
     #[test]

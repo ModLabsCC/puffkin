@@ -3,6 +3,7 @@ use std::{net::SocketAddr, time::Duration};
 use bytes::Bytes;
 use puffkin_core::net::java::{JavaReadHalf, JavaWriteHalf};
 use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_java_multiversion::{clientbound_to_current, serverbound_id};
 use puffkin_protocol::{
     ClientPacket, ConnectionState, RawPacket, ServerPacket,
     codec::var_int::VarInt,
@@ -27,7 +28,7 @@ use puffkin_protocol::{
     packet::MultiVersionJavaPacket,
     ser::NetworkWriteExt,
 };
-use puffkin_util::math::vector3::Vector3;
+use puffkin_util::{math::vector3::Vector3, version::JavaMinecraftVersion};
 use tokio::{
     io::{AsyncWrite, BufReader, BufWriter},
     net::TcpStream,
@@ -38,11 +39,16 @@ use uuid::Uuid;
 pub const PACKET_TIMEOUT: Duration = Duration::from_secs(60);
 pub const MAX_POLL_TICKS: usize = 500;
 const DEFAULT_VIEW_DISTANCE: i8 = 4;
+/// Stands for a packet that only older versions have.
+const NO_CURRENT_PACKET: i32 = -1;
 /// The rate the vanilla client asks for before it has measured its own.
 const INITIAL_CHUNKS_PER_TICK: f32 = 9.0;
 
 pub struct HeadlessBot {
     pub name: String,
+    /// Of its packets. Only their ids are the current ones, everywhere outside of this file.
+    pub version: JavaMinecraftVersion,
+    state: ConnectionState,
     pub reader: TCPNetworkDecoder<BufReader<JavaReadHalf>>,
     pub writer: TCPNetworkEncoder<BufWriter<JavaWriteHalf>>,
     pub position: Vector3<f64>,
@@ -55,12 +61,27 @@ impl HeadlessBot {
         &mut self,
         packet: &P,
     ) -> Result<(), String> {
-        send_framed_packet(&mut self.writer, packet).await
+        let current_id = P::to_id(CURRENT_MC_VERSION);
+        let id = if self.version == CURRENT_MC_VERSION {
+            current_id
+        } else {
+            serverbound_id(self.state, current_id, self.version)
+                .ok_or_else(|| format!("{} has no packet {current_id}", self.version))?
+        };
+        write_framed_packet(&mut self.writer, packet, id, self.version).await
+    }
+
+    fn with_current_id(&self, mut packet: RawPacket) -> RawPacket {
+        if self.version != CURRENT_MC_VERSION {
+            let id = clientbound_to_current(self.state, packet.id, self.version);
+            packet.id = id.unwrap_or(NO_CURRENT_PACKET);
+        }
+        packet
     }
 
     pub async fn next_packet(&mut self) -> Result<RawPacket, String> {
         match timeout(PACKET_TIMEOUT, self.reader.get_raw_packet()).await {
-            Ok(Ok(packet)) => Ok(packet),
+            Ok(Ok(packet)) => Ok(self.with_current_id(packet)),
             Ok(Err(err)) => Err(format!("Bot '{}' packet decode error: {err}", self.name)),
             Err(_) => Err(format!(
                 "Bot '{}' timed out waiting for packet from server",
@@ -73,9 +94,26 @@ impl HeadlessBot {
         Self::connect_with_view_distance(addr, name, DEFAULT_VIEW_DISTANCE).await
     }
 
+    pub async fn connect_with_version(
+        addr: SocketAddr,
+        name: &str,
+        version: JavaMinecraftVersion,
+    ) -> Result<Self, String> {
+        Self::connect(addr, name, version, DEFAULT_VIEW_DISTANCE).await
+    }
+
     pub async fn connect_with_view_distance(
         addr: SocketAddr,
         name: &str,
+        view_distance: i8,
+    ) -> Result<Self, String> {
+        Self::connect(addr, name, CURRENT_MC_VERSION, view_distance).await
+    }
+
+    async fn connect(
+        addr: SocketAddr,
+        name: &str,
+        version: JavaMinecraftVersion,
         view_distance: i8,
     ) -> Result<Self, String> {
         let stream = TcpStream::connect(addr)
@@ -88,6 +126,7 @@ impl HeadlessBot {
             Box::new(write_half),
             addr.port(),
             name,
+            version,
             view_distance,
         )
         .await
@@ -99,8 +138,15 @@ impl HeadlessBot {
         port: u16,
         name: &str,
     ) -> Result<Self, String> {
-        Self::join_with_view_distance(read_half, write_half, port, name, DEFAULT_VIEW_DISTANCE)
-            .await
+        Self::join_with_view_distance(
+            read_half,
+            write_half,
+            port,
+            name,
+            CURRENT_MC_VERSION,
+            DEFAULT_VIEW_DISTANCE,
+        )
+        .await
     }
 
     async fn join_with_view_distance(
@@ -108,10 +154,13 @@ impl HeadlessBot {
         write_half: JavaWriteHalf,
         port: u16,
         name: &str,
+        version: JavaMinecraftVersion,
         view_distance: i8,
     ) -> Result<Self, String> {
         let mut bot = Self {
             name: name.to_string(),
+            version,
+            state: ConnectionState::HandShake,
             reader: TCPNetworkDecoder::new(BufReader::new(read_half)),
             writer: TCPNetworkEncoder::new(BufWriter::new(write_half)),
             position: Vector3::new(0.0, 0.0, 0.0),
@@ -121,13 +170,14 @@ impl HeadlessBot {
 
         // 1. Handshake -> Login
         bot.send_packet(&SHandShake {
-            protocol_version: VarInt(CURRENT_MC_VERSION.protocol_version()),
+            protocol_version: VarInt(version.protocol_version()),
             server_address: "127.0.0.1".into(),
             server_port: port,
             next_state: ConnectionState::Login,
         })
         .await?;
 
+        bot.state = ConnectionState::Login;
         bot.send_packet(&SLoginStart {
             name: name.into(),
             uuid: Uuid::new_v4(),
@@ -143,6 +193,7 @@ impl HeadlessBot {
         }
 
         bot.send_packet(&SLoginAcknowledged).await?;
+        bot.state = ConnectionState::Config;
 
         // 2. Configuration state
         bot.send_packet(&SClientInformationConfig {
@@ -163,12 +214,13 @@ impl HeadlessBot {
     /// Goes through the configuration phase again after the server asked for it, and joins.
     pub async fn configure_again(&mut self) -> Result<(), String> {
         self.send_packet(&SConfigurationAcknowledged).await?;
+        self.state = ConnectionState::Config;
         self.finish_configuration().await
     }
 
     /// Goes where the server puts the player.
     pub async fn confirm_position(&mut self, packet: &RawPacket) -> Result<(), String> {
-        let packet = CPlayerPosition::read(&mut &packet.payload[..], &CURRENT_MC_VERSION)
+        let packet = CPlayerPosition::read(&mut &packet.payload[..], &self.version)
             .map_err(|err| format!("Failed to read CPlayerPosition: {err}"))?;
         self.position = packet.position;
         self.yaw = packet.yaw;
@@ -180,6 +232,14 @@ impl HeadlessBot {
             pitch: packet.pitch,
         })
         .await
+    }
+
+    /// Says that the client shows the world, if its version does that.
+    pub async fn say_loaded(&mut self) -> Result<(), String> {
+        if self.version >= JavaMinecraftVersion::V_1_21_4 {
+            self.send_packet(&SPlayerLoaded).await?;
+        }
+        Ok(())
     }
 
     /// The configuration phase, and the play phase until the player is in the world.
@@ -196,6 +256,7 @@ impl HeadlessBot {
                 .await?;
             } else if pkt.id == finish_config_id {
                 bot.send_packet(&SAcknowledgeFinishConfig).await?;
+                bot.state = ConnectionState::Play;
                 break;
             }
         }
@@ -219,7 +280,7 @@ impl HeadlessBot {
                 .await?;
             } else if pkt.id == player_pos_id {
                 bot.confirm_position(&pkt).await?;
-                bot.send_packet(&SPlayerLoaded).await?;
+                bot.say_loaded().await?;
                 saw_initial_pos = true;
             }
         }
@@ -242,11 +303,20 @@ pub async fn send_framed_packet<P: ClientPacket + MultiVersionJavaPacket, W: Asy
     packet: &P,
 ) -> Result<(), String> {
     let packet_id = P::to_id(CURRENT_MC_VERSION);
+    write_framed_packet(writer, packet, packet_id, CURRENT_MC_VERSION).await
+}
+
+async fn write_framed_packet<P: ClientPacket, W: AsyncWrite + Unpin>(
+    writer: &mut TCPNetworkEncoder<BufWriter<W>>,
+    packet: &P,
+    packet_id: i32,
+    version: JavaMinecraftVersion,
+) -> Result<(), String> {
     let mut buf = Vec::new();
     buf.write_var_int(&VarInt(packet_id))
         .map_err(|err| format!("Failed to write packet id {packet_id}: {err:?}"))?;
     packet
-        .write_packet_data(&mut buf, &CURRENT_MC_VERSION)
+        .write_packet_data(&mut buf, &version)
         .map_err(|err| format!("Failed to serialize packet {packet_id}: {err:?}"))?;
     writer
         .write_packet(Bytes::from(buf))

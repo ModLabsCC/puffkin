@@ -3950,6 +3950,8 @@ dependencies = [
  "puffkin-content",
  "puffkin-core",
  "puffkin-data",
+ "puffkin-inventory",
+ "puffkin-java-multiversion",
  "puffkin-protocol",
  "puffkin-util",
  "rayon",

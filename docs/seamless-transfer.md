@@ -78,13 +78,16 @@ Bedrock players still go with the transfer packet, and so do players behind Vine
 | Way | What the player sees | Needs |
 | :-- | :------------------- | :---- |
 | The world stays | The new world appears around them, like after a teleport | The same world name, dimension type, sea level, `hardcore` and `online_mode`, and both worlds flat or both not |
-| New world | A loading screen for a moment | The same packs, datapack registries and Minecraft version, and a client of that version |
+| New world | A loading screen for a moment | The same packs, datapack registries and Minecraft version on both servers |
 | Configuration phase | The loading screens of a login. Packs that both servers have stay loaded | A client since 1.20.2 |
 | Transfer packet | A new connection, with all screens | A client since 1.20.5 |
 
-Each way also needs everything below it in the table. The first three also need that both servers are on one Linux machine or behind a relay. Tags of datapacks may differ in all of them. A player also gets a new world or goes to the configuration phase
+Each way also needs everything below it in the table. The first three also need that both servers are on one Linux machine or behind a relay. Tags of datapacks may differ in all of them. Players with an older Minecraft version go the same ways as those with the newest one.
+
+A player also gets a new world or goes to the configuration phase
 
 - if they are dead or still see a loading screen when they leave,
+- if a plugin of one of the servers translates their Minecraft version,
 - after a plugin sent them [raw packets](#raw-packets) of which the server does not know what they leave on the client,
 - if something on the new server already has their entity ID. The servers start with random IDs, so this is rare.
 
@@ -167,7 +170,7 @@ The old server connects there for its question in step 1 of [what happens](#what
 | Part | Example |
 | :--- | :------ |
 | The host that `transfer` got | `game.example.com` |
-| `puffkin-transfer-` and a number, which is the same on servers that understand each other | `puffkin-transfer-4` |
+| `puffkin-transfer-` and a number, which is the same on servers that understand each other | `puffkin-transfer-5` |
 | The UUID of the player | `069a79f4-44e9-4726-a5be-fca90e38aaf5` |
 
 Read the packet, decide whether this server may send this player there, and connect to the target. Send it a PROXY header of version 2 with the command `LOCAL`, because this connection is not from a player, then the packet as it was. After that, pass on the bytes in both directions until both sides have closed. To refuse, close the connection. The player then gets the transfer packet.

@@ -1546,7 +1546,12 @@ impl JavaClient {
         let in_transform = self.writer_in_transform.clone();
         let detached = self.detached.clone();
         let returned_writer = self.network_writer.clone();
-        let translator = self.translated_version().map(PlayTranslator::new);
+        let translator = self.translated_version().map(|version| {
+            self.shown_world().map_or_else(
+                || PlayTranslator::new(version),
+                |(own_id, dimension)| PlayTranslator::in_world(version, own_id, dimension),
+            )
+        });
         // What a plugin translates can't be read.
         let player = (!self.translated_by_plugin).then(|| self.player.clone());
         self.spawn_task(async move {
