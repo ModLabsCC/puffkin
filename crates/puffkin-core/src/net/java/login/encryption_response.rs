@@ -230,13 +230,6 @@ impl PendingConnection {
         }
 
         let version = self.version.load();
-        // The client answers before it acknowledges the login, so nobody waits for it
-        if self.connection_state.load() == ConnectionState::Transfer {
-            self.awaiting_pack_cookie = true;
-            self.has_unknown_packs = true;
-            self.send_packet_now(&CLoginCookieRequest::new(&PACK_COOKIE.to_owned()))
-                .await;
-        }
         let mut options = 0;
         if let Some(compression) = self.requested_compression.take()
             && version >= JavaMinecraftVersion::V_1_8
@@ -251,6 +244,14 @@ impl PendingConnection {
             } else {
                 self.set_compression(&compression);
             }
+        }
+        // The client answers before it acknowledges the login, so nobody waits for it. It answers
+        // at once, so before 26.4 it has to know about the compression by then.
+        if self.connection_state.load() == ConnectionState::Transfer {
+            self.awaiting_pack_cookie = true;
+            self.has_unknown_packs = true;
+            self.send_packet_now(&CLoginCookieRequest::new(&PACK_COOKIE.to_owned()))
+                .await;
         }
 
         let props = profile.properties.load();
