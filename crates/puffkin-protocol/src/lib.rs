@@ -290,7 +290,7 @@ pub struct Sample {
     /// The player's name.
     pub name: String,
     /// The player's UUID.
-    pub id: String,
+    pub id: uuid::Uuid,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]

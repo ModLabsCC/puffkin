@@ -368,6 +368,8 @@ impl ToFromWasmEvent for ServerListPingEvent {
             max_players: data.max_players,
             num_players: data.num_players,
             favicon: data.favicon,
+            // The record does not have them, so `apply_wasm_event` keeps those of the event
+            listed_players: Vec::new(),
         }
     }
 
@@ -543,7 +545,7 @@ impl ToFromWasmEvent for MapInitializeEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use puffkin_protocol::packet::MultiVersionJavaPacket;
+    use puffkin_protocol::{Sample, packet::MultiVersionJavaPacket};
     use puffkin_util::text::TextComponent;
     use wasmtime::component::Resource;
 
@@ -561,6 +563,10 @@ mod tests {
             20,
             1,
             None,
+            vec![Sample {
+                name: "Steve".to_string(),
+                id: uuid::Uuid::nil(),
+            }],
         );
         let motd = state
             .add(returned_motd.clone())
@@ -587,6 +593,7 @@ mod tests {
         assert_eq!(event.max_players, 40);
         assert_eq!(event.num_players, 2);
         assert_eq!(event.favicon.as_deref(), Some("data:image/png;base64,test"));
+        assert_eq!(event.listed_players.len(), 1);
         assert!(
             state
                 .resource_table

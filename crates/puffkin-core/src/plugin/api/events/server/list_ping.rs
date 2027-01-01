@@ -4,6 +4,7 @@ use std::{
 };
 
 use puffkin_macros::Event;
+use puffkin_protocol::Sample;
 use puffkin_util::text::TextComponent;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,6 +76,10 @@ pub struct ServerListPingEvent {
 
     /// The favicon as a data URI (if any).
     pub favicon: Option<String>,
+
+    /// The names shown when the mouse is over the player count. It has only some of them when
+    /// many players are online, and none if the server hides them.
+    pub listed_players: Vec<Sample>,
 }
 
 impl ServerListPingEvent {
@@ -87,6 +92,7 @@ impl ServerListPingEvent {
         max_players: u32,
         num_players: u32,
         favicon: Option<String>,
+        listed_players: Vec<Sample>,
     ) -> Self {
         Self {
             hostname,
@@ -95,6 +101,7 @@ impl ServerListPingEvent {
             max_players,
             num_players,
             favicon,
+            listed_players,
         }
     }
 

@@ -35,41 +35,38 @@ impl PendingConnection {
             version.protocol = client_protocol as u32;
         }
 
-        let (max_players, num_players) = status_response
-            .players
-            .as_ref()
-            .map_or((0, 0), |players| (players.max, players.online));
+        let mut players = status_response.players.take().unwrap_or(Players {
+            max: 0,
+            online: 0,
+            sample: Vec::new(),
+        });
+        if server
+            .management_hub
+            .settings
+            .hide_online_players
+            .load(Ordering::Relaxed)
+        {
+            players.sample.clear();
+        }
 
         let mut event = ServerListPingEvent::new(
             self.server_address.clone(),
             self.address,
             status_response.description.clone(),
-            max_players,
-            num_players,
+            players.max,
+            players.online,
             status_response.favicon.clone(),
+            players.sample,
         );
         event = server.plugin_manager.fire(server, event).await;
 
         status_response.description = event.motd;
         status_response.favicon = event.favicon;
-        if let Some(players) = &mut status_response.players {
-            players.max = event.max_players;
-            players.online = event.num_players;
-            if server
-                .management_hub
-                .settings
-                .hide_online_players
-                .load(Ordering::Relaxed)
-            {
-                players.sample.clear();
-            }
-        } else {
-            status_response.players = Some(Players {
-                max: event.max_players,
-                online: event.num_players,
-                sample: vec![],
-            });
-        }
+        status_response.players = Some(Players {
+            max: event.max_players,
+            online: event.num_players,
+            sample: event.listed_players,
+        });
 
         let status_json = serde_json::to_string(&status_response).unwrap_or_default();
         self.send_packet_now(&CStatusResponse::new(status_json))

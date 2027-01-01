@@ -125,10 +125,7 @@ impl CachedStatus {
                     || (Uuid::nil(), ANONYMOUS_PLAYER_NAME.to_string()),
                     |name| (*id, name.clone()),
                 );
-                Sample {
-                    name,
-                    id: id.to_string(),
-                }
+                Sample { name, id }
             })
             .collect()
     }
