@@ -233,6 +233,7 @@ impl PendingConnection {
         // The client answers before it acknowledges the login, so nobody waits for it
         if self.connection_state.load() == ConnectionState::Transfer {
             self.awaiting_pack_cookie = true;
+            self.has_unknown_packs = true;
             self.send_packet_now(&CLoginCookieRequest::new(&PACK_COOKIE.to_owned()))
                 .await;
         }

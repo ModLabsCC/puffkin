@@ -20,6 +20,7 @@ impl PendingConnection {
             .await
         {
             self.resource_packs = packs;
+            self.has_unknown_packs = false;
         }
     }
 }

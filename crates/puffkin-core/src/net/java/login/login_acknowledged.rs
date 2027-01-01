@@ -68,6 +68,11 @@ impl PendingConnection {
             PackChanges::apply(&mut self.resource_packs, &offered.packs, |pack, offered| {
                 pack.has_loaded(&offered.sha1)
             });
+        // Removes all packs, so it comes before those of this server
+        if self.has_unknown_packs {
+            self.send_packet_now(&CConfigRemoveResourcePack::new(None))
+                .await;
+        }
         for pack in push {
             self.send_packet_now(&CConfigAddResourcePack::new(
                 &pack.id,
