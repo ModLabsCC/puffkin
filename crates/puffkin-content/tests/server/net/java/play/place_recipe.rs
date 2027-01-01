@@ -10,7 +10,7 @@ use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_data::packet::clientbound::play::{
-    RECIPE_BOOK_ADD, RECIPE_BOOK_REMOVE, UPDATE_RECIPES,
+    PLACE_GHOST_RECIPE, RECIPE_BOOK_ADD, RECIPE_BOOK_REMOVE, UPDATE_RECIPES,
 };
 use puffkin_data::recipes::{CookingRecipeType, RecipeCategoryTypes};
 use puffkin_data::screen::WindowType;
@@ -30,7 +30,7 @@ use puffkin_protocol::java::client::play::{
 };
 use puffkin_protocol::java::packet_decoder::TCPNetworkDecoder;
 use puffkin_protocol::java::server::play::{SPlaceRecipe, SUseItemOn};
-use puffkin_protocol::ser::{NetworkReadExt, WritingError};
+use puffkin_protocol::ser::{NetworkReadExt, NetworkWriteExt, WritingError};
 use puffkin_util::Hand;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
@@ -145,6 +145,90 @@ async fn added_recipes_fill_the_furnace_and_the_grid() -> Result<(), Box<dyn std
     let smelted = input(0);
     assert_eq!((smelted.item, smelted.item_count), (&Item::STICK, 2));
     assert_eq!(player.inventory().get_stack(10).item_count, 1);
+    Ok(())
+}
+
+/// Without all ingredients the grid stays empty, and the client shows the recipe in it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn recipes_without_enough_items_are_only_shown() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
+    let (player, peer) = test_support::java_sound_recipient(&server, &world, "Poor")?;
+    let client = player.client.java().ok_or("missing Java client")?;
+    let mut decoder = TCPNetworkDecoder::new(tokio::io::BufReader::new(peer));
+
+    let ingredient = |id: &str| OwnedRecipeIngredient::Simple(id.to_owned());
+    server
+        .recipe_manager
+        .add_recipe(DynamicRecipe::Crafting(OwnedCraftingRecipe::Shapeless {
+            recipe_id: Some("test:craft".to_owned()),
+            category: RecipeCategoryTypes::Misc,
+            group: None,
+            show_notification: true,
+            ingredients: vec![ingredient("minecraft:apple"), ingredient("minecraft:stick")],
+            result: OwnedRecipeResult {
+                item_id: "minecraft:emerald".to_owned(),
+                count: 1,
+                stack: None,
+            },
+        }));
+    let recipes = server.recipe_manager.recipes();
+    let (number, _) = displayed_recipes(&recipes).last().ok_or("no recipes")?;
+    let click = || {
+        let packet = SPlaceRecipe {
+            container_id: 0,
+            recipe_display_id: VarInt(number),
+            use_max_items: false,
+        };
+        client.handle_place_recipe(&server, &player, &packet);
+    };
+    let inventory = player.inventory();
+    let grid = player
+        .current_screen_handler
+        .lock()
+        .unwrap()
+        .lock()
+        .unwrap()
+        .get_behaviour()
+        .slots[1]
+        .get_inventory();
+    let in_grid = || [0, 1].map(|slot| grid.get_stack(slot).item_count);
+
+    inventory.set_stack(9, ItemStack::new(3, &Item::APPLE));
+    grid.set_stack(3, ItemStack::new(1, &Item::DIRT));
+    click();
+    assert!(grid.is_empty());
+    assert_eq!(inventory.count_item(&Item::APPLE), 3);
+    assert_eq!(inventory.count_item(&Item::DIRT), 1);
+
+    inventory.set_stack(10, ItemStack::new(1, &Item::STICK));
+    for _ in 0..2 {
+        click();
+        assert_eq!(in_grid(), [1, 1]);
+        assert_eq!(inventory.count_item(&Item::APPLE), 2);
+    }
+
+    assert!(client.try_send_packet(&CKeepAlive::new(1)));
+    let packets =
+        test_support::read_java_packets_through_marker(&mut decoder, CURRENT_MC_VERSION, 1).await?;
+    let shown: Vec<_> = packets
+        .iter()
+        .filter(|packet| packet.id == PLACE_GHOST_RECIPE.0)
+        .collect();
+    assert_eq!(shown.len(), 1);
+    // The inventory, a shapeless recipe with two ingredients that are items, then the result and
+    // the crafting table
+    let mut expected = vec![0, 0, 2];
+    for item in [&Item::APPLE, &Item::STICK] {
+        expected.push(4);
+        expected.write_var_int(&VarInt(i32::from(item.id)))?;
+    }
+    expected.push(5);
+    expected.write_var_int(&VarInt(i32::from(Item::EMERALD.id)))?;
+    expected.extend([1, 0, 0, 4]);
+    expected.write_var_int(&VarInt(i32::from(Item::CRAFTING_TABLE.id)))?;
+    assert_eq!(&shown[0].payload[..], expected);
     Ok(())
 }
 

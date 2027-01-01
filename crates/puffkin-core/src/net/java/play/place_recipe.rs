@@ -10,7 +10,7 @@ impl JavaClient {
         packet: &SPlaceRecipe,
     ) {
         use crate::net::java::recipe_helper::{
-            GenericIngredient, compute_biggest_craftable, take_n_ingredient,
+            GenericIngredient, StackedItemContents, test_clear_grid,
         };
         use puffkin_data::recipes::{CookingRecipeType, CraftingRecipeTypes};
         use puffkin_data::screen::WindowType;
@@ -19,7 +19,9 @@ impl JavaClient {
         use puffkin_inventory::furnace_like::furnace_like_screen_handler::FurnaceLikeScreenHandler;
         use puffkin_inventory::player::player_screen_handler::PlayerScreenHandler;
         use puffkin_protocol::codec::recipe::{OwnedCookingRecipeType, OwnedCraftingRecipe};
-        use puffkin_protocol::java::client::play::{DisplayedRecipe, displayed_recipes};
+        use puffkin_protocol::java::client::play::{
+            CPlaceGhostRecipeDisplay, DisplayedRecipe, displayed_recipes,
+        };
 
         let use_max = packet.use_max_items;
 
@@ -40,7 +42,7 @@ impl JavaClient {
             return;
         };
 
-        let (window_type, grid_width, crafting_inv) = {
+        let (window_id, window_type, grid_width, crafting_inv) = {
             let screen_handler_arc = player
                 .current_screen_handler
                 .lock()
@@ -57,19 +59,23 @@ impl JavaClient {
             {
                 return;
             }
+            let window_id = handler.sync_id();
             let win_type = handler.window_type();
             match win_type {
                 Some(WindowType::Crafting) => (
+                    window_id,
                     win_type,
                     3usize,
                     handler.get_behaviour().slots[1].get_inventory(),
                 ),
                 None => (
+                    window_id,
                     win_type,
                     2usize,
                     handler.get_behaviour().slots[1].get_inventory(),
                 ),
                 Some(WindowType::Furnace | WindowType::BlastFurnace | WindowType::Smoker) => (
+                    window_id,
                     win_type,
                     1usize,
                     handler.get_behaviour().slots[0].get_inventory(),
@@ -89,7 +95,7 @@ impl JavaClient {
         };
         let mut ingredient_slots: Vec<Option<GenericIngredient<'_>>> = vec![None; grid_size];
 
-        match recipe {
+        match &recipe {
             DisplayedRecipe::Cooking(recipe) => {
                 let ingredient = match (window_type, recipe) {
                     (Some(WindowType::Furnace), CookingRecipeType::Smelting(r))
@@ -170,65 +176,20 @@ impl JavaClient {
             },
         }
 
-        // Check if this exact recipe is already placed (determines stacking vs fresh fill).
-        let recipe_matches = {
-            let mut ok = true;
-            for (idx, ing) in ingredient_slots.iter().enumerate() {
-                let stack = crafting_inv.get_stack(idx);
-                match ing {
-                    None => {
-                        if !stack.is_empty() {
-                            ok = false;
-                            break;
-                        }
-                    }
-                    Some(ingredient) => {
-                        if stack.is_empty() || !ingredient.matches(&stack) {
-                            ok = false;
-                            break;
-                        }
-                    }
-                }
-            }
-            ok
-        };
-
-        // Read minimum count from occupied slots before clearing (needed for stacking).
-        let current_min = if recipe_matches && !use_max {
-            let mut min = u8::MAX;
-            for (idx, ing) in ingredient_slots.iter().enumerate() {
-                if let Some(ingredient) = ing {
-                    let stack = crafting_inv.get_stack(idx);
-                    if !stack.is_empty() {
-                        min = min.min(stack.item_count / ingredient.count().max(1));
-                    }
-                }
-            }
-            if min == u8::MAX { 0 } else { min }
-        } else {
-            0
-        };
-
-        // Always clear the grid first, returning items to inventory.
-        for i in 0..grid_size {
-            let stack = crafting_inv.remove_stack(i);
-            if !stack.is_empty() {
-                player.inventory.offer(stack, false, player.as_ref());
-            }
+        // From here on vanilla `ServerPlaceRecipe`
+        let grid: Vec<ItemStack> = (0..grid_size).map(|i| crafting_inv.get_stack(i)).collect();
+        if !player.is_creative() && !test_clear_grid(&player.inventory, &grid) {
+            return;
         }
-
-        // Determine how many of each ingredient to place per slot.
-        let active_ingredients: Vec<GenericIngredient<'_>> =
-            ingredient_slots.iter().flatten().copied().collect();
-        let amount_to_craft = if use_max {
-            compute_biggest_craftable(&active_ingredients, &player.inventory)
-        } else if recipe_matches {
-            current_min.saturating_add(1)
-        } else {
-            1
+        let clear_grid = || {
+            for i in 0..grid_size {
+                let stack = crafting_inv.remove_stack(i);
+                if !stack.is_empty() {
+                    player.inventory.offer(stack, false, player.as_ref());
+                }
+            }
         };
-
-        if amount_to_craft == 0 {
+        let send_content_updates = || {
             let screen_handler_arc = player
                 .current_screen_handler
                 .lock()
@@ -238,27 +199,69 @@ impl JavaClient {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .send_content_updates();
+        };
+
+        let ingredients: Vec<GenericIngredient<'_>> =
+            ingredient_slots.iter().flatten().copied().collect();
+        let mut stacks = player
+            .inventory
+            .main_inventory
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .to_vec();
+        stacks.extend_from_slice(&grid);
+        let available = StackedItemContents::new(&ingredients, &stacks);
+        let biggest_craftable = available.biggest_craftable();
+        if biggest_craftable == 0 {
+            clear_grid();
+            self.try_send_packet(&CPlaceGhostRecipeDisplay::new(window_id, &recipe));
+            send_content_updates();
             return;
         }
 
+        // Another click on a recipe that is already in the grid adds one more.
+        let recipe_matches = ingredient_slots
+            .iter()
+            .zip(&grid)
+            .all(|(ingredient, stack)| {
+                ingredient.as_ref().map_or_else(
+                    || stack.is_empty(),
+                    |ingredient| !stack.is_empty() && ingredient.matches(stack),
+                )
+            });
+        let placed = || {
+            ingredient_slots
+                .iter()
+                .zip(&grid)
+                .filter_map(|(ingredient, stack)| {
+                    Some(stack.item_count / ingredient.as_ref()?.count().max(1))
+                })
+        };
+        if recipe_matches && placed().any(|placed| placed >= biggest_craftable) {
+            return;
+        }
+        let amount_to_craft = if use_max {
+            biggest_craftable
+        } else if recipe_matches {
+            placed().min().map_or(1, |placed| placed + 1)
+        } else {
+            1
+        };
+        let Some(picked) = available.pick(amount_to_craft) else {
+            return;
+        };
+
+        clear_grid();
         // Fill each grid slot with exactly what `amount_to_craft` results take.
-        for (idx, ing) in ingredient_slots.iter().enumerate() {
-            let Some(ingredient) = ing else { continue };
-            let count = amount_to_craft.saturating_mul(ingredient.count());
-            let taken = take_n_ingredient(&player.inventory, ingredient, count);
+        let slots = ingredient_slots.iter().enumerate();
+        let slots = slots.filter_map(|(slot, ingredient)| Some((slot, ingredient.as_ref()?)));
+        for ((slot, ingredient), item) in slots.zip(picked) {
+            let count = amount_to_craft * ingredient.count();
+            let taken = available.take(&player.inventory, item, count);
             if !taken.is_empty() {
-                crafting_inv.set_stack(idx, taken);
+                crafting_inv.set_stack(slot, taken);
             }
         }
-
-        let screen_handler_arc = player
-            .current_screen_handler
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        screen_handler_arc
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .send_content_updates();
+        send_content_updates();
     }
 }
