@@ -448,7 +448,7 @@ async fn bedrock_login_skips_a_departed_player_from_its_snapshot()
 
 /// A packet that can't be written is left out, and players then miss a whole feature.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn joining_bedrock_players_learn_our_actor_and_items()
+async fn joining_bedrock_players_learn_our_actor_and_items_and_can_use_commands()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::{
         entity::{decoration::display::DisplayEntity, player::Player},
@@ -457,7 +457,9 @@ async fn joining_bedrock_players_learn_our_actor_and_items()
     };
     use puffkin_data::{custom_item, dimension::Dimension, item::Item};
     use puffkin_protocol::{
-        bedrock::client::{CActorPropertySchema, CAvailableActorIdentifiers, CItemRegistry},
+        bedrock::client::{
+            CActorPropertySchema, CAvailableActorIdentifiers, CItemRegistry, CStartGame,
+        },
         codec::var_uint::VarUInt,
         packet::Packet,
         serial::PacketRead,
@@ -483,6 +485,12 @@ async fn joining_bedrock_players_learn_our_actor_and_items()
         puffkin_util::GameMode::Survival,
     ));
     assert!(server.admit_player(&world, &player));
+    // A world that somebody made alone without cheats
+    server.level_info.rcu(|info| {
+        let mut info = (**info).clone();
+        info.allow_commands = false;
+        info
+    });
     let mut packets = Vec::new();
     // The queue doesn't hold all of them at once
     tokio::select! {
@@ -495,18 +503,20 @@ async fn joining_bedrock_players_learn_our_actor_and_items()
         } => {}
     }
     packets.extend(bedrock_packets(&client).await);
-    let tells = |id: i32, name: &str| {
+    let tells = |id: i32, what: &[u8]| {
         packets.iter().any(|packet| {
             let mut payload = packet.as_ref();
             let is_packet = VarUInt::read(&mut payload).is_ok_and(|read| read.0 as i32 == id);
-            let is_name = |part: &[u8]| part == name.as_bytes();
-            is_packet && payload.windows(name.len()).any(is_name)
+            is_packet && payload.windows(what.len()).any(|part| part == what)
         })
     };
-    let actor = DisplayEntity::BEDROCK_IDENTIFIER;
+    let actor = DisplayEntity::BEDROCK_IDENTIFIER.as_bytes();
     assert!(tells(CActorPropertySchema::PACKET_ID, actor));
     assert!(tells(CAvailableActorIdentifiers::PACKET_ID, actor));
-    assert!(tells(CItemRegistry::PACKET_ID, "join_test:ruby"));
+    assert!(tells(CItemRegistry::PACKET_ID, b"join_test:ruby"));
+    // Multiplayer, on the LAN and for everybody, and then whether there are commands
+    assert!(tells(CStartGame::PACKET_ID, &[1, 1, 8, 8, 1, 0]));
+    assert!(!tells(CStartGame::PACKET_ID, &[1, 1, 8, 8, 0, 0]));
     server.shutdown().await;
     Ok(())
 }
