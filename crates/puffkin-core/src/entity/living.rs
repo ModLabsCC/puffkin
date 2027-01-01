@@ -1775,6 +1775,11 @@ impl LivingEntity {
         }
 
         // Fall back to registry base value if no local instance exists
+        self.get_default_attribute_base(attribute)
+    }
+
+    /// The base value that every entity of this type starts with.
+    pub(crate) fn get_default_attribute_base(&self, attribute: &Attributes) -> f64 {
         self.entity
             .entity_type
             .attributes
