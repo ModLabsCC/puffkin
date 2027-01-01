@@ -43,7 +43,7 @@ async fn plugins_use_the_voice_chat_until_they_unload() -> Result<(), Box<dyn Er
 
     VoiceChat::start(&server, SocketAddr::from(([127, 0, 0, 1], 0)));
     let voice_chat = server.voice_chat.get().ok_or("the voice chat is off")?;
-    voice_chat.player_joined(&server, &player);
+    voice_chat.player_joined(&player);
     assert_eq!(
         ask("add").await?,
         "[\"Alex\"] muted: false, connected: false"
@@ -55,6 +55,7 @@ async fn plugins_use_the_voice_chat_until_they_unload() -> Result<(), Box<dyn Er
         "[\"Alex\"] muted: false, connected: false"
     );
     assert_eq!(ask("remove").await?, "true");
+    assert_eq!(ask("team").await?, "Alex true");
 
     let id = player.gameprofile.id;
     voice_chat.set_muted("another", id, true);

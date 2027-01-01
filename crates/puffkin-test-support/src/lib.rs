@@ -71,6 +71,22 @@ pub fn java_sound_recipient(
     ),
     Box<dyn std::error::Error>,
 > {
+    java_player(server, world, uuid::Uuid::new_v4(), name)
+}
+
+/// Adds a player with a certain UUID, and returns the other end of their connection as well.
+pub fn java_player(
+    server: &Arc<Server>,
+    world: &Arc<World>,
+    id: uuid::Uuid,
+    name: &str,
+) -> Result<
+    (
+        Arc<puffkin_core::entity::player::Player>,
+        tokio::io::DuplexStream,
+    ),
+    Box<dyn std::error::Error>,
+> {
     use puffkin_core::entity::player::Player;
     use puffkin_core::net::{
         ClientPlatform, GameProfile, PacketRateLimiter, PlayerConfig,
@@ -90,7 +106,7 @@ pub fn java_sound_recipient(
         Arc::downgrade(server),
     );
     let profile = GameProfile {
-        id: uuid::Uuid::new_v4(),
+        id,
         name: name.into(),
         properties: ArcSwap::from_pointee(vec![]),
         profile_actions: None,

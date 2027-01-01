@@ -8,13 +8,16 @@ use std::{
 };
 
 use bytes::Bytes;
-use puffkin_config::networking::NetworkingConfig;
+use puffkin_config::{SharedVoiceConfig, networking::NetworkingConfig};
 use puffkin_protocol::{
     java::client::play::CCustomPayload,
     query,
     voice_chat::{
-        COMPATIBILITY_VERSION,
-        channel::{ClientboundMessage, SERVERBOUND_CHANNELS, SecretMessage, ServerboundMessage},
+        COMPATIBILITY_VERSION, GroupType,
+        channel::{
+            ClientboundMessage, PlayerState, SERVERBOUND_CHANNELS, SecretMessage,
+            ServerboundMessage,
+        },
         datagram::{
             ClientboundVoice, Secret, ServerboundVoice, external_ping_reply, split_datagram,
         },
@@ -31,7 +34,10 @@ use uuid::Uuid;
 use self::{
     binding::{accepts_query, bind, is_valid_public_address, voice_binding},
     plugins::WaitingEvents,
-    registry::{Check, Group, JoinGroup, Notice, Route, VoicePermissions, VoiceRegistry},
+    registry::{
+        Check, Group, JoinGroup, Notice, Route, ShownChannel, View, VoicePermissions, VoiceRegistry,
+    },
+    shared::{SharedChannels, SharedLoop},
 };
 use crate::{
     entity::player::Player,
@@ -39,11 +45,15 @@ use crate::{
     server::Server,
 };
 
+pub use plugins::ChannelMember;
 pub use registry::{Channel, ChannelRole};
 
 mod binding;
 mod plugins;
 mod registry;
+mod shared;
+#[cfg(test)]
+mod tests_over_network;
 
 pub const SPEAK_PERMISSION: &str = "voicechat:speak";
 pub const LISTEN_PERMISSION: &str = "voicechat:listen";
@@ -85,6 +95,8 @@ pub struct VoiceChat {
     keep_alive: Duration,
     registry: Mutex<VoiceRegistry>,
     waiting_events: WaitingEvents,
+    /// Set if the channels of plugins reach over several servers.
+    shared: Option<SharedChannels>,
 }
 
 impl VoiceChat {
@@ -134,18 +146,26 @@ impl VoiceChat {
         let query_handler = binding
             .shares_query
             .then(|| QueryHandler::new(server.clone(), socket.clone(), query.address));
+        let mut registry = VoiceRegistry::new(keep_alive, f64::from(config.tcp_rate_limit));
+        let shared = start_sharing(&config.shared, &mut registry);
         let voice_chat = Arc::new(Self {
             port: address.port(),
             public_address: public_address.to_string(),
             keep_alive,
-            registry: Mutex::new(VoiceRegistry::new(
-                keep_alive,
-                f64::from(config.tcp_rate_limit),
-            )),
+            registry: Mutex::new(registry),
             waiting_events: WaitingEvents::default(),
+            shared,
         });
         if server.voice_chat.set(voice_chat.clone()).is_err() {
             return false;
+        }
+        if voice_chat.shared.is_some() {
+            let shared_loop = SharedLoop {
+                voice_chat: voice_chat.clone(),
+                server: server.clone(),
+                clients: socket.clone(),
+            };
+            server.spawn_task(shared_loop.run());
         }
         let voice_loop = VoiceLoop {
             voice_chat: voice_chat.clone(),
@@ -204,7 +224,7 @@ impl VoiceChat {
         }
     }
 
-    pub fn player_joined(&self, server: &Server, player: &Arc<Player>) {
+    pub fn player_joined(&self, player: &Arc<Player>) {
         let id = player.gameprofile.id;
         let mut registry = self.registry();
         let removed = registry.add_player(
@@ -214,21 +234,21 @@ impl VoiceChat {
             Arc::downgrade(player),
         );
         self.tell_plugins(&mut registry);
-        broadcast_state(server, &registry, id);
-        broadcast_removed_group(server, &registry, removed);
+        broadcast_state(&registry, id);
+        broadcast_removed_group(&registry, removed);
     }
 
     pub(crate) fn is_compatible(&self, id: Uuid) -> bool {
         self.registry().is_compatible(id)
     }
 
-    pub fn player_left(&self, server: &Server, player: &Player) {
+    pub fn player_left(&self, player: &Player) {
         let id = player.gameprofile.id;
         let mut registry = self.registry();
         if let Some(removed) = registry.remove_player(id, player.entity_id()) {
             self.tell_plugins(&mut registry);
-            broadcast(server, &registry, &ClientboundMessage::RemoveState(id));
-            broadcast_removed_group(server, &registry, removed);
+            broadcast_state(&registry, id);
+            broadcast_removed_group(&registry, removed);
         }
     }
 
@@ -238,11 +258,11 @@ impl VoiceChat {
         if !registry.is_compatible(observer.gameprofile.id) {
             return;
         }
-        let Some(state) = registry.state(subject) else {
+        let Some(state) = registry.state_for(observer.gameprofile.id, subject) else {
             return;
         };
         if observer.can_see(&subject) {
-            send_message(observer, &ClientboundMessage::State(state));
+            send_message(observer, &ClientboundMessage::State(&state));
         } else {
             send_message(observer, &ClientboundMessage::RemoveState(subject));
         }
@@ -306,7 +326,7 @@ impl VoiceChat {
                 let mut registry = self.registry();
                 if registry.set_disabled(id, disabled) {
                     self.tell_plugins(&mut registry);
-                    broadcast_state(server, &registry, id);
+                    broadcast_state(&registry, id);
                 }
             }
             ServerboundMessage::CreateGroup {
@@ -321,15 +341,15 @@ impl VoiceChat {
                         password,
                         kind: group_type,
                     };
-                    self.create_group(server, player, group);
+                    self.create_group(player, group);
                 }
             }
             ServerboundMessage::JoinGroup { group, password } => {
                 if may_use_groups(server, player) {
-                    self.join_group(server, player, group, password.as_deref());
+                    self.join_group(player, group, password.as_deref());
                 }
             }
-            ServerboundMessage::LeaveGroup => self.leave_group(server, player),
+            ServerboundMessage::LeaveGroup => self.leave_group(player),
         }
     }
 
@@ -342,14 +362,21 @@ impl VoiceChat {
         }
         registry.set_compatible(id);
         registry.set_permissions(id, permissions);
-        let states: Vec<_> = registry
-            .states()
-            .filter(|state| state.id == id || player.can_see(&state.id))
-            .cloned()
+        let view = registry.view(id);
+        let others = registry.states().map(|state| state.id);
+        let remote = view.players.keys().copied();
+        let states: Vec<_> = others
+            .chain(remote.filter(|other| !registry.has_player(*other)))
+            .filter(|other| *other == id || player.can_see(other))
+            .filter_map(|other| registry.state_for(id, other))
             .collect();
         send_message(player, &ClientboundMessage::States(&states));
         for group in registry.groups() {
             send_message(player, &group_message(group));
+        }
+        if let Some(channel) = &view.shown {
+            send_message(player, &channel_message(channel));
+            send_message(player, &joined_message(view.group));
         }
         self.send_secret(server, &mut registry, player);
     }
@@ -391,24 +418,26 @@ impl VoiceChat {
         );
     }
 
-    fn create_group(&self, server: &Server, player: &Player, group: Group) {
+    fn create_group(&self, player: &Player, group: Group) {
         let id = player.gameprofile.id;
         let group_id = group.id;
         let mut registry = self.registry();
+        let before = registry.view(id);
         let Some(removed) = registry.create_group(id, group) else {
             return;
         };
         if let Some(group) = registry.groups().find(|group| group.id == group_id) {
-            broadcast(server, &registry, &group_message(group));
+            broadcast(&registry, &group_message(group));
         }
-        finish_group_change(server, &registry, player, removed);
+        finish_group_change(&registry, player, &before, removed);
     }
 
-    fn join_group(&self, server: &Server, player: &Player, group: Uuid, password: Option<&str>) {
+    fn join_group(&self, player: &Player, group: Uuid, password: Option<&str>) {
         let mut registry = self.registry();
+        let before = registry.view(player.gameprofile.id);
         match registry.join_group(player.gameprofile.id, group, password) {
             JoinGroup::Joined { removed } => {
-                finish_group_change(server, &registry, player, removed);
+                finish_group_change(&registry, player, &before, removed);
             }
             JoinGroup::WrongPassword => send_message(
                 player,
@@ -421,15 +450,17 @@ impl VoiceChat {
         }
     }
 
-    fn leave_group(&self, server: &Server, player: &Player) {
+    /// A channel of a plugin is not a group that a player can leave.
+    fn leave_group(&self, player: &Player) {
         let id = player.gameprofile.id;
         let mut registry = self.registry();
         if registry
             .state(id)
             .is_some_and(|state| state.group.is_some())
         {
+            let before = registry.view(id);
             let removed = registry.leave_group(id);
-            finish_group_change(server, &registry, player, removed);
+            finish_group_change(&registry, player, &before, removed);
         }
     }
 }
@@ -485,11 +516,7 @@ impl VoiceLoop {
     }
 
     async fn send(&self, secret: &Secret, packet: &ClientboundVoice<'_>, to: SocketAddr) {
-        if let Some(datagram) = secret.seal(packet)
-            && let Err(error) = self.socket.send_to(&datagram, to).await
-        {
-            debug!("Failed to send voice chat data: {error}");
-        }
+        send_sound(&self.socket, secret, packet, to).await;
     }
 
     async fn handle_datagram(&self, datagram: &[u8], from: SocketAddr) {
@@ -531,7 +558,7 @@ impl VoiceLoop {
                     let check = registry.check_connection(id, from, Instant::now());
                     if check == Some(Check::Connected) {
                         self.voice_chat.tell_plugins(&mut registry);
-                        broadcast_state(&self.server, &registry, id);
+                        broadcast_state(&registry, id);
                     }
                     check
                 };
@@ -551,18 +578,12 @@ impl VoiceLoop {
                 whispering,
             }) => {
                 let allowed = {
-                    let mut registry = self.voice_chat.registry();
-                    let allowed = registry.is_connected_from(id, from)
+                    let registry = self.voice_chat.registry();
+                    registry.is_connected_from(id, from)
                         && registry.allow_audio(id)
-                        && !registry.is_muted(id);
-                    // The mod sends this when the player stops speaking.
-                    if allowed && audio.is_empty() {
-                        registry.stop_speaking(id);
-                        self.voice_chat.tell_plugins(&mut registry);
-                    }
-                    allowed
+                        && !registry.is_muted(id)
                 };
-                if allowed && !audio.is_empty() {
+                if allowed {
                     self.relay_audio(id, &audio, sequence, whispering).await;
                 }
             }
@@ -570,7 +591,15 @@ impl VoiceLoop {
         }
     }
 
-    async fn relay_audio(&self, sender_id: Uuid, audio: &[u8], sequence: i64, whispering: bool) {
+    /// Sends a sound of a player to those who hear it. It is empty once they stop speaking, and the
+    /// mod of the others has to know that as well.
+    async fn relay_audio(
+        &self,
+        sender_id: Uuid,
+        audio: &[u8],
+        mut sequence: i64,
+        whispering: bool,
+    ) {
         let players = self.server.get_all_players();
         let Some(sender) = players
             .iter()
@@ -597,12 +626,15 @@ impl VoiceLoop {
 
         let mut receivers = Vec::new();
         let mut notices = Vec::new();
+        let mut shared = Vec::new();
         {
             let mut registry = self.voice_chat.registry();
             let now = Instant::now();
             if registry.permissions(sender_id).speak {
-                registry.speak(sender_id, now);
-                self.voice_chat.tell_plugins(&mut registry);
+                let is_speaking = !audio.is_empty();
+                sequence =
+                    (self.voice_chat).speak(&mut registry, sender_id, is_speaking, sequence, now);
+                shared = registry.spoken_channels(sender_id);
                 for player in &players {
                     let id = player.gameprofile.id;
                     let Some(route) = registry.route(sender_id, id) else {
@@ -665,6 +697,11 @@ impl VoiceLoop {
             };
             self.send(&secret, &packet, address).await;
         }
+        if let Some(servers) = &self.voice_chat.shared
+            && !shared.is_empty()
+        {
+            servers.send_voice(shared, sender_id, sequence, audio);
+        }
     }
 
     async fn keep_connections_alive(&self) {
@@ -673,7 +710,7 @@ impl VoiceLoop {
             let expired = registry.expire(Instant::now());
             self.voice_chat.tell_plugins(&mut registry);
             for id in expired {
-                broadcast_state(&self.server, &registry, id);
+                broadcast_state(&registry, id);
                 // The client connects again as soon as it gets a new key.
                 if let Some(player) = self
                     .server
@@ -758,70 +795,159 @@ fn send_notice(player: &Player, message: &'static str) {
     player.send_system_message_raw(&TextComponent::translate(message, []), true);
 }
 
+/// Shares the channels of plugins with other servers if that is turned on.
+fn start_sharing(
+    config: &SharedVoiceConfig,
+    registry: &mut VoiceRegistry,
+) -> Option<SharedChannels> {
+    if !config.enabled {
+        return None;
+    }
+    match SharedChannels::bind(config) {
+        Ok(shared) => {
+            registry.share(
+                shared.secret.clone(),
+                shared.server(),
+                shared.changed.clone(),
+            );
+            Some(shared)
+        }
+        Err(error) => {
+            error!(
+                "Voice channels are not shared because UDP address {} cannot be used: {error}",
+                config.address
+            );
+            None
+        }
+    }
+}
+
+async fn send_sound(
+    socket: &UdpSocket,
+    secret: &Secret,
+    packet: &ClientboundVoice<'_>,
+    to: SocketAddr,
+) {
+    if let Some(datagram) = secret.seal(packet)
+        && let Err(error) = socket.send_to(&datagram, to).await
+    {
+        debug!("Failed to send voice chat data: {error}");
+    }
+}
+
 fn group_message(group: &Group) -> ClientboundMessage<'_> {
     ClientboundMessage::AddGroup {
         id: group.id,
         name: &group.name,
         has_password: group.password.is_some(),
+        is_hidden: false,
         group_type: group.kind,
+    }
+}
+
+/// Adds a channel that the mod shows as a group. Nobody can join it, so the list leaves it out.
+fn channel_message(channel: &ShownChannel) -> ClientboundMessage<'_> {
+    ClientboundMessage::AddGroup {
+        id: channel.id,
+        name: &channel.name,
+        has_password: false,
+        is_hidden: true,
+        group_type: GroupType::Normal,
+    }
+}
+
+const fn joined_message(group: Option<Uuid>) -> ClientboundMessage<'static> {
+    ClientboundMessage::JoinedGroup {
+        group,
+        wrong_password: false,
     }
 }
 
 /// Tells everyone about the player's group, and the player that the change worked.
 fn finish_group_change(
-    server: &Server,
     registry: &VoiceRegistry,
     player: &Player,
+    before: &View,
     removed: Option<Uuid>,
 ) {
     let id = player.gameprofile.id;
-    broadcast_state(server, registry, id);
-    send_message(
-        player,
-        &ClientboundMessage::JoinedGroup {
-            group: registry.state(id).and_then(|state| state.group),
-            wrong_password: false,
-        },
-    );
-    broadcast_removed_group(server, registry, removed);
+    broadcast_state(registry, id);
+    show_view(registry, player, before);
+    broadcast_removed_group(registry, removed);
 }
 
-fn broadcast_removed_group(server: &Server, registry: &VoiceRegistry, removed: Option<Uuid>) {
+/// Shows a player what is different since `before`.
+fn show_view(registry: &VoiceRegistry, player: &Player, before: &View) {
+    let id = player.gameprofile.id;
+    let view = registry.view(id);
+    let shown = |view: &View| view.shown.as_ref().map(|channel| channel.id);
+    if let Some(channel) = &view.shown
+        && view.shown != before.shown
+    {
+        send_message(player, &channel_message(channel));
+    }
+    for other in view.differences(before) {
+        send_state(registry, other, [id]);
+    }
+    if view.group != before.group {
+        send_message(player, &joined_message(view.group));
+    }
+    if let Some(channel) = shown(before)
+        && shown(&view) != Some(channel)
+    {
+        send_message(player, &ClientboundMessage::RemoveGroup(channel));
+    }
+}
+
+fn broadcast_removed_group(registry: &VoiceRegistry, removed: Option<Uuid>) {
     if let Some(group) = removed {
-        broadcast(server, registry, &ClientboundMessage::RemoveGroup(group));
+        broadcast(registry, &ClientboundMessage::RemoveGroup(group));
     }
 }
 
 /// Sends the player's state to everyone who may know about them.
-fn broadcast_state(server: &Server, registry: &VoiceRegistry, id: Uuid) {
-    if let Some(state) = registry.state(id) {
-        broadcast_if(
-            server,
-            registry,
-            &ClientboundMessage::State(state),
-            |player| player.gameprofile.id == id || player.can_see(&id),
-        );
+fn broadcast_state(registry: &VoiceRegistry, id: Uuid) {
+    send_state(registry, id, registry.clients().map(|(client, _)| client));
+}
+
+/// Tells clients what they have to know about a player. Without anything, they forget the player.
+fn send_state(registry: &VoiceRegistry, id: Uuid, receivers: impl IntoIterator<Item = Uuid>) {
+    // Most clients get the same.
+    let mut packets: Vec<(Option<PlayerState>, Bytes)> = Vec::new();
+    for receiver in receivers {
+        let Some(player) = registry.client(receiver) else {
+            continue;
+        };
+        let state = registry.state_for(receiver, id);
+        if state.is_some() && receiver != id && !player.can_see(&id) {
+            continue;
+        }
+        let known = packets.iter().find(|(other, _)| *other == state);
+        let packet = if let Some((_, packet)) = known {
+            packet.clone()
+        } else {
+            let message = state.as_ref().map_or(
+                ClientboundMessage::RemoveState(id),
+                ClientboundMessage::State,
+            );
+            let Some(packet) = encode_message(&message) else {
+                return;
+            };
+            packets.push((state, packet.clone()));
+            packet
+        };
+        if let Some(client) = player.client.java() {
+            client.try_enqueue_packet(packet);
+        }
     }
 }
 
-fn broadcast(server: &Server, registry: &VoiceRegistry, message: &ClientboundMessage) {
-    broadcast_if(server, registry, message, |_| true);
-}
-
-fn broadcast_if(
-    server: &Server,
-    registry: &VoiceRegistry,
-    message: &ClientboundMessage,
-    is_receiver: impl Fn(&Player) -> bool,
-) {
+fn broadcast(registry: &VoiceRegistry, message: &ClientboundMessage) {
     let Some(packet) = encode_message(message) else {
         return;
     };
-    for player in server.player_list() {
-        if registry.is_compatible(player.gameprofile.id)
-            && is_receiver(&player)
-            && let Some(client) = player.client.java()
-        {
+    for (_, player) in registry.clients() {
+        if let Some(client) = player.client.java() {
             client.try_enqueue_packet(packet.clone());
         }
     }

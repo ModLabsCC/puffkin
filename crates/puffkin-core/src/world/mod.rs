@@ -5581,7 +5581,7 @@ impl World {
         show_message: bool,
     ) {
         if let Some(voice_chat) = server.voice_chat.get() {
-            voice_chat.player_joined(server, player);
+            voice_chat.player_joined(player);
         }
         let msg_comp = TextComponent::translate_cross(
             translation::java::MULTIPLAYER_PLAYER_JOINED,

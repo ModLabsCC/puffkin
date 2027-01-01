@@ -1886,7 +1886,7 @@ impl Server {
         );
         self.management_hub.broadcast_player_left(&player_dto);
         if let Some(voice_chat) = self.voice_chat.get() {
-            voice_chat.player_left(self, player);
+            voice_chat.player_left(player);
         }
 
         player.increment_stat(

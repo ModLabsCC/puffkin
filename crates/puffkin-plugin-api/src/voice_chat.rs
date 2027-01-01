@@ -17,6 +17,32 @@
 //!
 //! Without a plugin, players hear those nearby and those in a group that they join themselves
 //!
+//! # On several servers
+//!
+//! A [`shared`](VoiceChannel::shared) channel is one channel on all servers of a network that
+//! [the settings](https://github.com/ModLabsCC/puffkin/blob/main/docs/shared-voice-channels.md)
+//! connect. Each server adds its own players
+//!
+//! ```rust,ignore
+//! let red = VoiceChannel::new("team:red").shared().shown_as("Team Red");
+//! context.listen::<PlayerJoinEvent>(async move |_, join| {
+//!     red.add(&join.player);
+//!     for member in red.get_all_members() {
+//!         // member.name, member.is_speaking, and member.player if they are here
+//!     }
+//! });
+//! ```
+//!
+//! # What players see
+//!
+//! Without [`shown_as`](VoiceChannel::shown_as), nothing tells players who is in a channel. With it,
+//! the mod shows the channel like one of its own groups: the heads of everyone in it, who speaks, and
+//! how loud each of them is
+//!
+//! The mod only shows one group. Of several channels, that is the last one a player was added to. A
+//! player can't leave a channel, but they can still choose a group of the mod. That one is shown then,
+//! and they stay in the channel and hear it. Once they leave the group, the mod shows the channel again
+//!
 //! # Who can take part
 //!
 //! [`is_connected`] says it: Java players with the mod who have not turned the voice chat off. You can
@@ -32,7 +58,10 @@
 
 use crate::{
     Player, events,
-    host::voice_chat::{self as host, ChannelRole, VoiceChange},
+    host::{
+        uuid::Uuid,
+        voice_chat::{self as host, ChannelOptions, ChannelRole, VoiceChange},
+    },
 };
 
 /// Players who hear each other at any distance and in every world, see the [module docs](self)
@@ -43,6 +72,21 @@ use crate::{
 pub struct VoiceChannel {
     name: String,
     is_private: bool,
+    is_shared: bool,
+    shown_as: Option<String>,
+}
+
+/// Somebody in a [`VoiceChannel`]
+#[derive(Debug)]
+pub struct ChannelMember {
+    pub id: Uuid,
+    pub name: String,
+    pub speaks: bool,
+    pub listens: bool,
+    /// Whether they speak right now
+    pub is_speaking: bool,
+    /// `None` if they are on another server
+    pub player: Option<Player>,
 }
 
 impl VoiceChannel {
@@ -50,6 +94,8 @@ impl VoiceChannel {
         Self {
             name: name.into(),
             is_private: false,
+            is_shared: false,
+            shown_as: None,
         }
     }
 
@@ -60,6 +106,26 @@ impl VoiceChannel {
     #[must_use]
     pub const fn private(mut self) -> Self {
         self.is_private = true;
+        self
+    }
+
+    /// Makes it one channel with those of the same name on the other servers of the network
+    ///
+    /// It has to be the same plugin there, and its channel has to be shared too. If the servers are not
+    /// connected, it is a channel like any other. A player can be in 100 shared channels at once. It has
+    /// an effect on those who are added afterwards
+    #[must_use]
+    pub const fn shared(mut self) -> Self {
+        self.is_shared = true;
+        self
+    }
+
+    /// Lets the mod show the channel like a group with this name, see [the module](self#what-players-see)
+    ///
+    /// About 24 characters fit. It has an effect on those who are added afterwards
+    #[must_use]
+    pub fn shown_as(mut self, name: impl Into<String>) -> Self {
+        self.shown_as = Some(name.into());
         self
     }
 
@@ -86,7 +152,11 @@ impl VoiceChannel {
             listens,
             is_private: self.is_private,
         };
-        host::join_channel(player, &self.name, role);
+        let options = ChannelOptions {
+            is_shared: self.is_shared,
+            shown_as: self.shown_as.clone(),
+        };
+        host::join_channel_with(player, &self.name, role, &options);
     }
 
     /// Returns whether the player was in the channel
@@ -94,7 +164,7 @@ impl VoiceChannel {
         host::leave_channel(player, &self.name)
     }
 
-    /// Removes everyone
+    /// Removes everyone who is on this server
     pub fn close(&self) {
         for player in self.get_members() {
             self.remove(&player);
@@ -106,10 +176,29 @@ impl VoiceChannel {
         &self.name
     }
 
-    /// Everyone who speaks or listens here
+    /// The players of this server who speak or listen here
     #[must_use]
     pub fn get_members(&self) -> Vec<Player> {
         host::get_channel_members(&self.name)
+    }
+
+    /// Everyone who speaks or listens here. If the channel is [`shared`](Self::shared), that includes
+    /// those on other servers
+    ///
+    /// Somebody who leaves another server stays in it for up to 10 seconds, because they can be on
+    /// their way to the next one
+    #[must_use]
+    pub fn get_all_members(&self) -> Vec<ChannelMember> {
+        let members = host::get_all_channel_members(&self.name, self.is_shared);
+        let members = members.into_iter().map(|member| ChannelMember {
+            id: member.id,
+            name: member.name,
+            speaks: member.speaks,
+            listens: member.listens,
+            is_speaking: member.is_speaking,
+            player: member.player,
+        });
+        members.collect()
     }
 }
 

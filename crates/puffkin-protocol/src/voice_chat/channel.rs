@@ -144,6 +144,8 @@ pub enum ClientboundMessage<'a> {
         id: Uuid,
         name: &'a str,
         has_password: bool,
+        /// Whether the mod leaves it out of the groups that a player can join.
+        is_hidden: bool,
         group_type: GroupType,
     },
     RemoveGroup(Uuid),
@@ -195,14 +197,15 @@ impl ClientboundMessage<'_> {
                 id,
                 name,
                 has_password,
+                is_hidden,
                 group_type,
             } => {
                 buffer.write_uuid(id)?;
                 buffer.write_string(name)?;
                 buffer.write_bool(*has_password)?;
-                // Neither persistent nor hidden, which only the mod's Java API can create.
+                // Not persistent, which only the mod's Java API can create.
                 buffer.write_bool(false)?;
-                buffer.write_bool(false)?;
+                buffer.write_bool(*is_hidden)?;
                 buffer.write_i16(group_type.id())?;
             }
             Self::JoinedGroup {
@@ -274,10 +277,11 @@ mod tests {
             id: GROUP,
             name: "Hi",
             has_password: true,
+            is_hidden: true,
             group_type: GroupType::Open,
         };
         let mut expected = vec![0x22; 16];
-        expected.extend([2, b'H', b'i', 1, 0, 0, 0, 1]);
+        expected.extend([2, b'H', b'i', 1, 0, 1, 0, 1]);
         assert_eq!(group.write().unwrap(), expected);
     }
 

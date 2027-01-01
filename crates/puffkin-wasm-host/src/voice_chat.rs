@@ -9,9 +9,13 @@ use wasmtime::component::Resource;
 use crate::{
     puffkin::plugin::{
         player::Player as WitPlayer,
-        voice_chat::{ChannelRole as WitRole, Host, VoiceChange, VoiceEvent},
+        uuid::Uuid as WitUuid,
+        voice_chat::{
+            ChannelMember, ChannelOptions, ChannelRole as WitRole, Host, VoiceChange, VoiceEvent,
+        },
     },
     state::PluginHostState,
+    uuid::UuidExt,
 };
 
 impl Host for PluginHostState {
@@ -46,14 +50,30 @@ impl Host for PluginHostState {
         channel: String,
         role: WitRole,
     ) -> wasmtime::Result<()> {
+        let options = ChannelOptions {
+            is_shared: false,
+            shown_as: None,
+        };
+        self.join_channel_with(player, channel, role, options)
+    }
+
+    fn join_channel_with(
+        &mut self,
+        player: Resource<WitPlayer>,
+        channel: String,
+        role: WitRole,
+        options: ChannelOptions,
+    ) -> wasmtime::Result<()> {
         let id = self.get(&player)?.gameprofile.id;
         let role = ChannelRole {
             speaks: role.speaks,
             listens: role.listens,
             is_private: role.is_private,
+            is_shared: options.is_shared,
+            shown_as: options.shown_as,
         };
         if let Some(voice_chat) = self.voice_chat() {
-            voice_chat.join_channel(self.channel(channel)?, id, role);
+            voice_chat.join_channel(&self.channel(channel)?, id, role);
         }
         Ok(())
     }
@@ -78,6 +98,30 @@ impl Host for PluginHostState {
             .map(|voice| voice.channel_members(&channel));
         let members = members.into_iter().flatten();
         members.map(|player| self.add(player)).collect()
+    }
+
+    fn get_all_channel_members(
+        &mut self,
+        channel: String,
+        is_shared: bool,
+    ) -> wasmtime::Result<Vec<ChannelMember>> {
+        let channel = self.channel(channel)?;
+        let members = self
+            .voice_chat()
+            .map(|voice| voice.all_channel_members(&channel, is_shared));
+        let members = members.into_iter().flatten();
+        members
+            .map(|member| {
+                Ok(ChannelMember {
+                    id: WitUuid::to_wit(&member.id),
+                    name: member.name,
+                    speaks: member.speaks,
+                    listens: member.listens,
+                    is_speaking: member.is_speaking,
+                    player: member.player.map(|player| self.add(player)).transpose()?,
+                })
+            })
+            .collect()
     }
 
     fn register_handler(&mut self, handler_id: u32, change: VoiceChange) -> wasmtime::Result<()> {

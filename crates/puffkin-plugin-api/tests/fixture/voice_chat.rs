@@ -60,6 +60,17 @@ impl Plugin for Fixture {
             b"close" => call.close(),
             b"mute" => voice_chat::mute(&alex),
             b"unmute" => voice_chat::unmute(&alex),
+            b"team" => {
+                let team = VoiceChannel::new("team").shared().shown_as("Team Red");
+                team.add(&alex);
+                let members = team.get_all_members();
+                let member = members.first().ok_or("nobody is in the team")?;
+                let is_here = member
+                    .player
+                    .as_ref()
+                    .is_some_and(|player| player.get_name() == "Alex");
+                return Ok(format!("{} {is_here}", member.name).into());
+            }
             _ => {
                 let mut events = EVENTS.lock().map_err(|error| error.to_string())?;
                 return Ok(std::mem::take(&mut *events).join(", ").into());

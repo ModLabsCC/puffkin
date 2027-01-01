@@ -192,7 +192,7 @@ pub use solid_boxes::{BoxClick, SolidBoxes, SpawnedBoxes};
 pub use statistics_wit::{CustomStatistic, StatisticCategory};
 pub use team::{PlayerTeamExt, ScoreboardTeamExt, Team, TeamSettingsBuilder};
 pub use transfer::Transfer;
-pub use voice_chat::VoiceChannel;
+pub use voice_chat::{ChannelMember, VoiceChannel};
 pub use websocket::{WebSocket, WebsocketMessage};
 pub use wit::puffkin::plugin::attributes::{Attribute, AttributeModifier, ModifierOperation};
 pub use wit::puffkin::plugin::item_stack::{ItemAttributeModifier, ItemStack};
