@@ -495,6 +495,12 @@ pub fn all() -> Vec<&'static Item> {
     ITEMS.read().unwrap().by_id.clone()
 }
 
+/// Whether there are any. The one that stands for a missing one doesn't count.
+#[must_use]
+pub fn exist() -> bool {
+    ITEMS.read().unwrap().by_id.len() > 1
+}
+
 pub(crate) fn by_id(id: u16) -> Option<&'static Item> {
     let index = id.checked_sub(Item::BUILT_IN_COUNT)?;
     ITEMS.read().unwrap().by_id.get(usize::from(index)).copied()

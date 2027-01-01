@@ -7,7 +7,8 @@ use puffkin_protocol::{
 };
 use std::sync::Arc;
 
-use rustc_hash::FxHashSet;
+use puffkin_data::custom_item;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::command::CommandSource;
 use crate::command::node::{
@@ -114,13 +115,82 @@ pub fn complete_command_name(
     names
 }
 
+/// The arguments that are an item, with the name of their second way, see [`add_custom_items`].
+/// There are none without custom items, so clients get what vanilla sends.
+fn item_arguments(dispatcher: &CommandDispatcher) -> Vec<(usize, String)> {
+    if !custom_item::exist() {
+        return Vec::new();
+    }
+    let arguments = dispatcher.tree.into_iter().enumerate();
+    arguments
+        .filter_map(|(index, node)| {
+            let AttachedNode::Argument(node) = node else {
+                return None;
+            };
+            let parser = node.meta.argument_type.client_side_parser();
+            matches!(
+                parser,
+                ArgumentType::ItemStack | ArgumentType::ItemPredicate
+            )
+            .then(|| (index, format!("custom {}", node.meta.name)))
+        })
+        .collect()
+}
+
+/// Clients look items up among those that they know, and mark all others as a mistake. So they get
+/// a second way next to each item: a score holder, which can be any word. They take the way that
+/// fits all of what somebody typed, and the server tells whether the item exists.
+///
+/// The second way suggests nothing. Clients only wait for the last answer of the server, so they
+/// must not ask it twice.
+fn add_custom_items<'a>(nodes: &mut Vec<ProtoNode<'a>>, arguments: &'a [(usize, String)]) {
+    let mut ways = FxHashMap::default();
+    for (index, name) in arguments {
+        let node = &nodes[*index];
+        let ProtoNodeType::Argument {
+            is_executable,
+            redirect_target,
+            restricted,
+            ..
+        } = node.node_type
+        else {
+            continue;
+        };
+        let way = ProtoNode {
+            children: node.children.clone(),
+            node_type: ProtoNodeType::Argument {
+                name,
+                is_executable,
+                redirect_target,
+                parser: ArgumentType::ScoreHolder { flags: 0 },
+                override_suggestion_type: None,
+                restricted,
+            },
+        };
+        ways.insert(*index as i32, VarInt(nodes.len() as i32));
+        nodes.push(way);
+    }
+    if ways.is_empty() {
+        return;
+    }
+    for node in nodes {
+        let children = node.children.iter();
+        node.children = children
+            .flat_map(|child| [Some(*child), ways.get(&child.0).copied()])
+            .flatten()
+            .collect();
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 pub fn send_c_commands_packet(
     player: &Arc<Player>,
     server: &Arc<Server>,
     dispatcher: &CommandDispatcher,
 ) {
-    let mut proto_nodes: Vec<ProtoNode> = Vec::with_capacity(dispatcher.tree.len());
+    let item_arguments = item_arguments(dispatcher);
+    let mut proto_nodes: Vec<ProtoNode> =
+        Vec::with_capacity(dispatcher.tree.len() + item_arguments.len());
     let source = &super::CommandSender::Player(player.clone()).into_source(server);
     for node in &dispatcher.tree {
         let children: Box<[VarInt]> = match node {
@@ -201,6 +271,7 @@ pub fn send_c_commands_packet(
         }
     }
 
+    add_custom_items(&mut proto_nodes, &item_arguments);
     let root_node_index = ROOT_NODE_ID.0.get() - 1;
     let packet = CCommands::new(proto_nodes.into(), VarInt(root_node_index as i32));
     player.try_send_client_packet(&packet);
