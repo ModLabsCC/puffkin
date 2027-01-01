@@ -41,6 +41,10 @@ pub struct CustomItem {
 /// The custom data that tells which custom item a client holds.
 const CLIENT_MARKER: &str = "puffkin:custom_item";
 
+/// The custom data in which the client mod Jade looks for the name of an item that only the
+/// server knows. It shows the namespace below the item.
+const JADE_MARKER: &str = "$jade:stack";
+
 /// The custom data that keeps the components in which clients see the names of other items, or
 /// another text.
 const CLIENT_NAMES: &str = "puffkin:components";
@@ -503,6 +507,12 @@ pub(crate) fn by_name(name: &str) -> Option<&'static Item> {
     ITEMS.read().unwrap().by_name.get(name).copied()
 }
 
+fn jade_marker(item: &Item) -> NbtCompound {
+    let mut marker = NbtCompound::new();
+    marker.put_string("id", item.registry_key.to_owned());
+    marker
+}
+
 impl Item {
     /// Every item, those of data packs after the built-in ones.
     pub fn all() -> impl Iterator<Item = &'static Self> {
@@ -610,6 +620,9 @@ impl ItemStack {
         let mut data = stack.custom_data_compound().cloned().unwrap_or_default();
         if custom.is_some() {
             data.put_string(CLIENT_MARKER, self.item.registry_key.to_owned());
+            if data.get(JADE_MARKER).is_none() {
+                data.put_compound(JADE_MARKER, jade_marker(self.item));
+            }
         }
         if !before.is_empty() {
             keep(before, &mut data);
@@ -688,6 +701,10 @@ impl ItemStack {
         };
         let mut data = self.custom_data_compound().cloned().unwrap_or_default();
         data.child_tags.remove(CLIENT_MARKER);
+        // One that the stack itself has stays
+        if data.get_compound(JADE_MARKER) == Some(&jade_marker(item)) {
+            data.child_tags.remove(JADE_MARKER);
+        }
         let data: Option<Box<dyn DataComponentImpl>> =
             (!data.is_empty()).then(|| Box::new(CustomDataImpl::new(data)) as _);
         set(&mut self.patch, DataComponent::CustomData, data);
@@ -956,9 +973,19 @@ mod tests {
         assert_eq!(shown.get_max_stack_size(), 16);
         assert_eq!(shown.translated_name(), name("Ruby").text());
         assert!(shown.get_data_component::<FoodImpl>().is_none());
+        let jade = |stack: &ItemStack| {
+            let marker = stack.custom_data_compound()?.get_compound("$jade:stack")?;
+            marker.get_string("id").map(str::to_owned)
+        };
+        assert_eq!(jade(&shown).as_deref(), Some("test:round_trip"));
         assert!(shown.into_owned().from_client().are_equal(&stack));
 
         // What the stack itself changes comes first, and comes back too.
+        let mut other = NbtCompound::new();
+        other.put_string("id", "other:ruby".to_owned());
+        let mut data = NbtCompound::new();
+        data.put_compound("$jade:stack", other);
+        stack.set_data_component(CustomDataImpl::new(data));
         stack.set_custom_name("Mine".to_owned());
         stack.set_custom_data("test", "power", NbtTag::Int(3));
         stack.set_data_component(name("Red Ruby"));
@@ -967,12 +994,14 @@ mod tests {
         assert_eq!(shown.translated_name(), TextComponent::text("Mine"));
         assert_eq!(shown.get_data_component(), Some(&name("Red Ruby")));
         assert_eq!(shown.get_custom_data("test", "power"), Some(NbtTag::Int(3)));
+        assert_eq!(jade(&shown).as_deref(), Some("other:ruby"));
         assert!(shown.into_owned().from_client().are_equal(&stack));
     }
 
     #[test]
     fn clients_send_back_what_is_inside_of_others() {
-        let inside = || ItemStack::new(2, ruby("test:inside"));
+        let item = ruby("test:inside");
+        let inside = || ItemStack::new(2, item);
         let mut stack = ItemStack::new(1, &Item::CROSSBOW);
         stack.set_data_component(BundleContentsImpl::new(vec![inside()]));
         stack.set_data_component(ContainerImpl {
@@ -993,7 +1022,8 @@ mod tests {
         });
         let mut shown = stack.clone();
         assert!(show_to_client(&mut shown));
-        let shown_nbt = format!("{:?}", shown.to_nbt());
+        let for_jade = format!("{:?}", jade_marker(item));
+        let shown_nbt = format!("{:?}", shown.to_nbt()).replace(&for_jade, "");
         assert!(shown_nbt.contains(r#""id": String("minecraft:apple")"#));
         assert!(!shown_nbt.contains(r#""id": String("test:inside")"#));
         assert!(!shown.are_equal(&stack));
