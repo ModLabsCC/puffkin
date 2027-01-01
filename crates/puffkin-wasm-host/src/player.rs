@@ -4044,7 +4044,8 @@ impl puffkin::plugin::player::HostPlayerWithStore<PluginHostState> for HasSelf<P
     ) -> wasmtime::Result<()> {
         let player = accessor.get_res(&player)?;
 
-        run_blocking(accessor, move || player.set_food_level(level)).await
+        player.set_food_level(level);
+        Ok(())
     }
 
     async fn set_experience_level(

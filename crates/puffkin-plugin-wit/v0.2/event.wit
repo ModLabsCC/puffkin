@@ -886,6 +886,8 @@ interface event {
         cancelled: bool
     }
 
+    /// The game is about to change the food level of a player: by hunger, eating, the saturation
+    /// effect or the peaceful difficulty. `player.set-food-level` doesn't fire it.
     record food-level-change-event {
         entity-id: s32,
         food-level: u8,
