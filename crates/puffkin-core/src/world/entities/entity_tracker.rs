@@ -30,8 +30,8 @@ use puffkin_protocol::codec::var_long::VarLong;
 use puffkin_protocol::codec::{var_uint::VarUInt, var_ulong::VarULong};
 use puffkin_protocol::java::client::play::{
     CEntityPositionSync, CEntityVelocity, CHeadRot, CMoveMinecartAlongTrack, CProjectilePower,
-    CRemoveEntities, CSetEntityMetadata, CSetEquipment, CSetPassengers, CUpdateEntityPos,
-    CUpdateEntityPosRot, CUpdateEntityRot, Metadata, MinecartStep,
+    CRemoveEntities, CSetEntityMetadata, CSetEquipment, CSetPassengers, CUpdateAttributes,
+    CUpdateEntityPos, CUpdateEntityPosRot, CUpdateEntityRot, Metadata, MinecartStep,
 };
 use puffkin_protocol::ser::NetworkReadExt;
 use puffkin_protocol::serial::{PacketRead, PacketWrite};
@@ -46,6 +46,7 @@ use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use uuid::Uuid;
 
+use crate::entity::attributes::changed_java_properties;
 use crate::entity::decoration::{
     display::TextDisplayEntity, item_frame::ItemFrameEntity, mannequin::MannequinEntity,
 };
@@ -1266,6 +1267,15 @@ impl TrackedEntity {
                     let Some(_viewer) = lock_if_current() else {
                         return;
                     };
+                    let attributes = changed_java_properties(living);
+                    if !attributes.is_empty()
+                        && let Ok(data) = client.serialize_packet(&CUpdateAttributes::new(
+                            self.entity_id.into(),
+                            attributes,
+                        ))
+                    {
+                        self.enqueue_java_pairing(client, viewer, data, None);
+                    }
                     if let Ok(gear) = living.entity_equipment.try_lock() {
                         let equipment: Vec<_> = gear
                             .equipment
@@ -1655,6 +1665,7 @@ impl TrackedEntity {
             CProjectilePower::to_id(CURRENT_MC_VERSION),
             CUpdateMobEffect::to_id(CURRENT_MC_VERSION),
             CRemoveMobEffect::to_id(CURRENT_MC_VERSION),
+            CUpdateAttributes::to_id(CURRENT_MC_VERSION),
             CSetEquipment::to_id(CURRENT_MC_VERSION),
         ]
         .contains(&id)
@@ -2692,6 +2703,7 @@ mod tests {
     };
     use crate::{
         entity::{
+            attributes::{Modifier, ModifierOperation},
             decoration::mannequin::walking::{Destination, WalkOrder},
             player::entity_texts::EntityText,
             r#type::{change_entity_data, load_entity},
@@ -2700,7 +2712,8 @@ mod tests {
         server::Server,
     };
     use puffkin_data::{
-        data_component_impl::EquipmentSlot, dimension::Dimension, item::Item, item_stack::ItemStack,
+        attributes::Attributes, data_component_impl::EquipmentSlot, dimension::Dimension,
+        item::Item, item_stack::ItemStack,
     };
     use puffkin_nbt::compound::NbtCompound;
     use puffkin_protocol::ServerPacket;
@@ -2851,6 +2864,65 @@ mod tests {
         assert!(viewer.own_entity_texts(&base.entity_uuid).is_none());
         assert!(viewer.can_see(&base.entity_uuid));
         assert!(world.get_shown_entity(id).is_none());
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn players_who_come_later_learn_the_changed_attributes()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (viewer, peer) = java_sound_recipient(&server, &world, "Viewer")?;
+        let mut peer = TCPNetworkDecoder::new(BufReader::new(peer));
+
+        let base = Entity::new(world.clone(), Vector3::default(), &EntityType::MANNEQUIN);
+        let id = base.entity_id;
+        let entity: Arc<dyn EntityBase> = MannequinEntity::new(base);
+        world.show_entity(&entity);
+        let tracked = (world.entity_tracker.get_tracked_entity(id)).ok_or("Not tracked")?;
+        let living = entity.get_living_entity().ok_or("Not a living entity")?;
+        let packet_id = CUpdateAttributes::to_id(CURRENT_MC_VERSION);
+
+        tracked.add_pairing(&viewer);
+        let sent = packets_of(&viewer, &mut peer, packet_id, id).await?;
+        assert!(sent.is_empty(), "The client knows these from the type");
+
+        living.set_attribute_base(&Attributes::SCALE, 2.5);
+        living.set_attribute_base(&Attributes::FOLLOW_RANGE, 7.0);
+        (living
+            .attributes
+            .write()
+            .unwrap_or_else(PoisonError::into_inner))
+        .get_mut(&Attributes::MOVEMENT_SPEED.id)
+        .ok_or("No speed")?
+        .add_or_replace_modifier(Modifier {
+            id: "test:slow".into(),
+            amount: -0.5,
+            operation: ModifierOperation::MultiplyBase,
+        });
+        tracked.remove_player(&viewer);
+        tracked.add_pairing(&viewer);
+        let sent = packets_of(&viewer, &mut peer, packet_id, id).await?;
+        let [sent] = sent.as_slice() else {
+            return Err("Expected one packet".into());
+        };
+        let mut packet = Vec::new();
+        packet.write_var_int(&VarInt(id))?;
+        packet.extend(sent);
+        let mut sent = CUpdateAttributes::read(&mut packet.as_slice(), &CURRENT_MC_VERSION)?;
+        sent.properties.sort_by_key(|property| property.id.0);
+        let known: Vec<_> = (sent.properties.iter())
+            .map(|property| (property.id.0, property.value, property.modifiers.len()))
+            .collect();
+        let speed = living.get_attribute_base(&Attributes::MOVEMENT_SPEED);
+        let mut expected = [
+            (i32::from(Attributes::SCALE.id), 2.5, 0),
+            (i32::from(Attributes::MOVEMENT_SPEED.id), speed, 1),
+        ];
+        expected.sort_by_key(|(id, ..)| *id);
+        assert_eq!(known, expected);
         server.shutdown().await;
         Ok(())
     }

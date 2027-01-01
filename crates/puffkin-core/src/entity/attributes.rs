@@ -378,26 +378,42 @@ pub(crate) fn java_property(
 /// All attributes of a joined or respawned vanilla player are in `AttributeMap.attributesToSync`,
 /// so its first `ServerEntity.sendDirtyEntityData` sends them.
 pub fn send_all_attributes_for_living(living: &LivingEntity) {
-    let properties = living
-        .attributes
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .iter()
-        .filter_map(|(id, instance)| {
-            let attribute = attributes_by_id(*id).filter(|attribute| attribute.client_syncable)?;
-            Some(java_property(
-                attribute,
-                instance.base_value,
-                &instance.modifiers,
-            ))
-        })
-        .collect();
+    let properties = java_properties(living, |_, _| true);
     let packet = JePacket::new(living.entity.entity_id.into(), properties);
     living
         .entity
         .world
         .load()
         .send_to_tracking_players_and_self(&living.entity, &packet);
+}
+
+/// The attributes that differ from the ones a Java client gives every entity of this type.
+pub(crate) fn changed_java_properties(living: &LivingEntity) -> Vec<JeProperty> {
+    java_properties(living, |attribute, instance| {
+        !instance.modifiers.is_empty()
+            || instance.base_value != living.get_default_attribute_base(attribute)
+    })
+}
+
+fn java_properties(
+    living: &LivingEntity,
+    include: impl Fn(&Attributes, &AttributeInstance) -> bool,
+) -> Vec<JeProperty> {
+    living
+        .attributes
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .filter_map(|(id, instance)| {
+            let attribute = attributes_by_id(*id)
+                .filter(|attribute| attribute.client_syncable && include(attribute, instance))?;
+            Some(java_property(
+                attribute,
+                instance.base_value,
+                &instance.modifiers,
+            ))
+        })
+        .collect()
 }
 
 /// Send updates for multiple attributes in a single packet for the given living entity.
