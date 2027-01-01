@@ -123,6 +123,14 @@ impl CrashReport {
     pub fn print_to_console(&self) {
         const RED: Color = Color::Named(NamedColor::Red);
 
+        // Wrong settings stop the server before there is a logger.
+        if !tracing::dispatcher::has_been_set()
+            && let Some(payload) = &self.payload
+        {
+            eprintln!("Puffkin can't start: {payload}");
+            return;
+        }
+
         error!(
             "{}",
             TextComponent::text("Puffkin has encountered a panic!")
