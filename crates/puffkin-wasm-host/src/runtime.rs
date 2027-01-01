@@ -526,32 +526,23 @@ pub async fn on_load(
         })
         .await;
     if matches!(loaded, Ok(Ok(()))) {
-        drop(tokio::spawn(unload_after_crash(driver, weak_context)));
+        drop(tokio::spawn(watch_for_crash(driver, weak_context)));
     }
     loaded
 }
 
-/// Unloads a plugin whose Store failed, for example because it computed without end. Nothing of
+/// Waits until the Store of a plugin fails, for example because it computed without end. Nothing of
 /// it can run any more, but the server would still call its handlers.
-async fn unload_after_crash(mut driver: DriverJoin, context: Weak<Context>) {
+async fn watch_for_crash(mut driver: DriverJoin, context: Weak<Context>) {
     let Err(error) = driver.wait().await else {
         return;
     };
     let Some(context) = context.upgrade() else {
         return;
     };
-    // Fails if the plugin is being unloaded already, which then reports the error.
-    if context
-        .plugin_manager
-        .unload_context(&context)
-        .await
-        .is_ok()
-    {
-        let name = &context.get_metadata().name;
-        let error = error.to_string();
-        let reason = error.lines().next().unwrap_or_default();
-        tracing::error!("Unloaded plugin {name}, because it crashed: {reason}");
-    }
+    let error = error.to_string();
+    let reason = error.lines().next().unwrap_or_default();
+    context.plugin_manager.handle_crash(&context, reason).await;
 }
 
 pub async fn on_unload(

@@ -262,6 +262,10 @@ pub trait Plugin: Send + Sync + 'static {
     /// This is where handlers are registered, through the [`Context`] for events, commands and
     /// permissions and through the [`scheduler`], [`ai`] and [`worldgen`] modules for the rest
     ///
+    /// Players can be online already, because the plugin also loads when it is reloaded, and when
+    /// the server starts it again after a crash. They do not join again, so a plugin that keeps
+    /// something for everyone starts with [`Server::get_all_players`]
+    ///
     /// # Errors
     ///
     /// An error fails the load: the host reports it as an initialization failure, calls

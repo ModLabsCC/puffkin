@@ -3,6 +3,7 @@ use super::*;
 use crate::custom_container::ContainerKind;
 use crate::plugin::api::PluginFuture;
 use crate::test_support::HANG_TIMEOUT;
+use puffkin_config::{AfterCrash, PluginOverride};
 use puffkin_data::screen::WindowType;
 use puffkin_util::text::TextComponent;
 
@@ -338,6 +339,19 @@ async fn permission_decisions_use_the_loaded_artifact() {
 
 /// A server with its world in `world`, loading plugins through `loader`.
 async fn test_server(world: &tempfile::TempDir, loader: Arc<TestLoader>) -> Arc<Server> {
+    test_server_with(
+        world,
+        loader,
+        puffkin_config::AdvancedConfiguration::default(),
+    )
+    .await
+}
+
+async fn test_server_with(
+    world: &tempfile::TempDir,
+    loader: Arc<TestLoader>,
+    config: puffkin_config::AdvancedConfiguration,
+) -> Arc<Server> {
     let basic = puffkin_config::BasicConfiguration {
         default_level_name: world.path().to_string_lossy().into_owned(),
         ..Default::default()
@@ -351,7 +365,7 @@ async fn test_server(world: &tempfile::TempDir, loader: Arc<TestLoader>) -> Arc<
     };
     Server::new(
         basic,
-        puffkin_config::AdvancedConfiguration::default(),
+        config,
         vanilla_data,
         vec![loader],
         crate::content::Content::EMPTY,
@@ -1725,4 +1739,47 @@ fn a_future_can_use_timers_without_a_runtime_around_it() {
     futures::executor::block_on(with_plugin_runtime(async {
         tokio::time::sleep(Duration::from_millis(1)).await;
     }));
+}
+
+/// The context of this plugin while it runs.
+fn running(server: &Server, name: &str) -> Arc<Context> {
+    let context = server.plugin_manager.active_plugin_context(name);
+    context.expect("the plugin runs")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn settings_decide_what_happens_after_a_crash() {
+    let world = tempfile::tempdir().unwrap();
+    let loader = Arc::new(TestLoader::default());
+    let paths = ["again", "off", "needed"].map(|name| loader.add(name, ok(), ok()));
+    let mut config = puffkin_config::AdvancedConfiguration::default();
+    for (name, after_crash) in [("off", AfterCrash::Unload), ("needed", AfterCrash::Stop)] {
+        let settings = PluginOverride {
+            after_crash: Some(after_crash),
+            ..Default::default()
+        };
+        (config.plugins.overrides).insert(name.to_owned(), settings);
+    }
+    let server = test_server_with(&world, loader, config).await;
+    let manager = &server.plugin_manager;
+    for path in &paths {
+        manager.try_load_plugin(&server, path).await.unwrap();
+    }
+
+    let first = running(&server, "again");
+    manager.handle_crash(&first, "").await;
+    let second = running(&server, "again");
+    assert!(!Arc::ptr_eq(&first, &second));
+    // Too late, this one is gone already
+    manager.handle_crash(&first, "").await;
+    assert!(Arc::ptr_eq(&second, &running(&server, "again")));
+    manager.handle_crash(&second, "").await;
+    assert!(!manager.is_plugin_loaded("again"));
+
+    manager.handle_crash(&running(&server, "off"), "").await;
+    assert!(!manager.is_plugin_loaded("off"));
+    assert!(!server.stop_token.is_cancelled());
+
+    manager.handle_crash(&running(&server, "needed"), "").await;
+    assert!(server.stop_token.is_cancelled());
 }

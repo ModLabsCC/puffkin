@@ -162,6 +162,7 @@ async fn recipe_book_leaves_the_menus_of_plugins_alone() -> Result<(), Box<dyn s
         allow_grab_items: false,
         allow_put_items: false,
         free_slots: Vec::new(),
+        owner: None,
     };
     gui.inventory
         .set_stack(0, ItemStack::new(1, &Item::DIAMOND));

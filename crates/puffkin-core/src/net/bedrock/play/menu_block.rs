@@ -427,6 +427,7 @@ mod tests {
                 allow_grab_items: true,
                 allow_put_items: true,
                 free_slots: Vec::new(),
+                owner: None,
             };
             let menu = PluginScreenHandler::new(id, self.player.inventory(), &gui);
             let menu = Arc::new(std::sync::Mutex::new(menu));

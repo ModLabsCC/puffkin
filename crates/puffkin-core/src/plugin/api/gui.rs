@@ -1,6 +1,6 @@
 use std::any::Any;
 use std::sync::{
-    Arc, RwLock,
+    Arc, RwLock, Weak,
     atomic::{AtomicU64, Ordering},
 };
 
@@ -14,6 +14,8 @@ use puffkin_inventory::slot::{NormalSlot, Slot};
 use puffkin_inventory::{Clearable, Inventory};
 use puffkin_util::text::TextComponent;
 
+use super::Context;
+
 #[derive(Clone)]
 pub struct PluginGui {
     pub window_type: WindowType,
@@ -24,6 +26,8 @@ pub struct PluginGui {
     /// Slots that players may use even if the two settings above don't allow it. What is in them
     /// when the menu closes goes back to the player.
     pub free_slots: Vec<usize>,
+    /// The plugin that it belongs to. The menu closes in the next tick once that is unloaded.
+    pub owner: Option<Weak<Context>>,
 }
 
 impl PluginGui {
@@ -156,6 +160,7 @@ impl Inventory for PluginInventory {
 
 pub struct PluginScreenHandler {
     pub inventory: Arc<PluginInventory>,
+    owner: Option<Weak<Context>>,
     behaviour: ScreenHandlerBehaviour,
 }
 
@@ -171,6 +176,7 @@ impl PluginScreenHandler {
 
         let mut handler = Self {
             inventory: inventory.clone(),
+            owner: gui.owner.clone(),
             behaviour,
         };
 
@@ -242,6 +248,12 @@ impl ScreenHandler for PluginScreenHandler {
 
     fn is_menu(&self) -> bool {
         true
+    }
+
+    fn can_use(&self, _player: &dyn InventoryPlayer) -> bool {
+        self.owner
+            .as_ref()
+            .is_none_or(|owner| owner.upgrade().is_some_and(|plugin| !plugin.is_sealed()))
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -383,6 +395,7 @@ mod tests {
             allow_grab_items: grab,
             allow_put_items: put,
             free_slots: Vec::new(),
+            owner: None,
         };
         let handler = PluginScreenHandler::new(1, &inventory, &gui);
         (TestPlayer(inventory), handler)

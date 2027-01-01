@@ -253,6 +253,7 @@ impl Client {
             allow_grab_items: false,
             allow_put_items: false,
             free_slots,
+            owner: None,
         };
         let window = self.next_window();
         let menu = PluginScreenHandler::new(window, self.player.inventory(), &gui);

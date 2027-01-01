@@ -52,7 +52,7 @@ pub use networking::management::ManagementServerConfig;
 pub use networking::packet_limiter::PacketLimiterConfig;
 pub use networking::seamless_transfer::SeamlessTransferConfig;
 pub use networking::voice_chat::SharedVoiceConfig;
-pub use plugins::{PluginOverride, PluginsConfig, ServiceConfig};
+pub use plugins::{AfterCrash, PluginOverride, PluginsConfig, ServiceConfig};
 pub use profiler::ProfilerConfig;
 pub use pvp::PVPConfig;
 pub use sentry::SentryConfig;
