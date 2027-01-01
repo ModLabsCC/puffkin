@@ -14,7 +14,7 @@ use std::{
         atomic::{AtomicBool, AtomicU32, AtomicU64},
     },
     thread::ThreadId,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use thiserror::Error;
 use tokio::{
@@ -25,6 +25,7 @@ use tracing::{error, info, warn};
 
 pub mod api;
 pub mod cache;
+mod crash;
 pub(crate) mod data_pack;
 pub mod item_looks;
 pub mod loader;
@@ -83,7 +84,7 @@ pub fn caller_stands_still() -> bool {
 
 /// Bump this whenever the public plugin API or any event layout changes in a way
 /// that makes old binary plugins incompatible.
-pub const PLUGIN_API_VERSION: u32 = 58;
+pub const PLUGIN_API_VERSION: u32 = 59;
 
 pub(crate) const PLUGIN_DIR: &str = "./plugins";
 // Older decisions were keyed by a declared name or a separate read of the path.
@@ -702,6 +703,8 @@ pub struct PluginManager {
     id: u64,
     /// Plugins `prepare_plugins` loaded for the next `load_plugins`
     prepared: SyncMutex<Option<Vec<Prepared>>>,
+    /// When plugins were last started again after a crash, by name
+    crash_restarts: SyncMutex<HashMap<String, Instant>>,
 }
 
 /// Represents a successfully loaded plugin
@@ -788,6 +791,7 @@ impl PluginManager {
             main_thread_id: std::thread::current().id(),
             id: NEXT_MANAGER_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             prepared: SyncMutex::new(None),
+            crash_restarts: SyncMutex::new(HashMap::new()),
         }
     }
 

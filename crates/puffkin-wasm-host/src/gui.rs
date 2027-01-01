@@ -98,6 +98,7 @@ impl gui::HostGui for PluginHostState {
             allow_grab_items: true,
             allow_put_items: true,
             free_slots: Vec::new(),
+            owner: self.active_context().as_ref().map(Arc::downgrade),
         }));
 
         self.add(gui)

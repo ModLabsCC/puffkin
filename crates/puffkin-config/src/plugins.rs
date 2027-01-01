@@ -36,6 +36,11 @@ pub struct PluginsConfig {
     /// If not set, memory is only constrained by the host system's available memory.
     #[toml(default = Self::default().max_memory_mb)]
     pub max_memory_mb: Option<u64>,
+    /// What the server does when a Wasm plugin crashes: `restart` starts the plugin again, at most
+    /// once in five minutes. `stop` stops the server with an error, so that whatever runs it can
+    /// start it again. `unload` goes on without the plugin.
+    #[toml(default = Self::default().after_crash)]
+    pub after_crash: AfterCrash,
     /// Per-plugin configuration and overrides, keyed by plugin name.
     ///
     /// Each entry is named after the plugin it applies to (for example `my_plugin`).
@@ -77,6 +82,15 @@ pub struct PluginsConfig {
 }
 
 impl PluginsConfig {
+    /// What happens when this plugin crashes.
+    #[must_use]
+    pub fn after_crash_of(&self, plugin: &str) -> AfterCrash {
+        self.overrides
+            .get(plugin)
+            .and_then(|plugin| plugin.after_crash)
+            .unwrap_or(self.after_crash)
+    }
+
     pub(crate) fn validate(&self) {
         for (name, service) in &self.services {
             let problem = service.problem();
@@ -101,11 +115,28 @@ impl Default for PluginsConfig {
             inherit_env: false,
             loopback_only: false,
             max_memory_mb: None,
+            after_crash: AfterCrash::default(),
             overrides: HashMap::new(),
             services: HashMap::new(),
             bukkit: BukkitConfig::default(),
         }
     }
+}
+
+/// What the server does when a plugin crashes.
+#[derive(
+    Deserialize, Serialize, Clone, Copy, Debug, PartialEq, Eq, Default, toml_spanner::Toml,
+)]
+#[serde(rename_all = "lowercase")]
+#[toml(rename_all = "lowercase")]
+pub enum AfterCrash {
+    /// Starts the plugin again, but not over and over.
+    #[default]
+    Restart,
+    /// Stops the server with an error.
+    Stop,
+    /// Goes on without the plugin.
+    Unload,
 }
 
 /// Settings for Bukkit, Spigot and Paper plugins, which run on the Open Bukkit Layer.
@@ -211,6 +242,10 @@ pub struct PluginOverride {
     /// Override whether network access is restricted to loopback for this plugin.
     #[toml(default = Self::default().loopback_only)]
     pub loopback_only: Option<bool>,
+    /// Override what happens when this plugin crashes, for example `stop` if the server is of no
+    /// use without it.
+    #[toml(default = Self::default().after_crash)]
+    pub after_crash: Option<AfterCrash>,
     /// Custom environment variables passed directly to this plugin's WASI environment.
     #[toml(default = Self::default().environment)]
     pub environment: HashMap<String, String>,
@@ -225,6 +260,7 @@ impl Default for PluginOverride {
             allowed_permissions: Vec::new(),
             blocked_permissions: Vec::new(),
             loopback_only: None,
+            after_crash: None,
             environment: HashMap::new(),
         }
     }
@@ -261,6 +297,7 @@ mod tests {
             inherit_env = true
             loopback_only = true
             max_memory_mb = 256
+            after_crash = "unload"
 
             [overrides.my_plugin]
             enabled = false
@@ -269,6 +306,7 @@ mod tests {
             allowed_permissions = ["network:tcp"]
             blocked_permissions = ["fs:write:data"]
             loopback_only = false
+            after_crash = "stop"
 
             [overrides.my_plugin.environment]
             API_KEY = "12345"
@@ -284,6 +322,8 @@ mod tests {
         assert!(config.inherit_env);
         assert!(config.loopback_only);
         assert_eq!(config.max_memory_mb, Some(256));
+        assert_eq!(config.after_crash_of("my_plugin"), AfterCrash::Stop);
+        assert_eq!(config.after_crash_of("other"), AfterCrash::Unload);
 
         let override_cfg = config.overrides.get("my_plugin").unwrap();
         assert!(!override_cfg.enabled);
