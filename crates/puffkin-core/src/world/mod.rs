@@ -5986,6 +5986,9 @@ impl World {
             && java_client.version.load() >= JavaMinecraftVersion::V_1_21_2
         {
             let all_recipes = server.recipe_manager.recipes();
+            if stays {
+                player.note_open_recipe_book(server);
+            }
             // Menus need this packet even when the recipe book is turned off.
             if let Ok(recipes) = crate::server::recipe::encode_update_recipes(&all_recipes)
                 && let Ok(data) = java_client.serialize_packet(&CUpdateRecipes::new(&recipes))

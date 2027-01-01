@@ -76,6 +76,7 @@ impl JavaClient {
                     cancelled: false,
                 };
                 server.plugin_manager.fire_blocking(server, event);
+                player.refresh_item_looks();
             }
 
             if update_settings {

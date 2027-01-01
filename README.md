@@ -250,6 +250,17 @@ Texts can have placeholders such as `%player_name%`. Each player sees the value 
 - `/placeholder list` shows all names, and `/placeholder parse <player> <text>` shows a text the way that player would get it. The permission is `puffkin:command.placeholder`.
 - A placeholder without a value stays as it is written, and so do placeholders in a value.
 
+## How items look
+
+Descriptions of items are gray instead of purple and italic. `[item_text]` in `puffkin.toml` has settings for that and for the colors of names, and `style = "vanilla"` brings back the look of the original game. Texts that have a color of their own keep it.
+
+Plugins can change how items look to each player with [`item_looks`](crates/puffkin-plugin-api/src/item_looks.rs): more lines below the description, another name, a color for the name, a frame from a resource pack, or fewer lines from the game.
+
+- The items themselves stay as they are, also in the saved world. A log with a line from a plugin still stacks with every other log, and taking an item in creative mode leaves nothing in it.
+- It works for every item that a player sees in an inventory, a container, a trade, a recipe or a message, and for those on the ground. Buttons in the menus of plugins stay as they are, unless a plugin asks for those too.
+- Not changed are items in item frames and in the hands of others, what a trade costs, and the icons of advancements and dialogs.
+- Bedrock players see it too, except in trades and recipes. Their game has no frames and always shows the lines of the game. A color for the name of an item needs the English language there, unless the plugin also sets the name.
+
 ## Schematics
 
 Operators can place files from Litematica (`.litematic`) and WorldEdit (`.schem`) without a mod or plugin. Put them into the folder `schematics` next to `puffkin.toml`. New files need no restart.

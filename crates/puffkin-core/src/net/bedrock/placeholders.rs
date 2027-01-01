@@ -266,14 +266,20 @@ fn change_texts(data: &Bytes, change: &mut Change) -> Option<Bytes> {
     }
 }
 
-/// Reads a packet with `%` in it, and writes it again if `change` has changed it.
+/// Like [`rewritten`], for a packet with `%` in it.
 fn changed<P: BClientPacket + PacketRead>(
+    payload: &[u8],
+    change: impl FnOnce(&mut P) -> bool,
+) -> Option<Bytes> {
+    let has_placeholder = payload.contains(&b'%');
+    has_placeholder.then(|| rewritten(payload, change))?
+}
+
+/// Reads a packet, and writes it again if `change` has changed it.
+pub(super) fn rewritten<P: BClientPacket + PacketRead>(
     mut payload: &[u8],
     change: impl FnOnce(&mut P) -> bool,
 ) -> Option<Bytes> {
-    if !payload.contains(&b'%') {
-        return None;
-    }
     let mut packet = P::read(&mut payload).ok()?;
     change(&mut packet).then(|| write(&packet)).flatten()
 }
@@ -505,6 +511,7 @@ fn one_shape(shape: PrimitiveShape) -> CPrimitiveShapes {
 
 #[cfg(test)]
 mod tests {
+    use puffkin_config::ItemTextConfig;
     use puffkin_data::{
         data_component_impl::{CustomNameImpl, LoreImpl},
         item::Item,
@@ -530,6 +537,7 @@ mod tests {
 
     use super::*;
     use crate::block::entities::sign::{SignText, build_sign_actor};
+    use crate::server::set_item_text_style;
 
     const TEMPLATE: &str = "§a%test_name%!";
     const FILLED: &str = "§a§6Alex§r§a!";
@@ -721,6 +729,8 @@ mod tests {
 
     #[test]
     fn every_text_that_is_shown_gets_its_values() {
+        // The server of another test in this process may set it in between.
+        set_item_text_style(&ItemTextConfig::default());
         let packets = |text: &str| {
             let mut disconnect = CDisconnect::new(1, text.into());
             disconnect.filtered_message = text.into();

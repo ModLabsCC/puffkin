@@ -1,42 +1,33 @@
 //! The texts in packets for Java clients, in the current version's format.
 
-use std::{collections::HashSet, mem, ops::Range};
+use std::collections::HashSet;
 
 use bytes::Bytes;
 use puffkin_data::{
     Block, BlockStateId,
-    meta_data_type::MetaDataType,
-    packet::{CURRENT_MC_VERSION, PacketId, clientbound::play},
+    item_stack::ItemStack,
+    packet::{PacketId, clientbound::play},
     tag::{self, Taggable},
 };
-use puffkin_java_multiversion::{
-    section_updates, skip_entity_value, skip_item_cost, split_network_nbt,
-};
-use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use puffkin_java_multiversion::{section_updates, skip_entity_value, split_network_nbt};
 use puffkin_protocol::{
     codec::item_stack_seralizer::ItemStackSerializer,
     java::client::play::PlayerInfoFlags,
-    ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt, ReadingError},
+    ser::{NetworkReadExt, NetworkWriteExt},
 };
 use puffkin_util::{
     math::{position::BlockPos, vector2::Vector2},
-    text::TextComponent,
+    text::{TextComponent, placeholder::is_placeholder_name},
 };
 use uuid::Uuid;
 
-use crate::net::placeholders::{ClientPlayer, ShownPlaceholders};
-
-/// The modes of `SET_OBJECTIVE`, `SET_PLAYER_TEAM` and `BOSS_EVENT` with texts.
-const ADD: u8 = 0;
-const REMOVE: u8 = 1;
-const UPDATE: u8 = 2;
-const UPDATE_TITLE: u8 = 3;
-
-/// Ends the fields of `SET_ENTITY_DATA`.
-const END_OF_FIELDS: u8 = 0xFF;
-const SIGNATURE_LEN: usize = 256;
-/// Whether an offer is out of stock, its uses, their limit, experience, prices and demand.
-const OFFER_NUMBERS_LEN: usize = 1 + 6 * 4;
+use super::packet_copy::{
+    ADD, Author, Change, END_OF_FIELDS, PacketCopy, REMOVE, UPDATE, UPDATE_TITLE,
+};
+use crate::net::{
+    item_looks::ItemLooks,
+    placeholders::{ClientPlayer, ShownPlaceholders},
+};
 
 /// The id of the player's own inventory, which is always open.
 const OWN_INVENTORY: i32 = 0;
@@ -107,10 +98,14 @@ impl Placeholders {
         self.0.is_unknown(name, is_fixed(packet))
     }
 
-    /// The packet with values instead of placeholders. None if it has none with a value.
-    pub fn fill(&self, packet: &[u8]) -> Option<Bytes> {
-        let mut value = |name: &str| self.0.value(name);
-        let mut copy = PacketCopy::new(packet, &mut value);
+    /// The packet with values instead of placeholders. None if it has none with a value. The
+    /// `looks` get to know the items with one.
+    pub fn fill(&self, packet: &[u8], looks: Option<&ItemLooks>) -> Option<Bytes> {
+        let mut fill = Fill {
+            value: |name: &str| self.0.value(name),
+            looks,
+        };
+        let mut copy = PacketCopy::new(packet, &mut fill);
         copy.packet()?;
         copy.changed.then(|| copy.written.into())
     }
@@ -138,7 +133,7 @@ impl Placeholders {
                     return None;
                 }
                 let count = read.get_var_int().ok()?.0;
-                let mut unchanged = |_: &str| None;
+                let mut unchanged = Fill::new(|_| None);
                 let mut entries = PacketCopy::new(read, &mut unchanged);
                 for _ in 0..count {
                     let (player, name) = entries.listed_player(flags)?;
@@ -189,7 +184,7 @@ impl Placeholders {
                 let before = &packet[..packet.len() - read.len() - 1];
                 if mode == ADD {
                     // The members come after the parameters.
-                    let mut unchanged = |_: &str| None;
+                    let mut unchanged = Fill::new(|_| None);
                     let mut parameters = PacketCopy::new(read, &mut unchanged);
                     parameters.team_parameters()?;
                     read = &read[..parameters.written.len()];
@@ -296,12 +291,12 @@ impl Placeholders {
 
     fn show_item(&mut self, place: Place, read: &mut &[u8]) -> Option<()> {
         let mut names = HashSet::new();
-        let mut value = |name: &str| {
+        let mut value = Fill::new(|name| {
             names.insert(name.to_owned());
             None
-        };
+        });
         let mut copy = PacketCopy::new(read, &mut value);
-        copy.item()?;
+        copy.item(None)?;
         *read = copy.read;
         self.0.show(place, names, Vec::new());
         Some(())
@@ -321,6 +316,8 @@ fn is_fixed(mut packet: &[u8]) -> bool {
         | play::SET_SUBTITLE_TEXT
         | play::SET_ACTION_BAR_TEXT
         | play::OPEN_SCREEN
+        | play::RECIPE_BOOK_ADD
+        | play::UPDATE_RECIPES
         | play::DISCONNECT => true,
         play::SYSTEM_CHAT => overlay,
         _ => false,
@@ -330,10 +327,10 @@ fn is_fixed(mut packet: &[u8]) -> bool {
 /// The names of the placeholders to fill in, whether they exist or not.
 pub(super) fn names_in(packet: &[u8]) -> HashSet<String> {
     let mut names = HashSet::new();
-    let mut value = |name: &str| {
+    let mut value = Fill::new(|name| {
         names.insert(name.to_owned());
         None
-    };
+    });
     let _ = PacketCopy::new(packet, &mut value).packet();
     names
 }
@@ -384,390 +381,78 @@ fn read_signs(mut read: &[u8]) -> Option<Vec<Bytes>> {
     Some(signs)
 }
 
-type Values<'a> = dyn FnMut(&str) -> Option<TextComponent> + 'a;
-
-/// Copies a packet and fills in the placeholders on the way.
-struct PacketCopy<'a, 'v> {
-    read: &'a [u8],
-    written: Vec<u8>,
-    value: &'v mut Values<'v>,
-    /// Whether a text got a value.
-    changed: bool,
+/// Recipes are full of numbers that are the same as a `%`, but hardly ever have a placeholder.
+fn has_name(packet: &[u8]) -> bool {
+    packet.split(|byte| *byte == b'%').any(|part| {
+        let name = str::from_utf8(part);
+        name.is_ok_and(|name| is_placeholder_name(name) && !name.contains(char::is_control))
+    })
 }
 
-impl<'a, 'v> PacketCopy<'a, 'v> {
-    fn new(read: &'a [u8], value: &'v mut Values<'v>) -> Self {
-        Self {
-            read,
-            written: Vec::new(),
-            value,
-            changed: false,
-        }
-    }
+/// Fills in the placeholders for which `value` has something.
+struct Fill<'a, V> {
+    value: V,
+    looks: Option<&'a ItemLooks>,
+}
 
-    /// None if the packet has no texts to fill in, or can't be read.
-    #[expect(clippy::too_many_lines)]
-    fn packet(&mut self) -> Option<()> {
-        if !self.read.contains(&b'%') {
-            return None;
-        }
-        let id = PacketId(self.copy(NetworkReadExt::get_var_int)?.0);
+impl<V: FnMut(&str) -> Option<TextComponent>> Fill<'_, V> {
+    const fn new(value: V) -> Self {
+        Self { value, looks: None }
+    }
+}
+
+impl<V: FnMut(&str) -> Option<TextComponent>> Change for Fill<'_, V> {
+    fn is_in_packet(&self, id: PacketId, packet: &[u8]) -> bool {
         match id {
-            play::TAB_LIST => {
-                self.text()?;
-                self.text()?;
-            }
-            play::PLAYER_INFO_UPDATE => {
-                let flags = self.copy(NetworkReadExt::get_u8)?;
-                for _ in 0..self.copy(NetworkReadExt::get_var_int)?.0 {
-                    self.listed_player(PlayerInfoFlags::from_bits_truncate(flags))?;
-                }
-            }
-            play::SET_OBJECTIVE => {
-                self.copy(NetworkReadSliceExt::get_str_borrowed)?;
-                if self.copy(NetworkReadExt::get_u8)? != REMOVE {
-                    self.text()?;
-                    self.copy(NetworkReadExt::get_var_int)?;
-                    self.option(Self::number_format)?;
-                }
-            }
-            play::SET_SCORE => {
-                self.copy(NetworkReadSliceExt::get_str_borrowed)?;
-                self.copy(NetworkReadSliceExt::get_str_borrowed)?;
-                self.copy(NetworkReadExt::get_var_int)?;
-                self.option(Self::text)?;
-                self.option(Self::number_format)?;
-            }
-            play::SET_PLAYER_TEAM => {
-                self.copy(NetworkReadSliceExt::get_str_borrowed)?;
-                if matches!(self.copy(NetworkReadExt::get_u8)?, ADD | UPDATE) {
-                    self.team_parameters()?;
-                }
-            }
-            play::BOSS_EVENT => {
-                self.copy(NetworkReadExt::get_uuid)?;
-                if matches!(self.copy(NetworkReadExt::get_u8)?, ADD | UPDATE_TITLE) {
-                    self.text()?;
-                }
-            }
-            play::SET_ENTITY_DATA => {
-                self.copy(NetworkReadExt::get_var_int)?;
-                // The rest stays as it is after a field that can't be read.
-                while self.entity_field().is_some() {}
-            }
-            play::BLOCK_ENTITY_DATA => {
-                self.copy(NetworkReadExt::get_i64_be)?;
-                self.copy(NetworkReadExt::get_var_int)?;
-                self.sign()?;
-            }
-            play::SET_TITLE_TEXT
-            | play::SET_SUBTITLE_TEXT
-            | play::SET_ACTION_BAR_TEXT
-            | play::DISCONNECT => self.text()?,
-            play::OPEN_SCREEN => {
-                self.copy(NetworkReadExt::get_var_int)?;
-                self.copy(NetworkReadExt::get_var_int)?;
-                self.text()?;
-            }
-            play::PLAYER_COMBAT_KILL => {
-                self.copy(NetworkReadExt::get_var_int)?;
-                self.message()?;
-            }
-            play::SYSTEM_CHAT if self.read.last() == Some(&1) => self.text()?,
-            play::SYSTEM_CHAT => self.message()?,
-            play::DISGUISED_CHAT => {
-                self.copy_with(split_network_nbt)?;
-                self.chat_names()?;
-            }
-            play::PLAYER_CHAT => {
-                self.copy_with(skip_signed_message)?;
-                self.chat_names()?;
-            }
-            play::CONTAINER_SET_CONTENT => {
-                self.copy(NetworkReadExt::get_var_int)?;
-                self.copy(NetworkReadExt::get_var_int)?;
-                for _ in 0..self.copy(NetworkReadExt::get_var_int)?.0 {
-                    self.item()?;
-                }
-                self.item()?;
-            }
-            play::CONTAINER_SET_SLOT => {
-                self.copy(NetworkReadExt::get_var_int)?;
-                self.copy(NetworkReadExt::get_var_int)?;
-                self.copy(NetworkReadExt::get_i16_be)?;
-                self.item()?;
-            }
-            play::SET_PLAYER_INVENTORY => {
-                self.copy(NetworkReadExt::get_var_int)?;
-                self.item()?;
-            }
-            play::SET_CURSOR_ITEM => self.item()?,
-            play::MERCHANT_OFFERS => {
-                self.copy(NetworkReadExt::get_var_int)?;
-                for _ in 0..self.copy(NetworkReadExt::get_var_int)?.0 {
-                    self.copy_with(skip_item_cost)?;
-                    self.item()?;
-                    self.option(|offer| offer.copy_with(skip_item_cost))?;
-                    self.copy(|read| read.read_slice_borrowed(OFFER_NUMBERS_LEN))?;
-                }
-            }
-            _ => return None,
+            play::RECIPE_BOOK_ADD | play::UPDATE_RECIPES => has_name(packet),
+            _ => packet.contains(&b'%'),
         }
-        self.written.extend_from_slice(mem::take(&mut self.read));
-        Some(())
     }
 
-    /// Copies what `read` reads.
-    fn copy<T>(
+    fn is_in_text(&self, text: &[u8]) -> bool {
+        text.contains(&b'%')
+    }
+
+    fn text(&mut self, text: &mut TextComponent, author: Author) -> bool {
+        match author {
+            Author::Server => text.fill_placeholders(&mut self.value),
+            Author::Anyone => text.fill_inserted_placeholders(&mut self.value),
+            Author::Player => false,
+        }
+    }
+
+    fn item(
         &mut self,
-        read: impl FnOnce(&mut &'a [u8]) -> Result<T, ReadingError>,
-    ) -> Option<T> {
-        self.copy_with(|from| read(from).ok())
-    }
-
-    fn copy_with<T>(&mut self, read: impl FnOnce(&mut &'a [u8]) -> Option<T>) -> Option<T> {
-        let before = self.read;
-        let value = read(&mut self.read)?;
-        let len = before.len() - self.read.len();
-        self.written.extend_from_slice(&before[..len]);
-        Some(value)
-    }
-
-    fn option(&mut self, copy: impl FnOnce(&mut Self) -> Option<()>) -> Option<()> {
-        if self.copy(NetworkReadExt::get_bool)? {
-            copy(self)?;
-        }
-        Some(())
-    }
-
-    fn text(&mut self) -> Option<()> {
-        self.text_or_message(false)
-    }
-
-    /// A chat message, in which players may have written something.
-    fn message(&mut self) -> Option<()> {
-        self.text_or_message(true)
-    }
-
-    fn text_or_message(&mut self, is_message: bool) -> Option<()> {
-        let text = split_network_nbt(&mut self.read)?;
-        if text.contains(&b'%') {
-            let mut component = { text }.get_component(&CURRENT_MC_VERSION).ok()?;
-            let filled = if is_message {
-                component.fill_inserted_placeholders(self.value)
-            } else {
-                component.fill_placeholders(self.value)
-            };
-            if filled {
-                self.changed = true;
-                let written = &mut self.written;
-                return written
-                    .write_component(&component, &CURRENT_MC_VERSION)
-                    .ok();
-            }
-        }
-        self.written.extend_from_slice(text);
-        Some(())
-    }
-
-    /// Returns the player and where their name in the list was written.
-    fn listed_player(&mut self, flags: PlayerInfoFlags) -> Option<(Uuid, Range<usize>)> {
-        let player = self.copy(NetworkReadExt::get_uuid)?;
-        if flags.contains(PlayerInfoFlags::ADD_PLAYER) {
-            self.copy(NetworkReadSliceExt::get_str_borrowed)?;
-            for _ in 0..self.copy(NetworkReadExt::get_var_int)?.0 {
-                self.copy(NetworkReadSliceExt::get_str_borrowed)?;
-                self.copy(NetworkReadSliceExt::get_str_borrowed)?;
-                self.option(|property| {
-                    property.copy(NetworkReadSliceExt::get_str_borrowed)?;
-                    Some(())
-                })?;
-            }
-        }
-        if flags.contains(PlayerInfoFlags::INITIALIZE_CHAT) {
-            self.option(|session| {
-                session.copy(NetworkReadExt::get_uuid)?;
-                session.copy(NetworkReadExt::get_i64_be)?;
-                for _key_and_signature in 0..2 {
-                    let len = session.copy(NetworkReadExt::get_var_int)?.0 as usize;
-                    session.copy(|read| read.read_slice_borrowed(len))?;
-                }
-                Some(())
-            })?;
-        }
-        if flags.contains(PlayerInfoFlags::UPDATE_GAME_MODE) {
-            self.copy(NetworkReadExt::get_var_int)?;
-        }
-        if flags.contains(PlayerInfoFlags::UPDATE_LISTED) {
-            self.copy(NetworkReadExt::get_bool)?;
-        }
-        if flags.contains(PlayerInfoFlags::UPDATE_LATENCY) {
-            self.copy(NetworkReadExt::get_var_int)?;
-        }
-        let start = self.written.len();
-        if flags.contains(PlayerInfoFlags::UPDATE_DISPLAY_NAME) {
-            self.option(Self::text)?;
-        }
-        let name = start..self.written.len();
-        if flags.contains(PlayerInfoFlags::UPDATE_LIST_PRIORITY) {
-            self.copy(NetworkReadExt::get_var_int)?;
-        }
-        if flags.contains(PlayerInfoFlags::UPDATE_HAT) {
-            self.copy(NetworkReadExt::get_bool)?;
-        }
-        Some((player, name))
-    }
-
-    fn number_format(&mut self) -> Option<()> {
-        const STYLED: i32 = 1;
-        const FIXED: i32 = 2;
-
-        match self.copy(NetworkReadExt::get_var_int)?.0 {
-            STYLED => self.copy_with(split_network_nbt).map(|_| ()),
-            FIXED => self.text(),
-            _ => Some(()),
-        }
-    }
-
-    fn team_parameters(&mut self) -> Option<()> {
-        for _name_prefix_and_suffix in 0..3 {
-            self.text()?;
-        }
-        for _visibility_and_collision in 0..2 {
-            self.copy(NetworkReadExt::get_var_int)?;
-        }
-        self.option(|color| color.copy(NetworkReadExt::get_var_int).map(|_| ()))?;
-        self.copy(NetworkReadExt::get_u8).map(|_| ())
-    }
-
-    /// None after the last field, or one that can't be read.
-    fn entity_field(&mut self) -> Option<()> {
-        let mut read = self.read;
-        if read.get_u8().ok()? == END_OF_FIELDS {
-            return None;
-        }
-        let serializer = read.get_var_int().ok()?.0;
-        let value = read;
-        skip_entity_value(serializer, &mut read)?;
-        self.copy(NetworkReadExt::get_u8)?;
-        self.copy(NetworkReadExt::get_var_int)?;
-        if serializer == MetaDataType::COMPONENT.id {
-            return self.text();
-        }
-        if serializer == MetaDataType::OPTIONAL_COMPONENT.id {
-            return self.option(Self::text);
-        }
-        if serializer == MetaDataType::ITEM_STACK.id {
-            return self.item();
-        }
-        let len = value.len() - read.len();
-        self.copy(|read| read.read_slice_borrowed(len)).map(|_| ())
-    }
-
-    /// The data of a block entity. Only those of signs have texts that players see.
-    fn sign(&mut self) -> Option<()> {
-        let data = split_network_nbt(&mut self.read)?;
-        let nbt = { data }.get_nbt_with_version(&CURRENT_MC_VERSION).ok()?;
-        let mut changed = false;
-        if let Some(NbtTag::Compound(mut nbt)) = nbt {
-            for side in ["front_text", "back_text"] {
-                if let Some(NbtTag::Compound(side)) = nbt.child_tags.get_mut(side) {
-                    changed |= self.side_of_sign(side);
-                }
-            }
-            if changed {
-                self.changed = true;
-                let written = &mut self.written;
-                return written
-                    .write_compound_nbt_with_version(Some(&nbt), &CURRENT_MC_VERSION)
-                    .ok();
-            }
-        }
-        self.written.extend_from_slice(data);
-        Some(())
-    }
-
-    fn side_of_sign(&mut self, side: &mut NbtCompound) -> bool {
-        let mut changed = false;
-        for lines in ["messages", "filtered_messages"] {
-            let Some(NbtTag::List(lines)) = side.child_tags.get_mut(lines) else {
-                continue;
-            };
-            for line in lines {
-                let mut text = TextComponent::from_nbt(line);
-                if text.fill_placeholders(self.value) {
-                    *line = NbtTag::Compound(text.to_nbt_compound_for_version(&CURRENT_MC_VERSION));
-                    changed = true;
-                }
-            }
-        }
-        changed
-    }
-
-    /// The names in a chat message, after the message itself.
-    fn chat_names(&mut self) -> Option<()> {
-        self.copy(NetworkReadExt::get_var_int)?;
-        self.text()?;
-        self.option(Self::text)
-    }
-
-    fn item(&mut self) -> Option<()> {
-        let before = self.read;
-        let mut stack = ItemStackSerializer::read(&mut self.read).ok()?.to_stack();
-        let item = &before[..before.len() - self.read.len()];
-        if item.contains(&b'%')
-            && stack.change_shown_texts(&mut |text| text.fill_placeholders(self.value))
+        mut stack: ItemStack,
+        bytes: &[u8],
+        _slot: Option<(i32, i32)>,
+        written: &mut Vec<u8>,
+    ) -> bool {
+        if !bytes.contains(&b'%')
+            || !stack.change_shown_texts(&mut |text| text.fill_placeholders(&mut self.value))
         {
-            self.changed = true;
-            return ItemStackSerializer::from(stack)
-                .write(&mut self.written)
-                .ok();
+            return false;
         }
-        self.written.extend_from_slice(item);
-        Some(())
-    }
-}
-
-/// Skips a `PLAYER_CHAT` up to the type of chat.
-fn skip_signed_message(read: &mut &[u8]) -> Option<()> {
-    const PARTIALLY_FILTERED: i32 = 2;
-
-    read.get_var_int().ok()?;
-    read.get_uuid().ok()?;
-    read.get_var_int().ok()?;
-    if read.get_bool().ok()? {
-        read.read_slice_borrowed(SIGNATURE_LEN).ok()?;
-    }
-    read.get_str_borrowed().ok()?;
-    read.get_i64_be().ok()?;
-    read.get_i64_be().ok()?;
-    for _ in 0..read.get_var_int().ok()?.0 {
-        // The signature itself comes only without an id.
-        if read.get_var_int().ok()?.0 == 0 {
-            read.read_slice_borrowed(SIGNATURE_LEN).ok()?;
+        if let Some(looks) = self.looks {
+            looks.filled(bytes, &stack);
         }
+        ItemStackSerializer::from(stack).write(written).is_ok()
     }
-    if read.get_bool().ok()? {
-        split_network_nbt(read)?;
-    }
-    if read.get_var_int().ok()?.0 == PARTIALLY_FILTERED {
-        for _ in 0..read.get_var_int().ok()?.0 {
-            read.get_i64_be().ok()?;
-        }
-    }
-    Some(())
 }
 
 #[cfg(test)]
 mod tests {
+    use puffkin_config::ItemTextConfig;
     use puffkin_data::{
         data_component::DataComponent,
         data_component_impl::{DataComponentImpl, LoreImpl},
         dimension::Dimension,
         item::Item,
         item_stack::ItemStack,
+        packet::CURRENT_MC_VERSION,
         tracked_data::{TrackedData, entity, item_entity, text_display},
     };
+    use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
     use puffkin_protocol::{
         ClientPacket, NumberFormat, Property,
         java::{
@@ -785,7 +470,8 @@ mod tests {
         },
     };
 
-    use super::*;
+    use super::{super::packet_copy::SIGNATURE_LEN, *};
+    use crate::server::set_item_text_style;
 
     const PLAYER: Uuid = Uuid::from_u128(7);
 
@@ -1014,7 +700,7 @@ mod tests {
     }
 
     fn filled(packet: &[u8]) -> Option<Vec<u8>> {
-        let mut value = value;
+        let mut value = Fill::new(value);
         let mut copy = PacketCopy::new(packet, &mut value);
         copy.packet()?;
         copy.changed.then_some(copy.written)
@@ -1029,6 +715,8 @@ mod tests {
 
     #[test]
     fn every_text_that_is_shown_gets_its_values() {
+        // The server of another test in this process may set it in between.
+        set_item_text_style(&ItemTextConfig::default());
         let mut text = template();
         text.fill_placeholders(&mut value);
         let mut item = named_item();

@@ -297,7 +297,7 @@ impl Drop for ReservedSession {
     }
 }
 
-fn set_item_text_style(config: &ItemTextConfig) {
+pub(crate) fn set_item_text_style(config: &ItemTextConfig) {
     if config.style == ItemTextLook::Vanilla {
         return;
     }

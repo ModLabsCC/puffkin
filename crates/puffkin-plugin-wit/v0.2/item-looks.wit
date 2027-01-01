@@ -1,0 +1,18 @@
+/// How items look to each player, for example with their price below the description. The items stay
+/// as they are.
+@since(version = 0.2.1)
+interface item-looks {
+    use event.{event-priority};
+    use player.{player};
+
+    /// Calls the event handler with this ID when a player is about to see an item. It answers with
+    /// `event.set-item-look`. The lines of the handler with the highest priority come first, and its
+    /// name counts. Buttons in the menus of plugins stay as they are, unless it wants those too.
+    ///
+    /// The server asks once for each kind of item and remembers the answer until `refresh`.
+    /// `event.unregister-handler` stops that.
+    register: func(handler-id: u32, priority: event-priority, wants-buttons: bool);
+
+    /// Asks all handlers again and shows the player what has changed, also in an open menu.
+    refresh: func(player: borrow<player>);
+}

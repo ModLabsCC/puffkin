@@ -16,10 +16,10 @@ impl JavaClient {
         }
         let is_negative = packet.slot < 0;
         let valid_slot = packet.slot >= 1 && packet.slot as usize <= 45;
-        let item_stack = packet
+        let sent_stack = packet
             .clicked_item
-            .to_stack_for_version(&puffkin_data::packet::CURRENT_MC_VERSION)
-            .from_client();
+            .to_stack_for_version(&puffkin_data::packet::CURRENT_MC_VERSION);
+        let item_stack = sent_stack.clone().from_client();
         let mut creative_event =
             crate::plugin::api::events::inventory::inventory_creative::InventoryCreativeEvent::new(
                 player.clone(),
@@ -54,7 +54,14 @@ impl JavaClient {
             player_screen_handler
                 .get_slot(packet.slot as usize)
                 .set_stack(item_stack.clone());
-            player_screen_handler.set_received_stack(packet.slot as usize, item_stack);
+            // The client takes it from its own tabs, where items never look different.
+            let has_looks = (player.world().server.upgrade())
+                .is_some_and(|server| server.plugin_manager.has_item_looks());
+            if has_looks && player.item_looks.differs_from(&item_stack, &sent_stack) {
+                player_screen_handler.forget_received_stack(packet.slot as usize);
+            } else {
+                player_screen_handler.set_received_stack(packet.slot as usize, item_stack);
+            }
             player_screen_handler.send_content_updates();
             drop(player_screen_handler);
         } else if is_negative && is_legal {

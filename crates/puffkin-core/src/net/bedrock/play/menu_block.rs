@@ -339,7 +339,10 @@ mod tests {
     use puffkin_protocol::{
         Packet,
         bedrock::{
-            client::{inventory_slot::CInventorySlot, item_stack_response::CItemStackResponse},
+            client::{
+                inventory_content::CInventoryContent, inventory_slot::CInventorySlot,
+                item_stack_response::CItemStackResponse,
+            },
             server::item_stack_request::{
                 ItemStackRequest, ItemStackRequestAction, ItemStackRequestSlotInfo,
                 SItemStackRequest,

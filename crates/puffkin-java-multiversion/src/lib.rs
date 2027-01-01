@@ -25,7 +25,7 @@ pub use packet::translator::{
 pub use translate::{
     block::section_updates, entity_data::skip_entity_value, inventory::read_item_for_version,
     item::write_item_for_version, nbt::split_network_nbt, player_info::listed_players,
-    trade::skip_item_cost,
+    recipe::skip_slot_display, trade::skip_item_cost,
 };
 
 use puffkin_data::packet::CURRENT_MC_VERSION;

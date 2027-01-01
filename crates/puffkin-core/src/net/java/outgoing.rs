@@ -30,9 +30,13 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
 
+use super::item_looks;
 use super::placeholders::{Placeholders, names_in, signs_in};
 use super::shared_frames::{FrameFormat, SharedFrames, Unframed};
-use crate::net::{MAX_PENDING_BYTES, decrement_pending_bytes, placeholders::ClientPlayer};
+use crate::net::{
+    MAX_PENDING_BYTES, decrement_pending_bytes,
+    placeholders::{ClientPlayer, player_and_server},
+};
 
 /// Max wait for the disconnect flush (`kick_explicit`, writer drain on close).
 pub const DISCONNECT_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
@@ -925,6 +929,102 @@ async fn write_queued_frames<W: AsyncWrite + Unpin + Send + 'static>(
     write_ready_frames(writer, &mut ready, state, ctx).await
 }
 
+/// Lets plugins change how the items in packets look, before the placeholders are filled in.
+async fn dress_items<W: AsyncWrite + Unpin>(
+    writer: &mut TCPNetworkEncoder<W>,
+    ready: &mut VecDeque<FramePacket>,
+    state: &mut FlushState,
+    ctx: &WriterCtx,
+) -> Option<()> {
+    let needs_look = |packet: &FramePacket| packet.packets().any(item_looks::is_needed);
+    if !ready.iter().any(needs_look) {
+        return Some(());
+    }
+    let Some((player, server)) = ctx.player.as_deref().and_then(player_and_server) else {
+        return Some(());
+    };
+    if !server.plugin_manager.has_item_looks() {
+        return Some(());
+    }
+    split_shared(ready, ctx, needs_look, |_| Vec::new());
+    let looks = &player.item_looks;
+    let mut unknown = Vec::new();
+    for packet in ready.iter().flat_map(FramePacket::packets) {
+        if item_looks::is_needed(packet) {
+            item_looks::find_unknown(looks, packet, &mut unknown);
+        }
+    }
+    if !unknown.is_empty() {
+        if !state.on_flush.is_empty() {
+            state.flush_pending(writer, ctx).await.ok()?;
+        }
+        // Plugins that send something to this client can't wait for their own answer.
+        let _active = ActiveTransform::new(&ctx.in_transform);
+        looks.ask(&server, &player, unknown).await;
+    }
+    change_packets(ready, ctx, |packet| {
+        item_looks::is_needed(packet)
+            .then(|| item_looks::dress(looks, packet))
+            .flatten()
+    });
+    Some(())
+}
+
+/// Turns the packets of a tick with something to change into packets of their own. `added` ones
+/// follow after a packet.
+fn split_shared(
+    ready: &mut VecDeque<FramePacket>,
+    ctx: &WriterCtx,
+    is_changing: impl Fn(&FramePacket) -> bool,
+    added: impl Fn(&[u8]) -> Vec<Bytes>,
+) {
+    for packet in std::mem::take(ready) {
+        if !is_changing(&packet) {
+            ready.push_back(packet);
+        } else if matches!(packet.group, PacketGroup::Tick { .. }) {
+            ready.extend(packet.packets().map(|data| FramePacket {
+                data: packet.data.slice_ref(data),
+                reserved: data.len(),
+                group: PacketGroup::Single,
+                transform: None,
+                completion: None,
+                chunk_batch: None,
+            }));
+        } else {
+            let added = added(&packet.data);
+            ready.push_back(packet);
+            ready.extend(
+                added
+                    .into_iter()
+                    .map_while(|packet| FramePacket::single(packet, ctx)),
+            );
+        }
+    }
+}
+
+/// Puts what `change` returns in the place of packets, which may also go to others.
+fn change_packets(
+    ready: &mut VecDeque<FramePacket>,
+    ctx: &WriterCtx,
+    mut change: impl FnMut(&[u8]) -> Option<Bytes>,
+) {
+    for mut packet in std::mem::take(ready) {
+        if matches!(packet.group, PacketGroup::Single | PacketGroup::Shared(_))
+            && let Some(data) = change(&packet.data)
+        {
+            let growth = data.len().saturating_sub(packet.reserved);
+            if growth > 0 && reserve(growth, ctx).is_none() {
+                packet.discard(ctx);
+                continue;
+            }
+            packet.reserved += growth;
+            packet.group = PacketGroup::Single;
+            packet.data = data;
+        }
+        ready.push_back(packet);
+    }
+}
+
 /// Fills in the placeholders of packets that may go to others as well.
 async fn fill_placeholders<W: AsyncWrite + Unpin>(
     writer: &mut TCPNetworkEncoder<W>,
@@ -946,28 +1046,7 @@ async fn fill_placeholders<W: AsyncWrite + Unpin>(
     let mut placeholders =
         (state.placeholders.take()).unwrap_or_else(|| Placeholders::new().into());
     if found {
-        for packet in std::mem::take(ready) {
-            if !has_placeholders(&packet) {
-                ready.push_back(packet);
-            } else if matches!(packet.group, PacketGroup::Tick { .. }) {
-                ready.extend(packet.packets().map(|data| FramePacket {
-                    data: packet.data.slice_ref(data),
-                    reserved: data.len(),
-                    group: PacketGroup::Single,
-                    transform: None,
-                    completion: None,
-                    chunk_batch: None,
-                }));
-            } else {
-                let signs = signs_in(&packet.data);
-                ready.push_back(packet);
-                ready.extend(
-                    signs
-                        .into_iter()
-                        .map_while(|sign| FramePacket::single(sign, ctx)),
-                );
-            }
-        }
+        split_shared(ready, ctx, has_placeholders, signs_in);
         let mut unknown = HashSet::new();
         for packet in ready.iter().flat_map(FramePacket::packets) {
             let names = names_in(packet).into_iter();
@@ -982,24 +1061,12 @@ async fn fill_placeholders<W: AsyncWrite + Unpin>(
             placeholders.ask(player, unknown).await;
         }
     }
-    for mut packet in std::mem::take(ready) {
-        for data in packet.packets() {
-            placeholders.track(data);
-        }
-        if matches!(packet.group, PacketGroup::Single | PacketGroup::Shared(_))
-            && let Some(data) = placeholders.fill(&packet.data)
-        {
-            let growth = data.len().saturating_sub(packet.reserved);
-            if growth > 0 && reserve(growth, ctx).is_none() {
-                packet.discard(ctx);
-                continue;
-            }
-            packet.reserved += growth;
-            packet.group = PacketGroup::Single;
-            packet.data = data;
-        }
-        ready.push_back(packet);
+    for data in ready.iter().flat_map(FramePacket::packets) {
+        placeholders.track(data);
     }
+    let of = player.load();
+    let looks = Option::as_ref(&of).map(|player| &player.item_looks);
+    change_packets(ready, ctx, |packet| placeholders.fill(packet, looks));
     state.placeholders = Some(placeholders);
     Some(())
 }
@@ -1011,6 +1078,7 @@ async fn write_ready_frames<W: AsyncWrite + Unpin + Send + 'static>(
     ctx: &WriterCtx,
 ) -> Option<TCPNetworkEncoder<W>> {
     let (close_token, id) = (&ctx.close_token, ctx.id);
+    dress_items(&mut writer, ready, state, ctx).await?;
     fill_placeholders(&mut writer, ready, state, ctx).await?;
     while !ready.is_empty() {
         let mut frame_batch = take_frame_batch(ready);

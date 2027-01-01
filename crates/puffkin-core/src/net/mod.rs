@@ -18,11 +18,14 @@ use std::{
     },
 };
 
-use puffkin_data::translation;
+use puffkin_data::{
+    data_component_impl::CustomNameImpl, item_look::ItemLook, item_stack::ItemStack, translation,
+};
 use puffkin_protocol::{BClientPacket, ClientPacket, Property};
 use puffkin_util::{
     Hand, ProfileAction,
     text::TextComponent,
+    translation::Locale,
     version::{BedrockMinecraftVersion, JavaMinecraftVersion},
 };
 use serde::{Deserialize, Deserializer, Serialize};
@@ -35,6 +38,7 @@ pub mod bedrock;
 pub mod chat;
 pub mod chunk_sender;
 pub use chunk_sender::{ChunkSendOutcome, ChunkSender, DeliveryFailure, JavaCommit, JavaDelivery};
+pub(crate) mod item_looks;
 pub mod java;
 pub mod lan_broadcast;
 pub mod packet_limiter;
@@ -220,6 +224,21 @@ impl ClientPlatform {
             return Some(client);
         }
         None
+    }
+
+    /// The part of a look for a stack that the client can show.
+    pub(crate) fn look_for_client(&self, mut look: ItemLook, stack: &ItemStack) -> ItemLook {
+        // A color on Bedrock comes with the name, and the server knows most of them only in
+        // English.
+        if self
+            .bedrock()
+            .is_some_and(|client| client.locale() != Locale::EnUs)
+            && look.name.is_none()
+            && stack.get_data_component::<CustomNameImpl>().is_none()
+        {
+            look.name_color = None;
+        }
+        look
     }
 
     /// The custom items that a Bedrock player can show, none for a Java player.

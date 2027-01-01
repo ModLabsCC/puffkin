@@ -63,6 +63,7 @@ pub mod gui;
 pub mod i18n;
 pub mod inventory;
 pub mod ipc;
+mod item_looks;
 pub mod item_stack;
 pub mod java_dialogs;
 pub mod living_entity;
@@ -1219,6 +1220,7 @@ link_interfaces!(
     i18n,
     inventory,
     ipc,
+    item_looks,
     item_stack,
     java_dialogs,
     java_packets,

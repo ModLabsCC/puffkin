@@ -12,6 +12,7 @@ pub mod client_move;
 pub mod client_push;
 pub mod entity_texts;
 mod hand_over;
+mod item_looks;
 pub mod screen_texts;
 mod shoulders;
 pub mod sidebar;
@@ -407,6 +408,7 @@ use crate::command::{CommandSender, client_suggestions};
 use crate::custom_container::{shown_container, stays_on};
 use crate::data::SaveJSONConfiguration;
 use crate::log_at_level;
+use crate::net::item_looks::ItemLooks;
 use crate::net::{ClientPlatform, GameProfile};
 use crate::net::{DeliveryFailure, DisconnectReason, PlayerConfig};
 use crate::plugin::api::events::block::anvil_damage::AnvilDamageCause;
@@ -892,6 +894,8 @@ pub struct Player {
     pub current_screen_handler: std::sync::Mutex<Arc<std::sync::Mutex<dyn ScreenHandler>>>,
     /// The placeholders in items that have other values than those the client shows.
     changed_placeholders: std::sync::Mutex<HashSet<String>>,
+    /// How plugins make the items look that the client shows.
+    pub(crate) item_looks: ItemLooks,
     pub screen_handler_sync_id: AtomicU8,
     pub screen_handler_listener: Arc<dyn ScreenHandlerListener>,
     pub inventory_changed: Arc<AtomicBool>,
@@ -1150,6 +1154,7 @@ impl Player {
             player_screen_handler: player_screen_handler.clone(),
             current_screen_handler: std::sync::Mutex::new(player_screen_handler),
             changed_placeholders: std::sync::Mutex::default(),
+            item_looks: ItemLooks::new(server.plugin_manager.item_look_changes()),
             screen_handler_sync_id: AtomicU8::new(0),
             screen_handler_listener: Arc::new(ScreenListener(inventory_changed.clone())),
             inventory_changed,
@@ -3611,6 +3616,7 @@ impl Player {
                 .fetch_sub(1, Ordering::Relaxed);
         }
 
+        self.send_changed_looks();
         if let Ok(current_screen_handler_guard) = self.current_screen_handler.try_lock() {
             let current_screen_handler = current_screen_handler_guard.clone();
             drop(current_screen_handler_guard);
@@ -8668,9 +8674,13 @@ impl Player {
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
         if !changed.is_empty() {
-            screen_handler
-                .get_behaviour_mut()
-                .send_again(|stack| has_placeholder(stack, &changed));
+            screen_handler.get_behaviour_mut().send_again(|stack| {
+                let looks = [false, true].into_iter();
+                let mut looks =
+                    looks.filter_map(|is_button| self.item_looks.with_look(&stack, is_button));
+                looks.any(|stack| has_placeholder(stack, &changed))
+                    || has_placeholder(stack, &changed)
+            });
         }
     }
 
@@ -8836,6 +8846,10 @@ impl Player {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
 
+        let menu = screen_handler
+            .is_menu()
+            .then(|| screen_handler.get_behaviour());
+        self.item_looks.open(screen_handler.sync_id(), menu);
         screen_handler.add_listener(self.screen_handler_listener.clone());
         screen_handler.update_sync_handler(self.screen_handler_sync_handler.clone());
     }
@@ -8856,14 +8870,15 @@ impl Player {
             .map(puffkin_inventory::anvil::AnvilScreenHandler::input);
         let input_name = input.and_then(|input| {
             let name = input.get_hover_name();
+            let input = self.item_looks.shown(&input, false).unwrap_or(input);
+            let shown_name = input.get_hover_name();
+            let has_placeholder = shown_name.contains('%');
             let mut shown = if self.client.bedrock().is_some() {
                 input.translated_name()
             } else {
-                TextComponent::text(name.clone())
+                TextComponent::text(shown_name)
             };
-            if name.contains('%')
-                && let Some(server) = self.world().server.upgrade()
-            {
+            if has_placeholder && let Some(server) = self.world().server.upgrade() {
                 shown = placeholder::fill_blocking(&server, Some(self), shown);
             }
             let shown = shown.0.to_bedrock_legacy(self.locale());
@@ -9040,6 +9055,11 @@ impl Player {
             };
             client.open_screen(self, window_type, &packet, block, title);
         } else {
+            if window_type == WindowType::Stonecutter
+                && let Some(server) = self.world().server.upgrade()
+            {
+                self.see_stonecutter_recipes(&server);
+            }
             let packet = COpenScreen::new(sync_id.into(), (window_type as i32).into(), title);
             self.try_send_client_packet(&packet);
         }
@@ -11202,6 +11222,12 @@ impl InventoryPlayer for Player {
         self
     }
 
+    fn shown_stack(&self, slot: Option<(u8, usize)>, stack: &ItemStack) -> Option<ItemStack> {
+        let is_button = slot
+            .is_some_and(|(window, slot)| self.item_looks.is_button(window.into(), slot as i32));
+        self.item_looks.shown(stack, is_button)
+    }
+
     fn drop_item(&self, item: ItemStack, retain_ownership: bool) {
         if retain_ownership {
             // Plugins may refuse this one, but the screen handler is still locked.
@@ -11268,84 +11294,33 @@ impl InventoryPlayer for Player {
                 }
             }
             ClientPlatform::Bedrock(bedrock) => {
-                use puffkin_protocol::bedrock::{
-                    client::{
-                        inventory_content::CInventoryContent, inventory_slot::CInventorySlot,
-                    },
-                    network_item::{ContainerName, FullContainerName, NetworkItemStackDescriptor},
-                };
-                use puffkin_protocol::codec::var_uint::VarUInt;
+                use puffkin_protocol::bedrock::network_item::ContainerName;
 
-                let known_items = bedrock.known_items();
                 let window_id = packet.window_id.0 as u32;
                 if bedrock.is_preparing_menu(window_id) {
                     return;
                 }
+                let is_button = |slot| {
+                    let slot = i32::try_from(slot).unwrap_or(i32::MAX);
+                    self.item_looks.is_button(packet.window_id.0, slot)
+                };
                 if window_id == 0 {
                     // Java's player screen also contains crafting, armor, and off-hand
                     // slots. Bedrock synchronizes main inventory (container 0), armor
                     // (container 120), and offhand (container 119) as separate containers.
-                    let slots = self
-                        .inventory
-                        .main_inventory
-                        .read()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .iter()
-                        .map(|stack| known_items.stack(stack))
-                        .collect();
-                    let inv_packet = CInventoryContent {
-                        container_id: VarUInt(0),
-                        slots,
-                        full_container_name: FullContainerName {
-                            container_name: ContainerName::Inventory,
-                            dynamic_id: None,
-                        },
-                        storage_item: NetworkItemStackDescriptor::default(),
-                    };
-                    if let Ok(data) = bedrock.serialize_packet(&inv_packet) {
-                        bedrock.try_enqueue_packet(data);
-                    }
-
-                    let armor_slots = if packet.slot_data.len() >= 9 {
-                        packet.slot_data[5..9]
-                            .iter()
-                            .map(|stack| known_items.stack(&stack.0))
-                            .collect()
+                    bedrock.show_main_inventory(self);
+                    let armor: Vec<_> = if packet.slot_data.len() >= 9 {
+                        let armor = packet.slot_data[5..9].iter();
+                        armor.map(|stack| stack.0.clone().into_owned()).collect()
                     } else {
-                        (0..4)
-                            .map(|i| known_items.stack(&self.inventory.get_slot(39 - i)))
-                            .collect()
+                        (0..4).map(|i| self.inventory.get_slot(39 - i)).collect()
                     };
-                    let armor_packet = CInventoryContent {
-                        container_id: VarUInt(120),
-                        slots: armor_slots,
-                        full_container_name: FullContainerName {
-                            container_name: ContainerName::Armor,
-                            dynamic_id: None,
-                        },
-                        storage_item: NetworkItemStackDescriptor::default(),
-                    };
-                    if let Ok(data) = bedrock.serialize_packet(&armor_packet) {
-                        bedrock.try_enqueue_packet(data);
-                    }
-
-                    let offhand_desc = if packet.slot_data.len() > 45 {
-                        known_items.stack(&packet.slot_data[45].0)
-                    } else {
-                        known_items.stack(&self.inventory.get_slot(PlayerInventory::OFF_HAND_SLOT))
-                    };
-                    let offhand_packet = CInventoryContent {
-                        container_id: VarUInt(119),
-                        slots: vec![offhand_desc],
-                        full_container_name: FullContainerName {
-                            container_name: ContainerName::Offhand,
-                            dynamic_id: None,
-                        },
-                        storage_item: NetworkItemStackDescriptor::default(),
-                    };
-                    if let Ok(data) = bedrock.serialize_packet(&offhand_packet) {
-                        bedrock.try_enqueue_packet(data);
-                    }
+                    bedrock.show_container(120, ContainerName::Armor, &armor, |_| false);
+                    let offhand = packet.slot_data.get(45).map_or_else(
+                        || self.inventory.get_slot(PlayerInventory::OFF_HAND_SLOT),
+                        |stack| stack.0.clone().into_owned(),
+                    );
+                    bedrock.show_container(119, ContainerName::Offhand, [&offhand], |_| false);
                     // Armor and off-hand are their own containers on Bedrock
                     for slot in (5..=8).chain([45]) {
                         if let (Some(target), Some(stack)) = (
@@ -11381,28 +11356,19 @@ impl InventoryPlayer for Player {
                     };
                     let container_slot_count =
                         packet.slot_data.len().saturating_sub(trailing_slots);
-                    let mut slots: Vec<_> = packet.slot_data[..container_slot_count]
+                    let mut stacks: Vec<_> = packet.slot_data[..container_slot_count]
                         .iter()
-                        .map(|stack| known_items.stack(&stack.0))
+                        .map(|stack| stack.0.as_ref())
                         .collect();
+                    let unusable = ItemStack::new(1, &Item::BARRIER);
                     if window_type.is_some_and(is_chest_screen) {
                         // The client has only chests with 27 and 54 slots.
-                        let size = slots.len().next_multiple_of(BEDROCK_CHEST_SIZE);
-                        let unusable = ItemStack::new(1, &Item::BARRIER);
-                        slots.resize(size, known_items.stack(&unusable));
+                        let size = stacks.len().next_multiple_of(BEDROCK_CHEST_SIZE);
+                        stacks.resize(size, &unusable);
                     }
-                    let bedrock_packet = CInventoryContent {
-                        container_id: VarUInt(window_id),
-                        slots,
-                        full_container_name: FullContainerName {
-                            container_name: ContainerName::LevelEntity,
-                            dynamic_id: None,
-                        },
-                        storage_item: NetworkItemStackDescriptor::default(),
-                    };
-                    if let Ok(data) = bedrock.serialize_packet(&bedrock_packet) {
-                        bedrock.try_enqueue_packet(data);
-                    }
+                    bedrock.show_container(window_id, ContainerName::LevelEntity, stacks, |slot| {
+                        slot >= container_slot_count || is_button(slot)
+                    });
                 } else {
                     let container_slot_count = packet
                         .slot_data
@@ -11417,19 +11383,13 @@ impl InventoryPlayer for Player {
                             |equip_slot| bedrock_mount_slot(equip_slot, slot_idx),
                         );
                         if let Some((container_name, slot_id)) = bedrock_slot {
-                            let bedrock_packet = CInventorySlot {
-                                container_id: VarUInt(window_id),
-                                slot: VarUInt(u32::from(slot_id)),
-                                full_container_name: Some(FullContainerName {
-                                    container_name,
-                                    dynamic_id: None,
-                                }),
-                                storage_item: None,
-                                item: known_items.stack(&stack.0),
-                            };
-                            if let Ok(data) = bedrock.serialize_packet(&bedrock_packet) {
-                                bedrock.try_enqueue_packet(data);
-                            }
+                            bedrock.show_slot(
+                                window_id,
+                                container_name,
+                                slot_id.into(),
+                                &stack.0,
+                                is_button(slot_idx),
+                            );
                         }
                     }
                 }
@@ -11452,11 +11412,7 @@ impl InventoryPlayer for Player {
                 }
             }
             ClientPlatform::Bedrock(bedrock) => {
-                use puffkin_protocol::bedrock::{
-                    client::inventory_slot::CInventorySlot,
-                    network_item::{ContainerName, FullContainerName},
-                };
-                use puffkin_protocol::codec::var_uint::VarUInt;
+                use puffkin_protocol::bedrock::network_item::ContainerName;
 
                 let window_id = packet.window_id;
                 if bedrock.is_preparing_menu(u32::from(window_id as u8)) {
@@ -11468,8 +11424,6 @@ impl InventoryPlayer for Player {
                     }
                 } else {
                     let slot_idx = packet.slot as usize;
-                    let item_desc = bedrock.known_items().stack(&packet.slot_data.0);
-
                     let trailing_slots = if window_type == Some(WindowType::Crafter3x3) {
                         PlayerInventory::MAIN_SIZE + 1
                     } else {
@@ -11501,19 +11455,15 @@ impl InventoryPlayer for Player {
                     };
 
                     if let Some((container_id, container_name, slot_id)) = bedrock_info {
-                        let bedrock_packet = CInventorySlot {
-                            container_id: VarUInt(container_id),
-                            slot: VarUInt(u32::from(slot_id)),
-                            full_container_name: Some(FullContainerName {
-                                container_name,
-                                dynamic_id: None,
-                            }),
-                            storage_item: None,
-                            item: item_desc,
-                        };
-                        if let Ok(data) = bedrock.serialize_packet(&bedrock_packet) {
-                            bedrock.try_enqueue_packet(data);
-                        }
+                        let is_button =
+                            (self.item_looks).is_button(window_id.into(), packet.slot.into());
+                        bedrock.show_slot(
+                            container_id,
+                            container_name,
+                            slot_id.into(),
+                            &packet.slot_data.0,
+                            is_button,
+                        );
                     }
                 }
             }
@@ -11530,25 +11480,7 @@ impl InventoryPlayer for Player {
                 }
             }
             ClientPlatform::Bedrock(bedrock) => {
-                use puffkin_protocol::bedrock::{
-                    client::inventory_content::CInventoryContent,
-                    network_item::{ContainerName, FullContainerName, NetworkItemStackDescriptor},
-                };
-                use puffkin_protocol::codec::var_uint::VarUInt;
-
-                let item_desc = bedrock.known_items().stack(&packet.stack.0);
-                let bedrock_packet = CInventoryContent {
-                    container_id: VarUInt(59),
-                    slots: vec![item_desc],
-                    full_container_name: FullContainerName {
-                        container_name: ContainerName::Cursor,
-                        dynamic_id: None,
-                    },
-                    storage_item: NetworkItemStackDescriptor::default(),
-                };
-                if let Ok(data) = bedrock.serialize_packet(&bedrock_packet) {
-                    bedrock.try_enqueue_packet(data);
-                }
+                bedrock.show_cursor(&packet.stack.0);
             }
 
             ClientPlatform::SimulatedPlayer(_) => {}

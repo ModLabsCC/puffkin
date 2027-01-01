@@ -41,23 +41,6 @@ impl BedrockClient {
         player.living_entity.send_equipment_changes(equipment);
 
         // Sync bedrock inventory updates
-        let known_items = self.known_items();
-        let slots = player
-            .inventory()
-            .main_inventory
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .iter()
-            .map(|stack| known_items.stack(stack))
-            .collect();
-        self.try_enqueue_client_packet(&CInventoryContent {
-            container_id: VarUInt(0),
-            slots,
-            full_container_name: FullContainerName {
-                container_name: ContainerName::Inventory,
-                dynamic_id: None,
-            },
-            storage_item: NetworkItemStackDescriptor::default(),
-        });
+        self.show_main_inventory(player);
     }
 }

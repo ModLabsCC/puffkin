@@ -1,6 +1,7 @@
 @since(version = 0.1.0)
 interface event {
-    use common.{block-pos, game-mode, hand, position, click-type};
+    use common.{block-pos, game-mode, hand, position, click-type, named-color, rgb-color};
+    use data-components.{data-component};
     use item-stack.{item-stack};
     use enchantments.{enchantment};
     use damage-types.{damage-type};
@@ -465,6 +466,36 @@ interface event {
         packet-id: s32,
         raw-payload: list<u8>,
         cancelled: bool
+    }
+
+    /// A player is about to see an item.
+    record item-look-request {
+        player: player,
+        /// Always one of them, because stacks of different sizes have to look the same.
+        item: item-stack,
+        /// Whether it is a button in a menu of a plugin.
+        is-button: bool,
+    }
+
+    variant item-name-color {
+        named(named-color),
+        rgb(rgb-color),
+    }
+
+    /// How an item looks to a player, on top of what it has itself.
+    record item-look {
+        /// Shown instead of its name.
+        name: option<text-component>,
+        /// The color of the name where it has none of its own.
+        name-color: option<item-name-color>,
+        /// Lines below the description of the item.
+        lore: list<text-component>,
+        /// Leaves out the description of the item itself.
+        replaces-lore: bool,
+        /// What the tooltip leaves out. Bedrock shows it anyway.
+        hidden: list<data-component>,
+        /// The frame of the tooltip in a resource pack, such as `shop:rare`. Bedrock has none.
+        tooltip-style: option<string>,
     }
 
     /// A packet in the server's version, or in the client's when a plugin translates for it.
@@ -2521,6 +2552,12 @@ interface event {
         placeholder-request: func() -> result<placeholder-request>;
         /// Without a value, the placeholder stays as it is written.
         set-placeholder-value: func(value: text-component) -> result;
+
+        /// For handlers from `item-looks.register`.
+        item-look-request: func() -> result<item-look-request>;
+        /// Without a look, the item stays as it is. Fails if no resource pack can have such a tooltip
+        /// style.
+        set-item-look: func(look: item-look) -> result<_, string>;
 
         /// For handlers from `containers.container-kind`.
         container-event: func() -> result<container-event>;

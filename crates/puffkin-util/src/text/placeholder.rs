@@ -94,7 +94,10 @@ fn fill_inserted(component: &mut TextComponentBase, value: &mut Values) -> bool 
 
 /// Calls `change` for a component and all that are in it, the inner ones first. So it does not
 /// reach what `change` adds.
-fn visit(component: &mut TextComponentBase, change: &mut dyn FnMut(&mut TextComponentBase)) {
+pub(super) fn visit(
+    component: &mut TextComponentBase,
+    change: &mut dyn FnMut(&mut TextComponentBase),
+) {
     for child in &mut component.extra {
         visit(child, change);
     }

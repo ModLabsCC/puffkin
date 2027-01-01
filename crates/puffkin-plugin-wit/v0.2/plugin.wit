@@ -47,6 +47,8 @@ world plugin {
     import packet-listeners;
     /// Provides placeholders in texts.
     import placeholders;
+    /// Provides how items look to each player.
+    import item-looks;
     /// Provides containers of plugins, such as machines with slots.
     import containers;
     /// Provides the voice chat.

@@ -85,6 +85,11 @@ impl SyncHandler {
             .and_then(Weak::upgrade)
     }
 
+    /// The stack that the client shows instead of this one, see [`InventoryPlayer::shown_stack`].
+    pub fn shown_stack(&self, slot: Option<(u8, usize)>, stack: &ItemStack) -> Option<ItemStack> {
+        self.player()?.shown_stack(slot, stack)
+    }
+
     /// Sends a full container content update.
     ///
     /// This sends all slots, the cursor item, and properties to the client.
@@ -252,15 +257,20 @@ impl TrackedStack {
         self.received_stack = None;
     }
 
-    /// Checks if the actual stack matches our tracked state.
+    /// Checks if the actual stack matches our tracked state. `shown` returns the one that the
+    /// client shows instead, if it is another one.
     ///
     /// Updates the tracked state to the actual stack if they match.
     //FIX Methods named `is_*` normally take self by reference or no self. Consider choosing a less ambiguous name.
-    pub fn is_in_sync(&mut self, actual_stack: &ItemStack) -> bool {
+    pub fn is_in_sync(
+        &mut self,
+        actual_stack: &ItemStack,
+        shown: impl FnOnce(&ItemStack) -> Option<ItemStack>,
+    ) -> bool {
         if let Some(stack) = &self.received_stack {
             return stack.are_equal(actual_stack);
         } else if let Some(hash) = &self.received_hash
-            && hash.hash_equals(actual_stack)
+            && hash.hash_equals(shown(actual_stack).as_ref().unwrap_or(actual_stack))
         {
             self.received_stack = Some(actual_stack.clone());
             return true;

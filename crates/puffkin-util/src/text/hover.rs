@@ -2,7 +2,7 @@ use std::{borrow::Cow, sync::OnceLock, vec};
 
 use serde::{Deserialize, Serialize};
 
-use super::{TextComponent, TextComponentBase};
+use super::{TextComponent, TextComponentBase, placeholder::visit};
 
 /// An item's data component patch in a `show_item` hover event, kept as the
 /// JSON it was given (`{"minecraft:enchantments":{"minecraft:sharpness":5}}`).
@@ -98,6 +98,26 @@ pub(super) fn nbt_to_json(tag: &puffkin_nbt::tag::NbtTag) -> serde_json::Value {
 pub type ItemForClients =
     fn(&str, Option<&ItemComponents>) -> Option<(Cow<'static, str>, ItemComponents)>;
 pub static ITEM_FOR_CLIENTS: OnceLock<ItemForClients> = OnceLock::new();
+
+/// Changes the name and the components of an item that a text shows, and tells if it did.
+pub type ItemChange<'a> =
+    dyn FnMut(&mut Cow<'static, str>, &mut Option<ItemComponents>) -> bool + 'a;
+
+impl TextComponent {
+    /// Calls `change` for the items that players see when they point at parts of this text.
+    /// Returns whether one changed.
+    pub fn change_items(&mut self, change: &mut ItemChange) -> bool {
+        let mut is_changed = false;
+        visit(&mut self.0, &mut |component| {
+            if let Some(HoverEvent::ShowItem { id, components, .. }) =
+                &mut component.style.hover_event
+            {
+                is_changed |= change(id, components);
+            }
+        });
+        is_changed
+    }
+}
 
 /// JSON as NBT: whole numbers as the smallest integer tag that holds them.
 #[must_use]
