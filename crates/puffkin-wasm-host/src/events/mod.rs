@@ -28,7 +28,7 @@ use crate::{
     state::PluginHostState,
 };
 use puffkin_core::plugin::events::{
-    block::AnvilDamageEvent,
+    block::{AnvilDamageEvent, GeneratorDelayEvent},
     inventory::InventoryDragEvent,
     player::{
         InventoryClickEvent, InventoryCloseEvent, PlayerCrossAreaEvent, PlayerTeleportEvent,
@@ -84,6 +84,16 @@ impl puffkin::plugin::event::Host for PluginHostState {
     ) -> wasmtime::Result<()> {
         let priority = from_wit_priority(event_priority);
         self.register_with_priority::<AnvilDamageEvent>(handler_id, priority, blocking)
+    }
+
+    fn register_generator_delay_handler(
+        &mut self,
+        handler_id: u32,
+        event_priority: WasmEventPriority,
+        blocking: bool,
+    ) -> wasmtime::Result<()> {
+        let priority = from_wit_priority(event_priority);
+        self.register_with_priority::<GeneratorDelayEvent>(handler_id, priority, blocking)
     }
 
     fn unregister_handler(&mut self, handler_id: u32) -> wasmtime::Result<()> {
@@ -617,6 +627,11 @@ impl puffkin::plugin::event::HostEvent for PluginHostState {
         set_block_redstone
     );
     impl_event_getter_setter!(AnvilDamageEvent, get_anvil_damage, set_anvil_damage);
+    impl_event_getter_setter!(
+        GeneratorDelayEvent,
+        get_generator_delay,
+        set_generator_delay
+    );
     impl_event_getter_setter!(
         puffkin_core::plugin::events::block::BlockBreakEvent,
         get_block_break,

@@ -1,4 +1,4 @@
-use super::flowing_trait::FlowingFluid;
+use super::flowing_trait::{FlowingFluid, HORIZONTAL_DIRECTIONS};
 use super::form_from_fluid;
 use crate::block::common::fire;
 use crate::{
@@ -19,7 +19,7 @@ use puffkin_data::{
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::{vector2::Vector2, vector3::Vector3};
 use puffkin_world::{tick::TickPriority, world::BlockFlags};
-use std::sync::Arc;
+use std::{iter, sync::Arc};
 
 pub struct FlowingLava;
 
@@ -89,12 +89,15 @@ impl FlowingLava {
         world.set_block_state(fire_pos, fire_state_id, BlockFlags::NOTIFY_ALL);
     }
 
-    fn receive_neighbor_fluids(world: &Arc<World>, block_pos: &BlockPos) -> bool {
-        // Logic to determine if we should replace the fluid with any of (cobble, obsidian, stone, etc.)
+    /// What lava at `block_pos` turns into, because of the blocks around it.
+    fn get_formed_block(
+        world: &Arc<World>,
+        block_pos: &BlockPos,
+        is_source: bool,
+    ) -> Option<&'static Block> {
         let below_is_soul_soil = world
             .get_block(&block_pos.offset(BlockDirection::Down.to_offset()))
             == &Block::SOUL_SOIL;
-        let is_still = world.get_block_state_id(block_pos) == Block::LAVA.default_state.id;
 
         for dir in BlockDirection::all() {
             // Vanilla tests every direction but Down here. Lava landing in water
@@ -110,29 +113,62 @@ impl FlowingLava {
                 .get_fluid(&neighbor_pos)
                 .has_tag(&puffkin_data::tag::Fluid::MINECRAFT_WATER)
             {
-                let block = if is_still {
+                return Some(if is_source {
                     &Block::OBSIDIAN
                 } else {
                     &Block::COBBLESTONE
-                };
-                if let Some(keeps_flowing) = form_from_fluid(world, block_pos, &Block::LAVA, block)
-                {
-                    return keeps_flowing;
-                }
-                world.sync_world_event(WorldEvent::LavaFizz, *block_pos, 0);
-                return false;
+                });
             }
             if below_is_soul_soil && world.get_block(&neighbor_pos) == &Block::BLUE_ICE {
-                if let Some(keeps_flowing) =
-                    form_from_fluid(world, block_pos, &Block::LAVA, &Block::BASALT)
-                {
-                    return keeps_flowing;
-                }
-                world.sync_world_event(WorldEvent::LavaFizz, *block_pos, 0);
-                return false;
+                return Some(&Block::BASALT);
             }
         }
-        true
+        None
+    }
+
+    fn receive_neighbor_fluids(world: &Arc<World>, block_pos: &BlockPos) -> bool {
+        let is_source = world.get_block_state_id(block_pos) == Block::LAVA.default_state.id;
+        let Some(block) = Self::get_formed_block(world, block_pos, is_source) else {
+            return true;
+        };
+        let keeps_flowing = form_from_fluid(world, block_pos, &Block::LAVA, block);
+        // A generator can't make more obsidian, because that used up the lava.
+        if block != &Block::OBSIDIAN && world.get_block(block_pos) != &Block::LAVA {
+            world.start_generator_wait(block_pos, false);
+        }
+        if let Some(keeps_flowing) = keeps_flowing {
+            return keeps_flowing;
+        }
+        world.sync_world_event(WorldEvent::LavaFizz, *block_pos, 0);
+        false
+    }
+
+    /// Whether lava that flows into the block forms another one there.
+    fn forms_block_in(world: &Arc<World>, pos: &BlockPos, direction: BlockDirection) -> bool {
+        if direction == BlockDirection::Down
+            && world
+                .get_fluid(pos)
+                .has_tag(&puffkin_data::tag::Fluid::MINECRAFT_WATER)
+        {
+            return world.get_block(pos) == &Block::WATER;
+        }
+        Self::get_formed_block(world, pos, false).is_some()
+    }
+
+    /// Lets the lava next to the block flow into it now, if that forms another block there.
+    pub(crate) fn generate_block(world: &Arc<World>, pos: &BlockPos) {
+        let fluid = &Fluid::LAVA;
+        for direction in iter::once(BlockDirection::Down).chain(HORIZONTAL_DIRECTIONS) {
+            let from_pos = pos.offset(direction.opposite().to_offset());
+            if world.get_block(&from_pos) == &Block::LAVA
+                && Self::forms_block_in(world, pos, direction)
+                && let Some(props) = Self.get_spread_toward(world, fluid, &from_pos, direction)
+                && !props.is_source()
+            {
+                Self.spread_to(world, fluid, &from_pos, direction, props);
+                return;
+            }
+        }
     }
 }
 
@@ -264,6 +300,13 @@ impl FlowingFluid for FlowingLava {
         new_props: FlowingFluidProperties,
     ) {
         let pos = &from_pos.offset(direction.to_offset());
+        if world.is_generator_waiting(pos) && Self::forms_block_in(world, pos, direction) {
+            // The world does it once the time is over. This tick is for the case that the chunk
+            // unloads before that.
+            let flow_speed = self.get_flow_speed(world);
+            world.schedule_fluid_tick(fluid, *from_pos, flow_speed, TickPriority::Normal);
+            return;
+        }
         let current_state_id = world.get_block_state_id(pos);
         let block = Block::from_state_id(current_state_id);
 
@@ -277,6 +320,9 @@ impl FlowingFluid for FlowingLava {
                 || form_from_fluid(world, pos, &Block::WATER, &Block::STONE).is_none()
             {
                 world.sync_world_event(WorldEvent::LavaFizz, *pos, 0);
+            }
+            if block == &Block::WATER && world.get_block(pos) != &Block::WATER {
+                world.start_generator_wait(pos, true);
             }
             return;
         }

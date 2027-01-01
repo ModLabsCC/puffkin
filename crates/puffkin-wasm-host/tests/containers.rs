@@ -26,7 +26,10 @@ use puffkin_core::{
     content::Content,
     custom_container::{ContainerHolder, ContainerPlace},
     entity::EntityBase,
-    plugin::{PluginManager, events::block::AnvilDamageCause},
+    plugin::{
+        PluginManager,
+        events::block::{AnvilDamageCause, GeneratorDelayEvent},
+    },
     server::{Server, recipe::Cooking},
 };
 use puffkin_data::{
@@ -711,5 +714,27 @@ async fn plugins_decide_what_damages_anvils() -> Result<(), Box<dyn Error>> {
 
     plugin.server.stop();
     plugin.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_set_the_speed_of_generators() -> Result<(), Box<dyn Error>> {
+    let plugin = Plugin::load().await?;
+    let server = &plugin.server;
+    let world = server.worlds.load().first().ok_or("no world")?.clone();
+    assert_eq!(world.generator_ticks(), 0);
+    assert_eq!(plugin.tell("set the speed of generators").await?, "40");
+    assert_eq!(world.generator_ticks(), 40);
+    for (x, expected) in [(3, 40), (-3, 20)] {
+        let pos = BlockPos::new(x, 64, 7);
+        let event = GeneratorDelayEvent::new(world.clone(), pos, world.generator_ticks());
+        let answer = server.plugin_manager.fire_blocking(server, event);
+        assert_eq!((answer.block_pos, answer.ticks), (pos, expected));
+    }
+    plugin.tell("reset the speed of generators").await?;
+    assert_eq!(world.generator_ticks(), 0);
+
+    server.stop();
+    server.shutdown().await;
     Ok(())
 }

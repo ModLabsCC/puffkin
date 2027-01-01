@@ -217,6 +217,7 @@ pub mod structure_placement;
 pub use bossbar::custom_bossbar;
 pub mod end;
 pub mod fluid_border;
+mod generators;
 pub use end::{dragon_fight, end_podium};
 pub mod environment;
 pub mod particles;
@@ -463,6 +464,7 @@ pub struct World {
     pub worldborder: std::sync::Mutex<Worldborder>,
     /// What the border holds fluids in, if it does. It follows the border once per tick.
     fluid_limits: AtomicCell<Option<fluid_border::FluidLimits>>,
+    generators: generators::Generators,
     /// The areas that plugins set up in this world.
     pub areas: Arc<areas::Areas>,
     /// The world's time, including counting ticks for weather, time cycles, and statistics.
@@ -768,6 +770,7 @@ impl World {
             container_carriers: ContainerCarriers::default(),
             worldborder: std::sync::Mutex::new(worldborder),
             fluid_limits: AtomicCell::new(None),
+            generators: generators::Generators::default(),
             areas: Arc::new(areas),
             level_time: PublishedMutex::new(level_time),
             weather: PublishedMutex::new(weather),
@@ -3862,6 +3865,7 @@ impl World {
                 puffkin_fluid.on_scheduled_tick(self, fluid, &pos);
             }
         }
+        self.tick_generators(&active_chunks);
         drop(unloads);
 
         self.tick_raids();
@@ -8264,7 +8268,8 @@ impl World {
         matches_heart: impl Fn(Option<&Arc<dyn BlockEntity>>) -> bool,
     ) -> Option<BlockChange> {
         let (chunk_coordinate, relative) = position.chunk_and_chunk_relative_position();
-        self.level
+        let change = self
+            .level
             .read_chunk_sync(&chunk_coordinate, |chunk| {
                 let mut outgoing_entity = None;
                 let replaced_block_state_id = chunk.set_block_absolute_y_if(
@@ -8344,7 +8349,11 @@ impl World {
                     outgoing_entity,
                 })
             })
-            .flatten()
+            .flatten()?;
+        if change.previous != block_state_id {
+            self.update_generator(position, block_state_id);
+        }
+        Some(change)
     }
 
     fn update_poi(

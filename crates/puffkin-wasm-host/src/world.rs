@@ -709,6 +709,19 @@ impl puffkin::plugin::world::HostWorld for PluginHostState {
         self.add(world_res.clone())
     }
 
+    fn get_generator_ticks(&mut self, world: Resource<World>) -> wasmtime::Result<u32> {
+        Ok(self.get(&world)?.generator_ticks())
+    }
+
+    fn set_generator_ticks(
+        &mut self,
+        world: Resource<World>,
+        ticks: Option<u32>,
+    ) -> wasmtime::Result<()> {
+        self.get(&world)?.set_generator_ticks(ticks);
+        Ok(())
+    }
+
     fn get_spawn_location(
         &mut self,
         world: Resource<World>,
