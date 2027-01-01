@@ -61,6 +61,8 @@ world plugin {
     import forms;
     /// Provides Java Edition dialogs.
     import java-dialogs;
+    /// Provides the dialogs that Java players open by themselves.
+    import dialog-registry;
     /// Provides status effect types and instances.
     import status-effect;
     /// Provides block entity types and instances.

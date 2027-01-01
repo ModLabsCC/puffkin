@@ -41,6 +41,7 @@ use puffkin_nbt::tag::NbtTag;
 use puffkin_nbt::{NbtCompound, nbt_compress::read_gzip_compound_tag_with_limit};
 use puffkin_protocol::codec::recipe::DynamicRecipe;
 use puffkin_protocol::codec::synced_registries::SyncedRegistries;
+use puffkin_protocol::java::client::dialog::Dialog;
 use puffkin_util::loot_table::DynamicLootTable;
 use puffkin_util::text::TextComponent;
 use puffkin_world::generation::structure::template::MAX_STRUCTURE_ARRAY_LENGTH;
@@ -1056,6 +1057,17 @@ impl DatapackManager {
     ) -> Result<(), String> {
         self.dynamic_registry_manager
             .register_enchantment(name, definition)
+    }
+
+    /// Adds a dialog until the server stops, or changes the one with this name. Fails once a player
+    /// has joined, except for one that they know already.
+    ///
+    /// [`Player::set_quick_actions`](crate::entity::player::Player::set_quick_actions) and
+    /// [`Player::set_pause_screen_additions`](crate::entity::player::Player::set_pause_screen_additions)
+    /// show it.
+    pub fn register_dialog(&self, name: &str, dialog: &Dialog) -> Result<(), String> {
+        self.dynamic_registry_manager
+            .register_dialog(name, dialog.to_nbt())
     }
 
     #[must_use]

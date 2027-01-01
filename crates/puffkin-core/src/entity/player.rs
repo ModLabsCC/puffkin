@@ -13,6 +13,7 @@ pub mod client_push;
 pub mod entity_texts;
 mod hand_over;
 mod item_looks;
+mod own_dialogs;
 pub mod screen_texts;
 mod shoulders;
 pub mod sidebar;
@@ -896,6 +897,7 @@ pub struct Player {
     changed_placeholders: std::sync::Mutex<HashSet<String>>,
     /// How plugins make the items look that the client shows.
     pub(crate) item_looks: ItemLooks,
+    dialog_tags: std::sync::Mutex<own_dialogs::DialogTags>,
     pub screen_handler_sync_id: AtomicU8,
     pub screen_handler_listener: Arc<dyn ScreenHandlerListener>,
     pub inventory_changed: Arc<AtomicBool>,
@@ -1155,6 +1157,7 @@ impl Player {
             current_screen_handler: std::sync::Mutex::new(player_screen_handler),
             changed_placeholders: std::sync::Mutex::default(),
             item_looks: ItemLooks::new(server.plugin_manager.item_look_changes()),
+            dialog_tags: std::sync::Mutex::default(),
             screen_handler_sync_id: AtomicU8::new(0),
             screen_handler_listener: Arc::new(ScreenListener(inventory_changed.clone())),
             inventory_changed,

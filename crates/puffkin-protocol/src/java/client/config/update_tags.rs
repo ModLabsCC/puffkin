@@ -1,8 +1,9 @@
 use std::io::Write;
 
-use crate::{ClientPacket, WritingError, ser::NetworkWriteExt};
+use crate::{
+    ClientPacket, WritingError, java::client::play::write_registry_tags, ser::NetworkWriteExt,
+};
 
-use crate::codec::var_int::VarInt;
 use puffkin_data::{loaded_tags::Snapshot, packet::clientbound::config::UPDATE_TAGS};
 use puffkin_macros::java_packet;
 use puffkin_util::version::JavaMinecraftVersion;
@@ -27,24 +28,7 @@ impl ClientPacket for CUpdateTags<'_> {
     ) -> Result<(), WritingError> {
         write.write_list(
             &self.tags.network_tags(*version),
-            |p, (registry_key, values)| {
-                p.write_string(&format!("minecraft:{}", registry_key.identifier_string()))?;
-
-                p.write_var_int(&values.len().try_into().map_err(|_| {
-                    WritingError::Message(format!(
-                        "{} isn't representable as a VarInt",
-                        values.len()
-                    ))
-                })?)?;
-
-                for (key, ids) in values {
-                    // This is technically a `ResourceLocation` but same thing
-                    p.write_string_bounded(key, u16::MAX as usize)?;
-                    p.write_list(ids, |p, &id| p.write_var_int(&VarInt::from(id)))?;
-                }
-
-                Ok(())
-            },
+            |p, (registry_key, values)| write_registry_tags(p, *registry_key, values),
         )
     }
 }
