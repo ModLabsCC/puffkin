@@ -10,7 +10,7 @@ use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::ser::NetworkReadSliceExt;
 use puffkin_util::{
     text::{TextComponent, TextContent},
-    translation::{Locale, get_translation},
+    translation::{Locale, get_translation_or},
     version::JavaMinecraftVersion,
 };
 
@@ -31,9 +31,14 @@ eras! {
 /// An item name with its translation key, if it is one, in English.
 fn english(name: &ItemNameImpl) -> TextComponent {
     let mut name = name.text();
-    if let TextContent::Translate { translate, .. } = name.0.content.as_ref() {
+    if let TextContent::Translate {
+        translate,
+        fallback,
+        ..
+    } = name.0.content.as_ref()
+    {
         let key = format!("minecraft:{translate}");
-        let mut text = get_translation(&key, Locale::EnUs);
+        let mut text = get_translation_or(&key, fallback.as_deref(), Locale::EnUs);
         // An unknown key comes back as it is, in lower case
         if text == key.to_lowercase() {
             text = translate.to_string();
