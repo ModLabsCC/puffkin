@@ -1837,6 +1837,17 @@ impl Player {
         true
     }
 
+    /// Vanilla `ServerPlayer.canHarmPlayer`: the server, the game rule and the team of the player all
+    /// have to allow it. That goes for the player's own arrows and TNT as well.
+    #[must_use]
+    pub fn can_harm_player(&self, other: &Self) -> bool {
+        let world = self.world();
+        let is_enabled = (world.server.upgrade())
+            .is_none_or(|server| server.advanced_config.pvp.enabled)
+            && world.level_info.load().game_rules.pvp;
+        is_enabled && (self as &dyn EntityBase).do_teams_allow_damage(other)
+    }
+
     #[expect(clippy::too_many_lines)]
     pub fn attack(&self, victim: &Arc<dyn EntityBase>) {
         if !self.may_break_entity(victim.as_ref()) {
@@ -7081,6 +7092,14 @@ impl Player {
             !self.has_client_loaded()
         };
         if invulnerable || self.is_safe_in_area(&damage_type, source, cause) {
+            return false;
+        }
+        // Vanilla `ServerPlayer.hurtServer`
+        if (cause
+            .or(source)
+            .and_then(crate::entity::EntityBase::get_player))
+        .is_some_and(|attacker| !self.can_harm_player(attacker))
+        {
             return false;
         }
         if !self.get_entity().is_invulnerable_to(&damage_type, cause)
