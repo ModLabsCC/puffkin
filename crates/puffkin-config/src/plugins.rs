@@ -188,6 +188,10 @@ pub struct ServiceConfig {
     /// here. Plugins never see it.
     #[toml(default = Self::default().secret)]
     pub secret: String,
+    /// A path below the address, such as `/saved`. After somebody saved with `/save-all`, the server
+    /// itself asks it with `POST` and says who it was. They read the `message` of the answer.
+    #[toml(default = Self::default().after_save_all)]
+    pub after_save_all: String,
 }
 
 impl ServiceConfig {
@@ -211,10 +215,18 @@ impl ServiceConfig {
                 .all(|byte| (b' '..=b'~').contains(&byte))
         {
             Some("has a secret with a space at an end, or with other characters than ASCII")
+        } else if !is_plain_path(&self.after_save_all) {
+            Some("has a path in after_save_all that does not start with /, or that is not plain")
         } else {
             None
         }
     }
+}
+
+/// Whether this is empty, or a path that stays below the address it is put behind.
+fn is_plain_path(path: &str) -> bool {
+    let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || b"/-_.".contains(&byte);
+    path.is_empty() || (path.starts_with('/') && path.bytes().all(is_plain) && !path.contains(".."))
 }
 
 /// Settings for a single plugin, letting a server owner turn it off or change
@@ -343,6 +355,7 @@ mod tests {
                 permission: permission.to_owned(),
                 description: String::new(),
                 secret: secret.to_owned(),
+                after_save_all: String::new(),
             };
             service.problem().is_none()
         };
@@ -369,5 +382,11 @@ mod tests {
         }
         assert!(!is_valid("http://127.0.0.1", "cloud.network", "space "));
         assert!(!is_valid("http://127.0.0.1", "cloud.network", "two\nlines"));
+        for path in ["", "/saved", "/build/save-all_2.0"] {
+            assert!(is_plain_path(path), "{path}");
+        }
+        for path in ["saved", "@example.com", "/../other", "/a?b", "/a%2F", "/ä"] {
+            assert!(!is_plain_path(path), "{path}");
+        }
     }
 }

@@ -1,25 +1,25 @@
 use std::{
     io,
     net::{IpAddr, SocketAddr, UdpSocket},
-    sync::{Arc, LazyLock},
-    time::Duration,
+    sync::Arc,
 };
 
 use hyper::{
     Uri,
     http::uri::{Authority, Scheme},
 };
-use puffkin_auth::build_client;
 use puffkin_config::ServiceConfig;
-use puffkin_core::entity::player::bedrock_skin::read_limited;
+use puffkin_core::{
+    entity::player::bedrock_skin::read_limited,
+    net::services::{CLIENT, CONNECT_TIMEOUT, SECRET_HEADER, secret_of},
+};
 use puffkin_plugin_runtime::failure_message;
 use reqwest::{
-    Client, Method, Url,
+    Method, Url,
     header::{
         CONNECTION, CONTENT_LENGTH, EXPECT, HOST, HeaderMap, HeaderName, HeaderValue,
         PROXY_AUTHORIZATION, TE, TRAILER, TRANSFER_ENCODING, UPGRADE,
     },
-    redirect::Policy,
 };
 use tokio::{
     net::{TcpStream, lookup_host},
@@ -39,12 +39,9 @@ use crate::{
     websocket::{header_map, open, start},
 };
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 
 const PLUGIN_HEADER: HeaderName = HeaderName::from_static("puffkin-plugin");
-const SECRET_HEADER: HeaderName = HeaderName::from_static("puffkin-secret");
 const OUR_HEADERS: &str = "puffkin-";
 
 /// Without `TRACE`, whose answer has the secret in it.
@@ -71,18 +68,6 @@ const CONNECTION_HEADERS: [HeaderName; 9] = [
     EXPECT,
     PROXY_AUTHORIZATION,
 ];
-
-/// A redirect or a proxy would take the secret somewhere else.
-static CLIENT: LazyLock<Client> = LazyLock::new(|| {
-    build_client(|builder| {
-        builder
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(TIMEOUT)
-            .redirect(Policy::none())
-            .no_proxy()
-    })
-    .unwrap_or_default()
-});
 
 /// The hosts and ports of all services, which keeps plugins from connecting to them directly.
 #[derive(Clone, Default)]
@@ -246,9 +231,7 @@ fn target(
     }
     let value = |text: &str| HeaderValue::try_from(text).map_err(|error| error.to_string());
     headers.insert(PLUGIN_HEADER, value(plugin)?);
-    if !service.secret.is_empty() {
-        let mut secret = value(&service.secret)?;
-        secret.set_sensitive(true);
+    if let Some(secret) = secret_of(service) {
         headers.insert(SECRET_HEADER, secret);
     }
     Ok((url, headers))

@@ -48,6 +48,7 @@ pub mod management;
 mod proxy;
 pub mod query;
 pub mod remote_packs;
+pub mod services;
 pub mod voice_chat;
 
 #[derive(Deserialize, Debug)]

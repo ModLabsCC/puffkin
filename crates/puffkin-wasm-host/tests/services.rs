@@ -64,6 +64,7 @@ impl Service {
             permission: "cloud.network".to_owned(),
             description: "Lets the plugin see the network.".to_owned(),
             secret: SECRET.to_owned(),
+            ..ServiceConfig::default()
         }
     }
 }
