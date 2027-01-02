@@ -53,6 +53,7 @@ use crate::entity::player::statistics::{CustomStatistic, StatisticCategory};
 use crate::net::bedrock::custom_items::KnownItems;
 use crate::server::Server;
 use crate::world::loot::LootContextParameters;
+use crate::world::mob_displays::sees_displays;
 use crate::world::waypoints::LocatorBarIcon;
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::AttributeModifierSlot;
@@ -922,7 +923,9 @@ impl LivingEntity {
             .collect();
         let je_packet = CSetEquipment::new(self.entity_id().into(), equipment_java);
         let world = self.entity.world.load();
-        world.send_to_tracking_players(&self.entity, &je_packet);
+        world.send_to_tracking_players_filtered(&self.entity, &je_packet, |player| {
+            !sees_displays(player, &self.entity)
+        });
 
         let mut armor_changed = false;
         for (slot, stack) in equipment {
@@ -2348,6 +2351,13 @@ impl LivingEntity {
             },
             |amplifier| duration - (1 + i32::from(amplifier)),
         )
+    }
+
+    pub fn is_swinging(&self) -> bool {
+        self.swing_state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_swinging()
     }
 
     /// Vanilla `LivingEntity.swing`. Returns whether the swing started: one that is still in its

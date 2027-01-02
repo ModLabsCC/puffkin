@@ -10,6 +10,10 @@ struct Swing {
 }
 
 impl SwingState {
+    pub(super) const fn is_swinging(&self) -> bool {
+        self.current.is_some()
+    }
+
     /// Starts a swing unless the current one is still in its first half.
     pub(super) const fn start_if_able(&mut self, duration_ticks: i32) -> bool {
         if let Some(swing) = &self.current

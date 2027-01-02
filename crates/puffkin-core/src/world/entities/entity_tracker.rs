@@ -50,7 +50,10 @@ use crate::entity::attributes::changed_java_properties;
 use crate::entity::decoration::{
     display::TextDisplayEntity, item_frame::ItemFrameEntity, mannequin::MannequinEntity,
 };
-use crate::entity::player::{Player, entity_texts::EntityTexts};
+use crate::entity::player::{
+    Player,
+    entity_texts::{EntityTexts, write_name},
+};
 use crate::entity::{Entity, EntityBase, shown_seat_on};
 use crate::net::ClientPlatform;
 use crate::net::bedrock::{BedrockClient, custom_items::KnownItems};
@@ -58,6 +61,7 @@ use crate::net::java::JavaClient;
 use crate::net::java::tracked_batch::{MAX_BATCHED_PLAYERS, TrackedBatch};
 use crate::world::World;
 use crate::world::chunker::get_view_distance;
+use crate::world::mob_displays::{MobDisplays, display_ids, hidden, sees_displays};
 
 /// Vanilla `ServerEntity.sendChanges`: framed maps are synced every 10 tracker ticks.
 const ITEM_FRAME_MAP_UPDATE_INTERVAL: u32 = 10;
@@ -356,6 +360,8 @@ pub struct TrackedEntity {
     bedrock_rot: AtomicCell<[u8; 3]>,
     /// The entity that this one rides on the screens, see [`World::show_riding`].
     shown_vehicle: OnceLock<Weak<dyn EntityBase>>,
+    /// What Java players see of a mob that a pack gives its own look.
+    displays: Option<MobDisplays>,
 }
 
 /// Whether the entity turned since the last time that the viewers were told.
@@ -391,6 +397,7 @@ impl TrackedEntity {
         base.last_sent_yaw.store(rot[1], Relaxed);
         base.last_sent_head_yaw.store(rot[2], Relaxed);
         let last_section_pos = chunk_section_from_pos(&base.block_pos.load());
+        let displays = MobDisplays::of(base);
         Self {
             entity,
             entity_id,
@@ -409,6 +416,7 @@ impl TrackedEntity {
             bedrock_pos: AtomicCell::new(bedrock_pos),
             bedrock_rot: AtomicCell::new([pitch, yaw, head_yaw].map(pack_degrees)),
             shown_vehicle: OnceLock::new(),
+            displays,
         }
     }
 
@@ -530,6 +538,37 @@ impl TrackedEntity {
             let range = if is_walking { 0.0 } else { look_range };
             self.look_at_viewers(entity, range, turned);
         }
+
+        if let Some(displays) = &self.displays {
+            displays.tick(
+                self.entity.as_ref(),
+                tick,
+                self.has_viewers(),
+                |packets, has_new_name| self.send_display_changes(packets, has_new_name),
+            );
+        }
+    }
+
+    fn send_display_changes(&self, packets: &[Bytes], has_new_name: bool) {
+        let seen_by = self.seen_by.read().unwrap_or_else(PoisonError::into_inner);
+        for viewer in seen_by.values() {
+            let player = &viewer.player;
+            let Some(client) = player
+                .client
+                .java()
+                .filter(|_| self.shows_displays_to(player))
+            else {
+                continue;
+            };
+            (packets.iter().cloned()).for_each(|data| client.try_enqueue_packet(data));
+            if has_new_name && let Some(data) = self.own_texts(player, Vec::new()) {
+                client.try_enqueue_packet(data);
+            }
+        }
+    }
+
+    fn shows_displays_to(&self, player: &Player) -> bool {
+        self.displays.is_some() && sees_displays(player, self.entity.get_entity())
     }
 
     /// Turns the entity to each viewer nearby, on the screen of this viewer only.
@@ -1103,6 +1142,11 @@ impl TrackedEntity {
         match player.client.as_ref() {
             ClientPlatform::Java(client) => {
                 self.entity.send_java_spawn_packets(client, &mut enqueue);
+                if let Some(displays) = &self.displays
+                    && self.shows_displays_to(player)
+                {
+                    displays.spawn(self.entity.as_ref(), &mut enqueue);
+                }
             }
             ClientPlatform::Bedrock(client) => {
                 let target_player = self.entity.get_player();
@@ -1253,10 +1297,13 @@ impl TrackedEntity {
                 .synched_data
                 .get_non_default_values_for_version(&CURRENT_MC_VERSION)
         {
-            let packet = CSetEntityMetadata::new(self.entity_id.into(), non_default);
-            if let Ok(packet_data) = client.serialize_packet(&packet) {
-                enqueue(packet_data);
-            }
+            let data = if self.shows_displays_to(player) {
+                hidden(self.entity.get_entity(), &non_default)
+            } else {
+                let packet = CSetEntityMetadata::new(self.entity_id.into(), non_default);
+                client.serialize_packet(&packet).ok()
+            };
+            data.into_iter().for_each(&mut enqueue);
         }
         if let Some(data) = self.own_texts(player, Vec::new()) {
             enqueue(data);
@@ -1278,7 +1325,9 @@ impl TrackedEntity {
                     {
                         self.enqueue_java_pairing(client, viewer, data, None);
                     }
-                    if let Ok(gear) = living.entity_equipment.try_lock() {
+                    if !self.shows_displays_to(player)
+                        && let Ok(gear) = living.entity_equipment.try_lock()
+                    {
                         let equipment: Vec<_> = gear
                             .equipment
                             .iter()
@@ -1807,7 +1856,11 @@ impl TrackedEntity {
 
     fn java_removal(&self) -> Vec<Bytes> {
         let shown = self.entity.shown_as();
-        let ids: Vec<_> = shown.ids.iter().copied().map(VarInt).collect();
+        let displays = display_ids(self.entity.get_entity());
+        let ids: Vec<_> = (shown.ids.iter().copied())
+            .chain(displays)
+            .map(VarInt)
+            .collect();
         let entities = JavaClient::encode_packet(&CRemoveEntities::new(&ids));
         let team = shown.team_removal();
         let team = team.and_then(|team| JavaClient::encode_packet(&team).ok());
@@ -2002,6 +2055,9 @@ impl TrackedEntity {
 
     /// Sends entity data to the viewers. Those with texts of their own keep them.
     pub(crate) fn send_metadata(&self, packet: &CSetEntityMetadata, world: &World) {
+        if self.displays.is_some() {
+            return self.send_metadata_of_base(packet);
+        }
         let uuid = &self.entity.get_entity().entity_uuid;
         let own: Vec<_> = {
             let seen_by = self.seen_by.read().unwrap_or_else(PoisonError::into_inner);
@@ -2028,6 +2084,26 @@ impl TrackedEntity {
             entries.push(METADATA_END);
             let packet = CSetEntityMetadata::new(packet.entity_id, entries.into());
             player.try_send_client_packet(&packet);
+        }
+    }
+
+    /// [`Self::send_metadata`] for a mob with displays, which is invisible to those who see them.
+    fn send_metadata_of_base(&self, packet: &CSetEntityMetadata) {
+        let hidden = hidden(self.entity.get_entity(), &packet.metadata);
+        let plain = JavaClient::encode_packet(packet).ok();
+        let seen_by = self.seen_by.read().unwrap_or_else(PoisonError::into_inner);
+        for viewer in seen_by.values() {
+            let Some(client) = viewer.player.client.java() else {
+                continue;
+            };
+            if self.shows_displays_to(&viewer.player) {
+                if let Some(data) = &hidden {
+                    client.try_enqueue_packet(data.clone());
+                }
+                continue;
+            }
+            let own = self.own_texts(&viewer.player, Vec::new());
+            (plain.iter().cloned().chain(own)).for_each(|data| client.try_enqueue_packet(data));
         }
     }
 
@@ -2114,9 +2190,18 @@ impl TrackedEntity {
         }
         match player.client.as_ref() {
             ClientPlatform::Java(client) => {
-                entries.extend(player.own_entity_metadata(uuid).unwrap_or_default());
+                let mut id = self.entity_id;
+                if self.shows_displays_to(player) {
+                    // Nobody sees the name of the mob itself.
+                    let common = self.entity.get_entity().custom_name.load();
+                    let own = own.and_then(|own| own.name);
+                    write_name(&mut entries, own.as_ref().or(common.as_ref().as_ref()));
+                    id += 1;
+                } else {
+                    entries.extend(player.own_entity_metadata(uuid).unwrap_or_default());
+                }
                 entries.push(METADATA_END);
-                let packet = CSetEntityMetadata::new(self.entity_id.into(), entries.into());
+                let packet = CSetEntityMetadata::new(id.into(), entries.into());
                 client.serialize_packet(&packet).ok()
             }
             ClientPlatform::Bedrock(client) => {

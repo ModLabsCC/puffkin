@@ -3,22 +3,37 @@
 use std::path::Path;
 
 use puffkin_data::attributes::Attributes;
-use puffkin_data::custom_mob::{self, Definition, Sounds, Spawn};
+use puffkin_data::custom_mob::{self, Definition, JavaLook, Movement, Part, Sounds, Spawn};
 use puffkin_data::entity::EntityType;
 use puffkin_util::identifier::Identifier;
 use serde_json::{Map, Value};
 use tracing::error;
 
-use super::block_loader::{field, only_has};
+use super::block_loader::{field, number, only_has};
 use super::item_loader::{Definitions, check_name};
 
 /// What a mob can have besides its base.
-const FIELDS: [&str; 5] = ["base", "attributes", "experience", "sounds", "spawns"];
+const FIELDS: [&str; 6] = [
+    "base",
+    "attributes",
+    "experience",
+    "sounds",
+    "spawns",
+    "java",
+];
 const SOUND_FIELDS: [&str; 3] = ["ambient", "hurt", "death"];
 const SPAWN_FIELDS: [&str; 3] = ["biomes", "weight", "count"];
 const COUNT_FIELDS: [&str; 2] = ["min", "max"];
+const JAVA_FIELDS: [&str; 3] = ["model", "scale", "parts"];
+const PART_FIELDS: [&str; 3] = ["model", "pivot", "moves"];
+/// Each one is an entity for the clients.
+const MAX_PARTS: usize = 16;
 /// The most mobs in a group, and the highest weight.
 const MAX_SPAWN_NUMBER: i32 = 1 << 16;
+
+const MODEL: &str = "the name of an item model";
+/// Where a mob stands in its models.
+const FEET: [f32; 3] = [8.0, 0.0, 8.0];
 
 /// Adds the mobs. Leaves out broken ones.
 pub fn add_mobs(definitions: Definitions) {
@@ -31,10 +46,10 @@ pub fn add_mobs(definitions: Definitions) {
 
 fn add(name: &str, json: &Value, _file: &Path) -> Result<&'static EntityType, String> {
     check_name(name)?;
-    custom_mob::add(name, parse(json)?)
+    custom_mob::add(name, parse(name, json)?)
 }
 
-fn parse(definition: &Value) -> Result<Definition, String> {
+fn parse(mob: &str, definition: &Value) -> Result<Definition, String> {
     let fields = definition.as_object().ok_or("it has to be an object")?;
     only_has(fields, &FIELDS)?;
     let base = fields.get("base").and_then(Value::as_str);
@@ -52,6 +67,8 @@ fn parse(definition: &Value) -> Result<Definition, String> {
     let sound = |name| field(sounds, name, "the name of a sound", identifier);
     let spawns = field(fields, "spawns", "a list", Value::as_array)?;
     let spawns = spawns.into_iter().flatten().map(spawn);
+    let java = field(fields, "java", "an object", Value::as_object)?;
+    let java = java.map(|java| java_look(mob, base, java)).transpose()?;
     Ok(Definition {
         base,
         attributes: attributes.collect::<Result<_, _>>()?,
@@ -64,6 +81,71 @@ fn parse(definition: &Value) -> Result<Definition, String> {
             death: sound("death")?,
         },
         spawns: spawns.collect::<Result<_, _>>()?,
+        java_look: java,
+    })
+}
+
+fn java_look(
+    mob: &str,
+    base: &EntityType,
+    fields: &Map<String, Value>,
+) -> Result<JavaLook, String> {
+    only_has(fields, &JAVA_FIELDS)?;
+    if [&EntityType::CAMEL, &EntityType::CAMEL_HUSK].contains(&base) {
+        // The client moves each display to another seat.
+        return Err(format!("a {} can't have a java look", base.resource_name));
+    }
+    let model = field(fields, "model", MODEL, identifier)?.unwrap_or_else(|| {
+        let (namespace, path) = mob.split_once(':').unwrap_or_default();
+        format!("{namespace}:entity/{path}").into()
+    });
+    let body = Part {
+        model,
+        pivot: FEET,
+        movement: None,
+    };
+    let scale = field(fields, "scale", "a number above 0", |value| {
+        number(value).filter(|scale| *scale > 0.0)
+    })?;
+    let parts = field(
+        fields,
+        "parts",
+        &format!("a list of at most {MAX_PARTS}"),
+        |parts| parts.as_array().filter(|parts| parts.len() <= MAX_PARTS),
+    )?;
+    let parts = parts.into_iter().flatten().map(part);
+    Ok(JavaLook {
+        scale: scale.unwrap_or(1.0),
+        parts: std::iter::once(Ok(body))
+            .chain(parts)
+            .collect::<Result<_, _>>()?,
+    })
+}
+
+fn part(value: &Value) -> Result<Part, String> {
+    let fields = value
+        .as_object()
+        .ok_or("each of parts has to be an object")?;
+    only_has(fields, &PART_FIELDS)?;
+    let pivot = field(fields, "pivot", "three numbers", |value| {
+        let pivot: Option<Vec<_>> = value.as_array()?.iter().map(number).collect();
+        pivot?.try_into().ok()
+    })?;
+    let moves = field(
+        fields,
+        "moves",
+        "head, walk or walk_opposite",
+        |value| match value.as_str()? {
+            "head" => Some(Movement::Head),
+            "walk" => Some(Movement::Walk),
+            "walk_opposite" => Some(Movement::WalkOpposite),
+            _ => None,
+        },
+    )?;
+    Ok(Part {
+        model: field(fields, "model", MODEL, identifier)?.ok_or("each of parts needs a model")?,
+        pivot: pivot.ok_or("each of parts needs a pivot, the point that it turns around")?,
+        movement: Some(moves.ok_or("each of parts needs moves: head, walk or walk_opposite")?),
     })
 }
 
@@ -153,20 +235,23 @@ mod tests {
 
     #[test]
     fn a_mob_has_what_its_pack_says() {
-        let golem = parse(&json!({
-            "base": "minecraft:iron_golem",
-            "attributes": {"max_health": 250, "minecraft:scale": 1.5},
-            "experience": 20,
-            "sounds": {"hurt": "demo:golem.hurt", "death": "entity.iron_golem.death"},
-            "spawns": [
-                {"biomes": "desert", "weight": 5},
-                {
-                    "biomes": ["#is_forest", "demo:cave"],
-                    "weight": 10,
-                    "count": {"min": 2, "max": 4},
-                },
-            ],
-        }));
+        let golem = parse(
+            "demo:golem",
+            &json!({
+                "base": "minecraft:iron_golem",
+                "attributes": {"max_health": 250, "minecraft:scale": 1.5},
+                "experience": 20,
+                "sounds": {"hurt": "demo:golem.hurt", "death": "entity.iron_golem.death"},
+                "spawns": [
+                    {"biomes": "desert", "weight": 5},
+                    {
+                        "biomes": ["#is_forest", "demo:cave"],
+                        "weight": 10,
+                        "count": {"min": 2, "max": 4},
+                    },
+                ],
+            }),
+        );
         let spawn = |biomes: &[&str], weight, min_count, max_count| Spawn {
             biomes: biomes.iter().map(|name| (*name).into()).collect(),
             weight,
@@ -186,10 +271,47 @@ mod tests {
                 spawn(&["minecraft:desert"], 5, 1, 1),
                 spawn(&["#minecraft:is_forest", "demo:cave"], 10, 2, 4),
             ],
+            java_look: None,
         };
         assert_eq!(golem, Ok(expected));
-        let plain = parse(&json!({"base": "zombie"}));
+        let plain = parse("demo:plain", &json!({"base": "zombie"}));
         assert_eq!(plain, Ok(Definition::of(&EntityType::ZOMBIE)));
+    }
+
+    #[test]
+    fn a_mob_has_the_models_of_its_pack() {
+        let look = |java: Value| {
+            let definition = json!({"base": "zombie", "java": java});
+            parse("demo:big/golem", &definition).unwrap().java_look
+        };
+        let part = |model: &str, pivot, movement| Part {
+            model: model.into(),
+            pivot,
+            movement,
+        };
+        let plain = JavaLook {
+            scale: 1.0,
+            parts: vec![part("demo:entity/big/golem", FEET, None)],
+        };
+        assert_eq!(look(json!({})), Some(plain));
+        let moving = look(json!({
+            "model": "demo:golem",
+            "scale": 1.5,
+            "parts": [
+                {"model": "demo:golem_head", "pivot": [8, 24, 8], "moves": "head"},
+                {"model": "demo:golem_leg", "pivot": [10.5, 12, 8], "moves": "walk_opposite"},
+            ],
+        }));
+        let parts = vec![
+            part("demo:golem", FEET, None),
+            part("demo:golem_head", [8.0, 24.0, 8.0], Some(Movement::Head)),
+            part(
+                "demo:golem_leg",
+                [10.5, 12.0, 8.0],
+                Some(Movement::WalkOpposite),
+            ),
+        ];
+        assert_eq!(moving, Some(JavaLook { scale: 1.5, parts }));
     }
 
     #[test]
@@ -198,7 +320,7 @@ mod tests {
             let mut definition = json!({"base": "cow"});
             let fields = fields.as_object().unwrap().clone();
             definition.as_object_mut().unwrap().extend(fields);
-            parse(&definition).unwrap_err()
+            parse("demo:wrong", &definition).unwrap_err()
         };
         for base in ["player", "item", "ender_dragon", "demo:missing"] {
             assert!(
@@ -220,5 +342,14 @@ mod tests {
         let count = |count: Value| spawn(json!({"biomes": "desert", "weight": 1, "count": count}));
         assert!(count(json!(0)).contains("a number, or"));
         assert!(count(json!({"min": 3, "max": 2})).contains("a number, or"));
+        let java = |java: Value| error(json!({ "java": java }));
+        assert!(java(json!({"scale": 0})).contains("a number above 0"));
+        assert!(java(json!({"model": "A b"})).contains("an item model"));
+        let part = |part: Value| java(json!({ "parts": [part] }));
+        assert!(part(json!({"pivot": [1, 2, 3], "moves": "head"})).contains("needs a model"));
+        assert!(part(json!({"model": "a", "moves": "head"})).contains("needs a pivot"));
+        assert!(part(json!({"model": "a", "pivot": [1, 2]})).contains("three numbers"));
+        assert!(part(json!({"model": "a", "pivot": [1, 2, 3]})).contains("needs moves"));
+        assert!(error(json!({"base": "camel", "java": {}})).contains("can't have a java look"));
     }
 }

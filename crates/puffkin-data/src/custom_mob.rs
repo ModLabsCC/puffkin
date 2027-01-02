@@ -37,6 +37,8 @@ pub struct Definition {
     pub experience: Option<u32>,
     pub sounds: Sounds,
     pub spawns: Vec<Spawn>,
+    /// Without one, Java players see the base.
+    pub java_look: Option<JavaLook>,
 }
 
 impl Definition {
@@ -48,8 +50,39 @@ impl Definition {
             experience: None,
             sounds: Sounds::default(),
             spawns: Vec::new(),
+            java_look: None,
         }
     }
+}
+
+/// How Java players see a mob: models of a resource pack in item displays.
+#[derive(Clone, Debug, PartialEq)]
+pub struct JavaLook {
+    pub scale: f32,
+    /// The first one is the body.
+    pub parts: Vec<Part>,
+}
+
+/// A model, drawn where it is in the mob: 16 pixels are a block, and its feet are at `[8, 0, 8]`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    /// The full name of the item model.
+    pub model: Box<str>,
+    /// The point that it turns around.
+    pub pivot: [f32; 3],
+    /// It turns with the body without one.
+    pub movement: Option<Movement>,
+}
+
+/// What moves a [`Part`] by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Movement {
+    /// It looks where the head of the base does.
+    Head,
+    /// It swings like a leg.
+    Walk,
+    /// It swings like the other leg.
+    WalkOpposite,
 }
 
 /// The full names of sounds, of the game or of a resource pack.
@@ -168,6 +201,12 @@ impl EntityType {
             Some(mob) => mob.base,
             None => self,
         }
+    }
+
+    /// How Java players see it, if that isn't its base.
+    #[must_use]
+    pub fn java_look(&self) -> Option<&'static JavaLook> {
+        self.custom?.definition.java_look.as_ref()
     }
 
     /// The value that the attribute starts with.

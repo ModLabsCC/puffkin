@@ -224,6 +224,7 @@ pub mod particles;
 mod players;
 pub(crate) use players::player_touch::pickup_area;
 pub(crate) mod block_displays;
+pub(crate) mod mob_displays;
 pub mod scoreboard;
 pub mod solid_boxes;
 pub mod waypoints;

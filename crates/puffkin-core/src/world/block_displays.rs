@@ -91,7 +91,7 @@ const VIEW_RANGE: f32 = 8.0;
 const CULLING_WIDTH: f32 = 3.0;
 const CULLING_HEIGHT: f32 = 2.0;
 /// Ends the list of entity data.
-const METADATA_END: u8 = u8::MAX;
+pub(super) const METADATA_END: u8 = u8::MAX;
 const MAX_LIGHT: u8 = 15;
 /// How often chunks that are gone are looked for.
 const TICKS_BETWEEN_CLEANUPS: u32 = 100;
@@ -176,14 +176,14 @@ impl Look {
     }
 }
 
-fn write<T: MetadataSerializer>(data: &mut Vec<u8>, entry: &Metadata<T>) {
+pub(super) fn write<T: MetadataSerializer>(data: &mut Vec<u8>, entry: &Metadata<T>) {
     let length = data.len();
     if entry.write(&mut *data, &CURRENT_MC_VERSION).is_err() {
         data.truncate(length);
     }
 }
 
-const fn serializer(vector: Vector3<f64>) -> Vector3fSerializer {
+pub(super) const fn serializer(vector: Vector3<f64>) -> Vector3fSerializer {
     let vector = vector.to_f32_lossy();
     Vector3fSerializer(vector.x, vector.y, vector.z)
 }
@@ -354,7 +354,7 @@ fn neighbors(position: &BlockPos) -> impl Iterator<Item = BlockPos> {
 struct Shown {
     id: i32,
     state: BlockStateId,
-    /// As `LightCoordsUtil.pack`.
+    /// See [`pack_light`].
     light: i32,
     /// Somebody digs next to it, so it stays.
     is_revealed: bool,
@@ -389,7 +389,13 @@ impl Shown {
     }
 }
 
-fn encode(packet: &impl ClientPacket) -> Option<Bytes> {
+/// Vanilla `LightCoordsUtil.pack`.
+pub(super) fn pack_light(block: u8, sky: u8) -> i32 {
+    let pack = |level: u8| i32::from(level.min(MAX_LIGHT)) << 4;
+    pack(block) | pack(sky) << 16
+}
+
+pub(super) fn encode(packet: &impl ClientPacket) -> Option<Bytes> {
     JavaClient::encode_packet(packet).ok()
 }
 
@@ -434,8 +440,7 @@ impl ChunkDisplays {
             block = block.max(world.get_block_light_level(&position).unwrap_or(0));
             sky = sky.max(world.get_sky_light_level(&position));
         }
-        let pack = |level: u8| i32::from(level.min(MAX_LIGHT)) << 4;
-        Some((state, pack(block) | pack(sky) << 16))
+        Some((state, pack_light(block, sky)))
     }
 
     /// Looks again at the blocks at `positions`, and sends what changed.

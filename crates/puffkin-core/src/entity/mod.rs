@@ -14,6 +14,7 @@ use crate::{
     world::{
         Explosion, World,
         entity_tracker::TrackedEntity,
+        mob_displays::display_ids,
         portal::{NetherPortal, PortalProcessor, PortalType, SourcePortalInfo},
     },
 };
@@ -2044,14 +2045,30 @@ pub fn shown_seat_on(vehicle: &dyn EntityBase, rider: &dyn EntityBase) -> Vector
     seat_at(vehicle, rider, index).unwrap_or_default()
 }
 
+/// Where clients put something without a size that rides `vehicle` behind its passengers and
+/// `before` others.
+pub(crate) fn seat_behind_passengers(vehicle: &dyn EntityBase, before: usize) -> Vector3<f64> {
+    let passengers = vehicle.get_entity().passengers.lock();
+    let passengers = (passengers.unwrap_or_else(std::sync::PoisonError::into_inner)).len();
+    seat_of(vehicle, vehicle, passengers + before).unwrap_or_default()
+}
+
+fn seat_of(
+    vehicle: &dyn EntityBase,
+    passenger: &dyn EntityBase,
+    index: usize,
+) -> Option<Vector3<f64>> {
+    vehicle
+        .passenger_attachment_point(passenger, index)
+        .or_else(|| default_passenger_attachment_point(vehicle, index))
+}
+
 fn seat_at(
     vehicle: &dyn EntityBase,
     passenger: &dyn EntityBase,
     index: usize,
 ) -> Option<Vector3<f64>> {
-    let seat = vehicle
-        .passenger_attachment_point(passenger, index)
-        .or_else(|| default_passenger_attachment_point(vehicle, index))?;
+    let seat = seat_of(vehicle, passenger, index)?;
     let offset = passenger
         .vehicle_attachment_point(vehicle)
         .unwrap_or_else(|| {
@@ -7307,6 +7324,7 @@ impl Entity {
                 .iter()
                 .map(|passenger| VarInt(passenger.get_entity().entity_id)),
         );
+        ids.extend(display_ids(self).map(VarInt));
         ids
     }
 
@@ -8127,6 +8145,12 @@ pub enum Flag {
 }
 
 impl Flag {
+    /// Its bit in [`Entity::flags`].
+    #[must_use]
+    pub const fn mask(self) -> i8 {
+        1i8.wrapping_shl(self as u32)
+    }
+
     #[must_use]
     pub const fn to_bedrock(&self) -> Option<u32> {
         match self {

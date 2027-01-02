@@ -26,6 +26,7 @@ use crate::net::java::{
     hand_over::{PlaySession, ShownWorld},
 };
 use crate::server::Server;
+use crate::world::mob_displays::display_ids;
 
 /// Clients only handle a few light updates per frame, but all of them once this many wait: see
 /// `ClientLevel.pollLightUpdates`.
@@ -294,6 +295,7 @@ impl Player {
                 if id != own_id {
                     let shown = entity.shown_as();
                     entities.extend(shown.ids.iter().copied().map(VarInt));
+                    entities.extend(display_ids(entity.get_entity()).map(VarInt));
                     teams.extend(shown.team_removal());
                 }
             });

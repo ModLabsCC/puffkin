@@ -50,7 +50,7 @@ use crate::entity::tnt::TNTEntity;
 use crate::entity::vehicle::boat::BoatEntity;
 use crate::entity::vehicle::minecart::{AbstractMinecart, MinecartType};
 use crate::entity::{Entity, EntityBase, mob};
-use crate::world::World;
+use crate::world::{World, mob_displays::display_count};
 use puffkin_data::Block;
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::item_stack::ItemStack;
@@ -61,11 +61,11 @@ use tracing::{debug, warn};
 pub const ENDER_DRAGON_PARTS: usize = 8;
 
 /// Reserve the parent and all client-assigned part IDs in one atomic operation.
-pub(super) const fn entity_id_count(entity_type: &EntityType) -> i32 {
+pub(super) fn entity_id_count(entity_type: &EntityType) -> i32 {
     if entity_type.id == EntityType::ENDER_DRAGON.id {
         1 + ENDER_DRAGON_PARTS as i32
     } else {
-        1
+        1 + display_count(entity_type)
     }
 }
 
