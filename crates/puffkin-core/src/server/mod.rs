@@ -1697,7 +1697,7 @@ impl Server {
         let client = player.client.clone();
         let admission = self.admit_new_player(player, world, config);
         match client.java() {
-            Some(client) => client.await_admission(admission).await,
+            Some(client) => client.await_admission(self, admission).await,
             None => admission.await,
         }
     }
@@ -1713,6 +1713,11 @@ impl Server {
             self;
             &mut PlayerLoginEvent::new(player.clone(), TextComponent::text("You have been kicked from the server"));
             'after: {
+                // The player left while plugins decided
+                if player.client.closed() {
+                    player.client.clear_player();
+                    return None;
+                }
                 player.screen_handler_sync_handler.store_player(player.clone());
                 if !self.admit_player(&world, &player) {
                     player.kick(DisconnectReason::Shutdown, &TextComponent::text("Server stopped"));
