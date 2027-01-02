@@ -45,7 +45,7 @@ pub fn block(kind: Key) -> Result<&'static Block> {
 pub fn state(id: StateId) -> Result<&'static BlockState> {
     u16::try_from(id)
         .ok()
-        .and_then(BlockStateId::new)
+        .and_then(BlockStateId::from_raw)
         .map(BlockStateId::to_state)
         .ok_or_else(|| Error::not_found("no such block state"))
 }
@@ -520,7 +520,7 @@ impl api::DataGlobal for GameServer {
                 .get_max_damage()
                 .and_then(|damage| u32::try_from(damage).ok())
                 .unwrap_or(0),
-            block_state: Block::from_item_id(item.id).map_or(block_state::NONE, |block| {
+            block_state: Block::from_item(item).map_or(block_state::NONE, |block| {
                 block.default_state.id.as_u16().into()
             }),
             flags: flags([

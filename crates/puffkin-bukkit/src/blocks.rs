@@ -37,9 +37,9 @@ pub fn state_text(state: &BlockState) -> String {
         .map(|value| format!("{}={}", value.key().to_str(), value.value_str()))
         .collect();
     if values.is_empty() {
-        format!("minecraft:{}", block.name)
+        block.full_name().into_owned()
     } else {
-        format!("minecraft:{}[{}]", block.name, values.join(","))
+        format!("{}[{}]", block.full_name(), values.join(","))
     }
 }
 
@@ -226,7 +226,7 @@ impl api::BlocksGlobal for GameServer {
     }
 
     fn state_type(&self, _: &Caller<'_>, state: StateId) -> Result<Key> {
-        convert::key(registry::state(state)?.id.to_block().name)
+        convert::key(registry::state(state)?.id.to_block().base().name)
     }
 
     fn state_shape(

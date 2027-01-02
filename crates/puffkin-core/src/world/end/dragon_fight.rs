@@ -545,7 +545,7 @@ impl DragonFight {
     fn matches_exit_portal_pattern(world: &Arc<World>, pos: BlockPos) -> bool {
         let check = |dx: i32, dy: i32, dz: i32| -> bool {
             let p = BlockPos::new(pos.0.x + dx, pos.0.y + dy, pos.0.z + dz);
-            world.get_block(&p) == &Block::BEDROCK
+            world.get_block(&p).works_like(&Block::BEDROCK)
         };
 
         // Central pillar (height 4: dy 0..=3)
@@ -930,7 +930,7 @@ impl DragonFight {
             previous = Some(loc);
             for pos in BlockPos::between_closed(loc.add(-3, -1, -3), loc.add(3, 3, 3)) {
                 let block = world.get_block(&pos);
-                if block == &Block::BEDROCK || block == &Block::END_PORTAL {
+                if block.works_like(&Block::BEDROCK) || block == &Block::END_PORTAL {
                     world.set_block_state(
                         &pos,
                         Block::END_STONE.default_state.id,

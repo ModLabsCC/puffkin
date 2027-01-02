@@ -756,7 +756,7 @@ impl HostMob for PluginHostState {
             WitMobData::Enderman(enderman) => SpeciesData::Enderman {
                 carried_block: enderman
                     .carried_block_state
-                    .and_then(puffkin_data::BlockStateId::new),
+                    .and_then(puffkin_data::BlockStateId::from_raw),
                 creepy: enderman.is_screaming || enderman.is_staring,
             },
             WitMobData::IronGolem(golem) => SpeciesData::IronGolem {

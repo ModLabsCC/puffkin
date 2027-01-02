@@ -445,7 +445,7 @@ const fn has_element_ids(registry: RegistryKey) -> bool {
 fn element_id(registry: RegistryKey, id: &str, registries: &DynamicRegistryManager) -> Option<u16> {
     let vanilla = || id.strip_prefix("minecraft:");
     match registry {
-        RegistryKey::Block => Block::from_name(vanilla()?).map(|block| block.id.as_u16()),
+        RegistryKey::Block => Block::from_name(id).map(|block| block.id.as_u16()),
         RegistryKey::Item => Item::from_registry_key(vanilla().unwrap_or(id)).map(|item| item.id),
         RegistryKey::Fluid => Fluid::from_registry_key(vanilla()?).map(|fluid| fluid.id),
         RegistryKey::EntityType => EntityType::from_name(vanilla()?).map(|entity| entity.id),

@@ -896,6 +896,7 @@ impl TrackedEntity {
 
     fn broadcast_to_player(&self, player: &Player) -> bool {
         player.can_see(&self.entity.get_entity().entity_uuid)
+            && (player.client.bedrock().is_none() || !self.entity.belongs_to_chunk())
             && self.entity.get_player().is_none_or(|target_player| {
                 player.gamemode.load() == GameMode::Spectator
                     || target_player.gamemode.load() != GameMode::Spectator
@@ -951,7 +952,8 @@ impl TrackedEntity {
         let visible_range_blocks = f64::from((effective_range as i32).min(player_vd) * 16);
         let range_sq = visible_range_blocks * visible_range_blocks;
 
-        if dist_sq <= range_sq && self.broadcast_to_player(player) {
+        let is_in_range = dist_sq <= range_sq || self.entity.belongs_to_chunk();
+        if is_in_range && self.broadcast_to_player(player) {
             if !chunk_changed
                 && self
                     .seen_by

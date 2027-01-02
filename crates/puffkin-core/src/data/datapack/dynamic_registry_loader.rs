@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use puffkin_data::custom_item;
 use puffkin_data::registry::RegistryEntryData;
+use puffkin_data::{custom_block, custom_item};
 use puffkin_nbt::Nbt;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::deserializer::{NbtReadHelperJava, NbtStreamReader};
@@ -304,12 +304,12 @@ pub fn json_to_registry_nbt_bytes(val: &Value) -> Box<[u8]> {
     }
 }
 
-/// The `data` of an entry with items that clients know.
+/// The `data` of an entry with items and blocks that clients know.
 pub(super) fn for_clients(data: Box<[u8]>) -> Box<[u8]> {
     let mut cursor = std::io::Cursor::new(&data[..]);
     let mut reader = NbtReadHelperJava::new(NbtStreamReader(&mut cursor));
     if let Ok(mut nbt) = Nbt::read_unnamed(&mut reader)
-        && custom_item::show_items(&mut nbt.root_tag)
+        && custom_item::show_items(&mut nbt.root_tag) | custom_block::show_blocks(&mut nbt.root_tag)
     {
         return nbt.write_unnamed().to_vec().into_boxed_slice();
     }
@@ -375,6 +375,7 @@ fn load_registry_dir<S: std::hash::BuildHasher>(
 }
 
 const EXCLUDED_REGISTRY_DIRS: &[&str] = &[
+    "block",
     "item",
     "recipe",
     "recipes",
@@ -561,9 +562,9 @@ mod tests {
     }
 
     #[test]
-    fn items_and_placeholders_are_no_registry_for_clients() {
+    fn content_of_the_server_is_no_registry_for_clients() {
         let pack = tempfile::tempdir().unwrap();
-        for folder in ["item", "placeholder", "spell"] {
+        for folder in ["block", "item", "placeholder", "spell"] {
             fs::create_dir(pack.path().join(folder)).unwrap();
             fs::write(pack.path().join(folder).join("ruby.json"), "{}").unwrap();
         }
@@ -575,8 +576,9 @@ mod tests {
             &mut Definitions::default(),
         );
         assert!(registries.contains_key("test:spell"));
-        assert!(!registries.contains_key("test:item"));
-        assert!(!registries.contains_key("test:placeholder"));
+        for folder in ["block", "item", "placeholder"] {
+            assert!(!registries.contains_key(&format!("test:{folder}")));
+        }
     }
 
     #[test]

@@ -30,16 +30,17 @@ const WITH_ITEMS: [DataComponent; 7] = [
     DataComponent::UseRemainder,
 ];
 
-/// The definitions of all packs by the name of the item. A later pack replaces an earlier one.
+/// The definitions of all packs by the name of the item or block. A later pack replaces an earlier
+/// one.
 #[derive(Default)]
-pub struct Definitions(BTreeMap<String, (PathBuf, Value)>);
+pub struct Definitions(pub(super) BTreeMap<String, (PathBuf, Value)>);
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const MAX_PICTURE_SIZE: u64 = 1 << 20;
 
 impl Definitions {
-    /// Reads the items of a pack and returns how many it has.
-    pub fn read_pack(&mut self, pack_path: &Path) -> usize {
+    /// Reads the folder `kind` of each namespace in a pack and returns how many definitions it has.
+    pub fn read_pack(&mut self, pack_path: &Path, kind: &str) -> usize {
         let mut count = 0;
         for namespace in std::fs::read_dir(pack_path.join("data"))
             .into_iter()
@@ -47,12 +48,12 @@ impl Definitions {
             .flatten()
         {
             let name = namespace.file_name().to_string_lossy().into_owned();
-            count += self.read_dir(&format!("{name}:"), &namespace.path().join("item"));
+            count += self.read_dir(&format!("{name}:"), &namespace.path().join(kind));
         }
         count
     }
 
-    /// `prefix` is the name of the items in `dir` up to the one of their file.
+    /// `prefix` is the name of those in `dir` up to the one of their file.
     fn read_dir(&mut self, prefix: &str, dir: &Path) -> usize {
         let mut count = 0;
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -144,14 +145,25 @@ fn vanilla(name: &str) -> &str {
     name.strip_prefix("minecraft:").unwrap_or(name)
 }
 
-fn add(name: &str, definition: &Value, file: &Path) -> Result<&'static Item, String> {
+/// The name with its namespace.
+pub(super) fn full_name(name: &str) -> String {
+    format!("minecraft:{}", vanilla(name))
+}
+
+/// Whether packs can add something with this name.
+pub(super) fn check_name(name: &str) -> Result<(), String> {
     let (namespace, path) = name.split_once(':').unwrap_or(("", name));
     if !Identifier::is_valid_namespace(namespace) || !Identifier::is_valid_path(path) {
         return Err("names can only have a to z, 0 to 9, _, - and .".to_owned());
     }
     if namespace == "minecraft" {
-        return Err("minecraft is only for the items of the game, use a folder of your own".into());
+        return Err("minecraft is only for the game itself, use a folder of your own".into());
     }
+    Ok(())
+}
+
+fn add(name: &str, definition: &Value, file: &Path) -> Result<&'static Item, String> {
+    check_name(name)?;
     let (base, patch) = parse(definition)?;
     let picture = read_picture(&file.with_extension("png"))?;
     let picture = picture.filter(|_| {
@@ -184,7 +196,7 @@ fn read_picture(path: &Path) -> Result<Option<Box<[u8]>>, String> {
     Ok(Some(picture.into()))
 }
 
-fn parse(definition: &Value) -> Result<(&'static Item, ComponentPatch), String> {
+pub(super) fn parse(definition: &Value) -> Result<(&'static Item, ComponentPatch), String> {
     let fields = definition.as_object().ok_or("it has to be an object")?;
     if let Some(field) = fields
         .keys()
@@ -253,7 +265,7 @@ mod tests {
             std::fs::write(path, definition.to_string()).unwrap();
         }
         let mut definitions = Definitions::default();
-        let count = definitions.read_pack(pack.path());
+        let count = definitions.read_pack(pack.path(), "item");
         definitions.add_items();
         count
     }
@@ -344,7 +356,7 @@ mod tests {
             }
         }
         let mut definitions = Definitions::default();
-        assert_eq!(definitions.read_pack(pack.path()), 4);
+        assert_eq!(definitions.read_pack(pack.path(), "item"), 4);
         definitions.add_items();
 
         let picture = |name: &str| {
@@ -417,7 +429,7 @@ mod tests {
         let load = || {
             let mut definitions = Definitions::default();
             for name in ["a", "b"] {
-                assert_eq!(definitions.read_pack(&pack.path().join(name)), 1);
+                assert_eq!(definitions.read_pack(&pack.path().join(name), "item"), 1);
             }
             definitions.add_items();
             let ruby = Item::from_registry_key("again:ruby").unwrap();

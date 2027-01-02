@@ -26,6 +26,7 @@ impl JavaClient {
         let cursor_pos = use_item_on.cursor_pos;
 
         let mut should_try_decrement = false;
+        let mut is_unknown = false;
 
         if !player.can_interact_with_block_at(&position, 1.0) {
             // TODO: maybe log?
@@ -56,7 +57,8 @@ impl JavaClient {
             resend_use_item_on(player, &world, position, face, hand);
             return Ok(());
         }
-        if player.open_custom_container().is_some() {
+        let is_over = hand == Hand::Left && player.has_finished_use();
+        if is_over || player.open_custom_container().is_some() {
             resend_use_item_on(player, &world, position, face, hand);
             return Ok(());
         }
@@ -171,6 +173,7 @@ impl JavaClient {
                 block,
                 server,
             );
+            let result = player.finish_use_on(result, block.custom.is_some());
             if result.consumes_action() {
                 // a block event may have moved the player; advancement reads the result
                 if Arc::ptr_eq(&player.world(), &world) {
@@ -208,7 +211,8 @@ impl JavaClient {
 
         if still_in_world && should_try_block_placement(&item_result) {
             // Check if the item is a block, because not every item can be placed :D
-            if let Some(block) = Block::from_item_id(item.item.base().id) {
+            if let Some(block) = Block::from_item(item.item) {
+                is_unknown = block.custom.is_some();
                 let place_context = BlockPlaceContext {
                     clicked_pos: position,
                     clicked_face: face,
@@ -233,6 +237,7 @@ impl JavaClient {
         } else {
             item_result
         };
+        let item_result = player.finish_use_on(item_result, is_unknown);
         if defer_item_stat && item_result.consumes_action() {
             crate::item::record_item_use(player, before.item);
         }
@@ -401,7 +406,7 @@ fn trigger_item_used_on_block_advancement(
 
     player.trigger_advancement(
         crate::entity::player::advancement::trigger::AdvancementTrigger::ItemUsedOnBlock {
-            block_id: format!("minecraft:{}", block.name),
+            block_id: block.full_name().into_owned(),
             item_id: used_item.item.registry_key.to_string(),
             state,
             smokey: Some(is_smokey),

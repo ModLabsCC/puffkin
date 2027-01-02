@@ -173,13 +173,13 @@ impl World {
             let mut relative_pos = pos.offset(direction.to_offset());
             if self.is_loaded(&relative_pos) {
                 let state = self.get_block_state(&relative_pos);
-                if state.id.to_block() == &Block::COMPARATOR {
+                if state.id.to_block().works_like(&Block::COMPARATOR) {
                     self.update_neighbor(&relative_pos, changed_block);
                 } else if state.is_solid_block() {
                     relative_pos = relative_pos.offset(direction.to_offset());
                     if self.is_loaded(&relative_pos) {
                         let second_state = self.get_block_state(&relative_pos);
-                        if second_state.id.to_block() == &Block::COMPARATOR {
+                        if second_state.id.to_block().works_like(&Block::COMPARATOR) {
                             self.update_neighbor(&relative_pos, changed_block);
                         }
                     }
@@ -233,7 +233,7 @@ impl World {
         let (block, block_state_id) = self.get_block_and_state_id(block_pos);
 
         if flags.contains(BlockFlags::SKIP_REDSTONE_WIRE_STATE_REPLACEMENT)
-            && *block == Block::REDSTONE_WIRE
+            && block.works_like(&Block::REDSTONE_WIRE)
         {
             return;
         }

@@ -5,7 +5,7 @@ use crate::entity_data::EntityChange;
 
 use puffkin_data::block_properties::NoteblockInstrument as InternalNoteblockInstrument;
 use puffkin_data::block_state::PistonBehavior;
-use puffkin_data::{BlockDirection as InternalBlockDirection, BlockId, BlockStateId};
+use puffkin_data::{BlockDirection as InternalBlockDirection, BlockId, BlockStateId, custom_block};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::chunk::io::Dirtiable;
 use puffkin_world::chunk::{ChunkData, ChunkHeightmapType};
@@ -154,7 +154,7 @@ async fn set_block_state_with_store(
     state: u16,
     update_flags: WitBlockFlags,
 ) -> wasmtime::Result<()> {
-    let Some(state_id) = BlockStateId::new(state) else {
+    let Some(state_id) = BlockStateId::from_raw(state) else {
         return Err(wasmtime::Error::msg("Invalid BlockStateId"));
     };
     let internal_pos = BlockPos::new(pos.x, pos.y, pos.z);
@@ -438,9 +438,9 @@ impl puffkin::plugin::world::Host for PluginHostState {
         state_id: u16,
     ) -> wasmtime::Result<Option<WitBlockStateInfo>> {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let bsid = BlockStateId::new_or_air(state_id);
+            let bsid = BlockStateId::from_raw_or_air(state_id);
             let block = puffkin_data::Block::from_state_id(bsid);
-            let name = format!("minecraft:{}", block.name);
+            let name = block.full_name().into_owned();
             let properties = block
                 .properties(bsid)
                 .map(|p| {
@@ -456,7 +456,7 @@ impl puffkin::plugin::world::Host for PluginHostState {
     }
 
     fn get_block_by_id(&mut self, id: u16) -> wasmtime::Result<Option<WitBlock>> {
-        let block_id = BlockId::new(id);
+        let block_id = BlockId::from_raw(id);
         Ok(block_id.map(|id| to_wit_block(puffkin_data::Block::from_id(id))))
     }
 
@@ -465,35 +465,25 @@ impl puffkin::plugin::world::Host for PluginHostState {
     }
 
     fn get_all_blocks(&mut self) -> wasmtime::Result<Vec<WitBlock>> {
-        let mut blocks = Vec::with_capacity(BlockId::COUNT as usize);
-        for raw_id in 0..BlockId::COUNT {
-            if let Some(id) = BlockId::new(raw_id) {
-                blocks.push(to_wit_block(puffkin_data::Block::from_id(id)));
-            }
-        }
-        Ok(blocks)
+        Ok(puffkin_data::Block::all().map(to_wit_block).collect())
     }
 
     fn get_all_block_names(&mut self) -> wasmtime::Result<Vec<String>> {
-        let mut names = Vec::with_capacity(BlockId::COUNT as usize);
-        for raw_id in 0..BlockId::COUNT {
-            if let Some(id) = BlockId::new(raw_id) {
-                names.push(puffkin_data::Block::from_id(id).name.to_string());
-            }
-        }
-        Ok(names)
+        Ok(puffkin_data::Block::all()
+            .map(|block| block.name.to_string())
+            .collect())
     }
 
     fn get_block_count(&mut self) -> wasmtime::Result<u32> {
-        Ok(BlockId::COUNT as u32)
+        Ok(u32::from(custom_block::end_of_ids().0))
     }
 
     fn get_block_state_count(&mut self) -> wasmtime::Result<u32> {
-        Ok(BlockStateId::COUNT as u32)
+        Ok(u32::from(custom_block::end_of_ids().1))
     }
 
     fn get_states_for_block(&mut self, block: WitBlock) -> wasmtime::Result<Vec<WitBlockState>> {
-        let block_id = BlockId::new_or_air(block.id);
+        let block_id = BlockId::from_raw(block.id).unwrap_or(BlockId::AIR);
         let block_ref = puffkin_data::Block::from_id(block_id);
         Ok(block_ref
             .states
@@ -503,7 +493,7 @@ impl puffkin::plugin::world::Host for PluginHostState {
     }
 
     fn get_states_for_block_id(&mut self, block_id: u16) -> wasmtime::Result<Vec<WitBlockState>> {
-        let Some(id) = BlockId::new(block_id) else {
+        let Some(id) = BlockId::from_raw(block_id) else {
             return Ok(Vec::new());
         };
         let block_ref = puffkin_data::Block::from_id(id);
@@ -515,7 +505,7 @@ impl puffkin::plugin::world::Host for PluginHostState {
     }
 
     fn get_state_ids_for_block_id(&mut self, block_id: u16) -> wasmtime::Result<Vec<u16>> {
-        let Some(id) = BlockId::new(block_id) else {
+        let Some(id) = BlockId::from_raw(block_id) else {
             return Ok(Vec::new());
         };
         let block_ref = puffkin_data::Block::from_id(id);
@@ -523,7 +513,7 @@ impl puffkin::plugin::world::Host for PluginHostState {
     }
 
     fn get_block_properties(&mut self, state_id: u16) -> wasmtime::Result<Vec<(String, String)>> {
-        let bsid = BlockStateId::new_or_air(state_id);
+        let bsid = BlockStateId::from_raw_or_air(state_id);
         let block = puffkin_data::Block::from_state_id(bsid);
         let props = block
             .properties(bsid)
@@ -538,17 +528,17 @@ impl puffkin::plugin::world::Host for PluginHostState {
     }
 
     fn get_block_from_state_id(&mut self, state_id: u16) -> wasmtime::Result<Option<WitBlock>> {
-        let bsid = BlockStateId::new(state_id);
+        let bsid = BlockStateId::from_raw(state_id);
         Ok(bsid.map(|id| to_wit_block(puffkin_data::Block::from_state_id(id))))
     }
 
     fn get_block_from_state(&mut self, state: WitBlockState) -> wasmtime::Result<WitBlock> {
-        let bsid = BlockStateId::new_or_air(state.id);
+        let bsid = BlockStateId::from_raw_or_air(state.id);
         Ok(to_wit_block(puffkin_data::Block::from_state_id(bsid)))
     }
 
     fn get_default_state_from_block(&mut self, block: WitBlock) -> wasmtime::Result<WitBlockState> {
-        let block_id = BlockId::new_or_air(block.id);
+        let block_id = BlockId::from_raw(block.id).unwrap_or(BlockId::AIR);
         let block_ref = puffkin_data::Block::from_id(block_id);
         Ok(to_wit_block_state(block_ref.default_state, None))
     }
@@ -557,7 +547,7 @@ impl puffkin::plugin::world::Host for PluginHostState {
         &mut self,
         block_id: u16,
     ) -> wasmtime::Result<Option<WitBlockState>> {
-        let block_id = BlockId::new(block_id);
+        let block_id = BlockId::from_raw(block_id);
         Ok(block_id.map(|id| {
             let block = puffkin_data::Block::from_id(id);
             to_wit_block_state(block.default_state, None)
@@ -565,7 +555,7 @@ impl puffkin::plugin::world::Host for PluginHostState {
     }
 
     fn get_block_state_by_id(&mut self, state_id: u16) -> wasmtime::Result<Option<WitBlockState>> {
-        let bsid = BlockStateId::new(state_id);
+        let bsid = BlockStateId::from_raw(state_id);
         Ok(bsid.map(|id| {
             let state = puffkin_data::BlockState::from_id(id);
             to_wit_block_state(state, None)
@@ -582,7 +572,7 @@ impl puffkin::plugin::world::Host for PluginHostState {
 
     fn is_block_id_in_tag(&mut self, block_id: u16, tag: String) -> wasmtime::Result<bool> {
         use puffkin_data::tag::Taggable;
-        let Some(id) = BlockId::new(block_id) else {
+        let Some(id) = BlockId::from_raw(block_id) else {
             return Ok(false);
         };
         let block = puffkin_data::Block::from_id(id);
@@ -2070,7 +2060,7 @@ impl puffkin::plugin::world::HostWorldWithStore<PluginHostState> for HasSelf<Plu
         block: WitBlock,
         update_flags: WitBlockFlags,
     ) -> wasmtime::Result<()> {
-        let block_id = BlockId::new_or_air(block.id);
+        let block_id = BlockId::from_raw(block.id).unwrap_or(BlockId::AIR);
         let default_state_id = puffkin_data::Block::from_id(block_id)
             .default_state
             .id
@@ -2085,7 +2075,7 @@ impl puffkin::plugin::world::HostWorldWithStore<PluginHostState> for HasSelf<Plu
         block_id: u16,
         update_flags: WitBlockFlags,
     ) -> wasmtime::Result<()> {
-        let Some(id) = BlockId::new(block_id) else {
+        let Some(id) = BlockId::from_raw(block_id) else {
             return Err(wasmtime::Error::msg("Invalid BlockId"));
         };
         let default_state_id = puffkin_data::Block::from_id(id).default_state.id.as_u16();
@@ -2598,7 +2588,7 @@ impl puffkin::plugin::world::HostChunk for PluginHostState {
         pos: WitBlockPos,
         block: WitBlock,
     ) -> wasmtime::Result<()> {
-        let block_id = BlockId::new_or_air(block.id);
+        let block_id = BlockId::from_raw(block.id).unwrap_or(BlockId::AIR);
         let default_state_id = puffkin_data::Block::from_id(block_id)
             .default_state
             .id
@@ -2612,7 +2602,7 @@ impl puffkin::plugin::world::HostChunk for PluginHostState {
         pos: WitBlockPos,
         block_id: u16,
     ) -> wasmtime::Result<()> {
-        let Some(id) = BlockId::new(block_id) else {
+        let Some(id) = BlockId::from_raw(block_id) else {
             return Err(wasmtime::Error::msg("Invalid BlockId"));
         };
         let default_state_id = puffkin_data::Block::from_id(id).default_state.id.as_u16();
@@ -2625,7 +2615,7 @@ impl puffkin::plugin::world::HostChunk for PluginHostState {
         pos: WitBlockPos,
         state: u16,
     ) -> wasmtime::Result<()> {
-        let Some(state) = BlockStateId::new(state) else {
+        let Some(state) = BlockStateId::from_raw(state) else {
             return Err(wasmtime::Error::msg("Invalid BlockStateId"));
         };
         let held = self.get(&chunk)?;
@@ -3122,8 +3112,7 @@ impl puffkin::plugin::world::HostChunkBuffer for PluginHostState {
                 puffkin_world::generation::positions::chunk_pos::start_block_z(res.z) + z as i32;
             let mut proto = res.proto_chunk.lock_ignore_poison();
             let block_state = puffkin_data::BlockState::from_id(
-                puffkin_data::BlockStateId::new(state_id)
-                    .unwrap_or(puffkin_data::BlockStateId::AIR),
+                puffkin_data::BlockStateId::from_raw_or_air(state_id),
             );
             proto.set_block_state(world_x, y, world_z, block_state);
         }
@@ -3163,7 +3152,7 @@ impl puffkin::plugin::world::HostChunkBuffer for PluginHostState {
         let start_x = puffkin_world::generation::positions::chunk_pos::start_block_x(res.x);
         let start_z = puffkin_world::generation::positions::chunk_pos::start_block_z(res.z);
         let block_state = puffkin_data::BlockState::from_id(
-            puffkin_data::BlockStateId::new(state_id).unwrap_or(puffkin_data::BlockStateId::AIR),
+            puffkin_data::BlockStateId::from_raw_or_air(state_id),
         );
         let mut proto = res.proto_chunk.lock_ignore_poison();
         for x in 0..16 {
@@ -3190,8 +3179,7 @@ impl puffkin::plugin::world::HostChunkBuffer for PluginHostState {
             let world_z =
                 puffkin_world::generation::positions::chunk_pos::start_block_z(res.z) + z as i32;
             let block_state = puffkin_data::BlockState::from_id(
-                puffkin_data::BlockStateId::new(state_id)
-                    .unwrap_or(puffkin_data::BlockStateId::AIR),
+                puffkin_data::BlockStateId::from_raw_or_air(state_id),
             );
             let mut proto = res.proto_chunk.lock_ignore_poison();
             for y in min_y..=max_y {
@@ -3216,7 +3204,7 @@ impl puffkin::plugin::world::HostChunkBuffer for PluginHostState {
         let start_x = puffkin_world::generation::positions::chunk_pos::start_block_x(res.x);
         let start_z = puffkin_world::generation::positions::chunk_pos::start_block_z(res.z);
         let block_state = puffkin_data::BlockState::from_id(
-            puffkin_data::BlockStateId::new(state_id).unwrap_or(puffkin_data::BlockStateId::AIR),
+            puffkin_data::BlockStateId::from_raw_or_air(state_id),
         );
         let mut proto = res.proto_chunk.lock_ignore_poison();
         let max_x = max_x.min(15);

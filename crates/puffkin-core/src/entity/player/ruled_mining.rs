@@ -23,7 +23,9 @@ use crate::{
     block,
     entity::{EntityBase, attributes::java_property},
     net::ClientPlatform,
-    world::{BlockBreakingProgress, World, breaking_rules::BreakingRule},
+    world::{
+        BlockBreakingProgress, World, block_displays::has_display, breaking_rules::BreakingRule,
+    },
 };
 
 /// A client that mines swings in every tick, also when it says nothing else. So the player has let
@@ -114,6 +116,7 @@ impl Player {
         let stage = (speed * 10.0) as i32;
         self.current_block_breaking_speed
             .store(speed.to_bits(), Ordering::Relaxed);
+        world.reveal_blocks_around(&position);
         world.set_block_breaking(
             self.get_entity(),
             position,
@@ -243,7 +246,7 @@ impl Player {
     /// Breaks a block that the client doesn't break by itself.
     pub(crate) fn break_ruled(self: &Arc<Self>, world: &Arc<World>, position: BlockPos) {
         let state = world.get_block_state_id(&position);
-        if self.break_block(world, &position) {
+        if self.break_block(world, &position) && !has_display(state) {
             // The others know it from `break_block`.
             self.try_send_client_packet(&CWorldEvent::new(
                 WorldEvent::ParticlesAndSoundDestroyBlock as i32,

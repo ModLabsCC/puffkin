@@ -27,7 +27,7 @@ impl EndPortal {
         let mut facing = |at: BlockPos| {
             *cache.entry(at).or_insert_with(|| {
                 let state = world.get_block_state_id_if_loaded(&at)?;
-                if state.to_block() != &Block::END_PORTAL_FRAME {
+                if !state.to_block().works_like(&Block::END_PORTAL_FRAME) {
                     return None;
                 }
                 let frame = EndPortalFrameProperties::from_state_id(state);

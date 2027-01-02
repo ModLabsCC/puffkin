@@ -827,8 +827,8 @@ pub(super) fn matches_location(
                     let check_pos = BlockPos::new(position.0.x, position.0.y - dy, position.0.z);
                     let state = world.get_block_state(&check_pos);
                     let block = state.id.to_block();
-                    (block == &puffkin_data::Block::CAMPFIRE
-                        || block == &puffkin_data::Block::SOUL_CAMPFIRE)
+                    (block.works_like(&puffkin_data::Block::CAMPFIRE)
+                        || block.works_like(&puffkin_data::Block::SOUL_CAMPFIRE))
                         && block.get_property(state.id, puffkin_data::PropertyKey::Lit)
                             == Some(puffkin_data::Property::Lit(true))
                 });
