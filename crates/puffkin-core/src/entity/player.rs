@@ -3146,11 +3146,12 @@ impl Player {
 
     pub fn send_block_change(&self, location: BlockPos, state_id: u16) {
         let je_packet = CBlockUpdate::new(location, (state_id as i32).into());
+        let state = puffkin_data::BlockStateId::from_raw_or_air(state_id);
+        let known_blocks =
+            (self.client.bedrock()).map_or_else(Default::default, |client| client.known_blocks());
         let be_packet = puffkin_protocol::bedrock::client::update_block::CUpdateBlock::new(
             location,
-            puffkin_data::BlockState::to_be_network_id(
-                puffkin_data::BlockStateId::from_raw_or_air(state_id),
-            ),
+            known_blocks.network_id(state),
         );
         self.try_enqueue_packet_editioned(&je_packet, &be_packet);
     }
@@ -4237,7 +4238,7 @@ impl Player {
             ClientPlatform::Bedrock(client) => {
                 client.try_enqueue_client_packet(&CUpdateBlock::new(
                     position,
-                    BlockState::to_be_network_id(state_id),
+                    client.known_blocks().network_id(state_id),
                 ));
             }
             ClientPlatform::SimulatedPlayer(_) => {}

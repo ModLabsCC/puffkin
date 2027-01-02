@@ -448,14 +448,20 @@ async fn bedrock_login_skips_a_departed_player_from_its_snapshot()
 
 /// A packet that can't be written is left out, and players then miss a whole feature.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn joining_bedrock_players_learn_our_actor_and_items_and_can_use_commands()
+async fn joining_bedrock_players_learn_what_we_add_and_can_use_commands()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::{
         entity::{decoration::display::DisplayEntity, player::Player},
         net::{ClientPlatform, GameProfile, PlayerConfig, bedrock::built_in_pack::built_in_pack},
         test_support::{self, bedrock_client, bedrock_packets},
     };
-    use puffkin_data::{custom_item, dimension::Dimension, item::Item};
+    use puffkin_data::{
+        Block,
+        custom_block::{self, Definition, Pictures},
+        custom_item,
+        dimension::Dimension,
+        item::Item,
+    };
     use puffkin_protocol::{
         bedrock::client::{
             CActorPropertySchema, CAvailableActorIdentifiers, CItemRegistry, CStartGame,
@@ -469,7 +475,18 @@ async fn joining_bedrock_players_learn_our_actor_and_items_and_can_use_commands(
     let server = test_support::server(&folder).await?;
     let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
     let picture = Some(Box::from(&b"png"[..]));
+    let pictures = Pictures {
+        files: [("join_test:ore".into(), b"png"[..].into())].into(),
+        sides: std::array::from_fn(|_| Some("join_test:ore".into())),
+        variants: Vec::new(),
+    };
     custom_item::add("join_test:ruby", &Item::EMERALD, Vec::new(), picture)?;
+    let definition = Definition {
+        pictures: Some(pictures),
+        ..Definition::of(&Block::IRON_ORE)
+    };
+    let item = custom_item::add("join_test:ore", &Item::PAPER, Vec::new(), None)?;
+    custom_block::add("join_test:ore", item, definition)?;
     let client = bedrock_client(&server).await?;
     client.built_in_pack.store(built_in_pack());
     let player = Arc::new(Player::new(
@@ -513,7 +530,10 @@ async fn joining_bedrock_players_learn_our_actor_and_items_and_can_use_commands(
     let actor = DisplayEntity::BEDROCK_IDENTIFIER.as_bytes();
     assert!(tells(CActorPropertySchema::PACKET_ID, actor));
     assert!(tells(CAvailableActorIdentifiers::PACKET_ID, actor));
-    assert!(tells(CItemRegistry::PACKET_ID, b"join_test:ruby"));
+    for name in [&b"join_test:ruby"[..], b"join_test:ore"] {
+        assert!(tells(CItemRegistry::PACKET_ID, name));
+    }
+    assert!(tells(CStartGame::PACKET_ID, b"join_test:ore"));
     // Multiplayer, on the LAN and for everybody, and then whether there are commands
     assert!(tells(CStartGame::PACKET_ID, &[1, 1, 8, 8, 1, 0]));
     assert!(!tells(CStartGame::PACKET_ID, &[1, 1, 8, 8, 0, 0]));

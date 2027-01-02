@@ -73,6 +73,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub mod blob_cache;
 pub mod built_in_pack;
+pub mod custom_blocks;
 pub mod custom_items;
 pub mod level_chunk;
 pub mod login;
@@ -767,16 +768,18 @@ impl BedrockClient {
             && self.client_cache_supported.load(Ordering::Relaxed);
 
         let world = player.world();
+        let known_blocks = self.known_blocks();
         let (tx, rx) = tokio::sync::oneshot::channel();
         server.compute_pool.spawn(move || {
             let mut encoded_payloads = Vec::with_capacity(valid_chunks.len());
             let mut new_blobs = Vec::new();
             for chunk in valid_chunks {
-                let block_actors = world.bedrock_chunk_block_actors(&chunk);
+                let block_actors = world.bedrock_chunk_block_actors(&chunk, known_blocks);
                 match CLevelChunk::encode_chunk(
                     &chunk,
                     bedrock_dimension,
                     cache_enabled,
+                    known_blocks,
                     &block_actors,
                 ) {
                     Ok((payload, blobs)) => {
@@ -898,7 +901,15 @@ impl BedrockClient {
     pub fn known_items(&self) -> custom_items::KnownItems {
         let pack = self.built_in_pack.load();
         let items = pack.as_ref().map_or(&[][..], |pack| &pack.items);
-        custom_items::KnownItems::new(items, self.offered_packs.load().items, self.locale())
+        let blocks = self.known_blocks();
+        let mapped = self.offered_packs.load().items;
+        custom_items::KnownItems::new(items, blocks, mapped, self.locale())
+    }
+
+    /// Which added blocks the client shows as themselves.
+    pub fn known_blocks(&self) -> custom_blocks::KnownBlocks {
+        let pack = self.built_in_pack.load();
+        (pack.as_ref()).map_or_else(Default::default, |pack| pack.known_blocks)
     }
 
     /// The language of its player, which the client only tells when it joins.

@@ -373,11 +373,7 @@ impl BlockRegistry {
             return Ok(None);
         }
 
-        world.play_bedrock_level_sound(
-            "place",
-            &final_block_pos.to_centered_f64(),
-            BlockState::to_be_network_id(new_state) as i32,
-        );
+        world.play_bedrock_block_sound("place", &final_block_pos.to_centered_f64(), new_state);
 
         apply_item_block_entity_data(&world, player, placed_block, &final_block_pos, held_stack);
 

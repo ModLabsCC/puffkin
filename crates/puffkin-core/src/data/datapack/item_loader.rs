@@ -35,7 +35,7 @@ const WITH_ITEMS: [DataComponent; 7] = [
 #[derive(Default)]
 pub struct Definitions(pub(super) BTreeMap<String, (PathBuf, Value)>);
 
-const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+pub(super) const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const MAX_PICTURE_SIZE: u64 = 1 << 20;
 
 impl Definitions {
@@ -176,8 +176,8 @@ fn add(name: &str, definition: &Value, file: &Path) -> Result<&'static Item, Str
     custom_item::add(name, base, patch, picture)
 }
 
-/// The picture for Bedrock players, if the item has one.
-fn read_picture(path: &Path) -> Result<Option<Box<[u8]>>, String> {
+/// A picture for Bedrock players, if it is there.
+pub(super) fn read_picture(path: &Path) -> Result<Option<Box<[u8]>>, String> {
     let file = match File::open(path) {
         Ok(file) => file,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),

@@ -28,6 +28,7 @@ use std::sync::{Arc, Mutex, atomic::Ordering};
 use crate::{
     block::{entities::block_entity_from_nbt, placement::can_replace_with_other_block},
     entity::{Entity, EntityBase, living::LivingEntity, predicate::EntityPredicate},
+    net::bedrock::BedrockClient,
     plugin::api::events::entity::entity_change_block::EntityChangeBlockEvent,
     server::Server,
     world::World,
@@ -319,11 +320,13 @@ impl EntityBase for FallingEntity {
                         self.on_land(&world, block, landing_pos, current_state);
                         // block updates to watchers before the despawn, else a invisible block gap until the tick flush.
                         let placed = world.get_block_state_id(&landing_pos);
-                        world.send_to_tracking_players_editioned(
+                        world.send_to_tracking_players(
                             entity,
                             &CBlockUpdate::new(landing_pos, i32::from(placed.as_u16()).into()),
-                            &CUpdateBlock::new(landing_pos, BlockState::to_be_network_id(placed)),
                         );
+                        world.send_items_to_tracking_players_bedrock(entity, |known| {
+                            CUpdateBlock::new(landing_pos, known.blocks.network_id(placed))
+                        });
                     }
                 } else {
                     self.drop_as_item(true);
@@ -483,10 +486,11 @@ impl EntityBase for FallingEntity {
 
     fn entity_bedrock_spawn_metadata(
         &self,
+        client: &BedrockClient,
     ) -> Option<puffkin_protocol::bedrock::client::set_actor_data::SyncedActorDataList> {
         let mut meta =
             puffkin_protocol::bedrock::client::set_actor_data::SyncedActorDataList::new();
-        let runtime_id = BlockState::to_be_network_id(self.block_state_id.load());
+        let runtime_id = (client.known_blocks()).network_id(self.block_state_id.load());
         meta.set(
             puffkin_protocol::bedrock::client::set_actor_data::entity_data_key::VARIANT,
             puffkin_protocol::bedrock::client::set_actor_data::MetadataValue::Int(

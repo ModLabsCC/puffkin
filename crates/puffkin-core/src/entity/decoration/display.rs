@@ -796,7 +796,10 @@ impl EntityBase for BlockDisplayEntity {
         self.bedrock.properties(&self.display, self.shown())
     }
 
-    fn entity_bedrock_spawn_metadata(&self) -> Option<SyncedActorDataList> {
+    fn entity_bedrock_spawn_metadata(
+        &self,
+        _client: &BedrockClient,
+    ) -> Option<SyncedActorDataList> {
         Some(BedrockActor::spawn_metadata())
     }
 
@@ -999,7 +1002,10 @@ impl EntityBase for ItemDisplayEntity {
         self.bedrock.properties(&self.display, self.shown())
     }
 
-    fn entity_bedrock_spawn_metadata(&self) -> Option<SyncedActorDataList> {
+    fn entity_bedrock_spawn_metadata(
+        &self,
+        _client: &BedrockClient,
+    ) -> Option<SyncedActorDataList> {
         Some(BedrockActor::spawn_metadata())
     }
 
@@ -1392,7 +1398,10 @@ impl EntityBase for TextDisplayEntity {
     }
 
     /// The text hangs on an actor that nobody sees or touches.
-    fn entity_bedrock_spawn_metadata(&self) -> Option<SyncedActorDataList> {
+    fn entity_bedrock_spawn_metadata(
+        &self,
+        _client: &BedrockClient,
+    ) -> Option<SyncedActorDataList> {
         let mut metadata = SyncedActorDataList::new();
         metadata.set(entity_data_key::SCALE, MetadataValue::Float(0.0));
         metadata.set(

@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use puffkin_data::{
-    Block, BlockId,
+    Block,
     data_component::DataComponent,
     data_component_impl::{
         ConsumableImpl, ConsumeAnimation, CookingFuelImpl, EnchantableImpl, FoodImpl, IDSet,
@@ -27,7 +27,10 @@ use puffkin_protocol::{
 };
 use puffkin_util::translation::Locale;
 
-use super::mapped_items::{self, MappedItem, MappedItems};
+use super::{
+    custom_blocks::{self, KnownBlocks},
+    mapped_items::{self, MappedItem, MappedItems},
+};
 
 /// Above the ids of the game's items.
 const FIRST_ID: i16 = 10_000;
@@ -92,7 +95,7 @@ pub struct BedrockName {
     pub name: &'static str,
     pub id: i16,
     pub data: u32,
-    pub block_state: u16,
+    pub block_state: i32,
 }
 
 /// Which custom items and looks a client can show, and in which language. It only learns of them
@@ -101,13 +104,14 @@ pub struct BedrockName {
 pub struct KnownItems {
     /// Java's id after the last custom item.
     end: u16,
+    pub blocks: KnownBlocks,
     mapped: Option<&'static MappedItems>,
     locale: Locale,
 }
 
 impl Default for KnownItems {
     fn default() -> Self {
-        Self::new(&[], None, Locale::EnUs)
+        Self::new(&[], KnownBlocks::default(), None, Locale::EnUs)
     }
 }
 
@@ -115,9 +119,15 @@ impl KnownItems {
     /// Those in `items`, which are [`puffkin_data::custom_item::all`], and the looks from its
     /// packs.
     #[must_use]
-    pub fn new(items: &[&Item], mapped: Option<&'static MappedItems>, locale: Locale) -> Self {
+    pub fn new(
+        items: &[&Item],
+        blocks: KnownBlocks,
+        mapped: Option<&'static MappedItems>,
+        locale: Locale,
+    ) -> Self {
         Self {
             end: items.last().map_or(0, |item| item.id + 1),
+            blocks,
             mapped,
             locale,
         }
@@ -136,20 +146,27 @@ impl KnownItems {
         custom_id(item).filter(|_| item.id < self.end)
     }
 
-    /// The id of what is not an item of the game to the client.
-    fn own_id(self, stack: &ItemStack) -> Option<i16> {
-        self.custom_id(stack.item)
-            .or_else(|| Some(self.mapped?.find(stack)?.id))
+    /// The id of an item that the game doesn't have, if the client knows it, and that of the
+    /// block in it.
+    fn own_ids(self, item: &Item) -> Option<(i16, u32)> {
+        let own = self.custom_id(item).map(|id| (id, 0));
+        own.or_else(|| self.blocks.item(item))
+    }
+
+    /// Like [`Self::own_ids`], also for items with a look from a pack.
+    fn ids(self, stack: &ItemStack) -> Option<(i16, u32)> {
+        self.own_ids(stack.item)
+            .or_else(|| Some((self.mapped?.find(stack)?.id, 0)))
     }
 
     #[must_use]
     pub fn name(self, item: &Item) -> Option<BedrockName> {
-        if let Some(id) = self.custom_id(item) {
+        if let Some((id, block)) = self.own_ids(item) {
             return Some(BedrockName {
                 name: item.registry_key,
                 id,
                 data: 0,
-                block_state: 0,
+                block_state: block.cast_signed(),
             });
         }
         let mapping = JavaToBedrockItemMapping::from_java_item_id(item.base().id)?;
@@ -157,17 +174,17 @@ impl KnownItems {
             name: mapping.bedrock_item.registry_key,
             id: mapping.bedrock_item.id,
             data: mapping.bedrock_data,
-            block_state: mapping.bedrock_block_state,
+            block_state: mapping.bedrock_block_state.into(),
         })
     }
 
     #[must_use]
     pub fn stack(self, stack: &ItemStack) -> NetworkItemStackDescriptor {
         let mut descriptor = NetworkItemStackDescriptor::from_stack(stack, self.locale);
-        if let Some(id) = self.own_id(stack) {
+        if let Some((id, block)) = self.ids(stack) {
             descriptor.id = id;
             descriptor.aux_value = VarUInt(0);
-            descriptor.block_runtime_id = VarUInt(0);
+            descriptor.block_runtime_id = VarUInt(block);
         }
         descriptor
     }
@@ -175,10 +192,10 @@ impl KnownItems {
     #[must_use]
     pub fn wrapped_stack(self, stack: &ItemStack) -> ItemStackWrapper {
         let mut wrapper = ItemStackWrapper::from_stack(stack, self.locale);
-        if let Some(id) = self.own_id(stack) {
+        if let Some((id, block)) = self.ids(stack) {
             wrapper.id = id;
             wrapper.aux_value = VarUInt(0);
-            wrapper.block_runtime_id = VarInt(0);
+            wrapper.block_runtime_id = VarInt(block.cast_signed());
         }
         wrapper
     }
@@ -193,6 +210,8 @@ pub fn stack_from_client(descriptor: &NetworkItemDescriptor) -> Option<ItemStack
     } else if id >= FIRST_ID {
         let index = (id - FIRST_ID).cast_unsigned();
         ItemStack::new(1, Item::from_id(Item::BUILT_IN_COUNT + index)?)
+    } else if let Some(item) = custom_blocks::item_from_client(id) {
+        ItemStack::new(1, item)
     } else {
         stack_from_bedrock(id, descriptor.aux_value.0)?
     };
@@ -345,15 +364,21 @@ fn digger(tool: &ToolImpl) -> NbtCompound {
     let mut speeds = Vec::new();
     for rule in tool.rules.iter() {
         let Some(speed) = rule.speed else { continue };
-        let blocks: BTreeSet<_> = (0..BlockId::COUNT)
-            .filter_map(BlockId::new)
-            .map(Block::from_id)
+        let blocks: BTreeSet<_> = Block::all()
             .filter(|block| match &rule.blocks {
                 IDSet::Tag(tag) => block.is_tagged_with(tag).unwrap_or(false),
                 IDSet::IDs(blocks) => blocks.contains(block),
             })
-            .filter_map(|block| JavaToBedrockItemMapping::from_java_item_id(block.item_id))
-            .map(|mapping| mapping.bedrock_item.registry_key)
+            .filter_map(|block| {
+                let own = block
+                    .custom
+                    .is_some_and(|custom| custom.pictures().is_some());
+                if own {
+                    return Some(block.name);
+                }
+                let mapping = JavaToBedrockItemMapping::from_java_item_id(block.base().item_id)?;
+                Some(mapping.bedrock_item.registry_key)
+            })
             .collect();
         speeds.extend(blocks.into_iter().map(|name| {
             let mut block = NbtCompound::new();
@@ -446,7 +471,7 @@ mod tests {
     fn a_client_sees_the_items_it_joined_with() {
         let plain = add("bedrock_test:plain", &Item::EMERALD, false);
         let ruby = add("bedrock_test:ruby", &Item::EMERALD, true);
-        let known = KnownItems::new(&[plain, ruby], None, Locale::EnUs);
+        let known = KnownItems::new(&[plain, ruby], KnownBlocks::default(), None, Locale::EnUs);
         let later = add("bedrock_test:later", &Item::EMERALD, true);
 
         let base = KnownItems::default().stack(&ItemStack::new(3, &Item::EMERALD));
@@ -570,7 +595,7 @@ mod tests {
         assert_eq!(placer.get_string("block"), Some("minecraft:moss_carpet"));
 
         let stack = ItemStack::new(3, &Item::MOSS_CARPET);
-        let known = KnownItems::new(&[], Some(mapped), Locale::EnUs);
+        let known = KnownItems::new(&[], KnownBlocks::default(), Some(mapped), Locale::EnUs);
         assert_ne!(KnownItems::default().stack(&stack).id, bar.item_id);
         let shown = known.stack(&stack);
         assert_eq!((shown.id, shown.stack_size), (bar.item_id, 3));

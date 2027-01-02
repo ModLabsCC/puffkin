@@ -14,6 +14,8 @@ use puffkin_protocol::{
     serial::PacketWrite,
 };
 
+use super::custom_blocks::KnownBlocks;
+
 const VERSION: u8 = 9;
 
 fn write_storage<V>(
@@ -56,6 +58,7 @@ pub struct CLevelChunk<'a> {
     // https://gist.github.com/Tomcc/a96af509e275b1af483b25c543cfbf37
     // https://github.com/Mojang/bedrock-protocol-docs/blob/main/additional_docs/SubChunk%20Request%20System%20v1.18.10.md
     pub chunk: &'a ChunkData,
+    pub known_blocks: KnownBlocks,
     pub block_actors: &'a [NbtCompound],
 }
 
@@ -87,6 +90,7 @@ impl CLevelChunk<'_> {
         chunk: &ChunkData,
         dimension: i32,
         cache_enabled: bool,
+        known_blocks: KnownBlocks,
         block_actors: &[NbtCompound],
     ) -> Result<EncodedChunk, Error> {
         let mut writer = Vec::new();
@@ -132,7 +136,8 @@ impl CLevelChunk<'_> {
             let num_storages = if water_layer.is_some() { 2 } else { 1 };
             subchunk_buf.write_all(&[VERSION, num_storages, y as u8])?;
 
-            write_block_storage(&mut subchunk_buf, block_palette.convert_be_network())?;
+            let blocks = block_palette.convert_be_network(|state| known_blocks.network_id(state));
+            write_block_storage(&mut subchunk_buf, blocks)?;
             if let Some(water_layer) = water_layer {
                 write_block_storage(&mut subchunk_buf, water_layer)?;
             }
@@ -215,6 +220,7 @@ impl PacketWrite for CLevelChunk<'_> {
             self.chunk,
             self.dimension,
             self.cache_enabled,
+            self.known_blocks,
             self.block_actors,
         )?;
         writer.write_all(&encoded)
@@ -229,7 +235,7 @@ mod tests {
     use puffkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperBedrock};
     use puffkin_world::chunk::{ChunkData, ChunkSections};
 
-    use super::{CLevelChunk, VERSION};
+    use super::{CLevelChunk, KnownBlocks, VERSION};
     use puffkin_protocol::serial::PacketWrite;
 
     fn read_var_uint(data: &[u8], offset: &mut usize) -> u32 {
@@ -279,6 +285,7 @@ mod tests {
             dimension: 0,
             cache_enabled: false,
             chunk: &chunk,
+            known_blocks: KnownBlocks::default(),
             block_actors: &[],
         }
         .write(&mut encoded)
@@ -315,7 +322,8 @@ mod tests {
             .section
             .set_block_absolute_y(0, 0, 0, Block::STONE.default_state.id);
 
-        let (encoded, _) = CLevelChunk::encode_chunk(&chunk, 0, false, &[]).unwrap();
+        let (encoded, _) =
+            CLevelChunk::encode_chunk(&chunk, 0, false, KnownBlocks::default(), &[]).unwrap();
         let mut offset = 0;
         for _ in 0..3 {
             read_var_uint(&encoded, &mut offset);
@@ -334,7 +342,8 @@ mod tests {
                 .set_block_absolute_y(0, y, 0, Block::STONE.default_state.id);
         }
 
-        let (encoded, _) = CLevelChunk::encode_chunk(&chunk, 0, false, &[]).unwrap();
+        let (encoded, _) =
+            CLevelChunk::encode_chunk(&chunk, 0, false, KnownBlocks::default(), &[]).unwrap();
         let mut offset = 0;
         for _ in 0..3 {
             read_var_uint(&encoded, &mut offset);
@@ -358,7 +367,9 @@ mod tests {
         block_actor.put_int("y", 64);
         block_actor.put_int("z", 2);
 
-        let (encoded, _) = CLevelChunk::encode_chunk(&chunk, 0, true, &[block_actor]).unwrap();
+        let (encoded, _) =
+            CLevelChunk::encode_chunk(&chunk, 0, true, KnownBlocks::default(), &[block_actor])
+                .unwrap();
         let mut offset = 0;
         for _ in 0..3 {
             read_var_uint(&encoded, &mut offset);
@@ -384,7 +395,8 @@ mod tests {
             .section
             .set_block_absolute_y(0, -64, 0, Block::SEAGRASS.default_state.id);
 
-        let (encoded, _) = CLevelChunk::encode_chunk(&chunk, 0, false, &[]).unwrap();
+        let (encoded, _) =
+            CLevelChunk::encode_chunk(&chunk, 0, false, KnownBlocks::default(), &[]).unwrap();
         let mut offset = 0;
         for _ in 0..4 {
             read_var_uint(&encoded, &mut offset);

@@ -1074,12 +1074,16 @@ impl BlockPalette {
         }
     }
 
+    /// `network_id` is the id of a state for the client.
     #[must_use]
-    pub fn convert_be_network(&self) -> BeNetworkSerialization<u32> {
+    pub fn convert_be_network(
+        &self,
+        network_id: impl Fn(BlockStateId) -> u32,
+    ) -> BeNetworkSerialization<u32> {
         match self {
             Self::Homogeneous(registry_id) => BeNetworkSerialization {
                 bits_per_entry: 0,
-                palette: NetworkPalette::Single(BlockState::to_be_network_id(*registry_id)),
+                palette: NetworkPalette::Single(network_id(*registry_id)),
                 packed_data: Box::new([]),
             },
             Self::Small(_) | Self::Heterogeneous(_) => {
@@ -1129,10 +1133,7 @@ impl BlockPalette {
                 BeNetworkSerialization {
                     bits_per_entry,
                     palette: NetworkPalette::Indirect(
-                        palette
-                            .iter()
-                            .map(|&id| BlockState::to_be_network_id(id))
-                            .collect(),
+                        palette.iter().map(|&id| network_id(id)).collect(),
                     ),
                     packed_data: packed_data.into_boxed_slice(),
                 }
@@ -2004,7 +2005,7 @@ mod tests {
         let palette = BlockPalette::from_fn(|x, y, z| {
             BlockStateId::new(((y * 256 + z * 16 + x) % 65) as u16).unwrap()
         });
-        let network = palette.convert_be_network();
+        let network = palette.convert_be_network(puffkin_data::BlockState::to_be_network_id);
 
         assert_eq!(network.bits_per_entry, 8);
         assert_eq!(network.packed_data.len(), 1024);

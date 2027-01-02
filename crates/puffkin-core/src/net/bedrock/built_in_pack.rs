@@ -1,5 +1,5 @@
 //! The resource pack that every Bedrock player gets. It has the actor that shows displays, and the
-//! pictures of custom items.
+//! pictures of custom items and blocks.
 
 use std::{
     collections::BTreeMap,
@@ -8,16 +8,19 @@ use std::{
 };
 
 use bytes::Bytes;
-use puffkin_data::{custom_item, item::Item};
+use puffkin_data::{Block, custom_block, custom_item, item::Item};
 use puffkin_nbt::{Nbt, NbtCompound, deserializer::NbtReadHelperBedrock, tag::NbtTag};
-use puffkin_protocol::bedrock::client::CAvailableActorIdentifiers;
+use puffkin_protocol::bedrock::client::{BlockProperty, CAvailableActorIdentifiers};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use tracing::error;
 use uuid::Uuid;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-use super::custom_items::icon;
+use super::{
+    custom_blocks::{self, KnownBlocks},
+    custom_items::icon,
+};
 use crate::entity::decoration::display::DisplayEntity;
 
 macro_rules! pack_files {
@@ -40,12 +43,17 @@ pub struct BuiltInPack {
     pub data: Bytes,
     /// The custom items when it was built.
     pub items: Vec<&'static Item>,
+    /// The added blocks when it was built.
+    pub blocks: Vec<&'static Block>,
+    pub known_blocks: KnownBlocks,
+    /// What clients have to know about them, but for their names.
+    pub block_definitions: Vec<BlockProperty>,
 }
 
 impl BuiltInPack {
     pub const VERSION: &str = "1.0.0";
 
-    fn build(items: Vec<&'static Item>) -> io::Result<Self> {
+    fn build(items: Vec<&'static Item>, blocks: Vec<&'static Block>) -> io::Result<Self> {
         let pictures: BTreeMap<_, _> = items
             .iter()
             .filter_map(|item| Some((icon(item.registry_key), item.custom?.picture.as_deref()?)))
@@ -64,11 +72,16 @@ impl BuiltInPack {
         let pictures = pictures
             .iter()
             .map(|(icon, picture)| (path(icon) + ".png", *picture));
+        let of_blocks = custom_blocks::pack_files(&blocks);
+        let of_blocks = of_blocks
+            .iter()
+            .map(|(path, data)| (path.clone(), data.as_slice()));
         let files: Vec<_> = FILES
             .iter()
             .map(|(path, data)| ((*path).to_owned(), *data))
             .chain([("textures/item_texture.json".into(), textures.as_bytes())])
             .chain(pictures)
+            .chain(of_blocks)
             .collect();
 
         let mut hash = Sha256::new();
@@ -107,6 +120,9 @@ impl BuiltInPack {
             id,
             data: zip.finish()?.into_inner().into(),
             items,
+            known_blocks: KnownBlocks::new(&blocks),
+            block_definitions: custom_blocks::definitions(&blocks),
+            blocks,
         })
     }
 }
@@ -139,14 +155,14 @@ pub fn actor_identifiers() -> Option<&'static CAvailableActorIdentifiers> {
 pub fn built_in_pack() -> Option<Arc<BuiltInPack>> {
     static PACK: Mutex<Option<Arc<BuiltInPack>>> = Mutex::new(None);
 
-    let items = custom_item::all();
+    let (items, blocks) = (custom_item::all(), custom_block::all());
     let mut pack = PACK.lock().unwrap_or_else(PoisonError::into_inner);
-    // Items are only ever added
+    // Both are only ever added
     if pack
         .as_ref()
-        .is_none_or(|pack| pack.items.len() != items.len())
+        .is_none_or(|pack| (pack.items.len(), pack.blocks.len()) != (items.len(), blocks.len()))
     {
-        *pack = BuiltInPack::build(items)
+        *pack = BuiltInPack::build(items, blocks)
             .inspect_err(|err| error!("Failed to build the Bedrock resource pack: {err}"))
             .ok()
             .map(Arc::new);
@@ -196,11 +212,14 @@ mod tests {
     }
 
     #[test]
-    fn other_items_make_another_pack() {
+    fn other_items_and_blocks_make_another_pack() {
         let first = built_in_pack().unwrap();
         custom_item::add("pack_test:other", &Item::EMERALD, Vec::new(), None).unwrap();
         let second = built_in_pack().unwrap();
         assert!(second.items.len() > first.items.len());
+        let definition = custom_block::Definition::of(&Block::STONE);
+        let block = custom_block::add("pack_test:block", &Item::PAPER, definition).unwrap();
+        assert!(built_in_pack().unwrap().blocks.contains(&block));
     }
 
     #[test]

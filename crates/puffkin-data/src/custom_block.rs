@@ -4,13 +4,14 @@
 //! are saved by name. Chunks keep the ids of their states, so they stay until the server stops.
 //!
 //! Java clients only know the blocks of the game. They get [`BlockStateId::for_java`] instead,
-//! and the world shows them the block with a display.
+//! and the world shows them the block with a display. Bedrock clients can learn of blocks when they
+//! join. They get [`BlockStateId::on_bedrock`] if the block has pictures for them.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ptr;
 use std::sync::atomic::{AtomicPtr, AtomicU16, AtomicUsize, Ordering};
-use std::sync::{LazyLock, PoisonError, RwLock};
+use std::sync::{LazyLock, OnceLock, PoisonError, RwLock};
 
 use crate::block_properties::SOUND_TYPES;
 use crate::block_state::with_changes;
@@ -59,9 +60,47 @@ pub struct CustomBlock {
     pub has_display: bool,
     /// Whether Java clients can break it by themselves, because what they get is as hard.
     pub breaks_by_itself: bool,
+    /// The ids of its states for Bedrock clients, once one could learn of it.
+    pub on_bedrock: OnceLock<Box<[u32]>>,
     /// The properties that were saved with a block that nothing defines any more.
     missing: Option<Box<[(Box<str>, Box<str>)]>>,
     definition: Definition,
+}
+
+impl CustomBlock {
+    /// What Bedrock clients see. Without any it is the base for them.
+    #[must_use]
+    pub const fn pictures(&self) -> Option<&Pictures> {
+        self.definition.pictures.as_ref()
+    }
+}
+
+/// The pictures of a block for Bedrock clients, which don't get the resource pack of Java.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pictures {
+    /// The PNG files by their names.
+    pub files: BTreeMap<Box<str>, Box<[u8]>>,
+    /// The sides of a block that faces north and stands upright. Each has a picture.
+    pub sides: Sides,
+    /// What is different in the states with these properties. Later ones win.
+    pub variants: Vec<(Vec<Property>, Sides)>,
+}
+
+/// The names of pictures in the order of [`BlockDirection`].
+pub type Sides = [Option<Box<str>>; 6];
+
+impl Pictures {
+    /// The names of the pictures for the sides of a state.
+    #[must_use]
+    pub fn of(&self, state: BlockStateId) -> [&str; 6] {
+        let properties: Vec<_> = state.to_block().property_values(state).collect();
+        let fits = |wanted: &[Property]| wanted.iter().all(|one| properties.contains(one));
+        let variants = self.variants.iter().filter(|(wanted, _)| fits(wanted));
+        let sides = variants.fold(self.sides.each_ref(), |sides, (_, other)| {
+            std::array::from_fn(|side| other[side].as_ref().map_or(sides[side], |_| &other[side]))
+        });
+        sides.map(|name| name.as_deref().unwrap_or_default())
+    }
 }
 
 /// What a pack says about a block. Everything that is `None` is as in the base.
@@ -80,6 +119,7 @@ pub struct Definition {
     /// The block that Java clients get, with the properties that it always has.
     pub on_java: Option<(&'static Block, Vec<Property>)>,
     pub has_display: bool,
+    pub pictures: Option<Pictures>,
 }
 
 impl Definition {
@@ -95,6 +135,7 @@ impl Definition {
             map_color: None,
             on_java: None,
             has_display: true,
+            pictures: None,
         }
     }
 
@@ -210,6 +251,7 @@ impl Names {
                 on_java,
                 has_display: definition.has_display,
                 breaks_by_itself,
+                on_bedrock: OnceLock::new(),
                 missing,
                 definition,
             }))),
@@ -510,6 +552,15 @@ impl BlockStateId {
         } else {
             self
         }
+    }
+
+    /// What Bedrock clients get that know the block, if it is one of its own for them.
+    #[must_use]
+    pub fn on_bedrock(self) -> Option<u32> {
+        let block = self.to_block();
+        let ids = block.custom?.on_bedrock.get()?;
+        let offset = self.as_u16().checked_sub(block.states[0].id.as_u16())?;
+        ids.get(usize::from(offset)).copied()
     }
 
     #[cold]
