@@ -37,6 +37,8 @@ pub struct Definitions(pub(super) BTreeMap<String, (PathBuf, Value)>);
 
 pub(super) const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const MAX_PICTURE_SIZE: u64 = 1 << 20;
+/// How the files end that belong to the definition of a mob.
+const FILES_OF_MOBS: [&str; 2] = [".geo.json", ".animation.json"];
 
 impl Definitions {
     /// Reads the folder `kind` of each namespace in a pack and returns how many definitions it has.
@@ -61,7 +63,9 @@ impl Definitions {
             let file_name = entry.file_name().to_string_lossy().into_owned();
             if is_subdirectory(&path) {
                 count += self.read_dir(&format!("{prefix}{file_name}/"), &path);
-            } else if let Some(name) = file_name.strip_suffix(".json") {
+            } else if let Some(name) = file_name.strip_suffix(".json")
+                && !FILES_OF_MOBS.iter().any(|end| file_name.ends_with(end))
+            {
                 let json = read_json_file(&path).map_err(|e| e.to_string());
                 match json.and_then(|json| serde_json::from_str(&json).map_err(|e| e.to_string())) {
                     Ok(definition) => {

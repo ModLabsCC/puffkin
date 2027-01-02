@@ -1344,9 +1344,9 @@ pub trait EntityBase: Send + Sync + std::any::Any {
     ) {
         let entity = self.get_entity();
         let runtime_id = entity.entity_id as u64;
-        let identifier = self
-            .get_mob()
-            .and_then(mob::Mob::mob_bedrock_identifier)
+        let own_identifier = client.known_mobs().own_identifier(entity.entity_type);
+        let identifier = own_identifier
+            .or_else(|| self.get_mob().and_then(mob::Mob::mob_bedrock_identifier))
             .unwrap_or_else(|| entity_type_to_bedrock_identifier(entity.entity_type));
         let mut metadata = entity.bedrock_metadata();
         if let Some(extra_meta) = self.entity_bedrock_spawn_metadata(client) {
@@ -1369,7 +1369,12 @@ pub trait EntityBase: Send + Sync + std::any::Any {
             y_body_rotation: body_yaw,
             attributes_list: Vec::new(),
             actor_data: metadata,
-            synced_properties: self.entity_bedrock_properties(),
+            // Those are only known for the actors of the game
+            synced_properties: if own_identifier.is_some() {
+                PropertySyncData::default()
+            } else {
+                self.entity_bedrock_properties()
+            },
             actor_links: entity.bedrock_actor_links(),
             passenger_of_block: None,
         };

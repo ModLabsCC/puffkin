@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, atomic::Ordering::Relaxed};
 
 use puffkin_core::entity::EntityBase;
@@ -5,9 +6,10 @@ use puffkin_core::entity::mob::Mob;
 use puffkin_core::entity::mob::conversion::{ConversionParams, convert_to};
 use puffkin_core::entity::player::Player;
 use puffkin_core::entity::r#type::{from_type, load_entity_from_nbt};
+use puffkin_core::net::bedrock::built_in_pack::built_in_pack;
 use puffkin_core::server::Server;
 use puffkin_data::attributes::Attributes;
-use puffkin_data::custom_mob::{self, Definition, JavaLook, Movement, Part};
+use puffkin_data::custom_mob::{self, BedrockLook, Definition, JavaLook, Movement, Part};
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::dimension::Dimension;
 use puffkin_data::entity::EntityType;
@@ -16,19 +18,24 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::RawPacket;
+use puffkin_protocol::bedrock::client::add_actor::CAddActor;
+use puffkin_protocol::codec::var_uint::VarUInt;
 use puffkin_protocol::java::client::play::{
     CKeepAlive, CRemoveEntities, CSetEntityMetadata, CSetEquipment, CSetPassengers, CSpawnEntity,
 };
 use puffkin_protocol::java::packet_decoder::TCPNetworkDecoder;
-use puffkin_protocol::packet::MultiVersionJavaPacket;
+use puffkin_protocol::packet::{MultiVersionJavaPacket, Packet};
 use puffkin_protocol::ser::{NetworkReadExt, ReadingError};
+use puffkin_protocol::serial::PacketRead;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::text::TextComponent;
 use puffkin_util::version::JavaMinecraftVersion;
 use tokio::io::{BufReader, DuplexStream};
 use uuid::Uuid;
 
-use crate::test_support::{java_sound_recipient, read_java_packets_through_marker, server, world};
+use crate::test_support::{
+    bedrock_client, java_sound_recipient, read_java_packets_through_marker, server, world,
+};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -247,6 +254,43 @@ async fn java_players_see_the_models_of_a_mob() -> TestResult {
     let mut removed = removed.pop().ok_or("it stays")?;
     for expected in [3, mob.entity_id, body, head] {
         assert_eq!(removed.get_var_int()?.0, expected);
+    }
+    server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bedrock_players_see_a_mob_or_its_base() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let server = server(&folder).await?;
+    let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+    let was_there_before = bedrock_client(&server).await?;
+    was_there_before.built_in_pack.store(built_in_pack());
+    let with_look = Definition {
+        bedrock_look: Some(BedrockLook {
+            files: BTreeMap::new(),
+        }),
+        ..Definition::of(&EntityType::CREAKING)
+    };
+    let golem = custom_mob::add("bedrock:golem", with_look)?;
+    let plain = custom_mob::add("bedrock:plain", Definition::of(&EntityType::CREAKING))?;
+    let knows_it = bedrock_client(&server).await?;
+    knows_it.built_in_pack.store(built_in_pack());
+
+    for (client, mob, name, has_properties) in [
+        (&knows_it, golem, "bedrock:golem", false),
+        (&knows_it, plain, "creaking", true),
+        (&was_there_before, golem, "creaking", true),
+    ] {
+        let mob = from_type(mob, Vector3::default(), &world, Uuid::new_v4());
+        let mut packets = Vec::new();
+        mob.send_bedrock_spawn_packets(client, &mut |packet| packets.push(packet));
+        let mut payload = packets[0].as_ref();
+        assert_eq!(VarUInt::read(&mut payload)?.0 as i32, CAddActor::PACKET_ID);
+        let spawn = CAddActor::read(&mut payload)?;
+        assert_eq!(spawn.actor_type, name);
+        let properties = spawn.synced_properties.int_entries_list;
+        assert_eq!(!properties.is_empty(), has_properties, "{name}");
     }
     server.shutdown().await;
     Ok(())

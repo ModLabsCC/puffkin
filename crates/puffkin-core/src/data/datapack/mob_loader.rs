@@ -1,16 +1,21 @@
 //! The `entity` folders of data packs, see [`puffkin_data::custom_mob`].
 
+use std::io::ErrorKind;
 use std::path::Path;
 
 use puffkin_data::attributes::Attributes;
-use puffkin_data::custom_mob::{self, Definition, JavaLook, Movement, Part, Sounds, Spawn};
+use puffkin_data::custom_mob::{
+    self, BedrockLook, Definition, JavaLook, Movement, Part, Sounds, Spawn,
+};
 use puffkin_data::entity::EntityType;
 use puffkin_util::identifier::Identifier;
 use serde_json::{Map, Value};
 use tracing::error;
 
 use super::block_loader::{field, number, only_has};
-use super::item_loader::{Definitions, check_name};
+use super::item_loader::{Definitions, check_name, read_picture};
+use super::read_json_file;
+use crate::net::bedrock::custom_mobs;
 
 /// What a mob can have besides its base.
 const FIELDS: [&str; 6] = [
@@ -44,9 +49,46 @@ pub fn add_mobs(definitions: Definitions) {
     }
 }
 
-fn add(name: &str, json: &Value, _file: &Path) -> Result<&'static EntityType, String> {
+fn add(name: &str, json: &Value, file: &Path) -> Result<&'static EntityType, String> {
     check_name(name)?;
-    custom_mob::add(name, parse(name, json)?)
+    let mut definition = parse(name, json)?;
+    definition.bedrock_look = bedrock_look(name, &definition, file)?;
+    custom_mob::add(name, definition)
+}
+
+/// What Bedrock players see, if the files for it are next to the definition.
+fn bedrock_look(
+    name: &str,
+    definition: &Definition,
+    file: &Path,
+) -> Result<Option<BedrockLook>, String> {
+    let read_json = |extension: &str| {
+        let path = file.with_extension(extension);
+        let json = match read_json_file(&path) {
+            Ok(json) => json,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(format!("its {extension} can't be read: {e}")),
+        };
+        serde_json::from_str(&json)
+            .map(Some)
+            .map_err(|e| format!("its {extension} is wrong: {e}"))
+    };
+    let picture = read_picture(&file.with_extension("png"))?;
+    let model = read_json("geo.json")?;
+    let animations = read_json("animation.json")?;
+    match (picture, model) {
+        (Some(picture), Some(model)) => {
+            let attributes = &mut definition.attributes.iter();
+            let scale = attributes.find(|(attribute, _)| *attribute == Attributes::SCALE);
+            let scale = scale.map_or(1.0, |(_, scale)| *scale);
+            custom_mobs::look(name, scale, picture, model, animations).map(Some)
+        }
+        (None, None) if animations.is_none() => Ok(None),
+        (picture, _) => {
+            let missing = picture.map_or("png", |_| "geo.json");
+            Err(format!("Bedrock players can't see it without a {missing}"))
+        }
+    }
 }
 
 fn parse(mob: &str, definition: &Value) -> Result<Definition, String> {
@@ -82,6 +124,7 @@ fn parse(mob: &str, definition: &Value) -> Result<Definition, String> {
         },
         spawns: spawns.collect::<Result<_, _>>()?,
         java_look: java,
+        bedrock_look: None,
     })
 }
 
@@ -232,6 +275,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::data::datapack::item_loader::PNG_SIGNATURE;
 
     #[test]
     fn a_mob_has_what_its_pack_says() {
@@ -272,6 +316,7 @@ mod tests {
                 spawn(&["#minecraft:is_forest", "demo:cave"], 10, 2, 4),
             ],
             java_look: None,
+            bedrock_look: None,
         };
         assert_eq!(golem, Ok(expected));
         let plain = parse("demo:plain", &json!({"base": "zombie"}));
@@ -312,6 +357,40 @@ mod tests {
             ),
         ];
         assert_eq!(moving, Some(JavaLook { scale: 1.5, parts }));
+    }
+
+    #[test]
+    fn bedrock_players_see_the_files_next_to_a_mob() {
+        let pack = tempfile::tempdir().unwrap();
+        let folder = pack.path().join("data/files/entity");
+        std::fs::create_dir_all(&folder).unwrap();
+        let write = |name: &str, data: &[u8]| std::fs::write(folder.join(name), data).unwrap();
+        let model = json!({
+            "format_version": "1.12.0",
+            "minecraft:geometry": [{ "description": {}, "bones": [] }],
+        });
+        let with_scale = json!({"base": "cow", "attributes": {"scale": 2}});
+        write("golem.json", with_scale.to_string().as_bytes());
+        write("golem.png", PNG_SIGNATURE);
+        write("golem.geo.json", model.to_string().as_bytes());
+        write("golem.animation.json", br#"{"animations": {}}"#);
+        write("plain.json", br#"{"base": "cow"}"#);
+        write("half.json", br#"{"base": "cow"}"#);
+        write("half.png", PNG_SIGNATURE);
+
+        let mut mobs = Definitions::default();
+        assert_eq!(mobs.read_pack(pack.path(), "entity"), 3);
+        add_mobs(mobs);
+        let golem = EntityType::from_name("files:golem").unwrap();
+        let files = &golem.bedrock_look().unwrap().files;
+        assert_eq!(&*files["textures/entity/files.golem.png"], PNG_SIGNATURE);
+        let entity: Value =
+            serde_json::from_slice(&files["entity/files.golem.entity.json"]).unwrap();
+        let description = &entity["minecraft:client_entity"]["description"];
+        assert_eq!(description["scripts"]["scale"], "2");
+        let plain = EntityType::from_name("files:plain").unwrap();
+        assert_eq!(plain.bedrock_look(), None);
+        assert!(EntityType::from_name("files:half").is_none());
     }
 
     #[test]

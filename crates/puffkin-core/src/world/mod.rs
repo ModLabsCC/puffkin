@@ -5351,8 +5351,9 @@ impl World {
                 client.send_game_packet(data).await;
             }
         }
-        if let Some(actors) = actor_identifiers()
-            && let Ok(data) = client.serialize_packet(actors)
+        let mobs = pack.as_ref().map_or(&[][..], |pack| &pack.mobs);
+        if let Some(actors) = actor_identifiers(mobs)
+            && let Ok(data) = client.serialize_packet(&actors)
         {
             client.send_game_packet(data).await;
         }

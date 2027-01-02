@@ -5,6 +5,7 @@
 //! commands, loot and tags tell the two apart by [`EntityType::full_name`].
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{PoisonError, RwLock};
 
@@ -39,6 +40,8 @@ pub struct Definition {
     pub spawns: Vec<Spawn>,
     /// Without one, Java players see the base.
     pub java_look: Option<JavaLook>,
+    /// Without one, Bedrock players see the base.
+    pub bedrock_look: Option<BedrockLook>,
 }
 
 impl Definition {
@@ -51,6 +54,7 @@ impl Definition {
             sounds: Sounds::default(),
             spawns: Vec::new(),
             java_look: None,
+            bedrock_look: None,
         }
     }
 }
@@ -83,6 +87,13 @@ pub enum Movement {
     Walk,
     /// It swings like the other leg.
     WalkOpposite,
+}
+
+/// How Bedrock players see a mob, who don't get the resource pack of Java.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BedrockLook {
+    /// What their resource pack needs for it, by the path in there.
+    pub files: BTreeMap<Box<str>, Box<[u8]>>,
 }
 
 /// The full names of sounds, of the game or of a resource pack.
@@ -207,6 +218,12 @@ impl EntityType {
     #[must_use]
     pub fn java_look(&self) -> Option<&'static JavaLook> {
         self.custom?.definition.java_look.as_ref()
+    }
+
+    /// How Bedrock players see it, if that isn't its base.
+    #[must_use]
+    pub fn bedrock_look(&self) -> Option<&'static BedrockLook> {
+        self.custom?.definition.bedrock_look.as_ref()
     }
 
     /// The value that the attribute starts with.
