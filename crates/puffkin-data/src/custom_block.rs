@@ -128,16 +128,8 @@ pub fn map_color(name: &str) -> Option<u8> {
 /// The block that Java clients collide with and that they don't see, if there is one. Anything
 /// else has to be the base, and the display covers it.
 fn stand_in(base: &'static Block, state: &BlockState) -> BlockStateId {
-    let stone = &Block::STONE;
-    // Clients move their player by themselves, so they have to know ice from stone.
-    let moves_as_usual = base.slipperiness == stone.slipperiness
-        && base.velocity_multiplier == stone.velocity_multiplier
-        && base.jump_velocity_multiplier == stone.jump_velocity_multiplier
-        && base.bounce_restitution == stone.bounce_restitution
-        && !tag::Block::MINECRAFT_CLIMBABLE
-            .built_in_ids()
-            .contains(&base.id.as_u16());
-    let invisible = if !moves_as_usual {
+    let is_slippery = base.slipperiness != Block::STONE.slipperiness;
+    let invisible = if is_slippery || base.moves_players_differently() {
         None
     } else if state.is_full_cube() {
         Some(&Block::BARRIER)
@@ -552,6 +544,25 @@ impl Block {
         }
     }
 
+    /// Whether players move on it or in it in another way than with stone, apart from how slippery
+    /// it is. Clients move their player by themselves, so they have to know that from the block.
+    #[must_use]
+    pub fn moves_players_differently(&self) -> bool {
+        let stone = &Self::STONE;
+        let base = self.base();
+        base.velocity_multiplier != stone.velocity_multiplier
+            || base.jump_velocity_multiplier != stone.jump_velocity_multiplier
+            || base.bounce_restitution != stone.bounce_restitution
+            || tag::Block::MINECRAFT_CLIMBABLE
+                .built_in_ids()
+                .contains(&base.id.as_u16())
+            // Vanilla `Entity.makeStuckInBlock`
+            || matches!(
+                base.id,
+                BlockId::COBWEB | BlockId::POWDER_SNOW | BlockId::SWEET_BERRY_BUSH
+            )
+    }
+
     /// Whether packs can add blocks that work like it. Every block has to have an item. The code
     /// of some names parts of them that an added block doesn't have, such as the stem of a plant,
     /// and clients open the screens of others by themselves.
@@ -748,6 +759,7 @@ mod tests {
             (&Block::OAK_SLAB, &Block::OAK_SLAB, false),
             (&Block::PACKED_ICE, &Block::PACKED_ICE, true),
             (&Block::VINE, &Block::VINE, true),
+            (&Block::COBWEB, &Block::COBWEB, true),
             (&Block::SLIME_BLOCK, &Block::SLIME_BLOCK, true),
         ] {
             let block = add_block(&format!("java:{}", base.name), Definition::of(base));
