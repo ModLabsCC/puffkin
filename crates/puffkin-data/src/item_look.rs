@@ -73,6 +73,9 @@ impl ItemLook {
                     hidden.push(*id);
                 }
             }
+            // To the client, lists with the same parts are equal, and it remembers one hash for all
+            // of them. So there can only be one order.
+            hidden.sort_unstable_by_key(|id| id.to_id());
             display.hidden_components = Cow::Owned(hidden);
             change(Box::new(display));
         }

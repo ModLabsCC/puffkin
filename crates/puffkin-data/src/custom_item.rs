@@ -1269,6 +1269,28 @@ mod tests {
     }
 
     #[test]
+    fn looks_hide_the_same_parts_in_the_same_order() {
+        use DataComponent::{AttributeModifiers, Enchantments, Trim};
+
+        let look = ItemLook {
+            hidden: vec![Trim, AttributeModifiers, Enchantments],
+            ..Default::default()
+        };
+        let hidden = |own: &'static [DataComponent]| {
+            let mut stack = ItemStack::new(1, &Item::DIAMOND_SWORD);
+            stack.set_data_component(TooltipDisplayImpl {
+                hidden_components: own.into(),
+                ..Default::default()
+            });
+            let shown = look.put_on(&stack);
+            let display = shown.get_data_component::<TooltipDisplayImpl>();
+            display.unwrap().hidden_components.to_vec()
+        };
+        assert_eq!(hidden(&[]), hidden(&[AttributeModifiers]));
+        assert_eq!(hidden(&[]), hidden(&[Enchantments, Trim]));
+    }
+
+    #[test]
     fn a_look_comes_off_again() {
         let line = |text: &'static str| TextComponent::text(text);
         let blue = Color::Named(NamedColor::Blue);
