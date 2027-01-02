@@ -35,7 +35,7 @@ use puffkin_inventory::{
     screen_handler::{InventoryPlayer, ScreenHandlerFactory, SharedScreenHandler},
 };
 use puffkin_protocol::{
-    ClientPacket, RawPacket,
+    ClientPacket, RawPacket, VarInt,
     java::{
         client::play::{
             BosseventAction, CBossEvent, CChunkBatchEnd, CChunkData, CCloseContainer,
@@ -45,7 +45,7 @@ use puffkin_protocol::{
             CUpdateMobEffect, CWaypoint, GameEvent, Player as PlayerInfo, PlayerAction,
             PlayerInfoFlags, WaypointIcon,
         },
-        server::play::{SChunkBatch, SCustomPayload},
+        server::play::{SChunkBatch, SClientInformationPlay, SCustomPayload},
     },
     packet::MultiVersionJavaPacket,
     ser::{NetworkReadExt, NetworkReadSliceExt, ReadingError},
@@ -774,6 +774,42 @@ impl NetworkServer {
         Ok(())
     }
 
+    /// Changes the language of the game while it plays here. Which one it is now.
+    async fn change_language(
+        &self,
+        bot: &mut HeadlessBot,
+        shown: &mut Shown,
+    ) -> Result<&'static str, String> {
+        let player = self.bot()?;
+        let settings = player.config.load_full();
+        let locale = if settings.locale == "de_at" {
+            "fr_ca"
+        } else {
+            "de_at"
+        };
+        bot.send_packet(&SClientInformationPlay {
+            locale,
+            view_distance: settings.view_distance.get() as i8,
+            chat_mode: VarInt(0),
+            chat_colors: settings.chat_colors,
+            skin_parts: settings.skin_parts,
+            main_hand: VarInt(1),
+            text_filtering: settings.text_filtering,
+            server_listing: settings.server_listing,
+        })
+        .await?;
+        let since = Instant::now();
+        while player.config.load().locale != locale {
+            if since.elapsed() > ARRIVAL_LIMIT {
+                return Err("The server does not hear of the new language".to_owned());
+            }
+            if let Ok(packet) = timeout(TICK, bot.next_packet()).await {
+                shown.receive(bot, &packet?).await?;
+            }
+        }
+        Ok(locale)
+    }
+
     /// Waits until the player has left or stays.
     async fn send_bot_to(
         &self,
@@ -836,12 +872,20 @@ impl NetworkServer {
         way: TransferWay,
     ) -> Result<Duration, String> {
         let address = self.bot()?.client.address();
+        // Games only say it again when somebody changes it
+        let language = self.change_language(bot, shown).await?;
         let took = self.lead_bot_to(to, bot, shown, way).await?;
         if self.has_bot() {
             return Err("The bot is on two servers".to_owned());
         }
         if to.bot()?.client.address() != address {
             return Err("The new server has another address for the bot".to_owned());
+        }
+        let known = to.bot()?.config.load().locale.clone();
+        if known != language {
+            return Err(format!(
+                "The new server speaks {known}, but the bot {language}"
+            ));
         }
         to.check_arrival(bot, shown).await?;
         (to.plugin)

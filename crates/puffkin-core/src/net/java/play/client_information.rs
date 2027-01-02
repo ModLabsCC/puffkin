@@ -49,8 +49,11 @@ impl JavaClient {
                     server_listing: client_information.server_listing,
                 };
 
-                // 4. Atomically swap the new config into the player
-                player.config.store(std::sync::Arc::new(new_config));
+                // 4. Atomically swap the new config into the player, and into the connection,
+                // which takes it along to the next server of a seamless transfer
+                let new_config = std::sync::Arc::new(new_config);
+                self.config.store(new_config.clone());
+                player.config.store(new_config);
 
                 (
                     update_settings,
