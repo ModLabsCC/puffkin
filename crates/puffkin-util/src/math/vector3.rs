@@ -677,13 +677,10 @@ impl<T: Math + Copy + Into<f64>> Vector3<T> {
 }
 
 impl<T: Math + Copy + Into<f64>> Vector3<T> {
-    /// Converts this vector to a `BlockPos` by rounding each component to the nearest integer.
-    ///
-    /// # Returns
-    /// A new `BlockPos` representing the rounded position.
+    /// The block that this position is in, as vanilla `BlockPos.containing`.
     #[inline]
     pub fn to_block_pos(&self) -> BlockPos {
-        BlockPos(self.to_i32())
+        BlockPos(self.floor_to_i32())
     }
 }
 
@@ -887,4 +884,22 @@ pub const fn packed_local(vec: &Vector3<i32>) -> i16 {
     let y = vec.y as i16;
     let z = vec.z as i16;
     (x << 8) | (z << 4) | y
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_position_belongs_to_the_block_around_it() {
+        for (position, block) in [
+            ([96.6, 151.74, 98.5], [96, 151, 98]),
+            ([-0.5, -60.0, -1.001], [-1, -60, -2]),
+        ] {
+            let [x, y, z] = position;
+            let [block_x, block_y, block_z] = block;
+            let expected = BlockPos::new(block_x, block_y, block_z);
+            assert_eq!(Vector3::new(x, y, z).to_block_pos(), expected);
+        }
+    }
 }
