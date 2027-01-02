@@ -334,7 +334,7 @@ impl Animal for CatEntity {
         let baby = Self::new(Entity::new(
             world.clone(),
             entity.pos.load(),
-            &EntityType::CAT,
+            entity.entity_type,
         ));
         if let Some(partner) = partner.cast_any().downcast_ref::<Self>() {
             if self.get_random().next_bool() {

@@ -312,7 +312,7 @@ impl Animal for WolfEntity {
         let baby = Self::new(Entity::new(
             world.clone(),
             entity.pos.load(),
-            &EntityType::WOLF,
+            entity.entity_type,
         ));
         if let Some(other) = partner.cast_any().downcast_ref::<Self>() {
             let parent = if self.get_random().next_bool() {

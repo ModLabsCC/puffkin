@@ -644,11 +644,12 @@ impl puffkin::plugin::world::Host for PluginHostState {
         let Some(entity_type) = puffkin_data::entity::EntityType::from_name(name) else {
             return Ok(Vec::new());
         };
-        let entity_id = entity_type.id;
+        // Those of its base count too.
+        let own = [entity_type.id, entity_type.tag_id()];
         Ok(puffkin_data::loaded_tags::snapshot()
             .all(puffkin_data::tag::RegistryKey::EntityType)
             .into_iter()
-            .filter(|(_, ids)| ids.contains(&entity_id))
+            .filter(|(_, ids)| own.iter().any(|id| ids.contains(id)))
             .map(|(tag_name, _)| tag_name.to_string())
             .collect())
     }

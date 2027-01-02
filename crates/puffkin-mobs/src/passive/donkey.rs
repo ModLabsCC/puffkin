@@ -97,7 +97,7 @@ impl Animal for DonkeyEntity {
         let baby_type = if partner.get_entity().entity_type == &EntityType::HORSE {
             &EntityType::MULE
         } else {
-            &EntityType::DONKEY
+            self.get_entity().entity_type
         };
         self.breed_offspring(partner, baby_type)
     }

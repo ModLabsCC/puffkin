@@ -957,8 +957,7 @@ pub fn spawn_mobs_for_chunk_generation(
     chunk_z: i32,
 ) -> Vec<NbtCompound> {
     let mut animals = Vec::new();
-    let mob_settings = &biome.spawners;
-    let creatures = &mob_settings.creature;
+    let creatures = EnvironmentAttributes::get_natural_mob_spawners(&MobCategory::CREATURE, biome);
 
     if !creatures.iter().any(|s| s.weight > 0) || !world.level_info.load().game_rules.spawn_mobs {
         return animals;

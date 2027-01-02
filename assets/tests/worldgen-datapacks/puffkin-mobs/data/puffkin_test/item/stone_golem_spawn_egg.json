@@ -1,0 +1,9 @@
+{
+  "base": "minecraft:husk_spawn_egg",
+  "components": {
+    "minecraft:entity_data": {
+      "id": "puffkin_test:stone_golem",
+      "NoAI": true
+    }
+  }
+}

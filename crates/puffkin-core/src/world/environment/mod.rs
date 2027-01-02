@@ -9,6 +9,7 @@ use puffkin_data::environment_attribute::{
 use puffkin_util::math::{lerp, position::BlockPos};
 
 use super::World;
+use super::spawner::added_spawns;
 
 pub mod brightness;
 pub mod sleep_status;
@@ -238,11 +239,20 @@ impl<'a> EnvironmentAttributes<'a> {
         }
     }
 
-    /// Evaluates `EnvironmentAttributes.NATURAL_MOB_SPAWNS` spawner entries for `category` in `biome`.
+    /// Evaluates `EnvironmentAttributes.NATURAL_MOB_SPAWNS` spawner entries for `category` in `biome`,
+    /// with the mobs that packs add there.
     #[must_use]
-    pub const fn get_natural_mob_spawners(
+    pub fn get_natural_mob_spawners(
         category: &'static MobCategory,
         biome: &'static Biome,
+    ) -> &'static [Spawner] {
+        added_spawns::with_added(category, biome)
+            .unwrap_or_else(|| Self::spawners_of_biome(category, biome))
+    }
+
+    pub(crate) const fn spawners_of_biome(
+        category: &MobCategory,
+        biome: &Biome,
     ) -> &'static [Spawner] {
         let spawners = &biome.spawners;
         match category.id {
@@ -272,7 +282,7 @@ impl<'a> EnvironmentAttributes<'a> {
         let costs = self.world.get_biome(pos).spawn_costs;
         costs
             .iter()
-            .find_map(|(name, costs)| (*name == entity_type.resource_name).then_some(costs))
+            .find_map(|(name, costs)| (*name == entity_type.name()).then_some(costs))
     }
 
     /// Evaluates a `BedRule` environment attribute at a position.

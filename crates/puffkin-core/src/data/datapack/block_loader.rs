@@ -7,7 +7,7 @@ use puffkin_data::custom_block::{self, Definition, Pictures, Sides};
 use puffkin_data::custom_item;
 use puffkin_data::item::Item;
 use puffkin_data::{Block, Property};
-use puffkin_util::identifier::Identifier;
+use puffkin_util::identifier::{Identifier, readable_name};
 use serde_json::{Map, Value, json};
 use tracing::{error, warn};
 
@@ -63,18 +63,11 @@ fn add(name: &str, json: &Value, file: &Path) -> Result<&'static Block, String> 
 /// the game would use.
 fn add_item(name: &str) -> Result<&'static Item, String> {
     let key = name.replace([':', '/'], ".");
-    let words = name.rsplit([':', '/']).next().unwrap_or(name).split('_');
-    let words: Vec<String> = words
-        .map(|word| {
-            let (first, rest) = word.split_at(word.len().min(1));
-            first.to_uppercase() + rest
-        })
-        .collect();
     // Clients would place a block before the server does.
     let (base, patch) =
         item_loader::parse(&json!({"base": Item::PAPER.registry_key, "components": {
             "item_model": name,
-            "item_name": {"translate": format!("block.{key}"), "fallback": words.join(" ")},
+            "item_name": {"translate": format!("block.{key}"), "fallback": readable_name(name)},
         }}))?;
     custom_item::add(name, base, patch, None)
 }
@@ -204,7 +197,7 @@ fn read_sides(textures: &Value, namespace: &str) -> Result<Sides, String> {
     Ok(sides)
 }
 
-fn only_has(fields: &Map<String, Value>, known: &[&str]) -> Result<(), String> {
+pub(super) fn only_has(fields: &Map<String, Value>, known: &[&str]) -> Result<(), String> {
     let unknown = fields.keys().find(|key| !known.contains(&key.as_str()));
     unknown.map_or(Ok(()), |field| {
         let known = known.join(", ");
@@ -213,7 +206,7 @@ fn only_has(fields: &Map<String, Value>, known: &[&str]) -> Result<(), String> {
 }
 
 /// Reads a field if it is there. `wanted` says what it has to be.
-fn field<'a, T>(
+pub(super) fn field<'a, T>(
     fields: &'a Map<String, Value>,
     name: &str,
     wanted: &str,
@@ -227,7 +220,7 @@ fn field<'a, T>(
         .ok_or_else(|| format!("{name} has to be {wanted}, not {value}"))
 }
 
-fn number(value: &Value) -> Option<f32> {
+pub(super) fn number(value: &Value) -> Option<f32> {
     let number = value.as_f64()? as f32;
     number.is_finite().then_some(number)
 }

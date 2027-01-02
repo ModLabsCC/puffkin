@@ -4,6 +4,7 @@ use puffkin_data::{
     damage::DamageType,
     data_component::DataComponent,
     data_component_impl::EquipmentSlot,
+    entity::EntityType,
     item::Item,
     tag::{self, RegistryKey, Taggable, get_tag_ids, get_tag_values},
 };
@@ -31,6 +32,13 @@ pub fn matches_id(expected: &str, actual: &str) -> bool {
 /// Matches an identifier or tag against a registry tag collection.
 #[must_use]
 pub fn matches_tag_or_id(registry_key: RegistryKey, expected: &str, actual: &str) -> bool {
+    // A mob of a pack also counts as its base.
+    if registry_key == RegistryKey::EntityType
+        && let Some(mob) = EntityType::from_name(actual).and_then(|entity| entity.custom)
+        && matches_tag_or_id(registry_key, expected, mob.base.resource_name)
+    {
+        return true;
+    }
     if let Some(tag_name) = expected.strip_prefix('#') {
         if let Some(values) = get_tag_values(registry_key, tag_name) {
             let act_clean = actual.strip_prefix("minecraft:").unwrap_or(actual);
@@ -149,12 +157,9 @@ pub struct TagOrIdMatcher {
 impl TagOrIdMatcher {
     #[must_use]
     pub fn matches(&self, registry_key: RegistryKey, actual: &str) -> bool {
-        if self.patterns.is_empty() {
-            return true;
-        }
-        self.patterns
-            .iter()
-            .any(|pattern| matches_tag_or_id(registry_key, pattern, actual))
+        self.patterns.is_empty()
+            || (self.patterns.iter())
+                .any(|pattern| matches_tag_or_id(registry_key, pattern, actual))
     }
 
     #[must_use]
@@ -851,7 +856,7 @@ impl EntityPredicate {
             return false;
         }
         if let Some(types) = &self.entity_type
-            && !types.matches(RegistryKey::EntityType, victim.entity_type.resource_name)
+            && !types.matches(RegistryKey::EntityType, victim.entity_type.name())
         {
             return false;
         }
@@ -967,7 +972,7 @@ impl EntityPredicate {
             return false;
         }
         if let Some(types) = &self.entity_type
-            && !types.matches(RegistryKey::EntityType, base.entity_type.resource_name)
+            && !types.matches(RegistryKey::EntityType, base.entity_type.name())
         {
             return false;
         }
@@ -994,7 +999,7 @@ impl EntityPredicate {
             && !vehicle.as_ref().is_some_and(|vehicle| {
                 types.matches(
                     RegistryKey::EntityType,
-                    vehicle.get_entity().entity_type.resource_name,
+                    vehicle.get_entity().entity_type.name(),
                 )
             })
         {
@@ -1011,7 +1016,7 @@ impl EntityPredicate {
                     .any(|passenger| {
                         types.matches(
                             RegistryKey::EntityType,
-                            passenger.get_entity().entity_type.resource_name,
+                            passenger.get_entity().entity_type.name(),
                         )
                     })
             })
@@ -1033,7 +1038,7 @@ impl EntityPredicate {
             };
             if !types.matches(
                 RegistryKey::EntityType,
-                looked_at.get_entity().entity_type.resource_name,
+                looked_at.get_entity().entity_type.name(),
             ) {
                 return false;
             }
@@ -1268,16 +1273,14 @@ impl KilledArrowVictim {
     pub fn capture(target: &dyn EntityBase, living: &LivingEntity) -> Self {
         let base = target.get_entity();
         let vehicle = base.get_vehicle();
-        let vehicle_type = vehicle
-            .as_ref()
-            .map(|v| v.get_entity().entity_type.resource_name);
+        let vehicle_type = vehicle.as_ref().map(|v| v.get_entity().entity_type.name());
         let passenger_types = |entity: &crate::entity::Entity| {
             entity
                 .passengers
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .iter()
-                .map(|p| p.get_entity().entity_type.resource_name)
+                .map(|p| p.get_entity().entity_type.name())
                 .collect()
         };
         let stepping_on = Some(base.world.load().get_block(&base.get_on_pos()).name);
@@ -1285,7 +1288,7 @@ impl KilledArrowVictim {
         let looking_at_type = target
             .get_player()
             .and_then(looking_at)
-            .map(|looked| looked.get_entity().entity_type.resource_name);
+            .map(|looked| looked.get_entity().entity_type.name());
         Self {
             entity_type: base.entity_type,
             position: base.pos.load(),

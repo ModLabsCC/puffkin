@@ -97,7 +97,14 @@ pub fn from_entity(entity: Entity) -> Arc<dyn EntityBase> {
     let entity_type = entity.entity_type;
     let mob_constructor = entity.world.load().mob_constructor;
     if let Some(new) = mob_constructor(entity_type) {
-        return new(entity);
+        let mob = new(entity);
+        // Only packs give mobs another scale to start with.
+        if entity_type.custom.is_some()
+            && let Some(living) = mob.get_living_entity()
+        {
+            living.update_scale();
+        }
+        return mob;
     }
 
     match entity_type.id {

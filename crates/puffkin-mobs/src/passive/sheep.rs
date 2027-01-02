@@ -256,7 +256,7 @@ impl Animal for SheepEntity {
         let baby = Self::new(Entity::new(
             world.clone(),
             entity.pos.load(),
-            &EntityType::SHEEP,
+            entity.entity_type,
         ));
         if let Some(partner) = partner.cast_any().downcast_ref::<Self>() {
             let color = get_mixed_color(

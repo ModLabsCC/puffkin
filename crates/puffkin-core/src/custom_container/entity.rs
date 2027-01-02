@@ -88,7 +88,7 @@ impl World {
     ) -> Result<Arc<CustomContainer>, String> {
         let kind = self.container_kinds.find_running(kind)?;
         let base = entity.get_entity();
-        let name = base.entity_type.resource_name;
+        let name = base.entity_type.name();
         if entity.get_player().is_some() {
             return Err("a player can't have a container".to_owned());
         }

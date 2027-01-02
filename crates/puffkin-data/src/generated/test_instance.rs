@@ -225,6 +225,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:data_pack_items" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/data_pack_items.json"
         )),
+        "puffkin:data_pack_mobs" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/data_pack_mobs.json"
+        )),
         "puffkin:daylight_detector_normal_and_inverted_signal" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/daylight_detector_normal_and_inverted_signal.json"
         )),
@@ -1232,6 +1235,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:data_pack_biomes",
         "puffkin:data_pack_enchantment",
         "puffkin:data_pack_items",
+        "puffkin:data_pack_mobs",
         "puffkin:daylight_detector_normal_and_inverted_signal",
         "puffkin:detector_rail_activates_on_chest_minecart",
         "puffkin:detector_rail_minecart",

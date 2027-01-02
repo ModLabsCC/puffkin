@@ -130,7 +130,7 @@ use uuid::Uuid;
 
 use super::{
     NaturalSpawnChunkCache, bedrock_block_breaking_rate, bedrock_chest_block_actor,
-    merge_entity_records, natural_spawn_chunk_count, spawn_list_for_tick,
+    merge_entity_records, natural_spawn_chunk_count, spawn_list_for_tick, take_missing,
 };
 
 use crate::{
@@ -1024,6 +1024,31 @@ fn merge_entity_records_empties_a_live_chunk_with_no_entities_left() {
     merge_entity_records(&mut data, true, Vec::new());
 
     assert!(data.is_empty());
+}
+
+#[test]
+fn records_of_mobs_wait_for_their_pack() {
+    use puffkin_nbt::tag::NbtTag;
+
+    let mut pig = record(Some(Uuid::from_u128(1)), "minecraft:pig");
+    let riders = ["gone:rider", "minecraft:zombie"];
+    let riders = riders.map(|id| NbtTag::Compound(record(None, id)));
+    pig.put_list("Passengers", riders.to_vec());
+    let mut records = vec![
+        record(None, "gone:golem"),
+        pig,
+        record(None, "minecraft:unknown"),
+    ];
+    let mut missing = Vec::new();
+    records.retain_mut(|record| !take_missing(record, &mut missing));
+    assert_eq!(ids(&missing), ["gone:golem", "gone:rider"]);
+    assert_eq!(ids(&records), ["minecraft:pig", "minecraft:unknown"]);
+    let riders = records[0].get_list("Passengers").unwrap();
+    assert_eq!(riders.len(), 1);
+
+    // The save of the chunk, which has the pig as an entity now.
+    merge_entity_records(&mut missing, true, vec![record(None, "minecraft:pig")]);
+    assert_eq!(ids(&missing), ["gone:golem", "gone:rider", "minecraft:pig"]);
 }
 
 #[test]

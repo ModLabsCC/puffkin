@@ -389,9 +389,9 @@ pub fn send_all_attributes_for_living(living: &LivingEntity) {
 
 /// The attributes that differ from the ones a Java client gives every entity of this type.
 pub(crate) fn changed_java_properties(living: &LivingEntity) -> Vec<JeProperty> {
+    let known = living.entity.entity_type.base();
     java_properties(living, |attribute, instance| {
-        !instance.modifiers.is_empty()
-            || instance.base_value != living.get_default_attribute_base(attribute)
+        !instance.modifiers.is_empty() || instance.base_value != known.default_attribute(attribute)
     })
 }
 

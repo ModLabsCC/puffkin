@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use arc_swap::ArcSwapOption;
 use puffkin_data::biome::{Biome, Spawner};
-use puffkin_data::custom_biome;
 use puffkin_data::entity::MobCategory;
 use puffkin_data::structures::{Structure, StructureKeys};
 
+use super::added_spawns::{self, Version};
 use super::natural_spawner::spawned_type;
 use crate::world::environment::EnvironmentAttributes;
 
@@ -22,8 +22,7 @@ pub(super) struct SpawnReach {
 }
 
 pub(super) struct SpawnReaches {
-    /// The [`custom_biome::version`] that they are for.
-    version: u64,
+    version: Version,
     /// By the ID of the category.
     categories: [SpawnReach; CATEGORIES],
 }
@@ -33,7 +32,7 @@ static SPAWN_REACHES: ArcSwapOption<SpawnReaches> = ArcSwapOption::const_empty()
 impl SpawnReaches {
     /// The limits with the biomes that are loaded now.
     pub(super) fn current() -> Arc<Self> {
-        let version = custom_biome::version();
+        let version = added_spawns::version();
         if let Some(reaches) = &*SPAWN_REACHES.load()
             && reaches.version == version
         {

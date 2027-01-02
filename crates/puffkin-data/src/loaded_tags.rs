@@ -8,13 +8,14 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Deref;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use arc_swap::ArcSwapOption;
 
 use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::BlockId;
+use crate::entity_type::EntityType;
 use crate::item::Item;
 use crate::tag::{BUILT_IN_TAG_COUNT, RegistryKey, get_latest_map};
 
@@ -252,6 +253,7 @@ const fn built_in_count(registry: RegistryKey) -> Option<u16> {
     match registry {
         RegistryKey::Item => Some(Item::BUILT_IN_COUNT),
         RegistryKey::Block => Some(BlockId::COUNT),
+        RegistryKey::EntityType => Some(EntityType::ALL.len() as u16),
         _ => None,
     }
 }
@@ -307,6 +309,13 @@ struct Loaded {
 /// A data pack load changed a tag: lookups stop at this while it is false.
 static CHANGED: AtomicBool = AtomicBool::new(false);
 static LOADED: ArcSwapOption<Loaded> = ArcSwapOption::const_empty();
+static VERSION: AtomicU64 = AtomicU64::new(0);
+
+/// Changes with every load.
+#[must_use]
+pub fn version() -> u64 {
+    VERSION.load(Ordering::Acquire)
+}
 
 /// Runs `read` on the last load; none while no data pack changed a tag.
 fn with_loaded<R>(read: impl FnOnce(Option<&Loaded>) -> R) -> R {
@@ -323,6 +332,7 @@ pub fn load(tags: HashMap<RegistryKey, BTreeMap<String, ResolvedTag>>) {
     if tags.is_empty() {
         CHANGED.store(false, Ordering::Release);
         LOADED.store(None);
+        VERSION.fetch_add(1, Ordering::Release);
         return;
     }
     let mut slots: Box<[Slot]> = std::iter::repeat_with(|| Slot::BuiltIn)
@@ -355,6 +365,7 @@ pub fn load(tags: HashMap<RegistryKey, BTreeMap<String, ResolvedTag>>) {
     }
     LOADED.store(Some(Arc::new(Loaded { slots, added })));
     CHANGED.store(true, Ordering::Release);
+    VERSION.fetch_add(1, Ordering::Release);
 }
 
 /// `tag` without `#`, with `minecraft:` when it names no namespace.

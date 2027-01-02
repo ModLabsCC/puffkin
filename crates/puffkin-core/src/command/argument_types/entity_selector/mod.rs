@@ -555,7 +555,7 @@ impl EntitySelectorPredicate {
             }
             Self::EntityType(expected_type, invert) => {
                 let actual_type = entity.get_entity().entity_type;
-                (actual_type.id == expected_type.id) ^ invert
+                actual_type.is_exactly(expected_type) ^ invert
             }
             Self::EntityTypeTag(tag, invert) => {
                 let entity_type = entity.get_entity().entity_type;

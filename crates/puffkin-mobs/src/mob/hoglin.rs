@@ -109,6 +109,7 @@ impl HoglinEntity {
 
     pub fn is_converting(&self, world: &World) -> bool {
         !self.is_immune_to_zombification()
+            && conversion::can_convert(&self.mob_entity.living_entity.entity)
             && !self.mob_entity.is_no_ai()
             && world.environment_attributes().get_value_bool(
                 EnvironmentAttribute::GameplayPiglinsZombify,
@@ -165,7 +166,7 @@ impl Animal for HoglinEntity {
         let offspring = Self::new(Entity::new(
             entity.world.load_full(),
             entity.pos.load(),
-            &EntityType::HOGLIN,
+            entity.entity_type,
         ));
         offspring.mob_entity.set_persistence_required();
         offspring

@@ -349,7 +349,7 @@ impl Animal for RabbitEntity {
         let baby = Self::new(Entity::new(
             world.clone(),
             entity.pos.load(),
-            &EntityType::RABBIT,
+            entity.entity_type,
         ));
         let mut variant = Self::get_random_rabbit_variant(&world, &entity.block_pos.load());
         let random = self.get_random();

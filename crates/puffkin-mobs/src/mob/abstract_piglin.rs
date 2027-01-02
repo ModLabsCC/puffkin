@@ -55,6 +55,7 @@ impl AbstractPiglinData {
     #[must_use]
     pub fn is_converting(&self, mob_entity: &MobEntity, world: &World) -> bool {
         !self.is_immune_to_zombification()
+            && conversion::can_convert(&mob_entity.living_entity.entity)
             && !mob_entity.is_no_ai()
             && world.environment_attributes().get_value_bool(
                 EnvironmentAttribute::GameplayPiglinsZombify,

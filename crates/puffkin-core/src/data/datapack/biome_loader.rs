@@ -528,7 +528,7 @@ fn spawns(value: &Value) -> Read<Spawns> {
                 energy_budget: number("energy_budget")?,
                 charge: number("charge")?,
             };
-            Ok((entity_type(name)?.resource_name, costs))
+            Ok((entity_type(name)?.name(), costs))
         })
         .collect();
     Ok(Spawns {
@@ -555,7 +555,7 @@ fn spawner(value: &Value) -> Read<Spawner> {
         })
     })?;
     Ok(Spawner {
-        r#type: format!("minecraft:{}", entity_type.resource_name).leak(),
+        r#type: String::leak(entity_type.full_name().into_owned()),
         min_count,
         max_count,
         weight: fields.required("weight", int(0..=i32::MAX))?,

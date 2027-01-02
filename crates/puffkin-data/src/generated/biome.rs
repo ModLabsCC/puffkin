@@ -44,7 +44,7 @@ pub struct SpawnGroups {
     pub water_ambient: &'static [Spawner],
     pub water_creature: &'static [Spawner],
 }
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Spawner {
     pub r#type: &'static str,
     pub min_count: i32,

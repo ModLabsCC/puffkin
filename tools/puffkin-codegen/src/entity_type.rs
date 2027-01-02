@@ -424,6 +424,7 @@ impl ToTokens for NamedEntityType<'_> {
                 baby_poses: #baby_poses,
                 boat: #boat,
                 resource_name: #name,
+                custom: None,
             }
         });
     }
@@ -478,6 +479,7 @@ pub fn build() -> TokenStream {
         })
     }
     quote! {
+        use crate::custom_mob::{self, CustomMob};
         use crate::data_component_impl::IDSetContent;
         use crate::tag::Taggable;
         use crate::tag::RegistryKey;
@@ -538,6 +540,9 @@ pub fn build() -> TokenStream {
             pub baby_poses: &'static [PoseDimensions],
             pub boat: Option<BoatSeats>,
             pub resource_name: &'static str,
+            /// What sets a mob that a pack added apart from the one of the game. It has the id and the
+            /// `resource_name` of that one.
+            pub custom: Option<&'static CustomMob>,
         }
 
         /// Where a boat seats its riders: the seat height and the lone rider's forward offset.
@@ -591,8 +596,18 @@ pub fn build() -> TokenStream {
             fn registry_id(&self) -> u16 {
                 self.id
             }
-        }
 
+            /// An added mob has the tags of its base too.
+            fn is_tagged_with(&self, tag: &str) -> Option<bool> {
+                let has = |id| crate::loaded_tags::contains(RegistryKey::EntityType, tag, id);
+                let own = self.custom.is_some() && has(self.tag_id())?;
+                Some(own || has(self.id)?)
+            }
+
+            fn has_tag(&self, tag: &'static crate::tag::Tag) -> bool {
+                tag.contains(self.id) || self.custom.is_some() && tag.contains(self.tag_id())
+            }
+        }
 
         /// Vanilla `Entity.MovementEmission`: whether moving plays step sounds, emits game events, or both.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -724,6 +739,7 @@ pub fn build() -> TokenStream {
 
             #consts
 
+            /// Those of the game. [`Self::all`] also has those of packs.
             pub const ALL: &'static [&'static Self] = &[#all_variants];
 
             pub const fn from_raw(id: u16) -> Option<&'static Self> {
@@ -737,7 +753,7 @@ pub fn build() -> TokenStream {
                 let name = name.strip_prefix("minecraft:").unwrap_or(name);
                 match name {
                     #type_from_name
-                    _ => None
+                    _ => custom_mob::by_name(name)
                 }
             }
 

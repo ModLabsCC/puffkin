@@ -65,8 +65,7 @@ impl SpawnData {
         if let Some(tag) = data {
             self.entity.merge(tag);
         }
-        self.entity
-            .put_string("id", format!("minecraft:{}", ty.resource_name));
+        self.entity.put_string("id", ty.full_name().into_owned());
     }
 
     #[must_use]

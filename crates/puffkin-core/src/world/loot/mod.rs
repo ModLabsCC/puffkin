@@ -2,6 +2,7 @@ use crate::{entity::EntityBase, server::recipe::Cooking, world::World};
 use puffkin_data::BlockState;
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component_impl::EnchantmentsImpl;
+use puffkin_data::entity::EntityType;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::recipes::CookingRecipeKind;
@@ -627,6 +628,17 @@ fn evaluate_predicate_value_with(
             check_dynamic_condition(&cond, has_silk_touch, has_shears, params, rng)
         },
     )
+}
+
+/// The loot tables for the death of an entity: that of a pack's mob, if it has one, and that of the
+/// game.
+pub fn death_loot_tables(entity_type: &EntityType) -> impl Iterator<Item = String> + use<> {
+    let own = entity_type.custom.and_then(|mob| {
+        let (namespace, path) = mob.name.split_once(':')?;
+        Some(format!("{namespace}:entities/{path}"))
+    });
+    let of_game = format!("minecraft:entities/{}", entity_type.resource_name);
+    own.into_iter().chain([of_game])
 }
 
 #[must_use]

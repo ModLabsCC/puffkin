@@ -5,6 +5,7 @@ use crate::errors::command_syntax_error::CommandSyntaxError;
 use crate::errors::error_types::{CommandErrorType, DISPATCHER_PARSE_EXCEPTION};
 use crate::node::attached::AttachedNode;
 use crate::string_reader::StringReader;
+use crate::suggestion::provider::summonable_entities;
 use crate::suggestion::suggestions::{Suggestions, SuggestionsBuilder};
 use puffkin_data::entity::EntityType;
 use puffkin_data::translation;
@@ -36,7 +37,8 @@ static ERROR_NOT_SUMMONABLE_ENTITY: CommandErrorType<1> = CommandErrorType::new(
 
 pub static ENTITY_TYPE_ARGUMENT: ResourceArgument =
     ResourceArgument(ENTITY_TYPE_REGISTRY, &|id: Identifier| {
-        EntityType::from_name(id.path()).map(|value| value as &'static (dyn Any + Send + Sync))
+        EntityType::from_name(&id.to_string())
+            .map(|value| value as &'static (dyn Any + Send + Sync))
     });
 
 pub static ENCHANTMENT_ARGUMENT: ResourceArgument =
@@ -84,10 +86,9 @@ impl<S: crate::source::CommandSource> ArgumentType<S> for ResourceArgument {
         suggestions_builder: SuggestionsBuilder,
     ) -> Suggestions {
         if self.0 == ENTITY_TYPE_REGISTRY {
-            let entity_types = EntityType::ALL
-                .iter()
+            let entity_types = EntityType::all()
                 .filter(|entity_type| entity_type.summonable)
-                .map(|entity_type| format!("minecraft:{}", entity_type.resource_name));
+                .map(|entity_type| entity_type.full_name().into_owned());
             suggestions_builder
                 .filter_and_suggest_iter(entity_types)
                 .build()
@@ -117,7 +118,7 @@ impl<S: crate::source::CommandSource> ArgumentType<S> for ResourceArgument {
     }
 
     fn override_suggestion_providers(&self) -> Option<SuggestionProviders> {
-        (self.0 == ENTITY_TYPE_REGISTRY).then_some(SuggestionProviders::SummonableEntities)
+        (self.0 == ENTITY_TYPE_REGISTRY).then(summonable_entities)
     }
 }
 
@@ -224,8 +225,7 @@ impl ResourceArgument {
         if val.summonable {
             Ok(val)
         } else {
-            Err(ERROR_NOT_SUMMONABLE_ENTITY
-                .create_without_context(TextComponent::text(val.resource_name)))
+            Err(ERROR_NOT_SUMMONABLE_ENTITY.create_without_context(TextComponent::text(val.name())))
         }
     }
 }

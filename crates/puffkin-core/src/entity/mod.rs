@@ -58,6 +58,7 @@ use puffkin_protocol::{
         CSetPlayerTeam, CSpawnEntity, Metadata, MetadataSerializer, TeamMethod,
     },
 };
+use puffkin_util::identifier::readable_name;
 use puffkin_util::math::vector3::Axis;
 use puffkin_util::math::{
     EPSILON,
@@ -391,10 +392,8 @@ impl ShownAs {
 pub trait EntityBase: Send + Sync + std::any::Any {
     /// Vanilla's `Entity.saveAsPassenger`.
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        nbt.put_string(
-            "id",
-            format!("minecraft:{}", self.get_entity().entity_type.resource_name),
-        );
+        let entity_type = self.get_entity().entity_type;
+        nbt.put_string("id", entity_type.full_name().into_owned());
         self.write_nbt_without_id(nbt);
     }
 
@@ -2465,8 +2464,12 @@ impl Entity {
     /// The translated name of the entity's type.
     #[must_use]
     pub fn type_name(&self) -> TextComponent {
-        let key = format!("entity.minecraft.{}", self.entity_type.resource_name);
-        TextComponent::translate_cross(key.clone(), key, [])
+        let Some(mob) = self.entity_type.custom else {
+            let key = format!("entity.minecraft.{}", self.entity_type.resource_name);
+            return TextComponent::translate_cross(key.clone(), key, []);
+        };
+        let key = format!("entity.{}", mob.name.replace([':', '/'], "."));
+        TextComponent::translate_with_fallback(key, readable_name(mob.name))
     }
 
     #[must_use]
@@ -7173,13 +7176,10 @@ impl Entity {
         if let Some(player) = passenger.get_player() {
             let other_passenger_type = passengers
                 .first()
-                .map(|p| format!("minecraft:{}", p.get_entity().entity_type.resource_name));
+                .map(|p| p.get_entity().entity_type.full_name().into_owned());
             player.trigger_advancement(
                 crate::entity::player::advancement::trigger::AdvancementTrigger::StartedRiding {
-                    vehicle_type: Some(format!(
-                        "minecraft:{}",
-                        vehicle_entity.entity_type.resource_name
-                    )),
+                    vehicle_type: Some(vehicle_entity.entity_type.full_name().into_owned()),
                     passenger_type: other_passenger_type,
                 },
             );
@@ -7188,14 +7188,8 @@ impl Entity {
                 if let Some(player) = p.get_player() {
                     player.trigger_advancement(
                         crate::entity::player::advancement::trigger::AdvancementTrigger::StartedRiding {
-                            vehicle_type: Some(format!(
-                                "minecraft:{}",
-                                vehicle_entity.entity_type.resource_name
-                            )),
-                            passenger_type: Some(format!(
-                                "minecraft:{}",
-                                passenger_entity.entity_type.resource_name
-                            )),
+                            vehicle_type: Some(vehicle_entity.entity_type.full_name().into_owned()),
+                            passenger_type: Some(passenger_entity.entity_type.full_name().into_owned()),
                         },
                     );
                 }

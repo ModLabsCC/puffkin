@@ -888,10 +888,7 @@ impl EntityBase for ItemEntity {
                         .and_then(|uuid| self.entity.world.load().get_entity_by_uuid(uuid))
                 {
                     player.trigger_advancement(AdvancementTrigger::ThrownItemPickedUpByPlayer {
-                        thrower_type: format!(
-                            "minecraft:{}",
-                            thrower.get_entity().entity_type.resource_name
-                        ),
+                        thrower_type: thrower.get_entity().entity_type.full_name().into_owned(),
                     });
                 }
                 player.increment_stat(
