@@ -1405,6 +1405,7 @@ impl Server {
         };
         for player in self.player_list() {
             if let ClientPlatform::Java(java_client) = player.client.as_ref() {
+                java_client.describe_blocks_again();
                 java_client.try_enqueue_packet(data.clone());
                 player.send_own_dialog_tags();
             }

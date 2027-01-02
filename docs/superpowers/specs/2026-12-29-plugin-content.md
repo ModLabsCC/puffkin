@@ -1,6 +1,6 @@
 # New content from plugins and data packs
 
-Status: state of 2027-01-02. Data packs in plugins, enchantments, items, blocks, mobs, biomes and dimension types are built.
+Status: state of 2027-01-02. Data packs in plugins, enchantments, items, blocks, mobs, biomes, dimension types and a Fabric mod for blocks are built.
 
 ## Intent
 
@@ -15,7 +15,7 @@ A plugin can change as much of the game as a mod, and players join with an unmod
 | Items | Done, see below |
 | Biomes | Done, see below. At most 256 in total |
 | Dimensions | Done, see below. Each with its own height, light and rules |
-| Blocks | Done, see below. Displays on Java, real blocks on Bedrock. Nobody has seen them on a real Bedrock client yet |
+| Blocks | Done, see below. Displays on Java, or real blocks with our Fabric mod. Real blocks on Bedrock. Nobody has seen them on a real Bedrock client yet |
 | Mobs | Done, see below. Displays on Java, an actor of their own on Bedrock. Nobody has seen them on a real Bedrock client yet |
 
 ## Items
@@ -80,6 +80,16 @@ Older games:
 | 1.21.2 and 1.21.3 | The same, but they look for the model in `models/item`, and properties don't change it |
 | 1.19.4 to 1.21.1 | The base. With `custom_model_data` in the item, what the resource pack has for it |
 | Before 1.19.4 | No displays, so nothing where the client has a barrier. Name a visible block in `java.block` if such players can join |
+
+With our Fabric mod:
+
+[Puffkin Blocks](../../../client-mod/README.md) makes them real blocks for the players who have it. It is an extra for a better feel and more frames, and nobody has to have it. All of the above is for players without it.
+
+- The client learns the blocks when it joins, and puts them where others have a display. So they have cracks, and can stand as close together as any other block. Blocks with `"display": false` are real as well.
+- They look like the item model. A resource pack can have a file in `blockstates` for them instead.
+- The client mines them by itself, with the hardness and tool of the block. Rules of plugins still count.
+- Blocks that move on a piston or fall, and what a block entity draws, are as without the mod.
+- Everything that sends blocks to Java clients still sends `BlockStateId::for_java`, because all of them get the same packets. `net/java/block_mod.rs` tells the mod the rest.
 
 ### How Bedrock players see it
 
@@ -245,7 +255,6 @@ Missing, each with a line in the log: tags of placed features, mob counts other 
 1. **Try dimensions and biomes with real clients**, Java and Bedrock: heights, light, sky, music and sounds. So far only tests, a bot and the original game's own packet code have seen them.
 2. **Try blocks with a real Bedrock client**: pictures and their direction, shapes, mining, sounds and the item in the hand. Tests compare what the client learns with how the original server describes its own blocks. After that, a model file for blocks whose shape is not that of their base.
 3. **Try mobs with a real Bedrock client**: model, direction, animations, size and name. With Java 26.4.1 all of that works. Riding one is not tried on either.
-4. **A Fabric mod that nobody has to have.** With it, a Java client learns the blocks and draws them like those of the game. Players without it still see the displays.
 
 ## Found on the way
 

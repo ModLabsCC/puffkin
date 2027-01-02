@@ -29,6 +29,7 @@ use uuid::Uuid;
 
 use super::{
     JavaClient, JavaReadHalf, JavaWriteHalf,
+    block_mod::Described,
     client_packs::{ClientPack, PackChanges, PackOwner},
     login::login_acknowledged::server_links,
     pending::PendingConnection,
@@ -242,6 +243,8 @@ pub struct HandedConnection {
     #[serde(default)]
     client_packs: Vec<ClientPack>,
     brand: Option<String>,
+    #[serde(default)]
+    has_block_mod: bool,
     decoder: DecoderState,
     encoder: EncoderState,
     /// The protocol version of the client.
@@ -325,6 +328,7 @@ impl JavaClient {
             resource_packs: client_packs.iter().map(|pack| pack.id).collect(),
             client_packs,
             brand: self.brand.load().as_ref().clone(),
+            has_block_mod: self.has_block_mod(),
             decoder,
             encoder,
             protocol: self.version.load().protocol_version(),
@@ -354,6 +358,7 @@ impl PendingConnection {
             resource_packs: Vec::new(),
             client_packs: self.resource_packs,
             brand: self.brand,
+            has_block_mod: self.block_mod.is_some(),
             decoder,
             encoder,
             protocol: self.version.load().protocol_version(),
@@ -383,6 +388,7 @@ impl PendingConnection {
             connection.client_packs
         };
         self.brand = connection.brand;
+        self.block_mod = connection.has_block_mod.then(Described::default);
         self.set_version(
             JavaMinecraftVersion::from_protocol(connection.protocol as u32),
             server,
@@ -578,6 +584,7 @@ mod tests {
         to_server.set_encryption(&KEY, &KEY)?;
         let packs = [ClientPack::unknown(Uuid::from_u128(1))];
         first.resource_packs = packs.to_vec();
+        first.block_mod = Some(Described::default());
         to_server.write_packet(data(b"in 1")).await?;
         to_server.write_packet(data(b"in 2")).await?;
         receive(&mut first, &[b"in 1"]).await?;
@@ -600,6 +607,7 @@ mod tests {
         let mut second = pending(&server, read, write);
         second.restore(handed, &server)?;
         assert_eq!(second.resource_packs, packs);
+        assert!(second.block_mod.is_some());
         to_server.write_packet(data(b"in 3")).await?;
         receive(&mut second, &[b"in 2", b"in 3"]).await?;
         second.network_writer.write_packet(data(b"out 2")).await?;
@@ -621,6 +629,7 @@ mod tests {
             serde_json::from_slice(&serde_json::to_vec(&handed)?)?,
             &server,
         )?;
+        assert!(third.block_mod.is_some());
         from_server.restore(decoder)?;
         to_server.restore(&encoder)?;
         to_server.write_packet(data(b"in 5")).await?;

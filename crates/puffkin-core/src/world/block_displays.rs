@@ -7,8 +7,11 @@
 //!
 //! A client works out light by itself and takes these blocks for transparent ones that don't glow.
 //! So it gets the light around them from the server, and each display brings its own.
+//!
+//! Clients with our mod get the blocks themselves instead, see [`block_mod`].
 
 use std::{
+    cell::LazyCell,
     f32::consts::FRAC_PI_2,
     iter::once,
     mem::take,
@@ -38,7 +41,7 @@ use puffkin_protocol::{
     codec::item_stack_seralizer::ItemStackSerializer,
     java::client::play::{
         CLightUpdate, CParticle, CRemoveEntities, CSetEntityMetadata, CSoundEffect, CSpawnEntity,
-        Metadata, MetadataSerializer,
+        CWorldEvent, Metadata, MetadataSerializer,
     },
     ser::NetworkWriteExt,
 };
@@ -71,7 +74,7 @@ use crate::{
     net::{
         ClientPlatform,
         bedrock::BedrockClient,
-        java::{JavaClient, chunk_data::light::ChunkLightExt},
+        java::{JavaClient, block_mod, chunk_data::light::ChunkLightExt},
     },
     world::entity_islands::AuditedReach,
 };
@@ -405,6 +408,8 @@ struct ChunkDisplays {
     shown: Mutex<FxHashMap<BlockPos, Shown>>,
     /// A chunk next to it was not there yet.
     has_open_border: AtomicBool,
+    /// Whether clients don't know the look or the light of a block in it.
+    is_unlike_on_java: AtomicBool,
 }
 
 impl ChunkDisplays {
@@ -484,8 +489,34 @@ impl ChunkDisplays {
         if !packets.is_empty()
             && let Some(tracked) = (world.entity_tracker).get_tracked_entity(self.entity.entity_id)
         {
-            tracked.send_encoded(&packets, &[]);
+            tracked.for_each_java_viewer(|client| {
+                if !client.has_block_mod() {
+                    (packets.iter().cloned()).for_each(|packet| client.try_enqueue_packet(packet));
+                }
+            });
         }
+    }
+
+    /// Tells the clients with our mod which blocks are at some positions now.
+    fn send_changes(&self, world: &World, positions: &[BlockPos]) {
+        let _shown = self.lock();
+        let Some(tracked) = (world.entity_tracker).get_tracked_entity(self.entity.entity_id) else {
+            return;
+        };
+        let message = LazyCell::new(|| {
+            let positions = positions.iter().copied();
+            block_mod::changes(positions.map(|position| {
+                let state = world.get_block_state_id_if_loaded(&position);
+                (position, state)
+            }))
+        });
+        tracked.for_each_java_viewer(|client| {
+            if client.has_block_mod()
+                && let Some(message) = &*message
+            {
+                client.send_to_block_mod(message.clone());
+            }
+        });
     }
 }
 
@@ -498,8 +529,18 @@ impl EntityBase for ChunkDisplays {
         AuditedReach::at_rest(self)
     }
 
-    fn send_java_spawn_packets(&self, _client: &JavaClient, send: &mut dyn FnMut(Bytes)) {
+    fn send_java_spawn_packets(&self, client: &JavaClient, send: &mut dyn FnMut(Bytes)) {
         let shown = self.lock();
+        if client.has_block_mod() {
+            let chunk = self.entity.block_pos.load().chunk_position();
+            let world = self.entity.world.load();
+            let blocks = (world.level).read_chunk_sync(&chunk, |chunk| block_mod::chunk(chunk));
+            if let Some(blocks) = blocks.flatten() {
+                client.describe_blocks(send);
+                send(blocks);
+            }
+            return;
+        }
         for (position, shown) in &*shown {
             shown.spawn(position).for_each(&mut *send);
         }
@@ -527,6 +568,12 @@ impl EntityBase for ChunkDisplays {
     }
 }
 
+struct Change {
+    position: BlockPos,
+    /// Whether an added block is there, or was.
+    is_added: bool,
+}
+
 /// The displays of a world.
 #[derive(Default)]
 pub(super) struct BlockDisplays {
@@ -535,7 +582,7 @@ pub(super) struct BlockDisplays {
     /// Whether there ever was one. Every block change asks for it.
     is_used: AtomicBool,
     /// Blocks that changed since the clients were told.
-    changed: Mutex<Vec<BlockPos>>,
+    changed: Mutex<Vec<Change>>,
     ticks: AtomicU32,
 }
 
@@ -551,24 +598,39 @@ impl BlockDisplays {
         old: BlockStateId,
         new: BlockStateId,
     ) {
-        if old.is_custom() || new.is_custom() || self.is_used.load(Relaxed) {
+        let is_added = old.is_custom() || new.is_custom();
+        if is_added || self.is_used.load(Relaxed) {
             level.light_engine.report_changes();
             let mut changed = self.changed.lock().unwrap_or_else(PoisonError::into_inner);
-            changed.push(*position);
+            changed.push(Change {
+                position: *position,
+                is_added,
+            });
         }
     }
 }
 
-/// The blocks of a chunk that need a display. `None` if Java clients know all of it.
-fn blocks_with_display(chunk: &ChunkData) -> Option<Vec<BlockPos>> {
+/// What a chunk has of blocks that packs add.
+#[derive(Default)]
+struct Added {
+    with_display: Vec<BlockPos>,
+    is_unlike_on_java: bool,
+}
+
+/// `None` if a chunk only has blocks of the game.
+fn added_blocks(chunk: &ChunkData) -> Option<Added> {
     const SIZE: usize = BlockPalette::SIZE;
-    let mut found = None;
+    let mut added = None;
     chunk.section.with_blocks(|sections| {
         for (index, section) in sections.iter().enumerate() {
+            if !section.contains_matching(BlockStateId::is_custom) {
+                continue;
+            }
+            let added = added.get_or_insert_with(Added::default);
             if !section.contains_matching(is_unlike_on_java) {
                 continue;
             }
-            let found = found.get_or_insert_with(Vec::new);
+            added.is_unlike_on_java = true;
             let corner = BlockPos::new(
                 chunk.x * SIZE as i32,
                 chunk.section.min_y + (index * SIZE) as i32,
@@ -578,14 +640,14 @@ fn blocks_with_display(chunk: &ChunkData) -> Option<Vec<BlockPos>> {
                 for z in 0..SIZE {
                     for x in 0..SIZE {
                         if has_display(section.get(x, y, z)) {
-                            found.push(corner.add(x as i32, y as i32, z as i32));
+                            (added.with_display).push(corner.add(x as i32, y as i32, z as i32));
                         }
                     }
                 }
             }
         }
     });
-    found
+    added
 }
 
 impl World {
@@ -612,13 +674,13 @@ impl World {
         }
     }
 
-    /// Starts to show the blocks of a chunk, if it has some that Java clients don't know.
+    /// Starts to show the blocks of a chunk, if it has some that packs add.
     fn find_block_displays(&self, chunk: Vector2<i32>) {
         if self.block_displays.get(chunk).is_some() {
             return;
         }
         let data = self.level.read_chunk_sync(&chunk, Arc::clone);
-        let Some(blocks) = data.and_then(|chunk| blocks_with_display(&chunk)) else {
+        let Some(added) = data.and_then(|chunk| added_blocks(&chunk)) else {
             return;
         };
         let Some(world) = self.weak_self().and_then(|world| world.upgrade()) else {
@@ -629,6 +691,7 @@ impl World {
             entity: Entity::new(world, middle.to_f64(), &EntityType::ITEM_DISPLAY),
             shown: Mutex::default(),
             has_open_border: AtomicBool::new(false),
+            is_unlike_on_java: AtomicBool::new(added.is_unlike_on_java),
         });
         let mut shown = displays.lock();
         self.block_displays.is_used.store(true, Relaxed);
@@ -637,7 +700,7 @@ impl World {
             Entry::Occupied(entry) if entry.get().strong_count() > 0 => return,
             entry => drop(entry.insert(Arc::downgrade(&displays))),
         }
-        displays.update(self, &mut shown, &blocks, false);
+        displays.update(self, &mut shown, &added.with_display, false);
         drop(shown);
         let entity: Arc<dyn EntityBase> = displays;
         self.show_entity(&entity);
@@ -656,7 +719,12 @@ impl World {
                 .unwrap_or_else(PoisonError::into_inner),
         );
         let mut chunks: FxHashMap<Vector2<i32>, FxHashSet<BlockPos>> = FxHashMap::default();
-        for position in changed {
+        let mut added: FxHashMap<Vector2<i32>, Vec<BlockPos>> = FxHashMap::default();
+        for Change { position, is_added } in changed {
+            if is_added {
+                let added = added.entry(position.chunk_position()).or_default();
+                added.push(position);
+            }
             for position in neighbors(&position).chain(once(position)) {
                 let chunk = position.chunk_position();
                 let is_shown = || {
@@ -675,8 +743,22 @@ impl World {
         }
         for (chunk, positions) in &chunks {
             if let Some(displays) = displays.get(*chunk) {
+                let is_unlike_on_java = |position| {
+                    let state = self.get_block_state_id_if_loaded(position);
+                    state.is_some_and(is_unlike_on_java)
+                };
+                if positions.iter().any(is_unlike_on_java) {
+                    displays.is_unlike_on_java.store(true, Relaxed);
+                }
                 let mut shown = displays.lock();
                 displays.update(self, &mut shown, positions, false);
+            } else if self.is_watched(*chunk) {
+                self.find_block_displays(*chunk);
+            }
+        }
+        for (chunk, positions) in &added {
+            if let Some(displays) = displays.get(*chunk) {
+                displays.send_changes(self, positions);
             } else if self.is_watched(*chunk) {
                 self.find_block_displays(*chunk);
             }
@@ -730,7 +812,8 @@ impl World {
             let around = (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z)));
             let has_displays = around
                 .map(|(x, z)| Vector2::new(chunk.x + x, chunk.y + z))
-                .any(|chunk| displays.chunks.contains_key(&chunk));
+                .filter_map(|chunk| displays.get(chunk))
+                .any(|displays| displays.is_unlike_on_java.load(Relaxed));
             if !has_displays {
                 continue;
             }
@@ -908,6 +991,17 @@ impl World {
         );
         let particles = encode(&particles).filter(|_| !options.is_empty());
         let sound = sound.and_then(|sound| encode(&sound));
+        // A client with our mod plays the event itself.
+        let event = LazyCell::new(|| {
+            if matches!(
+                event,
+                WorldEvent::ParticlesAndSoundDestroyBlock | WorldEvent::ParticlesDestroyBlock
+            ) {
+                block_mod::event(event, position, state)
+            } else {
+                encode(&CWorldEvent::new(event as i32, position, data, false))
+            }
+        });
         // A player in creative mode breaks it at once, and hears it if the two sound alike.
         let heard_by = source.filter(|source| {
             let known = state.for_java().to_state();
@@ -921,6 +1015,14 @@ impl World {
             };
             let distance = (player.get_entity().pos.load()).squared_distance_to_vec(&origin);
             if distance >= WORLD_EVENT_RANGE * WORLD_EVENT_RANGE {
+                continue;
+            }
+            if client.has_block_mod() {
+                let has_played =
+                    source.is_some_and(|source| source.entity_id() == player.entity_id());
+                if !has_played && let Some(event) = &*event {
+                    client.send_to_block_mod(event.clone());
+                }
                 continue;
             }
             let has_heard = heard_by.is_some_and(|source| source.entity_id() == player.entity_id());
@@ -963,8 +1065,9 @@ mod tests {
     use puffkin_protocol::{
         RawPacket, ServerPacket,
         java::{
-            client::play::{CBlockUpdate, CKeepAlive, CWorldEvent},
+            client::play::{CBlockUpdate, CCustomPayload, CKeepAlive},
             packet_decoder::TCPNetworkDecoder,
+            server::config::SPluginMessage,
         },
         packet::MultiVersionJavaPacket,
         ser::NetworkReadExt,
@@ -973,11 +1076,15 @@ mod tests {
         chunk::format::LightContainer, cylindrical_chunk_iterator::Cylindrical, world::BlockFlags,
     };
     use tokio::io::{BufReader, DuplexStream};
+    use uuid::Uuid;
 
     use super::*;
     use crate::{
         server::Server,
-        test_support::{java_sound_recipient, read_java_packets_through_marker, server},
+        test_support::{
+            java_connection, java_player_of, java_sound_recipient,
+            read_java_packets_through_marker, server,
+        },
     };
 
     type TestResult = Result<(), Box<dyn Error>>;
@@ -1025,6 +1132,34 @@ mod tests {
                 displays: HashMap::new(),
                 _folder: folder,
             })
+        }
+
+        /// Somebody else comes, who sees the same. `mod_protocol` is that of their mod, if any.
+        async fn change_player(&mut self, mod_protocol: Option<u8>) -> TestResult {
+            let (mut connection, peer) = java_connection(&self.server)?;
+            let mut decoder = TCPNetworkDecoder::new(BufReader::new(peer));
+            if let Some(protocol) = mod_protocol {
+                let hello = SPluginMessage {
+                    channel: "puffkin:blocks",
+                    data: &[protocol],
+                };
+                connection.handle_plugin_message(hello).await;
+            }
+            let player = java_player_of(connection, &self.world, Uuid::new_v4(), "Other")?;
+            let client = player.client.java().ok_or("not from Java")?;
+            if client.has_block_mod() {
+                // What it knows before the game starts
+                decoder.get_raw_packet().await?;
+            }
+            watch(&player);
+            let chunks = [Vector2::new(0, 0)];
+            self.world.prepare_block_displays(&chunks);
+            let tracker = &self.world.entity_tracker;
+            tracker.update_player_chunks(&player, &self.world, &chunks);
+            self.player = player;
+            self.decoder = decoder;
+            self.displays.clear();
+            Ok(())
         }
 
         fn place(&self, position: BlockPos, block: &Block) {
@@ -1123,14 +1258,7 @@ mod tests {
         viewer.place(at, lamp);
         viewer.place(around[0], &Block::AIR);
         viewer.packets().await?;
-        let (other, peer) = java_sound_recipient(&viewer.server, &viewer.world, "Other")?;
-        watch(&other);
-        viewer.world.prepare_block_displays(&[Vector2::new(0, 0)]);
-        let tracker = &viewer.world.entity_tracker;
-        tracker.update_player_chunks(&other, &viewer.world, &[Vector2::new(0, 0)]);
-        viewer.player = other;
-        viewer.decoder = TCPNetworkDecoder::new(BufReader::new(peer));
-        viewer.displays.clear();
+        viewer.change_player(None).await?;
         viewer.packets().await?;
         assert!(viewer.has_display_at(at) && viewer.displays.len() == 1);
 
@@ -1174,6 +1302,68 @@ mod tests {
             let breaking = Sound::BlockMetalBreak as i32;
             assert_eq!(sounds.contains(&breaking), is_shown, "{sounds:?}");
         }
+        viewer.server.shutdown().await;
+        Ok(())
+    }
+
+    /// The messages for the mod.
+    fn messages(packets: &[RawPacket]) -> Vec<&[u8]> {
+        (of::<CCustomPayload>(packets).into_iter())
+            .filter_map(|payload| payload.strip_prefix(b"\x0Epuffkin:blocks"))
+            .collect()
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn clients_with_our_mod_get_the_blocks_themselves() -> TestResult {
+        let mut viewer = Viewer::new().await?;
+        let ore = block("real", Definition::of(&Block::STONE));
+        let number = ore.default_state.id.as_u16() - BlockStateId::COUNT;
+        let (at, above) = (BlockPos::new(8, 65, 10), BlockPos::new(8, 66, 10));
+        viewer.place(at, ore);
+        viewer.packets().await?;
+
+        // The messages of that version would be different.
+        viewer.change_player(Some(2)).await?;
+        viewer.packets().await?;
+        assert!(viewer.has_display_at(at));
+        let rules = &viewer.world.breaking_rules;
+        assert!(rules.get(&viewer.player, &at, ore).is_some());
+
+        viewer.change_player(Some(1)).await?;
+        let packets = viewer.packets().await?;
+        let section = (at.0.y - viewer.world.get_bottom_y()) / 16;
+        let [chunk] = messages(&packets)[..] else {
+            panic!("not one message");
+        };
+        assert_eq!(chunk[..11], [2, 0, 0, 0, 0, 0, 0, 0, 0, 1, section as u8]);
+        let rules = &viewer.world.breaking_rules;
+        assert!(rules.get(&viewer.player, &at, ore).is_none());
+
+        viewer.place(above, ore);
+        viewer.place(at, &Block::STONE);
+        viewer.place(at.add(1, 0, 0), &Block::STONE);
+        let packets = viewer.packets().await?;
+        let [changes] = messages(&packets)[..] else {
+            panic!("not one message");
+        };
+        let mut expected = vec![3, 2];
+        for (position, number) in [(above, number + 1), (at, 0)] {
+            expected.extend(position.as_long().to_be_bytes());
+            expected.write_var_int(&VarInt(number.into()))?;
+        }
+        assert_eq!(changes, expected);
+
+        let flags = BlockFlags::NOTIFY_ALL;
+        assert!((viewer.world).break_block_naturally(&above, None, true, flags));
+        let packets = viewer.packets().await?;
+        let event = WorldEvent::ParticlesAndSoundDestroyBlock as i32;
+        let mut expected = vec![4];
+        expected.extend(event.to_be_bytes());
+        expected.extend(above.as_long().to_be_bytes());
+        expected.write_var_int(&VarInt(number.into()))?;
+        assert!(messages(&packets).contains(&&*expected));
+        assert_eq!(of::<CSoundEffect>(&packets).len(), 0);
+        assert!(viewer.displays.is_empty());
         viewer.server.shutdown().await;
         Ok(())
     }

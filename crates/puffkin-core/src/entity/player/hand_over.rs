@@ -91,6 +91,7 @@ impl Player {
     fn replace_shown_world(&self, client: &JavaClient, server: &Server, session: &PlaySession) {
         if session.wants_tags {
             let tags = loaded_tags::snapshot();
+            client.describe_blocks_again();
             client.try_send_packet(&CUpdateTagsPlay::new(&tags));
         }
         client.send_server_identity(server);

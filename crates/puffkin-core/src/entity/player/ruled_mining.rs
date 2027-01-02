@@ -22,7 +22,7 @@ use super::Player;
 use crate::{
     block,
     entity::{EntityBase, attributes::java_property},
-    net::ClientPlatform,
+    net::{ClientPlatform, java::block_mod},
     world::{
         BlockBreakingProgress, World, block_displays::has_display, breaking_rules::BreakingRule,
     },
@@ -72,7 +72,7 @@ impl Player {
         state: &BlockState,
         block: &'static Block,
     ) -> bool {
-        world.breaking_rules.get(position, block).map_or_else(
+        world.breaking_rules.get(self, position, block).map_or_else(
             || self.can_harvest(state, block),
             |rule| rule.is_right_tool(&self.inventory.held_item(), state, block),
         )
@@ -86,7 +86,7 @@ impl Player {
         state: &BlockState,
         block: &'static Block,
     ) -> f32 {
-        world.breaking_rules.get(position, block).map_or_else(
+        world.breaking_rules.get(self, position, block).map_or_else(
             || block::calc_block_breaking(self, state, block),
             |rule| rule.progress(self, state, block),
         )
@@ -246,14 +246,19 @@ impl Player {
     /// Breaks a block that the client doesn't break by itself.
     pub(crate) fn break_ruled(self: &Arc<Self>, world: &Arc<World>, position: BlockPos) {
         let state = world.get_block_state_id(&position);
-        if self.break_block(world, &position) && !has_display(state) {
+        if self.break_block(world, &position) {
             // The others know it from `break_block`.
-            self.try_send_client_packet(&CWorldEvent::new(
-                WorldEvent::ParticlesAndSoundDestroyBlock as i32,
-                position,
-                state.as_u16().into(),
-                false,
-            ));
+            let event = WorldEvent::ParticlesAndSoundDestroyBlock;
+            if !has_display(state) {
+                let state = state.as_u16().into();
+                let packet = CWorldEvent::new(event as i32, position, state, false);
+                self.try_send_client_packet(&packet);
+            } else if let Some(client) = self.client.java()
+                && client.has_block_mod()
+                && let Some(event) = block_mod::event(event, position, state)
+            {
+                client.send_to_block_mod(event);
+            }
         }
         self.sync_block_state(world, position);
     }
@@ -283,7 +288,7 @@ impl Player {
         };
         let block = Block::from_state_id(state.id);
         if !state.is_air()
-            && world.breaking_rules.get(&position, block).is_some()
+            && world.breaking_rules.get(self, &position, block).is_some()
             && self.can_mine_ruled(&position, block)
             && self.looks_at(&world, position)
         {

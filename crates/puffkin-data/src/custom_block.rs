@@ -73,6 +73,11 @@ impl CustomBlock {
     pub const fn pictures(&self) -> Option<&Pictures> {
         self.definition.pictures.as_ref()
     }
+
+    #[must_use]
+    pub const fn definition(&self) -> &Definition {
+        &self.definition
+    }
 }
 
 /// The pictures of a block for Bedrock clients, which don't get the resource pack of Java.

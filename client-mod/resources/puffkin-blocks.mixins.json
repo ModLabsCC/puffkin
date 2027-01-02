@@ -1,0 +1,30 @@
+{
+  "required": true,
+  "package": "puffkin.blocks.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "BlockBehaviourAccess",
+    "BlockColorsMixin",
+    "BlockEntityRenderDispatcherMixin",
+    "BlockEntityTypeAccess",
+    "BlockMixin",
+    "BlockStateBaseMixin",
+    "BlockStateDefinitionsMixin",
+    "BlockStateModelLoaderMixin",
+    "BlockStatePredictionHandlerAccess",
+    "BlocksMixin",
+    "ClientCommonPacketListenerImplMixin",
+    "ClientConfigurationPacketListenerImplMixin",
+    "ClientLevelMixin",
+    "DiscardedPayloadMixin",
+    "HolderReferenceAccess",
+    "LevelChunkMixin",
+    "MappedRegistryAccess",
+    "MappedRegistryMixin",
+    "PropertiesAccess",
+    "ServerVerifiedStateAccess"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

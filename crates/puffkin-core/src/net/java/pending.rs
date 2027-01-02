@@ -54,6 +54,7 @@ use crate::{
 
 use super::{
     JavaClient, JavaReadHalf, JavaWriteHalf,
+    block_mod::Described,
     client_packs::ClientPack,
     hand_over::PlaySession,
     movable_socket::{self, MovableSocket},
@@ -94,6 +95,8 @@ pub struct PendingConnection {
     pub gameprofile: Option<GameProfile>,
     pub config: Option<PlayerConfig>,
     pub brand: Option<String>,
+    /// Set if the client has our mod for added blocks.
+    pub(super) block_mod: Option<Described>,
     pub packet_limiter: PacketRateLimiter,
     pub verify_token: Option<[u8; 4]>,
     pub session_key_exchange: Option<SessionKeyExchange>,
@@ -185,6 +188,7 @@ impl PendingConnection {
             gameprofile: None,
             config: None,
             brand: None,
+            block_mod: None,
             packet_limiter,
             login_started: false,
             login_success_sent: false,
@@ -925,6 +929,9 @@ impl PendingConnection {
 
     pub async fn handle_plugin_message(&mut self, plugin_message: SPluginMessage<'_>) {
         debug!("Handling plugin message");
+        if self.meet_block_mod(&plugin_message).await {
+            return;
+        }
         if plugin_message.channel.starts_with(BRAND_CHANNEL_PREFIX) {
             debug!("Got a client brand");
             let mut brand_slice = plugin_message.data;

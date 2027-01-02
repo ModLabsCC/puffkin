@@ -49,6 +49,7 @@ impl PendingConnection {
         let transferred = self.connection_state.load() == ConnectionState::Transfer;
         self.connection_state.store(ConnectionState::Config);
         self.send_packet_now(&server.get_branding()).await;
+        self.look_for_block_mod().await;
         if transferred {
             // The packs change from here on, so the cookie only counts once
             self.send_packet_now(&CConfigStoreCookie::new(&PACK_COOKIE.to_owned(), &[]))

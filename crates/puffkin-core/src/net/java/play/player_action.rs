@@ -112,7 +112,7 @@ impl JavaClient {
                         }
                         let own_speed = block::calc_block_breaking(player, state, block);
                         let is_gone = own_speed >= 1.0;
-                        let has_rule = world.breaking_rules.get(&position, block).is_some();
+                        let has_rule = world.breaking_rules.get(player, &position, block).is_some();
                         let speed = player.breaking_speed(&world, &position, state, block);
                         player
                             .mining_face
@@ -197,7 +197,7 @@ impl JavaClient {
                     let block = Block::from_state_id(state.id);
                     if gamemode != GameMode::Creative
                         && !state.is_air()
-                        && world.breaking_rules.get(&location, block).is_some()
+                        && world.breaking_rules.get(player, &location, block).is_some()
                     {
                         // The client was done before it knew that it has to wait.
                         let speed = player.breaking_speed(&world, &location, state, block);

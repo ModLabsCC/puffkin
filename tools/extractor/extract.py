@@ -47,8 +47,11 @@ def fetch_json(url):
 def download(side, target):
     versions = fetch_json(MANIFEST)["versions"]
     version = next(v for v in versions if v["id"] == VERSION)
-    url = fetch_json(version["url"])["downloads"][side]["url"]
     print(f"Downloading the {VERSION} {side}")
+    save(fetch_json(version["url"])["downloads"][side]["url"], target)
+
+
+def save(url, target):
     partial = target.with_suffix(".part")
     with urllib.request.urlopen(url, timeout=60) as response:
         with partial.open("wb") as file:

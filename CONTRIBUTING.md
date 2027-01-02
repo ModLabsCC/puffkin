@@ -14,7 +14,7 @@ ModLabsCC develops Puffkin entirely with AI. Agents can take a change from inves
 
 ## Releases
 
-Jenkins makes them, and nobody has to do anything. When a build of `main` has passed all tests, it signs the program and publishes it on [GitHub](https://github.com/ModLabsCC/puffkin/releases). Changes that don't end up in the program, such as documentation, get no release. [`ci/release.py`](ci/release.py) has the details.
+Jenkins makes them, and nobody has to do anything. When a build of `main` has passed all tests, it signs the program and publishes it on [GitHub](https://github.com/ModLabsCC/puffkin/releases), together with the jar in [`client-mod`](client-mod/README.md). Changes that don't end up in one of the two, such as documentation, get no release. [`ci/release.py`](ci/release.py) has the details.
 
 - **Version:** each release counts up the last number. A pull request with a `!` in its title, such as `feat(plugin)!: …`, counts up the middle one. Use it when people have to change something to update. To choose a version yourself, raise `version` in `Cargo.toml` and run `cargo update --workspace`. The part after the `+` is the Minecraft version for Java and Bedrock.
 - **Release notes:** the titles of all pull requests of the types `feat`, `perf` and `fix`. So write a title that somebody who runs a server understands.

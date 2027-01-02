@@ -69,6 +69,7 @@ gradle-app.setting
 # Package Files #
 *.jar
 !crates/puffkin-jar/**/*.jar
+!client-mod/*.jar
 *.war
 *.nar
 *.ear

@@ -62,6 +62,7 @@ pub type JavaReadHalf = Box<dyn AsyncRead + Send + Sync + Unpin>;
 /// The server-to-client half of a Java connection.
 pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
 
+pub(crate) mod block_mod;
 pub mod chunk_data;
 pub(crate) mod client_configuration;
 pub mod client_packs;
@@ -115,6 +116,7 @@ impl Enqueued {
 }
 
 use arc_swap::ArcSwap;
+use block_mod::Described;
 use client_packs::ClientPack;
 use hand_over::{Arriving, PlaySession};
 use movable_socket::MovableSocket;
@@ -243,6 +245,8 @@ pub struct JavaClient {
     pub address: SocketAddr,
     /// The client's brand or modpack information. Lock-free `ArcSwap`.
     pub brand: ArcSwap<Option<String>>,
+    /// Set if the client has our mod for added blocks.
+    block_mod: Option<Described>,
     /// Associated player reference. Lock-free `ArcSwap`.
     pub player: Arc<ClientPlayer>,
     /// A collection of tasks associated with this client. The tasks await completion when removing the client.
@@ -370,6 +374,7 @@ impl JavaClient {
             network_writer: Arc::new(std::sync::Mutex::new(Some(pending.network_writer))),
             network_reader: std::sync::Mutex::new(Some(pending.network_reader)),
             brand: ArcSwap::from_pointee(pending.brand),
+            block_mod: pending.block_mod,
             player: Arc::new(ArcSwap::from_pointee(None)),
             wait_for_keep_alive: AtomicBool::new(false),
             received_movement_this_tick: AtomicBool::new(false),

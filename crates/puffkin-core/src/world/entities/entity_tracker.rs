@@ -2053,6 +2053,13 @@ impl TrackedEntity {
         }
     }
 
+    /// The Java clients that have this entity.
+    pub(crate) fn for_each_java_viewer(&self, mut call: impl FnMut(&JavaClient)) {
+        let seen_by = self.seen_by.read().unwrap_or_else(PoisonError::into_inner);
+        let clients = seen_by.values().map(|viewer| viewer.player.client.java());
+        clients.flatten().for_each(&mut call);
+    }
+
     /// Sends entity data to the viewers. Those with texts of their own keep them.
     pub(crate) fn send_metadata(&self, packet: &CSetEntityMetadata, world: &World) {
         if self.displays.is_some() {
