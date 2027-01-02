@@ -31,9 +31,6 @@ use crate::{
 
 pub(super) const PACK_COOKIE: &str = "puffkin:resource_packs";
 
-/// `ClientboundStoreCookiePacket.MAX_PAYLOAD_SIZE`.
-const MAX_COOKIE_BYTES: usize = 5120;
-
 /// How long the cookie counts, and by how much the clocks of two servers may differ.
 const PACK_COOKIE_LIFETIME: Duration = Duration::from_mins(1);
 
@@ -161,7 +158,7 @@ pub(super) fn write_pack_cookie(packs: &[ClientPack], host: &str, port: u16) -> 
         packs: packs.collect(),
     };
     let mut cookie = serde_json::to_vec(&cookie).unwrap_or_default();
-    if cookie.len() > MAX_COOKIE_BYTES {
+    if cookie.len() > CStoreCookie::MAX_PAYLOAD_SIZE {
         cookie.clear();
     }
     cookie
@@ -256,7 +253,7 @@ impl JavaClient {
     pub(crate) fn send_pack_cookie(&self, host: &str, port: u16) {
         if self.version.load() >= JavaMinecraftVersion::V_1_20_5 {
             let cookie = write_pack_cookie(&self.packs(), host, port);
-            self.try_send_packet(&CStoreCookie::new(&PACK_COOKIE.to_owned(), &cookie));
+            self.try_send_packet(&CStoreCookie::new(PACK_COOKIE, &cookie));
         }
     }
 

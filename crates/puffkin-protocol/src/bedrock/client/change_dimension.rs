@@ -3,10 +3,13 @@
 use puffkin_macros::packet;
 use puffkin_util::math::vector3::Vector3;
 
-use crate::{codec::var_int::VarInt, serial::PacketWrite};
+use crate::{
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Transitions the player to a different dimension with a loading screen.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(61)]
 pub struct CChangeDimension {
     /// Target dimension identifier (0: Overworld, 1: Nether, 2: The End).

@@ -2,7 +2,6 @@ use crate::ClientPacket;
 use crate::ser::NetworkWriteExt;
 use puffkin_data::packet::clientbound::play::COOKIE_REQUEST;
 use puffkin_macros::java_packet;
-use puffkin_util::resource_location::ResourceLocation;
 use puffkin_util::version::JavaMinecraftVersion;
 
 /// Sent by the server to request a "cookie" (stored data) from the client.
@@ -13,12 +12,12 @@ use puffkin_util::version::JavaMinecraftVersion;
 #[java_packet(COOKIE_REQUEST)]
 pub struct CPlayCookieRequest<'a> {
     /// The unique identifier (namespace:path) of the cookie to retrieve.
-    pub key: &'a ResourceLocation,
+    pub key: &'a str,
 }
 
 impl<'a> CPlayCookieRequest<'a> {
     #[must_use]
-    pub const fn new(key: &'a ResourceLocation) -> Self {
+    pub const fn new(key: &'a str) -> Self {
         Self { key }
     }
 }

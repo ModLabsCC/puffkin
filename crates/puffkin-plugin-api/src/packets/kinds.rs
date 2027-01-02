@@ -10,6 +10,7 @@ packet_kinds! {
     CAcknowledgeBlockChange => "block_changed_ack";
     CActionBar => "set_action_bar_text";
     CAddEntityMotion => "add_entity_motion";
+    CAddResourcePack => "resource_pack_push";
     CSetBlockDestroyStage => "block_destruction";
     CBlockEntityData => "block_entity_data";
     CBlockEvent => "block_event";
@@ -21,13 +22,16 @@ packet_kinds! {
     CCloseContainer => "container_close";
     CCombatDeath => "player_combat_kill";
     CCombatEnd => "player_combat_end";
+    CPlayCookieRequest => "cookie_request";
     CCustomChatCompletions => "custom_chat_completions";
     CCustomPayload => "custom_payload";
+    CDamageEvent => "damage_event";
     CDebugBlockValue => "debug/block_value";
     CDebugEntityValue => "debug/entity_value";
     CDebugEvent => "debug/event";
     CDebugSample => "debug_sample";
     CPlayDisconnect => "disconnect";
+    CDisguisedChatMessage => "disguised_chat";
     CDisplayObjective => "set_display_objective";
     CEntityAnimation => "animate";
     CSetEntityMetadata => "set_entity_data";
@@ -60,6 +64,9 @@ packet_kinds! {
     CRecipeBookSettings => "recipe_book_settings";
     CRemoveEntities => "remove_entities";
     CRemoveMobEffect => "remove_mob_effect";
+    CRemoveResourcePack => "resource_pack_pop";
+    CResetScore => "reset_score";
+    CSelectAdvancementsTab => "select_advancements_tab";
     CSetBorderCenter => "set_border_center";
     CSetBorderLerpSize => "set_border_lerp_size";
     CSetBorderSize => "set_border_size";
@@ -76,6 +83,7 @@ packet_kinds! {
     CTitleText => "set_title_text";
     CTitleAnimation => "set_titles_animation";
     CSpawnEntity => "add_entity";
+    CStoreCookie => "store_cookie";
     CSubtitle => "set_subtitle_text";
     CTabList => "tab_list";
     CTagQueryResponse => "tag_query";
@@ -95,11 +103,13 @@ packet_kinds! {
     Sent, Bedrock, bedrock_packets::ClientboundPacket;
     CBlockEvent => 26u16;
     CBossEvent => 74u16;
+    CChangeDimension => 61u16;
     CChunkRadiusUpdated => 70u16;
     CContainerOpen => 46u16;
     CContainerSetData => 51u16;
     CDisconnect => 5u16;
     CLevelEvent => 25u16;
+    CLevelSoundEvent => 123u16;
     CMobEffect => 28u16;
     CModalFormRequest => 100u16;
     CMoveActorAbsolute => 18u16;
@@ -129,6 +139,7 @@ packet_kinds! {
     SBundleItemSelected => "bundle_item_selected";
     SChatAck => "chat_ack";
     SChatCommand => "chat_command";
+    SChatMessage => "chat";
     SChunkBatch => "chunk_batch_received";
     SClientCommand => "client_command";
     SClientInformationPlay => "client_information";
@@ -136,9 +147,12 @@ packet_kinds! {
     SCommandSuggestion => "command_suggestion";
     SContainerButtonClick => "container_button_click";
     SContainerSlotStateChanged => "container_slot_state_changed";
+    SCookieResponse => "cookie_response";
+    SCustomClickAction => "custom_click_action";
     SCustomPayload => "custom_payload";
     SDebugSampleSubscription => "debug_subscription_request";
     SEntityTagQuery => "entity_tag_query";
+    SInteract => "interact";
     SJigsawGenerate => "jigsaw_generate";
     SKeepAlive => "keep_alive";
     SLockDifficulty => "lock_difficulty";
@@ -148,6 +162,7 @@ packet_kinds! {
     SPickItemFromEntity => "pick_item_from_entity";
     SPlayPingRequest => "ping_request";
     SPlaceRecipe => "place_recipe";
+    SPlayerAbilities => "player_abilities";
     SPlayerAction => "player_action";
     SSetPlayerGround => "move_player_status_only";
     SPlayerInput => "player_input";
@@ -161,6 +176,7 @@ packet_kinds! {
     SRenameItem => "rename_item";
     SPlayResourcePack => "resource_pack";
     SSelectTrade => "select_trade";
+    SSetBeacon => "set_beacon";
     SSetCommandBlock => "set_command_block";
     SSetCommandMinecart => "set_command_minecart";
     SSetHeldItem => "set_carried_item";

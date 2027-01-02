@@ -4381,6 +4381,20 @@ impl puffkin::plugin::player::HostJavaPlayer for PluginHostState {
         Ok(())
     }
 
+    fn store_cookie(
+        &mut self,
+        player: Resource<puffkin::plugin::player::JavaPlayer>,
+        name: String,
+        value: Vec<u8>,
+    ) -> wasmtime::Result<Result<(), String>> {
+        let player = self.get(&player)?;
+        let client =
+            (player.client.java()).ok_or_else(|| wasmtime::Error::msg("Not a java player"))?;
+        Ok(client
+            .store_cookie(&name, &value)
+            .map_err(|error| error.to_string()))
+    }
+
     fn drop(&mut self, rep: Resource<puffkin::plugin::player::JavaPlayer>) -> wasmtime::Result<()> {
         self.drop(rep)
     }
@@ -4405,8 +4419,24 @@ impl puffkin::plugin::player::HostJavaPlayerWithStore<PluginHostState>
             puffkin_data::packet::CURRENT_MC_VERSION,
         ) {
             client.try_enqueue_packet_data(bytes);
+        } else {
+            accessor.with(|mut host| host.get().warn_about_lost_packet(&packet));
         }
         Ok(())
+    }
+
+    async fn get_cookie(
+        accessor: &Accessor<PluginHostState, Self>,
+        player: Resource<puffkin::plugin::player::JavaPlayer>,
+        name: String,
+    ) -> wasmtime::Result<Result<Option<Vec<u8>>, String>> {
+        let player = accessor.get_res(&player)?.clone();
+        let client =
+            (player.client.java()).ok_or_else(|| wasmtime::Error::msg("Not a java player"))?;
+        let cookie = client.request_cookie(&name).await;
+        Ok(cookie
+            .map(|cookie| cookie.map(Into::into))
+            .map_err(|error| error.to_string()))
     }
 
     async fn send_custom_payload(
@@ -4926,6 +4956,8 @@ impl puffkin::plugin::player::HostBedrockPlayerWithStore<PluginHostState>
 
         if let Some(bytes) = crate::generated_packets::serialize_bedrock_packet(&packet) {
             in_active_context(accessor, player.client.send_packet_now_data(bytes)).await?;
+        } else {
+            accessor.with(|mut host| host.get().warn_about_lost_packet(&packet));
         }
         Ok(())
     }

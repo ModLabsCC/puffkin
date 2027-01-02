@@ -194,6 +194,7 @@ define_bindings! {
         "puffkin:plugin/player@0.2.1.[method]bedrock-player.send-resource-packs-info": async | trappable,
         "puffkin:plugin/player@0.2.1.[method]bedrock-player.set-status-flag": async | trappable,
         "puffkin:plugin/player@0.2.1.[method]java-player.clear-resource-packs": async | trappable,
+        "puffkin:plugin/player@0.2.1.[method]java-player.get-cookie": async | trappable,
         "puffkin:plugin/player@0.2.1.[method]java-player.remove-resource-pack": async | trappable,
         "puffkin:plugin/player@0.2.1.[method]java-player.send-custom-payload": async | trappable,
         "puffkin:plugin/player@0.2.1.[method]java-player.send-packet": async | trappable,

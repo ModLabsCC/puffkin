@@ -6,6 +6,7 @@ use puffkin_protocol::{
     ser::{NetworkReadExt, NetworkReadSliceExt},
 };
 use puffkin_util::{
+    identifier::Identifier,
     math::{position::BlockPos, vector3::Vector3},
     text::TextComponent,
 };
@@ -52,6 +53,12 @@ impl<'a> PacketValue<'a> for String {
     }
 }
 
+impl<'a> PacketValue<'a> for Identifier {
+    fn read(payload: &mut &'a [u8]) -> Option<Self> {
+        Self::try_from(read::<&str>(payload)?).ok()
+    }
+}
+
 impl<'a> PacketValue<'a> for Vector3<f64> {
     fn read(payload: &mut &'a [u8]) -> Option<Self> {
         Some(Self::new(read(payload)?, read(payload)?, read(payload)?))
@@ -62,6 +69,16 @@ impl<'a> PacketValue<'a> for Vector3<f64> {
 impl<'a> PacketValue<'a> for &'a [u8] {
     fn read(payload: &mut &'a [u8]) -> Option<Self> {
         Some(std::mem::take(payload))
+    }
+}
+
+impl<'a, T: PacketValue<'a>> PacketValue<'a> for Option<T> {
+    fn read(payload: &mut &'a [u8]) -> Option<Self> {
+        if read(payload)? {
+            T::read(payload).map(Some)
+        } else {
+            Some(None)
+        }
     }
 }
 

@@ -24,6 +24,9 @@
 //! [`PlayerSpawnLocationEvent`](crate::events::PlayerSpawnLocationEvent) decides where they appear
 //!
 //! Only servers that know the secret of the network can send it, so the player can't change it
+//!
+//! Cookies also go along with a new connection: `store_cookie` and `get_cookie` of
+//! [`JavaPlayer`](crate::JavaPlayer). Players can change those
 
 use crate::{
     Player,

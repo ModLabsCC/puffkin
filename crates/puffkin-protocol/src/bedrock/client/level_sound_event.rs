@@ -3,10 +3,13 @@
 use puffkin_macros::packet;
 use puffkin_util::math::vector3::Vector3;
 
-use crate::{codec::var_int::VarInt, serial::PacketWrite};
+use crate::{
+    codec::var_int::VarInt,
+    serial::{PacketRead, PacketWrite},
+};
 
 /// Plays a sound effect at a designated world position or associated with an actor.
-#[derive(PacketWrite)]
+#[derive(PacketRead, PacketWrite)]
 #[packet(123)]
 pub struct CLevelSoundEvent {
     /// Canonical identifier string for the sound event.

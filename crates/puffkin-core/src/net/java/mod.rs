@@ -65,6 +65,7 @@ pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
 pub mod chunk_data;
 pub(crate) mod client_configuration;
 pub mod client_packs;
+pub mod cookies;
 pub mod hand_over;
 pub mod handshake;
 mod item_looks;
@@ -326,6 +327,9 @@ pub struct JavaClient {
     proxy_answers: std::sync::Mutex<Option<UnboundedSender<Bytes>>>,
     /// See [`Self::hold_until_login`].
     awaiting_login: AtomicBool,
+    awaited_cookies: cookies::AwaitedCookies,
+    /// What came before the player was in the world.
+    read_ahead: std::sync::Mutex<Vec<RawPacket>>,
 }
 
 impl JavaClient {
@@ -391,6 +395,8 @@ impl JavaClient {
             transferring: AtomicBool::new(false),
             proxy_answers: std::sync::Mutex::default(),
             awaiting_login: AtomicBool::new(false),
+            awaited_cookies: cookies::AwaitedCookies::default(),
+            read_ahead: std::sync::Mutex::default(),
         }
     }
 
@@ -415,22 +421,6 @@ impl JavaClient {
         let (written_tx, written_rx) = oneshot::channel();
         let packet = OutgoingPacket::high_priority(data, written_tx).with_transform(transform);
         self.queue_outgoing(packet, len).then_some(written_rx)
-    }
-
-    /// Waits until the player may join or not. Plugins can take their time for that, but a client
-    /// leaves after 30 seconds without data.
-    pub(crate) async fn await_admission<T>(&self, admission: impl Future<Output = T>) -> T {
-        tokio::pin!(admission);
-        loop {
-            tokio::select! {
-                biased;
-                admitted = &mut admission => return admitted,
-                () = tokio::time::sleep(LATENCY_CHECK_INTERVAL) => {
-                    // Nothing reads the answer before the player has joined.
-                    self.queue_before_login(&CKeepAlive::new(0));
-                }
-            }
-        }
     }
 
     fn leave_with(&self, departure: Departure) {
@@ -530,35 +520,68 @@ impl JavaClient {
         self.player.store(Arc::new(Some(player)));
     }
 
-    /// Runs the spawn of a joining player and reads ahead, so a client that leaves or stops
-    /// answering meanwhile is noticed. The player handles the packets after the spawn.
+    /// Waits until the player may join or not. Plugins can take their time for that.
+    pub(crate) async fn await_admission<T>(
+        &self,
+        server: &Server,
+        admission: impl Future<Output = T>,
+    ) -> T {
+        self.read_ahead_while(server, None, admission).await
+    }
+
+    /// Runs the spawn of a joining player. They handle what came meanwhile after it.
     pub(crate) async fn await_spawn(
         &self,
         player: &Player,
         server: &Server,
         spawn: impl Future<Output = bool>,
     ) -> bool {
+        let placed = (self.read_ahead_while(server, Some(SPAWN_TIMEOUT), spawn)).await;
+        let read_ahead = std::mem::take(
+            &mut *(self.read_ahead.lock()).unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        for packet in read_ahead {
+            player.inbound_packets.push(packet);
+        }
+        placed
+    }
+
+    /// Runs a part of joining and reads ahead, so a client that leaves or stops answering
+    /// meanwhile is noticed. The client hears something too, as it leaves after 30 seconds
+    /// without data.
+    async fn read_ahead_while<T>(
+        &self,
+        server: &Server,
+        limit: Option<std::time::Duration>,
+        joining: impl Future<Output = T>,
+    ) -> T {
         let Some(mut network_reader) = self
             .network_reader
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
         else {
-            return spawn.await;
+            return joining.await;
         };
-        let spawn_timeout = tokio::time::sleep(SPAWN_TIMEOUT);
-        tokio::pin!(spawn, spawn_timeout);
-        let mut read_ahead = Vec::new();
+        let timeout = tokio::time::sleep(limit.unwrap_or_default());
+        tokio::pin!(joining, timeout);
+        let mut keep_alive_interval = tokio::time::interval(LATENCY_CHECK_INTERVAL);
+        // The first tick is immediate
+        keep_alive_interval.tick().await;
         let mut read_ahead_bytes = 0;
 
         // Closing the connection ends every wait of the spawn, so it is never dropped halfway.
-        let placed = loop {
+        let joined = loop {
             let open = !self.is_closed();
             tokio::select! {
                 biased;
-                placed = &mut spawn => break placed,
-                () = &mut spawn_timeout, if open => {
+                joined = &mut joining => break joined,
+                () = &mut timeout, if open && limit.is_some() => {
                     self.try_kick(&puffkin_macros::translate_cross!(translation::java::DISCONNECT_TIMEOUT, translation::bedrock::DISCONNECT_TIMEOUT));
+                }
+                _ = keep_alive_interval.tick(), if open => {
+                    // Nothing waits for the answer.
+                    self.queue_before_login(&CKeepAlive::new(0));
                 }
                 packet = self.get_packet_with_reader(&mut network_reader),
                     if open && read_ahead_bytes < MAX_PACKET_DATA_SIZE =>
@@ -566,8 +589,11 @@ impl JavaClient {
                     if let Some(packet) = packet
                         && self.accept_packet(server).await
                     {
+                        self.receive_cookie_early(&packet);
                         read_ahead_bytes += size_of::<RawPacket>() + packet.payload.len();
-                        read_ahead.push(packet);
+                        (self.read_ahead.lock())
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .push(packet);
                     } else {
                         self.close();
                     }
@@ -575,15 +601,12 @@ impl JavaClient {
             }
         };
 
-        for packet in read_ahead {
-            player.inbound_packets.push(packet);
-        }
         self.last_packet_time.store(Instant::now());
         *self
             .network_reader
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(network_reader);
-        placed
+        joined
     }
 
     /// Counts a received packet. Kicks the client and returns `false` if it sent too many.
@@ -686,6 +709,7 @@ impl JavaClient {
                         break;
                     }
 
+                    self.receive_cookie_early(&packet);
                     player.inbound_packets.push(packet);
                 }
             }
@@ -2182,7 +2206,10 @@ impl JavaClient {
 mod tests {
     use super::*;
     use crate::entity::EntityBase;
-    use crate::plugin::{BoxFuture, EventRwHandler, api::events::EventPriority};
+    use crate::plugin::{
+        BoxFuture, EventRwHandler, api::events::EventPriority,
+        player::player_login::PlayerLoginEvent,
+    };
     use crate::test_support::{HANG_TIMEOUT, java_sound_recipient, server, wait_for_java_packets};
     use puffkin_data::{
         dimension::Dimension,
@@ -2349,6 +2376,59 @@ mod tests {
         Ok(())
     }
 
+    struct WaitForLeave;
+
+    impl EventRwHandler<PlayerLoginEvent> for WaitForLeave {
+        fn handle<'a>(
+            &'a self,
+            _server: &'a Arc<Server>,
+            event: &'a mut PlayerLoginEvent,
+        ) -> BoxFuture<'a, ()> {
+            Box::pin(async move {
+                if let Some(client) = event.player.client.java() {
+                    client.await_close_interrupt().await;
+                }
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_client_that_leaves_while_plugins_decide_does_not_join()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        (server.plugin_manager).register_blocking(
+            Arc::new(WaitForLeave),
+            EventPriority::Normal,
+            None,
+        );
+        let (transport, peer) = tokio::io::duplex(1 << 16);
+        let (read, write) = tokio::io::split(transport);
+        let pending = PendingConnection::from_transport(
+            Box::new(read),
+            Box::new(write),
+            "127.0.0.1:25565".parse()?,
+            0,
+            PacketRateLimiter::new(false, 0.0, 0.0),
+            Arc::downgrade(&server),
+        );
+        let profile = GameProfile {
+            id: uuid::Uuid::from_u128(1),
+            name: "Alex".into(),
+            properties: ArcSwap::default(),
+            profile_actions: None,
+        };
+        let client = JavaClient::from_pending(pending, profile.clone(), PlayerConfig::default());
+
+        drop(peer);
+        let client = Arc::new(ClientPlatform::Java(client));
+        let joined = timeout(HANG_TIMEOUT, server.add_player(client, profile, None)).await?;
+        assert!(joined.is_none());
+        assert_eq!(server.get_player_count(), 0);
+        server.shutdown().await;
+        Ok(())
+    }
+
     #[tokio::test]
     async fn a_client_hears_something_while_plugins_decide_whether_it_may_join()
     -> Result<(), Box<dyn std::error::Error>> {
@@ -2362,7 +2442,7 @@ mod tests {
         client.hold_until_login();
         tokio::time::pause();
         let check = tokio::time::sleep(Duration::from_secs(50));
-        client.await_admission(check).await;
+        client.await_admission(&server, check).await;
         tokio::time::resume();
         // Any packet can stand in for the login packet.
         client.send_login(&CKeepAlive::new(1)).await;

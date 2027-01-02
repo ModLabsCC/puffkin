@@ -116,8 +116,9 @@ let way = player.transfer_with(Transfer::new("game.example.com", 25565).data("ar
 - **After they have arrived,** `on_arrival` runs once the chunks around them are there. It also runs for a player who had to come back.
 - **Data goes along:** up to 64 KiB for the plugins of the new server, such as where the player should appear. `get_arrival` has it from the first event of the player on. Only servers with the secret can send it.
 - **The result** of `transfer_with` is the way the player went, or why they are still here, with the reason the new server gave.
+- **Cookies** go along on every way, also with a new connection or behind a proxy. `store_cookie` of a Java player keeps up to 5 KiB in their game, and `get_cookie` reads it on the next server, already when they log in. Players can change their cookies, so sign what has to be true.
 - **Behind Velocity or BungeeCord,** no data goes along, and `on_arrival` does not run on the new server. It runs on the old one for a player who stays because the proxy could not switch.
-- **The old way** stays possible with `by_new_connection`.
+- **The old way** stays possible with `by_new_connection`. If the new server has to start first, something has to take the connection and answer within 30 seconds, or the game gives up.
 
 A title with one large black character from a resource pack fills the screen. Titles and sounds go on while the player changes the server, as long as [the world stays](#what-players-see). [A complete plugin](../crates/puffkin-plugin-api/tests/fixture/transfer.rs) is part of the tests.
 
