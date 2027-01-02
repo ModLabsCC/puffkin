@@ -1,0 +1,33 @@
+/// Finds paths through a world with the rules of mobs, for whoever a plugin moves or leads somewhere.
+@since(version = 0.2.1)
+interface path-finding {
+    use common.{position};
+    use %world.{%world};
+
+    record path-options {
+        /// How much room it needs, in blocks. A player is 0.6 blocks wide and 1.8 blocks high.
+        width: f64,
+        height: f64,
+        /// How many blocks it drops at once.
+        max-fall: u32,
+        /// Whether it goes through closed doors of wood.
+        opens-doors: bool,
+        swims: bool,
+        /// How many blocks away from the destination it is there.
+        reach: u32,
+        /// It gives up after it has looked at this many blocks. 200,000 is the most.
+        most-blocks: u32,
+    }
+
+    record found-path {
+        /// Where to go one after the other, each in a straight line from the last one. The place where
+        /// it begins is missing.
+        places: list<position>,
+        /// Whether it gets there. Otherwise it ends as close as it can.
+        arrives: bool,
+    }
+
+    /// Finds the shortest path. None if there is no ground at the start. Chunks that are not loaded
+    /// count as empty.
+    find-path: async func(world-ref: borrow<%world>, start: position, destination: position, options: path-options) -> option<found-path>;
+}

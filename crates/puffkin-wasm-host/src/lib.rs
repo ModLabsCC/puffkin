@@ -73,6 +73,7 @@ pub mod logging;
 pub mod mob;
 mod packet_listeners;
 mod packet_values;
+mod path_finding;
 pub mod permission;
 mod placeholders;
 pub mod player;
@@ -1236,6 +1237,7 @@ link_interfaces!(
     logging,
     packet_listeners,
     particles,
+    path_finding,
     permission,
     placeholders,
     potions,

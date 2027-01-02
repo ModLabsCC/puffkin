@@ -59,6 +59,7 @@ pub mod messages;
 pub mod mobs;
 pub mod npc;
 pub mod packets;
+pub mod path;
 pub mod permissions;
 pub mod persistent_data;
 pub mod placeholders;
@@ -176,6 +177,7 @@ pub use mobs::{
     WolfData, Zombie, ZombieData,
 };
 pub use npc::{Npc, NpcPose, Route, SpawnedNpc, Walk, WalkEnd};
+pub use path::{FoundPath, PathFinder};
 pub use persistent_data::PersistentDataHolder;
 pub use potions_wit::PotionType;
 pub use question::Question;

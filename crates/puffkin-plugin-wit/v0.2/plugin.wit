@@ -47,6 +47,8 @@ world plugin {
     import solid-boxes;
     /// Provides mannequins that walk.
     import walking;
+    /// Provides paths through a world.
+    import path-finding;
     /// Provides handlers for single kinds of packets.
     import packet-listeners;
     /// Provides placeholders in texts.
