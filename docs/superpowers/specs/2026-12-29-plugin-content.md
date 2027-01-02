@@ -1,6 +1,6 @@
 # New content from plugins and data packs
 
-Status: state of 2027-01-02. Data packs in plugins, enchantments, items, blocks, biomes and dimension types are built. Mobs are not.
+Status: state of 2027-01-02. Data packs in plugins, enchantments, items, blocks, mobs, biomes and dimension types are built.
 
 ## Intent
 
@@ -16,7 +16,7 @@ A plugin can change as much of the game as a mod, and players join with an unmod
 | Biomes | Done, see below. At most 256 in total |
 | Dimensions | Done, see below. Each with its own height, light and rules |
 | Blocks | Done, see below. Displays on Java, real blocks on Bedrock. Nobody has seen them on a real Bedrock client yet |
-| Mobs | Not started. Plugins can give the existing ones another AI, attributes and looks |
+| Mobs | Done, see below. Displays on Java, an actor of their own on Bedrock. Nobody has seen them on a real Bedrock client yet |
 
 ## Items
 
@@ -118,6 +118,93 @@ The client counts as few states as possible. Those that look and feel the same a
 - The creative inventory lists none of them, on Java and on Bedrock. `/give` has them all.
 - Where the base turns into another block, so does the added one, and that is the block of the game: a budding amethyst grows the buds of the game, and grass becomes dirt.
 
+## Mobs
+
+`data/<namespace>/entity/<name>.json` has a `base`, a mob of the game. The new mob works like it: AI, size, what it eats, what it can carry and who can ride it. Everything else is optional.
+
+```json
+{
+  "base": "husk",
+  "attributes": {"max_health": 60, "attack_damage": 6, "scale": 1.3},
+  "experience": 12,
+  "sounds": {
+    "ambient": "my_pack:golem.ambient",
+    "hurt": "block.stone.hit",
+    "death": "my_pack:golem.death"
+  },
+  "spawns": [
+    {"biomes": ["desert", "#is_badlands"], "weight": 20, "count": {"min": 1, "max": 3}}
+  ]
+}
+```
+
+- `attributes` can be those that the base has. Some bases set their own when they appear, and then these don't count: horses, goats, hoglins, slimes, magma cubes, phantoms, wither skeletons and tamed wolves, each for a few of them.
+- `spawns` adds the mob to those of a biome. It appears where and when its base would. Zombies have a weight of about 100.
+- Its loot is in `loot_table/entities/<name>.json`, otherwise it drops what its base does. It is in all entity tags of its base, and packs can add it to others.
+- Language files name it with `entity.<namespace>.<name>`. Without one, `stone_golem` is "Stone Golem".
+- An egg is an item with the base `husk_spawn_egg` and the component `"entity_data": {"id": "my_pack:golem"}`. Without one, picking the mob gives the egg of the base that spawns it.
+- `/summon`, `/kill @e[type=...]`, spawners and everything else take its name. In plugins, `world.spawn_entity_by_name` does, and `entity.get_type_name` returns it. Another AI comes from a plugin, as for the mobs of the game.
+- It always stays what it is, also where its base would turn into another mob, and its young are of the same kind.
+- The ender dragon and everything that is no mob can't be a base.
+
+### How Java players see it
+
+Without `java` they see the base. With it, the mob itself is invisible and the server puts item displays on it. Players need no mod, only the resource pack.
+
+```json
+{
+  "base": "husk",
+  "java": {
+    "parts": [
+      {"model": "my_pack:entity/golem_head", "pivot": [8, 24, 8], "moves": "head"},
+      {"model": "my_pack:entity/golem_left_leg", "pivot": [10, 12, 8], "moves": "walk"},
+      {"model": "my_pack:entity/golem_right_leg", "pivot": [6, 12, 8], "moves": "walk_opposite"}
+    ]
+  }
+}
+```
+
+- `model` is the item model of the body, `assets/<namespace>/items/entity/<name>.json` if it isn't there. Each of `parts` is another one that turns by itself around its `pivot`. 16 are possible, and each one is an entity for the clients, so a few are better.
+- All models are drawn where they are in the mob. 16 pixels are a block, the feet are at `[8, 0, 8]` and the front is the north side. `scale` makes them larger. The attribute `scale` does too, together with the mob.
+- A model can choose with `minecraft:custom_model_data`. Its flags say whether the mob walks, attacks, is hurt and is a baby, in this order. A model with the tint source `minecraft:custom_model_data` turns red when the mob is hurt.
+- Textures have to be in `textures/item` or `textures/block`, because the client only has those for items. A side with more than 16 pixels needs its `uv`, which Blockbench writes.
+- Camels can't have a look of their own. Their two seats would move the models.
+
+What a client cannot do:
+
+- The mob has no shadow. Players see its name from afar like one that is always visible.
+- What the base wears or holds is missing. The eyes of spiders, endermen and phantoms still glow, because clients draw them on invisible mobs too.
+- Spectators see the base half transparent next to the models.
+
+Players with a game older than 1.21.2 see the base.
+
+### How Bedrock players see it
+
+Their clients learn of mobs when they join, so they get an actor of its own with a real model. They need the files that Blockbench exports for a "Bedrock Entity", next to the JSON:
+
+| File | What it is |
+| :-- | :-- |
+| `<name>.png` | The texture |
+| `<name>.geo.json` | The model. The format with `minecraft:geometry` |
+| `<name>.animation.json` | The animations, if it has any |
+
+- Names in the files don't matter, the server gives them others. Only the last part of the name of an animation does: `idle`, `walk` and `attack` play. The log names all others.
+- Without a `walk`, the bones `leg0` to `leg3`, `leftLeg`, `rightLeg`, `leftArm` and `rightArm` swing like those of the game. A bone `head` always looks where the mob does.
+- `scale` in `attributes` makes it larger. Clients turn it red when it is hurt and let it fall over by themselves.
+- Without the files players see the base, and so do those who joined before a reload added it.
+- Whoever joins without the pack of the server doesn't see such a mob at all, and the client doesn't tell the server.
+
+`net/bedrock/custom_mobs.rs` makes the files for the pack of these clients. `BedrockClient::known_mobs` says which mobs a client knows.
+
+### What else to know
+
+- `puffkin_data::custom_mob` keeps them as `EntityType`s until the server stops. A change to one takes a restart.
+- **An added mob is equal to its base.** Its type has the same `id`, so `entity_type == &EntityType::HUSK` is true for it and clients can show it. Use `is_exactly` to tell them apart, `full_name()` for everything that is saved or that somebody reads, and `is_named` for conditions of packs.
+- Worlds save them by name. If the pack is gone, the mob waits in its chunk and is back with its pack.
+- Code that makes another mob of the same kind, such as young ones, takes the `entity_type` of the one that is there, not the constant.
+- `world/mob_displays.rs` has the displays for Java. They are only packets, so nothing ticks, finds or saves them.
+- Bukkit plugins see the base.
+
 ## Follow-ups for items
 
 In the order of their use for players:
@@ -157,7 +244,7 @@ Missing, each with a line in the log: tags of placed features, mob counts other 
 
 1. **Try dimensions and biomes with real clients**, Java and Bedrock: heights, light, sky, music and sounds. So far only tests, a bot and the original game's own packet code have seen them.
 2. **Try blocks with a real Bedrock client**: pictures and their direction, shapes, mining, sounds and the item in the hand. Tests compare what the client learns with how the original server describes its own blocks. After that, a model file for blocks whose shape is not that of their base.
-3. **Mobs.** Java clients get an invisible mob of the game with item displays, and Bedrock clients an entity of their own.
+3. **Try mobs with a real Bedrock client**: model, direction, animations, size and name. With Java 26.4.1 all of that works. Riding one is not tried on either.
 4. **A Fabric mod that nobody has to have.** With it, a Java client learns the blocks and draws them like those of the game. Players without it still see the displays.
 
 ## Found on the way

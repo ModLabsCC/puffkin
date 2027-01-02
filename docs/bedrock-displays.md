@@ -12,8 +12,9 @@ Bedrock Edition has no display entities. This page says what Puffkin sends inste
 | Text displays | A text shape of the packet `PrimitiveShapes`, on a hidden armor stand. The client cannot fade between two shapes, so every tick of a change is sent |
 | Custom items with a picture | An item of their own that the client learns about when it joins |
 | Added blocks with a picture | [A real block](superpowers/specs/2026-12-29-plugin-content.md#how-bedrock-players-see-it) that the client learns about when it joins, so they need no display |
+| Added mobs with a model | [An actor of their own](superpowers/specs/2026-12-29-plugin-content.md#how-bedrock-players-see-it-1) that the client learns about when it joins |
 
-The actor and the pictures are in a small resource pack that the server builds itself and offers to every Bedrock player. The player can join without it, and the client does not tell the server. They then see no block and item displays, and no pictures of custom items and blocks.
+The actor, the pictures and the models of mobs are in a small resource pack that the server builds itself and offers to every Bedrock player. The player can join without it, and the client does not tell the server. They then see no block and item displays, no pictures of custom items and blocks, and no added mobs that have a model.
 
 Issue #90 asked to choose between models in a pack and a vanilla entity that holds the block. This is a mix: the hand shows the block that the client already has, so no block needs a model, and bones of our own turn and stretch it on each axis, which a vanilla entity cannot.
 
