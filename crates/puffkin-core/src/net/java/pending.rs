@@ -76,7 +76,7 @@ const HANDSHAKE_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_se
 /// `ServerCommonPacketListenerImpl.LATENCY_CHECK_INTERVAL`. In the configuration phase a client
 /// can be silent for long, such as while it downloads a resource pack, and it leaves after 30
 /// seconds without data itself.
-const LATENCY_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
+pub(super) const LATENCY_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
 
 pub struct PendingConnection {
     pub id: u64,

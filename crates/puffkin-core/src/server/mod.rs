@@ -1694,7 +1694,12 @@ impl Server {
             advancements.player = Arc::downgrade(&player);
         };
 
-        self.admit_new_player(player, world, config).await
+        let client = player.client.clone();
+        let admission = self.admit_new_player(player, world, config);
+        match client.java() {
+            Some(client) => client.await_admission(admission).await,
+            None => admission.await,
+        }
     }
 
     /// Only the joining player waits for the plugins here, so they can take the time they need.

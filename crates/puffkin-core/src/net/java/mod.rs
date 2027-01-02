@@ -1,4 +1,6 @@
-use puffkin_protocol::java::client::play::{CChunkBatchEnd, CChunkBatchStart, CPlayDisconnect};
+use puffkin_protocol::java::client::play::{
+    CChunkBatchEnd, CChunkBatchStart, CKeepAlive, CPlayDisconnect,
+};
 use puffkin_world::level::SyncChunk;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
@@ -115,7 +117,7 @@ use arc_swap::ArcSwap;
 use client_packs::ClientPack;
 use hand_over::{Arriving, PlaySession};
 use movable_socket::MovableSocket;
-use pending::PendingConnection;
+use pending::{LATENCY_CHECK_INTERVAL, PendingConnection};
 use raw_packets::RawTraces;
 use seamless_transfer::Departure;
 
@@ -400,15 +402,35 @@ impl JavaClient {
     }
 
     pub(crate) async fn send_login<P: ClientPacket>(&self, packet: &P) {
-        let written = self.serialize_packet(packet).ok().and_then(|data| {
-            let len = reserve_bytes(&self.pending_bytes, &self.close_token, self.id, data.len())?;
-            let transform = self.outgoing_transform(&data, true);
-            let (written_tx, written_rx) = oneshot::channel();
-            let packet = OutgoingPacket::high_priority(data, written_tx).with_transform(transform);
-            self.queue_outgoing(packet, len).then_some(written_rx)
-        });
+        let written = self.queue_before_login(packet);
         self.awaiting_login.store(false, Ordering::Release);
         self.wait_for_queued(written, false).await;
+    }
+
+    /// Queues a packet in spite of [`Self::hold_until_login`].
+    fn queue_before_login<P: ClientPacket>(&self, packet: &P) -> Option<oneshot::Receiver<bool>> {
+        let data = self.serialize_packet(packet).ok()?;
+        let len = reserve_bytes(&self.pending_bytes, &self.close_token, self.id, data.len())?;
+        let transform = self.outgoing_transform(&data, true);
+        let (written_tx, written_rx) = oneshot::channel();
+        let packet = OutgoingPacket::high_priority(data, written_tx).with_transform(transform);
+        self.queue_outgoing(packet, len).then_some(written_rx)
+    }
+
+    /// Waits until the player may join or not. Plugins can take their time for that, but a client
+    /// leaves after 30 seconds without data.
+    pub(crate) async fn await_admission<T>(&self, admission: impl Future<Output = T>) -> T {
+        tokio::pin!(admission);
+        loop {
+            tokio::select! {
+                biased;
+                admitted = &mut admission => return admitted,
+                () = tokio::time::sleep(LATENCY_CHECK_INTERVAL) => {
+                    // Nothing reads the answer before the player has joined.
+                    self.queue_before_login(&CKeepAlive::new(0));
+                }
+            }
+        }
     }
 
     fn leave_with(&self, departure: Departure) {
@@ -647,7 +669,7 @@ impl JavaClient {
                             pending.remove(0);
                         }
                     }
-                    let packet = puffkin_protocol::java::client::play::CKeepAlive::new(keep_alive_id);
+                    let packet = CKeepAlive::new(keep_alive_id);
                     self.enqueue_client_packet(&packet).await;
                 }
 
@@ -2323,6 +2345,32 @@ mod tests {
         client.kick(TextComponent::text("Full")).await;
         let packet = timeout(Duration::from_secs(3), decoder.get_raw_packet()).await??;
         assert_eq!(packet.id, DISCONNECT.0);
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_client_hears_something_while_plugins_decide_whether_it_may_join()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, mut peer) = java_sound_recipient(&server, &world, "WaitTest")?;
+        let client = player.client.java().ok_or("Expected Java client")?;
+        wait_for_java_packets(&player, &mut peer).await?;
+
+        client.hold_until_login();
+        tokio::time::pause();
+        let check = tokio::time::sleep(Duration::from_secs(50));
+        client.await_admission(check).await;
+        tokio::time::resume();
+        // Any packet can stand in for the login packet.
+        client.send_login(&CKeepAlive::new(1)).await;
+        let mut decoder = TCPNetworkDecoder::new(&mut peer);
+        for id in [0i64, 0, 0, 1] {
+            let packet = timeout(Duration::from_secs(3), decoder.get_raw_packet()).await??;
+            assert_eq!(packet.payload.as_ref(), id.to_be_bytes());
+        }
         server.shutdown().await;
         Ok(())
     }
