@@ -24,9 +24,10 @@ impl BigDripleafStemBlock {
     pub fn can_survive(block_accessor: &dyn BlockAccessor, pos: &BlockPos) -> bool {
         let below_block = block_accessor.get_block(&pos.down());
         let above_block = block_accessor.get_block(&pos.up());
-        (below_block == &Block::BIG_DRIPLEAF_STEM
+        (below_block.works_like(&Block::BIG_DRIPLEAF_STEM)
             || below_block.has_tag(&tag::Block::MINECRAFT_SUPPORTS_BIG_DRIPLEAF))
-            && (above_block == &Block::BIG_DRIPLEAF_STEM || above_block == &Block::BIG_DRIPLEAF)
+            && (above_block.works_like(&Block::BIG_DRIPLEAF_STEM)
+                || above_block.works_like(&Block::BIG_DRIPLEAF))
     }
 
     pub fn place(
@@ -50,9 +51,9 @@ impl BigDripleafStemBlock {
         let mut cursor = pos.up();
         while world.is_in_build_limit(cursor) {
             let block = world.get_block(&cursor);
-            if block == &Block::BIG_DRIPLEAF_STEM {
+            if block.works_like(&Block::BIG_DRIPLEAF_STEM) {
                 cursor = cursor.up();
-            } else if block == &Block::BIG_DRIPLEAF {
+            } else if block.works_like(&Block::BIG_DRIPLEAF) {
                 return Some(cursor);
             } else {
                 return None;

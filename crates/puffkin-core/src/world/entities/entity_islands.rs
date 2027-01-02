@@ -463,7 +463,7 @@ impl AuditedReach {
                                 let block = world.get_block(&BlockPos::new(x, y, z));
                                 // Shrieker warnings can affect players beyond block-update reach.
                                 if block.id == Block::END_GATEWAY.id
-                                    || block.id == Block::SCULK_SHRIEKER.id
+                                    || block.works_like(&Block::SCULK_SHRIEKER)
                                 {
                                     self.global = true;
                                 } else if changes_on_contact(block) {

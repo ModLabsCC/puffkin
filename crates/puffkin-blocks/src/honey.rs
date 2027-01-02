@@ -129,7 +129,7 @@ impl BlockBehaviour for HoneyBlock {
     }
 
     fn can_stick_to(&self, other: &Block) -> bool {
-        other != &Block::SLIME_BLOCK
+        !other.works_like(&Block::SLIME_BLOCK)
     }
 
     fn is_sticky_for_entities(&self) -> bool {

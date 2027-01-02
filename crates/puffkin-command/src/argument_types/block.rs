@@ -1,5 +1,11 @@
-use puffkin_data::{Block, BlockStateId, Property, PropertyLookupError, translation};
+use std::collections::BTreeSet;
+
+use puffkin_data::tag::RegistryKey;
+use puffkin_data::{
+    Block, BlockStateId, Property, PropertyLookupError, custom_block, loaded_tags, translation,
+};
 use puffkin_nbt::compound::NbtCompound;
+use puffkin_protocol::java::client::play::SuggestionProviders;
 use puffkin_util::identifier::Identifier;
 use puffkin_util::text::TextComponent;
 
@@ -225,6 +231,54 @@ fn parse_block_input_inner(
     Ok(BlockInput::new(block, state_id, defined_properties, nbt))
 }
 
+/// Clients suggest the blocks of the game by themselves, so they only have to ask if there are
+/// others.
+pub(super) fn suggestion_provider() -> Option<SuggestionProviders> {
+    custom_block::exist().then_some(SuggestionProviders::AskServer)
+}
+
+/// Suggests the name of a block or of a tag, and the properties of a block.
+pub(super) fn suggest_blocks(builder: &SuggestionsBuilder, with_tags: bool) -> Suggestions {
+    let text = builder.remaining();
+    let names = builder.create_offset(builder.start);
+    let Some((name, properties)) = text.split_once('[') else {
+        let blocks = Block::all().map(Block::full_name);
+        let names = names.filter_and_suggest_resources("", blocks);
+        if !with_tags {
+            return names.build();
+        }
+        let loaded = loaded_tags::snapshot();
+        let tags = loaded.all(RegistryKey::Block).into_iter();
+        return names
+            .filter_and_suggest_tags(tags.map(|(tag, _)| tag))
+            .build();
+    };
+    let Some(block) = Block::from_name(name) else {
+        return names.build();
+    };
+    let states = block.states.iter();
+    let all = states.flat_map(|state| block.property_values(state.id));
+    let last = properties.rsplit(',').next().unwrap_or(properties);
+    let (suggested, typed): (BTreeSet<String>, _) = if let Some((key, value)) = last.split_once('=')
+    {
+        let of_key = all.filter(|property| property.key_str() == key);
+        let values = of_key.map(|property| property.value_str().to_owned());
+        (values.collect(), value)
+    } else {
+        let is_set = |key: &str| {
+            let mut set = properties.split(',').filter_map(|set| set.split_once('='));
+            set.any(|(known, _)| known == key)
+        };
+        let open = all.map(Property::key_str);
+        let keys = open.filter(|key| !is_set(key)).map(|key| format!("{key}="));
+        (keys.collect(), last)
+    };
+    builder
+        .create_offset(builder.start + text.len() - typed.len())
+        .filter_and_suggest_iter(suggested)
+        .build()
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct BlockArgumentType;
 
@@ -248,7 +302,11 @@ impl<S: crate::source::CommandSource> ArgumentType<S> for BlockArgumentType {
         _context: &CommandContext<S>,
         builder: SuggestionsBuilder,
     ) -> Suggestions {
-        builder.build()
+        suggest_blocks(&builder, false)
+    }
+
+    fn override_suggestion_providers(&self) -> Option<SuggestionProviders> {
+        suggestion_provider()
     }
 }
 
@@ -266,13 +324,39 @@ mod test {
     use super::{
         BlockArgumentType, ERROR_DUPLICATE_PROPERTY, ERROR_EXPECTED_VALUE, ERROR_INVALID_VALUE,
         ERROR_NO_TAGS_ALLOWED, ERROR_UNCLOSED_PROPERTIES, ERROR_UNKNOWN_PROPERTY,
-        INVALID_BLOCK_ERROR_TYPE,
+        INVALID_BLOCK_ERROR_TYPE, suggest_blocks,
     };
     use crate::{
-        argument_types::argument_type::ArgumentType, source::DummySource,
+        argument_types::argument_type::ArgumentType,
+        source::DummySource,
         string_reader::StringReader,
+        suggestion::{Suggestion, suggestions::SuggestionsBuilder},
     };
     use puffkin_data::{Block, Property};
+
+    #[test]
+    fn suggests_names_and_properties() {
+        for (input, with_tags, start, expected) in [
+            ("give diamond_bl", false, 5, "minecraft:diamond_block"),
+            ("#wooden_st", true, 0, "#minecraft:wooden_stairs"),
+            ("#wooden_st", false, 0, ""),
+            ("oak_slab[", true, 9, "type= waterlogged="),
+            ("oak_slab[type=", true, 14, "bottom double top"),
+            ("oak_slab[type=top,w", true, 18, "waterlogged="),
+            ("oak_slab[type=top,", true, 18, "waterlogged="),
+            ("ruby[", true, 0, ""),
+        ] {
+            let at = input.find(' ').map_or(0, |space| space + 1);
+            let suggestions = suggest_blocks(&SuggestionsBuilder::new(input, at), with_tags);
+            let texts: Vec<String> = (suggestions.suggestions.iter())
+                .map(Suggestion::text_as_string)
+                .collect();
+            assert_eq!(texts.join(" "), expected, "{input}");
+            if !texts.is_empty() {
+                assert_eq!(suggestions.range.start, start, "{input}");
+            }
+        }
+    }
 
     #[test]
     fn parses_block_state_properties_and_nbt() {

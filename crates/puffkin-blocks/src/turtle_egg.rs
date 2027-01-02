@@ -152,7 +152,7 @@ impl BlockBehaviour for TurtleEggBlock {
                 entity_pos.z.floor() as i32,
             ));
             let (block, state) = args.world.get_block_and_state(&pos);
-            if block == &Block::TURTLE_EGG {
+            if block.works_like(&Block::TURTLE_EGG) {
                 Self::destroy_egg(args.world, &pos, state.id, block, args.entity, 3);
             }
         }

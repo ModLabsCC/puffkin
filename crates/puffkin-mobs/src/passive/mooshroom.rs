@@ -312,7 +312,10 @@ impl Animal for MooshroomEntity {
     }
 
     fn animal_walk_target_value(&self, pos: &BlockPos, level: &dyn SpawnRuleLevel) -> f32 {
-        if level.get_block(&pos.down()) == &puffkin_data::Block::MYCELIUM {
+        if level
+            .get_block(&pos.down())
+            .works_like(&puffkin_data::Block::MYCELIUM)
+        {
             10.0
         } else {
             level.get_pathfinding_cost_from_light_levels(pos)

@@ -120,7 +120,7 @@ impl BlockEntity for CrafterBlockEntity {
             self.crafting_ticks_remaining.store(next, Ordering::Relaxed);
             if next == 0 {
                 let (block, state) = world.get_block_and_state(&self.position);
-                if block != &Block::CRAFTER {
+                if !block.works_like(&Block::CRAFTER) {
                     return;
                 }
                 let mut props = CrafterLikeProperties::from_state_id(state.id);
@@ -333,7 +333,7 @@ impl CrafterBlockEntity {
             return;
         };
         let (block, state) = world.get_block_and_state(&self.position);
-        if block != &Block::CRAFTER {
+        if !block.works_like(&Block::CRAFTER) {
             return;
         }
         let mut props = CrafterLikeProperties::from_state_id(state.id);

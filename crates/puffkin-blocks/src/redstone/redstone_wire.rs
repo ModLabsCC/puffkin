@@ -119,9 +119,17 @@ impl BlockBehaviour for RedstoneWireBlock {
         for direction in BlockDirection::horizontal() {
             if is_side_connected_prop(wire, direction) {
                 let dir_block_pos = args.position.offset(direction.to_offset());
-                if args.world.get_block(&dir_block_pos) != &Block::REDSTONE_WIRE {
+                if !args
+                    .world
+                    .get_block(&dir_block_pos)
+                    .works_like(&Block::REDSTONE_WIRE)
+                {
                     let down_pos = dir_block_pos.down();
-                    if args.world.get_block(&down_pos) == &Block::REDSTONE_WIRE {
+                    if args
+                        .world
+                        .get_block(&down_pos)
+                        .works_like(&Block::REDSTONE_WIRE)
+                    {
                         args.world.replace_with_state_for_neighbor_update(
                             &down_pos,
                             direction.opposite().to_block_direction(),
@@ -130,7 +138,11 @@ impl BlockBehaviour for RedstoneWireBlock {
                     }
 
                     let up_pos = dir_block_pos.up();
-                    if args.world.get_block(&up_pos) == &Block::REDSTONE_WIRE {
+                    if args
+                        .world
+                        .get_block(&up_pos)
+                        .works_like(&Block::REDSTONE_WIRE)
+                    {
                         args.world.replace_with_state_for_neighbor_update(
                             &up_pos,
                             direction.opposite().to_block_direction(),
@@ -370,7 +382,7 @@ fn get_incoming_wire_signal(blocks: &Surroundings) -> u8 {
     let down = BlockDirection::Down.to_offset();
     let wire_power = |offset| {
         let state = blocks.get(offset);
-        if Block::from_state_id(state.id) == &Block::REDSTONE_WIRE {
+        if Block::from_state_id(state.id).works_like(&Block::REDSTONE_WIRE) {
             RedstoneWireProperties::from_state_id(state.id).power
         } else {
             0
@@ -403,7 +415,7 @@ pub fn update_neighbors_at(world: &Arc<World>, pos: &BlockPos, source_block: &Bl
 }
 
 fn check_corner_change_at(world: &Arc<World>, pos: &BlockPos) {
-    if world.get_block(pos) == &Block::REDSTONE_WIRE {
+    if world.get_block(pos).works_like(&Block::REDSTONE_WIRE) {
         update_neighbors_at(world, pos, &Block::REDSTONE_WIRE);
         for direction in BlockDirection::all() {
             let neighbor_pos = pos.offset(direction.to_offset());
@@ -523,16 +535,16 @@ fn should_connect_to(
     state: &BlockState,
     direction: Option<BlockDirection>,
 ) -> bool {
-    if block == &Block::REDSTONE_WIRE {
+    if block.works_like(&Block::REDSTONE_WIRE) {
         return true;
     }
-    if block == &Block::REPEATER {
+    if block.works_like(&Block::REPEATER) {
         let repeater_props = RepeaterLikeProperties::from_state_id(state.id);
         let repeater_facing = repeater_props.facing.to_block_direction();
         return direction
             .is_some_and(|dir| repeater_facing == dir || repeater_facing == dir.opposite());
     }
-    if block == &Block::OBSERVER {
+    if block.works_like(&Block::OBSERVER) {
         let observer_props = ObserverLikeProperties::from_state_id(state.id);
         let observer_facing = observer_props.facing;
         return direction.is_some_and(|dir| dir.to_facing() == observer_facing);
@@ -556,7 +568,7 @@ fn can_survive_on(
     block: &Block,
     state: &BlockState,
 ) -> bool {
-    is_face_sturdy(world, below, state, BlockDirection::Up) || block == &Block::HOPPER
+    is_face_sturdy(world, below, state, BlockDirection::Up) || block.works_like(&Block::HOPPER)
 }
 
 #[must_use]

@@ -171,7 +171,7 @@ pub enum RailProperties {
 impl RailProperties {
     #[must_use]
     pub fn default(block: &Block) -> Self {
-        if block == &Block::RAIL {
+        if block.works_like(&Block::RAIL) {
             Self::Rail(RailLikeProperties::default(block))
         } else {
             Self::StraightRail(PoweredRailLikeProperties::default(block))
@@ -180,7 +180,7 @@ impl RailProperties {
 
     #[must_use]
     pub fn new(state_id: BlockStateId, block: &Block) -> Self {
-        if block == &Block::RAIL {
+        if block.works_like(&Block::RAIL) {
             Self::Rail(RailLikeProperties::from_state_id(state_id))
         } else {
             Self::StraightRail(PoweredRailLikeProperties::from_state_id(state_id))

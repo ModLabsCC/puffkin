@@ -294,7 +294,7 @@ pub fn banner_base_color(block: &Block) -> Option<DyeColor> {
     });
     COLORS
         .iter()
-        .find_map(|(ids, color)| ids.contains(&block.id.as_u16()).then_some(*color))
+        .find_map(|(ids, color)| ids.contains(&block.base_id().as_u16()).then_some(*color))
 }
 
 /// Builds the Bedrock block-actor NBT for banners.

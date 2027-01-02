@@ -516,21 +516,21 @@ impl FallLocation {
             };
         };
         let block = world.get_block(&pos);
-        if block == &puffkin_data::Block::LADDER
+        if block.works_like(&puffkin_data::Block::LADDER)
             || block.has_tag(&puffkin_data::tag::Block::MINECRAFT_TRAPDOORS)
         {
             Self::Ladder
-        } else if block == &puffkin_data::Block::VINE {
+        } else if block.works_like(&puffkin_data::Block::VINE) {
             Self::Vines
-        } else if block == &puffkin_data::Block::WEEPING_VINES
+        } else if block.works_like(&puffkin_data::Block::WEEPING_VINES)
             || block == &puffkin_data::Block::WEEPING_VINES_PLANT
         {
             Self::WeepingVines
-        } else if block == &puffkin_data::Block::TWISTING_VINES
+        } else if block.works_like(&puffkin_data::Block::TWISTING_VINES)
             || block == &puffkin_data::Block::TWISTING_VINES_PLANT
         {
             Self::TwistingVines
-        } else if block == &puffkin_data::Block::SCAFFOLDING {
+        } else if block.works_like(&puffkin_data::Block::SCAFFOLDING) {
             Self::Scaffolding
         } else {
             Self::OtherClimbable

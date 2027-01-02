@@ -13,7 +13,7 @@ impl BlockBehaviour for SlimeBlock {
     }
 
     fn can_stick_to(&self, other: &Block) -> bool {
-        other != &Block::HONEY_BLOCK
+        !other.works_like(&Block::HONEY_BLOCK)
     }
 
     fn launches_entities_when_moved(&self) -> bool {

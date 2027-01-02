@@ -115,7 +115,14 @@ pub fn add_translation_file<P: Into<String>>(namespace: P, file_path: P, locale:
 ///
 /// # Returns
 /// The localized translation. Falls back to `en_us` or the key itself if not found.
+#[must_use]
 pub fn get_translation(key: &str, locale: Locale) -> String {
+    get_translation_or(key, None, locale)
+}
+
+/// Like [`get_translation`], but a key without a translation gives `fallback`, if there is one.
+#[must_use]
+pub fn get_translation_or(key: &str, fallback: Option<&str>, locale: Locale) -> String {
     let translations = TRANSLATIONS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -132,6 +139,7 @@ pub fn get_translation(key: &str, locale: Locale) -> String {
             english.get(bare)
         })
         .cloned()
+        .or_else(|| fallback.map(ToOwned::to_owned))
         .unwrap_or(key)
 }
 
@@ -153,6 +161,7 @@ pub fn has_bedrock_translation(key: &str) -> bool {
 pub fn get_bedrock_translation(
     translate: &str,
     bedrock_translate: Option<&str>,
+    fallback: Option<&str>,
     locale: Locale,
 ) -> String {
     let translations = TRANSLATIONS
@@ -181,7 +190,12 @@ pub fn get_bedrock_translation(
         .get(&java_key)
         .or_else(|| english.get(&java_key))
         .cloned()
-        .unwrap_or_else(|| bedrock_translate.unwrap_or(translate).to_string())
+        .unwrap_or_else(|| {
+            fallback
+                .or(bedrock_translate)
+                .unwrap_or(translate)
+                .to_string()
+        })
 }
 
 /// What a `%` in a translation string introduces.
@@ -874,6 +888,7 @@ mod tests {
         let message = TextComponent::from_content(TextContent::Translate {
             translate: "commands.scoreboard.players.get.success".into(),
             bedrock_translate: Some("commands.scoreboard.players.get.success".into()),
+            fallback: None,
             with: vec![arg("7")],
         });
         assert_eq!(message.0.to_bedrock_legacy(Locale::EnUs), "7");

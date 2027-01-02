@@ -1,4 +1,4 @@
-use puffkin_data::packet::clientbound::play::BLOCK_UPDATE;
+use puffkin_data::{custom_block, packet::clientbound::play::BLOCK_UPDATE};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::version::JavaMinecraftVersion;
 
@@ -37,7 +37,7 @@ impl ClientPacket for CBlockUpdate {
     ) -> Result<(), WritingError> {
         let mut write = write;
         write.write_block_pos(&self.location, version)?;
-        write.write_var_int(&self.state_id)?;
+        write.write_var_int(&VarInt(custom_block::raw_for_java(self.state_id.0)))?;
 
         Ok(())
     }

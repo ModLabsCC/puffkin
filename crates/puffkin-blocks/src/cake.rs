@@ -82,7 +82,7 @@ impl BlockBehaviour for CakeBlock {
         let item = args.item_stack.item;
         if item.has_tag(&tag::Item::MINECRAFT_CANDLES) && properties.bites == 0 {
             let candle_cake = cake_from_candle(item);
-            if candle_cake != &Block::CAKE {
+            if !candle_cake.works_like(&Block::CAKE) {
                 let item_id = i32::from(item.id);
                 args.item_stack
                     .decrement_unless_creative(args.player.gamemode.load(), 1);

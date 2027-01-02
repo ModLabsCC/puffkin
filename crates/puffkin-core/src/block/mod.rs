@@ -644,16 +644,29 @@ pub fn collect_loot(
 }
 
 /// Evaluate predicates against the live block without firing drop callbacks.
+///
+/// A block that a pack adds without a loot table drops what its base does, and itself instead of
+/// the base.
 pub fn roll_loot(
     world: &Arc<World>,
     block: &Block,
     params: &LootContextParameters,
 ) -> Vec<ItemStack> {
-    let Some(loot_table) = block.loot_table.and_then(|key| world.get_loot_table(key)) else {
+    let loot_table = |block: &Block| block.loot_table.and_then(|key| world.get_loot_table(key));
+    let own = loot_table(block);
+    let is_of_base = own.is_none() && block.custom.is_some();
+    let Some(loot_table) = own.or_else(|| loot_table(block.base())) else {
         return Vec::new();
     };
     let params = LootContextParameters {
         world: Some(world),
+        block_state: params.block_state.map(|state| {
+            if is_of_base {
+                state.id.base().to_state()
+            } else {
+                state
+            }
+        }),
         tool: Some(
             params
                 .tool
@@ -662,7 +675,15 @@ pub fn roll_loot(
         ),
         ..params.clone()
     };
-    crate::world::loot::generate_loot_from_handle(&loot_table, 0, &params)
+    let mut items = crate::world::loot::generate_loot_from_handle(&loot_table, 0, &params);
+    if is_of_base && let Some(own) = Item::from_id(block.item_id) {
+        for stack in &mut items {
+            if stack.item.id == block.base().item_id {
+                stack.item = own;
+            }
+        }
+    }
+    items
 }
 
 pub fn finish_loot(
@@ -734,7 +755,7 @@ pub fn drop_rolled_loot(
         world.drop_stack(pos, stack);
     }
 
-    if experience && block == &Block::SPAWNER {
+    if experience && block.works_like(&Block::SPAWNER) {
         common::spawner::spawn_after_break(world, pos);
         return;
     }
@@ -832,11 +853,11 @@ const SHAPE_EPSILON: f64 = 1.0e-7;
 #[must_use]
 pub fn is_exception_for_connection(block: &Block) -> bool {
     block.has_tag(&tag::Block::MINECRAFT_LEAVES)
-        || block == &Block::BARRIER
-        || block == &Block::CARVED_PUMPKIN
-        || block == &Block::JACK_O_LANTERN
-        || block == &Block::MELON
-        || block == &Block::PUMPKIN
+        || block.works_like(&Block::BARRIER)
+        || block.works_like(&Block::CARVED_PUMPKIN)
+        || block.works_like(&Block::JACK_O_LANTERN)
+        || block.works_like(&Block::MELON)
+        || block.works_like(&Block::PUMPKIN)
         || block.has_tag(&tag::Block::MINECRAFT_SHULKER_BOXES)
 }
 
@@ -908,7 +929,7 @@ pub fn can_support_rigid_block(block_accessor: &dyn BlockAccessor, pos: &BlockPo
         return true;
     }
     // Their `getBlockSupportShape` leaves the top open. Other blocks use the collision shape.
-    if block.has_tag(&tag::Block::MINECRAFT_LEAVES) || block == &Block::CHORUS_FLOWER {
+    if block.has_tag(&tag::Block::MINECRAFT_LEAVES) || block.works_like(&Block::CHORUS_FLOWER) {
         return false;
     }
     let mut top_boxes = if block == &Block::MOVING_PISTON {

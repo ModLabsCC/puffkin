@@ -34,9 +34,9 @@ pub fn damage(
 /// Vanilla `AnvilBlock.damage`.
 fn next_stage(state_id: BlockStateId) -> Option<BlockStateId> {
     let block = Block::from_state_id(state_id);
-    let next_block = if block == &Block::ANVIL {
+    let next_block = if block.works_like(&Block::ANVIL) {
         &Block::CHIPPED_ANVIL
-    } else if block == &Block::CHIPPED_ANVIL {
+    } else if block.works_like(&Block::CHIPPED_ANVIL) {
         &Block::DAMAGED_ANVIL
     } else {
         return None;

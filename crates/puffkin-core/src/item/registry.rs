@@ -28,8 +28,8 @@ pub const fn should_try_block_placement(result: &BlockActionResult) -> bool {
 #[must_use]
 pub fn should_defer_use_on_stat(target: &Block) -> bool {
     use puffkin_data::tag::{self, Taggable};
-    target == &Block::CHISELED_BOOKSHELF
-        || target == &Block::VAULT
+    target.works_like(&Block::CHISELED_BOOKSHELF)
+        || target.works_like(&Block::VAULT)
         || target.has_tag(&tag::Block::MINECRAFT_WOODEN_SHELVES)
 }
 
@@ -219,7 +219,7 @@ impl ItemRegistry {
         // A block is checked where it is placed
         let may_build =
             |position: BlockPos| player.areas_allow(rule::BUILD, position.to_centered_f64());
-        if Block::from_item_id(stack.item.base().id).is_none()
+        if Block::from_item(stack.item).is_none()
             && !(may_build(location) && may_build(location.offset(face.to_offset())))
         {
             return BlockActionResult::Fail;

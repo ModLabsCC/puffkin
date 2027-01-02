@@ -97,7 +97,7 @@ impl PressurePlate for WeightedPressurePlateBlock {
     fn calculate_redstone_output(&self, world: &World, block: &Block, pos: &BlockPos) -> u8 {
         // light = Gold
         // heavy = Iron
-        let weight = if block == &Block::LIGHT_WEIGHTED_PRESSURE_PLATE {
+        let weight = if block.works_like(&Block::LIGHT_WEIGHTED_PRESSURE_PLATE) {
             // Gold
             15
         } else {

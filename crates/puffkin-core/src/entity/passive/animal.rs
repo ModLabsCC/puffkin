@@ -83,7 +83,10 @@ pub trait Animal: Mob {
         pos: &puffkin_util::math::position::BlockPos,
         level: &dyn SpawnRuleLevel,
     ) -> f32 {
-        if level.get_block(&pos.down()).id == puffkin_data::Block::GRASS_BLOCK.id {
+        if level
+            .get_block(&pos.down())
+            .works_like(&puffkin_data::Block::GRASS_BLOCK)
+        {
             return 10.0;
         }
         level.get_pathfinding_cost_from_light_levels(pos)

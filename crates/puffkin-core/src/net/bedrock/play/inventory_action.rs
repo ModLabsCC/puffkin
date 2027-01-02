@@ -305,7 +305,7 @@ impl BedrockClient {
                                 && Arc::ptr_eq(&world, &player.world())
                             {
                                 if let Some(placed_block) =
-                                    puffkin_data::Block::from_item_id(stack.item.base().id)
+                                    puffkin_data::Block::from_item(stack.item)
                                 {
                                     let place_context = crate::block::BlockPlaceContext {
                                         clicked_pos: data.block_position,

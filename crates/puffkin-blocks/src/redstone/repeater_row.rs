@@ -112,7 +112,7 @@ fn locks(state: BlockStateId, side: HorizontalFacing) -> Option<bool> {
     if let Some(diode) = repeater(state) {
         return Some(diode.powered && diode.facing == side);
     }
-    (state.to_block_id() != BlockId::COMPARATOR).then_some(false)
+    (state.to_block_id().base() != BlockId::COMPARATOR).then_some(false)
 }
 
 /// [`locks`] for both sides.
@@ -121,7 +121,7 @@ fn is_locked(sides: [(BlockStateId, HorizontalFacing); 2]) -> Option<bool> {
     Some(left? || right?)
 }
 
-const fn is_sturdy(floor: BlockStateId) -> bool {
+fn is_sturdy(floor: BlockStateId) -> bool {
     floor.to_state().is_side_solid(BlockDirection::Up)
 }
 

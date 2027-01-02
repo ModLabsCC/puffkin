@@ -21,26 +21,26 @@ pub fn scan_for_water(world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
     false
 }
 fn is_dead_coral(block: &Block) -> bool {
-    block == &Block::DEAD_BRAIN_CORAL
-        || block == &Block::DEAD_BUBBLE_CORAL
-        || block == &Block::DEAD_FIRE_CORAL
-        || block == &Block::DEAD_HORN_CORAL
-        || block == &Block::DEAD_TUBE_CORAL
-        || block == &Block::DEAD_BRAIN_CORAL_BLOCK
-        || block == &Block::DEAD_BUBBLE_CORAL_BLOCK
-        || block == &Block::DEAD_FIRE_CORAL_BLOCK
-        || block == &Block::DEAD_HORN_CORAL_BLOCK
-        || block == &Block::DEAD_TUBE_CORAL_BLOCK
-        || block == &Block::DEAD_BRAIN_CORAL_FAN
-        || block == &Block::DEAD_BRAIN_CORAL_WALL_FAN
-        || block == &Block::DEAD_BUBBLE_CORAL_FAN
-        || block == &Block::DEAD_BUBBLE_CORAL_WALL_FAN
-        || block == &Block::DEAD_FIRE_CORAL_FAN
-        || block == &Block::DEAD_FIRE_CORAL_WALL_FAN
-        || block == &Block::DEAD_HORN_CORAL_FAN
-        || block == &Block::DEAD_HORN_CORAL_WALL_FAN
-        || block == &Block::DEAD_TUBE_CORAL_FAN
-        || block == &Block::DEAD_TUBE_CORAL_WALL_FAN
+    block.works_like(&Block::DEAD_BRAIN_CORAL)
+        || block.works_like(&Block::DEAD_BUBBLE_CORAL)
+        || block.works_like(&Block::DEAD_FIRE_CORAL)
+        || block.works_like(&Block::DEAD_HORN_CORAL)
+        || block.works_like(&Block::DEAD_TUBE_CORAL)
+        || block.works_like(&Block::DEAD_BRAIN_CORAL_BLOCK)
+        || block.works_like(&Block::DEAD_BUBBLE_CORAL_BLOCK)
+        || block.works_like(&Block::DEAD_FIRE_CORAL_BLOCK)
+        || block.works_like(&Block::DEAD_HORN_CORAL_BLOCK)
+        || block.works_like(&Block::DEAD_TUBE_CORAL_BLOCK)
+        || block.works_like(&Block::DEAD_BRAIN_CORAL_FAN)
+        || block.works_like(&Block::DEAD_BRAIN_CORAL_WALL_FAN)
+        || block.works_like(&Block::DEAD_BUBBLE_CORAL_FAN)
+        || block.works_like(&Block::DEAD_BUBBLE_CORAL_WALL_FAN)
+        || block.works_like(&Block::DEAD_FIRE_CORAL_FAN)
+        || block.works_like(&Block::DEAD_FIRE_CORAL_WALL_FAN)
+        || block.works_like(&Block::DEAD_HORN_CORAL_FAN)
+        || block.works_like(&Block::DEAD_HORN_CORAL_WALL_FAN)
+        || block.works_like(&Block::DEAD_TUBE_CORAL_FAN)
+        || block.works_like(&Block::DEAD_TUBE_CORAL_WALL_FAN)
 }
 pub fn try_schedule_die_tick(block: &Block, world: &dyn ShapeUpdateLevel, pos: &BlockPos) {
     let tick_delay = 60 + world.next_bounded_i32(40);

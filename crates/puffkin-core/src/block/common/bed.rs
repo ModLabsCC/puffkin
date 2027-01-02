@@ -213,7 +213,7 @@ pub fn step(direction: BlockDirection) -> (i32, i32) {
 }
 
 pub fn destroy_after_use(world: &Arc<World>, bed_pos: BlockPos) {
-    if world.get_block(&bed_pos) != &Block::STRAW_BED {
+    if !world.get_block(&bed_pos).works_like(&Block::STRAW_BED) {
         return;
     }
     world.play_block_sound(

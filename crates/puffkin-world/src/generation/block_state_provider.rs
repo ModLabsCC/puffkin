@@ -256,7 +256,7 @@ impl RandomBlockStateProvider {
             return None;
         }
         let block = blocks[random.next_bounded_i32(blocks.len() as i32) as usize];
-        BlockId::new(block).map(|id| id.to_block().default_state)
+        BlockId::from_raw(block).map(|id| id.to_block().default_state)
     }
 }
 

@@ -34,7 +34,7 @@ impl BigDripleafBlock {
             return false;
         }
         let (block, state) = world.get_block_and_state(pos);
-        state.is_air() || block == &Block::WATER || block == &Block::SMALL_DRIPLEAF
+        state.is_air() || block == &Block::WATER || block.works_like(&Block::SMALL_DRIPLEAF)
     }
 
     pub fn place(
@@ -146,9 +146,9 @@ impl BlockBehaviour for BigDripleafBlock {
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
         let (support_block, support_block_state_id) =
             args.world.get_block_and_state_id(&args.position.down());
-        let facing = if support_block == &Block::BIG_DRIPLEAF {
+        let facing = if support_block.works_like(&Block::BIG_DRIPLEAF) {
             get_dripleaf_facing_dir(support_block_state_id)
-        } else if support_block == &Block::BIG_DRIPLEAF_STEM {
+        } else if support_block.works_like(&Block::BIG_DRIPLEAF_STEM) {
             BigDripleafStemLikeProperties::from_state_id(support_block_state_id).facing
         } else {
             args.player
@@ -176,7 +176,10 @@ impl BlockBehaviour for BigDripleafBlock {
         }
         let props = BigDripleafLikeProperties::from_state_id(args.state_id);
         if args.direction == BlockDirection::Up
-            && args.level.get_block(args.neighbor_position) == &Block::BIG_DRIPLEAF
+            && args
+                .level
+                .get_block(args.neighbor_position)
+                .works_like(&Block::BIG_DRIPLEAF)
         {
             let mut stem_props = BigDripleafStemLikeProperties::default(&Block::BIG_DRIPLEAF_STEM);
             stem_props.facing = props.facing;
@@ -287,7 +290,9 @@ impl PlantBlockBase for BigDripleafBlock {
 }
 #[must_use]
 pub fn can_plant_dripleaf_on_top(support_block: &Block) -> bool {
-    if support_block == &Block::BIG_DRIPLEAF || support_block == &Block::BIG_DRIPLEAF_STEM {
+    if support_block.works_like(&Block::BIG_DRIPLEAF)
+        || support_block.works_like(&Block::BIG_DRIPLEAF_STEM)
+    {
         return true;
     }
 

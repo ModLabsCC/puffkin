@@ -108,7 +108,7 @@ impl BlockBehaviour for CampfireBlock {
             {
                 return;
             }
-            let damage_amount = if args.block == &Block::SOUL_CAMPFIRE {
+            let damage_amount = if args.block.works_like(&Block::SOUL_CAMPFIRE) {
                 2.0
             } else {
                 1.0
@@ -166,5 +166,5 @@ impl BlockBehaviour for CampfireBlock {
 }
 
 fn is_signal_fire_base_block(block: &Block) -> bool {
-    block == &Block::HAY_BLOCK
+    block.works_like(&Block::HAY_BLOCK)
 }

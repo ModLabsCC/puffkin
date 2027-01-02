@@ -419,7 +419,7 @@ impl AbstractMinecart {
 
     fn set_custom_display_block(&self, state: Option<BlockStateId>) {
         self.custom_display_block.store(state);
-        let value = state.map_or(VarInt(0), |id| VarInt(i32::from(id.as_u16())));
+        let value = state.map_or(VarInt(0), |id| VarInt(id.seen_on_java().as_u16().into()));
         self.vehicle.entity.set_synced_data(
             tracked_data::abstract_minecart::DATA_ID_CUSTOM_DISPLAY_BLOCK,
             value,

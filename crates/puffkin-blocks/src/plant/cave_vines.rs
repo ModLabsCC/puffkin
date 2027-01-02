@@ -27,7 +27,8 @@ impl CaveVinesBlock {
     pub fn can_survive(world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
         let support_pos = pos.up();
         let (support_block, support_state) = world.get_block_and_state(&support_pos);
-        if support_block == &Block::CAVE_VINES || support_block == &Block::CAVE_VINES_PLANT {
+        if support_block.works_like(&Block::CAVE_VINES) || support_block == &Block::CAVE_VINES_PLANT
+        {
             return true;
         }
         support_state.is_side_solid(BlockDirection::Down)
@@ -40,9 +41,10 @@ impl BlockBehaviour for CaveVinesBlock {
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
-        if args.block == &Block::CAVE_VINES {
+        if args.block.works_like(&Block::CAVE_VINES) {
             let below_block = args.world.get_block(&args.position.down());
-            if below_block == &Block::CAVE_VINES || below_block == &Block::CAVE_VINES_PLANT {
+            if below_block.works_like(&Block::CAVE_VINES) || below_block == &Block::CAVE_VINES_PLANT
+            {
                 return Block::CAVE_VINES_PLANT.default_state.id;
             }
             let mut props = CaveVinesLikeProperties::default(&Block::CAVE_VINES);
@@ -58,7 +60,7 @@ impl BlockBehaviour for CaveVinesBlock {
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
-        if args.block == &Block::CAVE_VINES {
+        if args.block.works_like(&Block::CAVE_VINES) {
             let state_id = args.world.get_block_state_id(args.position);
             let mut props = CaveVinesLikeProperties::from_state_id(state_id);
             if props.age < 25 && args.world.random().next_f64() < 0.1 {
@@ -92,11 +94,12 @@ impl BlockBehaviour for CaveVinesBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if args.block == &Block::CAVE_VINES {
+        if args.block.works_like(&Block::CAVE_VINES) {
             if args.direction == BlockDirection::Up {
                 if Self::can_survive(args.level, args.position) {
                     let below_block = args.level.get_block(&args.position.down());
-                    if below_block == &Block::CAVE_VINES || below_block == &Block::CAVE_VINES_PLANT
+                    if below_block.works_like(&Block::CAVE_VINES)
+                        || below_block == &Block::CAVE_VINES_PLANT
                     {
                         let head_props = CaveVinesLikeProperties::from_state_id(args.state_id);
                         let mut body_props =
@@ -115,7 +118,7 @@ impl BlockBehaviour for CaveVinesBlock {
             }
             if args.direction == BlockDirection::Down {
                 let neighbor_block = args.level.get_block(args.neighbor_position);
-                if neighbor_block == &Block::CAVE_VINES
+                if neighbor_block.works_like(&Block::CAVE_VINES)
                     || neighbor_block == &Block::CAVE_VINES_PLANT
                 {
                     let head_props = CaveVinesLikeProperties::from_state_id(args.state_id);
@@ -133,7 +136,7 @@ impl BlockBehaviour for CaveVinesBlock {
             }
             if args.direction == BlockDirection::Down {
                 let neighbor_block = args.level.get_block(args.neighbor_position);
-                if neighbor_block != &Block::CAVE_VINES
+                if !neighbor_block.works_like(&Block::CAVE_VINES)
                     && neighbor_block != &Block::CAVE_VINES_PLANT
                 {
                     let body_props = CaveVinesPlantLikeProperties::from_state_id(args.state_id);
@@ -160,7 +163,7 @@ impl BlockBehaviour for CaveVinesBlock {
     }
 
     fn is_valid_bonemeal_target(&self, args: BonemealArgs<'_>) -> bool {
-        if args.block == &Block::CAVE_VINES {
+        if args.block.works_like(&Block::CAVE_VINES) {
             !CaveVinesLikeProperties::from_state_id(args.state_id).berries
         } else {
             args.block == &Block::CAVE_VINES_PLANT
@@ -169,7 +172,7 @@ impl BlockBehaviour for CaveVinesBlock {
     }
 
     fn perform_bonemeal(&self, args: BonemealArgs<'_>) {
-        if args.block == &Block::CAVE_VINES {
+        if args.block.works_like(&Block::CAVE_VINES) {
             let mut props = CaveVinesLikeProperties::from_state_id(args.state_id);
             props.berries = true;
             args.world.set_block_state(

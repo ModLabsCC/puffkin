@@ -109,11 +109,11 @@ impl BlockBehaviour for MultifaceBlock {
     }
 
     fn is_valid_bonemeal_target(&self, args: BonemealArgs<'_>) -> bool {
-        args.block == &Block::GLOW_LICHEN && spread_target(&args, false).is_some()
+        args.block.works_like(&Block::GLOW_LICHEN) && spread_target(&args, false).is_some()
     }
 
     fn perform_bonemeal(&self, args: BonemealArgs<'_>) {
-        if args.block == &Block::GLOW_LICHEN
+        if args.block.works_like(&Block::GLOW_LICHEN)
             && args.world.get_block_state_id(args.position) == args.state_id
             && let Some((pos, state)) = spread_target(&args, true)
         {
@@ -166,7 +166,7 @@ fn spread_state(
         return None;
     }
     let (block, state) = world.get_block_and_state(pos);
-    let mut props = if block == &Block::GLOW_LICHEN {
+    let mut props = if block.works_like(&Block::GLOW_LICHEN) {
         let props = GlowLichenLikeProperties::from_state_id(state.id);
         if active_directions(props).contains(&side) {
             return None;

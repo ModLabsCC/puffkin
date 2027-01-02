@@ -137,7 +137,9 @@ impl Behavior for HarvestFarmland {
                         emit_crop_event(&world, farmland_pos, mob, GameEvent::BlockDestroy);
                     }
                 });
-            } else if state.is_air() && block_below == &Block::FARMLAND && villager.has_farm_seeds()
+            } else if state.is_air()
+                && block_below.works_like(&Block::FARMLAND)
+                && villager.has_farm_seeds()
             {
                 tick.defer(move |mob| {
                     if let Some(villager) = mob.cast_any().downcast_ref::<VillagerEntity>() {
@@ -192,13 +194,13 @@ fn plant_seed(world: &Arc<World>, pos: BlockPos, villager: &VillagerEntity) {
             {
                 return None;
             }
-            Block::from_item_id(slot.item.id).map(|block| (index, slot.uid, slot.item.id, block))
+            Block::from_item(slot.item).map(|block| (index, slot.uid, slot.item.id, block))
         });
     let Some((index, uid, item_id, block)) = seed else {
         return;
     };
 
-    if world.get_block(&pos.down()) != &Block::FARMLAND
+    if !world.get_block(&pos.down()).works_like(&Block::FARMLAND)
         || world
             .set_block_state_if(&pos, block.default_state.id, BlockFlags::NOTIFY_ALL, |id| {
                 Block::from_state_id(id).is_air()
@@ -234,13 +236,13 @@ impl Default for HarvestFarmland {
 
 pub(super) fn is_crop_block(block: &Block) -> bool {
     block.has_tag(&tag::Block::MINECRAFT_CROPS)
-        && block != &Block::PITCHER_CROP
-        && block != &Block::MELON_STEM
-        && block != &Block::PUMPKIN_STEM
+        && !block.works_like(&Block::PITCHER_CROP)
+        && !block.works_like(&Block::MELON_STEM)
+        && !block.works_like(&Block::PUMPKIN_STEM)
 }
 
 pub(super) fn is_max_age(block: &Block, state_id: BlockStateId) -> bool {
-    if block == &Block::TORCHFLOWER_CROP {
+    if block.works_like(&Block::TORCHFLOWER_CROP) {
         return false;
     }
     let Some(age) = age_property(block, state_id) else {
@@ -268,5 +270,5 @@ fn valid_pos(block_pos: BlockPos, world: &World) -> bool {
     let (block, state) = world.get_block_and_state(&block_pos);
     let block_below = world.get_block(&block_pos.down());
     (is_crop_block(block) && is_max_age(block, state.id))
-        || (state.is_air() && block_below == &Block::FARMLAND)
+        || (state.is_air() && block_below.works_like(&Block::FARMLAND))
 }

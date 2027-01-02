@@ -141,7 +141,7 @@ static FACE_TABLE: LazyLock<FaceTable> = LazyLock::new(|| {
 fn faces_of(state_id: BlockStateId) -> Faces {
     FACE_TABLE
         .faces
-        .get(state_id.as_u16() as usize)
+        .get(state_id.base().as_u16() as usize)
         .copied()
         .unwrap_or_default()
 }
@@ -174,8 +174,9 @@ pub fn shape_occludes(from: BlockStateId, to: BlockStateId, dir: BlockDirection)
         return false;
     }
     let table = &*FACE_TABLE;
-    let leaving = table.masks[table.partial[from.as_u16() as usize][dir as usize] as usize];
-    let entering = table.masks[table.partial[to.as_u16() as usize][entered as usize] as usize];
+    let leaving = table.masks[table.partial[from.base().as_u16() as usize][dir as usize] as usize];
+    let entering =
+        table.masks[table.partial[to.base().as_u16() as usize][entered as usize] as usize];
     leaving.iter().zip(entering).all(|(a, b)| a | b == u64::MAX)
 }
 

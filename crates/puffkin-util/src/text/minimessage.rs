@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use super::click::ClickEvent;
 use super::color::{ARGBColor, Color, NamedColor, RGBColor, hsv_to_rgb};
 use super::hover::HoverEvent;
@@ -241,6 +239,18 @@ fn resolve_tag(name: &str, args: &[String], depth: usize) -> Option<Tag> {
     }
     let style = |style: Style| Some(Tag::Style(Box::new(style)));
     let nested = |text: &str| parse(text, depth + 1);
+    let translation = |key: &str, fallback: Option<&str>, with: &[&str]| {
+        Tag::Insert(TextComponent(TextComponentBase {
+            content: Box::new(TextContent::Translate {
+                translate: key.to_owned().into(),
+                bedrock_translate: None,
+                fallback: fallback.map(|text| text.to_owned().into()),
+                with: with.iter().map(|text| nested(text).0).collect(),
+            }),
+            style: Box::default(),
+            extra: Vec::new(),
+        }))
+    };
 
     match (name, args.as_slice()) {
         ("reset", []) => Some(Tag::Reset),
@@ -271,16 +281,9 @@ fn resolve_tag(name: &str, args: &[String], depth: usize) -> Option<Tag> {
             ..Style::default()
         }),
         ("key", [key]) => Some(Tag::Insert(TextComponent::keybind((*key).to_owned()))),
-        ("lang" | "tr" | "translate", [key, with @ ..]) => {
-            Some(Tag::Insert(TextComponent(TextComponentBase {
-                content: Box::new(TextContent::Translate {
-                    translate: Cow::Owned((*key).to_owned()),
-                    bedrock_translate: None,
-                    with: with.iter().map(|text| nested(text).0).collect(),
-                }),
-                style: Box::default(),
-                extra: Vec::new(),
-            })))
+        ("lang" | "tr" | "translate", [key, with @ ..]) => Some(translation(key, None, with)),
+        ("lang_or" | "tr_or" | "translate_or", [key, fallback, with @ ..]) => {
+            Some(translation(key, Some(fallback), with))
         }
         ("gradient", _) => parse_gradient(&args).map(Tag::Effect),
         ("rainbow", _) => parse_rainbow(&args).map(Tag::Effect),

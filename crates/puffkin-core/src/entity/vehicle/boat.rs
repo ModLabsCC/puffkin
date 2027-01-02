@@ -269,7 +269,7 @@ impl BoatEntity {
                             .into_iter()
                             .any(supports)
                     } else {
-                        block != &Block::LILY_PAD
+                        !block.works_like(&Block::LILY_PAD)
                             && state.get_block_collision_shapes_at(&pos).any(supports)
                     };
                     if supported {

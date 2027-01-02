@@ -185,7 +185,7 @@ impl TripwireBlock {
             for i in 1..42 {
                 let current_pos = pos.offset_dir(dir.to_offset(), i);
                 let (current_block, current_state) = world.get_block_and_state_id(&current_pos);
-                if current_block == &Block::TRIPWIRE_HOOK {
+                if current_block.works_like(&Block::TRIPWIRE_HOOK) {
                     let current_props = TripwireHookProperties::from_state_id(current_state);
                     if dir
                         .opposite()
@@ -204,7 +204,7 @@ impl TripwireBlock {
                     }
                     break;
                 }
-                if current_block != &Block::TRIPWIRE {
+                if !current_block.works_like(&Block::TRIPWIRE) {
                     break;
                 }
             }
@@ -214,11 +214,11 @@ impl TripwireBlock {
     #[must_use]
     pub fn should_connect_to(state_id: BlockStateId, facing: BlockDirection) -> bool {
         let block = Block::from_state_id(state_id);
-        if block == &Block::TRIPWIRE_HOOK {
+        if block.works_like(&Block::TRIPWIRE_HOOK) {
             let props = TripwireHookProperties::from_state_id(state_id);
             Some(props.facing) == facing.opposite().to_horizontal_facing()
         } else {
-            block == &Block::TRIPWIRE
+            block.works_like(&Block::TRIPWIRE)
         }
     }
 }

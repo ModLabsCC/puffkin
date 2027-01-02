@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 
-use puffkin_data::{Block, BlockState, BlockStateId, Property};
-use puffkin_nbt::tag::NbtTag;
+use puffkin_data::{Block, BlockState, BlockStateId, Property, custom_block};
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_util::resource_location::ToResourceLocation;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use tracing::{error, warn};
 
-use crate::generation::structure::template::{BlockStateResolver, PaletteEntry};
+use crate::generation::structure::template::BlockStateResolver;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "PascalCase")]
@@ -55,13 +56,11 @@ impl BlockStateCodec {
             return block.default_state.id;
         };
 
-        let props_iter = properties_map
+        let properties = properties_map
             .iter()
             .filter_map(|(k, v)| Property::from_str_pair(k, v))
             .collect::<Vec<Property>>();
-
-        let block_properties = block.from_properties(&props_iter);
-        block_properties.to_state_id(block)
+        block.apply_properties(block.default_state.id, &properties)
     }
 
     /// Vanilla `BlockState.CODEC`: the block's name for its default state, otherwise
@@ -70,14 +69,19 @@ impl BlockStateCodec {
     pub fn state_to_nbt(state_id: BlockStateId) -> NbtTag {
         let block = Block::from_state_id(state_id);
         let name = block.to_resource_location();
-        if state_id == block.default_state.id {
+        if state_id == block.default_state.id && !block.is_missing() {
             return NbtTag::String(name.into());
         }
-        let properties = block
-            .properties(state_id)
-            .map(|properties| properties.to_props())
-            .unwrap_or_default();
-        NbtTag::Compound(PaletteEntry::with_properties(name, properties).to_nbt_compound())
+        let mut properties = NbtCompound::new();
+        for (key, value) in block.saved_properties(state_id) {
+            properties.put_string(key, value.to_owned());
+        }
+        let mut state = NbtCompound::new();
+        state.put_string("id", name);
+        if !properties.is_empty() {
+            state.put_compound("properties", properties);
+        }
+        NbtTag::Compound(state)
     }
 
     /// Reads a state written by [`Self::state_to_nbt`], or as `{Name, Properties}` like before
@@ -85,6 +89,34 @@ impl BlockStateCodec {
     #[must_use]
     pub fn state_from_nbt(tag: &NbtTag) -> Option<BlockStateId> {
         BlockStateResolver::from_nbt(tag).map(|state| state.id)
+    }
+}
+
+/// The state that a world saved with this name. One of a pack that is missing keeps its name and
+/// its properties, and is back with the pack.
+pub(crate) fn saved_state(name: &str, properties: &[(&str, &str)]) -> BlockStateId {
+    if let Some(block) = Block::from_name(name) {
+        return properties
+            .iter()
+            .filter_map(|(key, value)| block.parse_property(key, value).ok())
+            .fold(block.default_state.id, |id, property| {
+                block.with_property(id, property).unwrap_or(id)
+            });
+    }
+    if !name.contains(':') || name.starts_with("minecraft:") {
+        return BlockStateId::AIR;
+    }
+    match custom_block::missing(name, properties) {
+        Ok(missing) => {
+            if missing.is_new_name {
+                warn!("Nothing defines block {name}. The world keeps it until its pack is back");
+            }
+            missing.state
+        }
+        Err(e) => {
+            error!("Couldn't keep block {name}, which nothing defines: {e}");
+            BlockStateId::AIR
+        }
     }
 }
 

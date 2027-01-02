@@ -97,7 +97,7 @@ impl FlowingLava {
     ) -> Option<&'static Block> {
         let below_is_soul_soil = world
             .get_block(&block_pos.offset(BlockDirection::Down.to_offset()))
-            == &Block::SOUL_SOIL;
+            .works_like(&Block::SOUL_SOIL);
 
         for dir in BlockDirection::all() {
             // Vanilla tests every direction but Down here. Lava landing in water
@@ -119,7 +119,7 @@ impl FlowingLava {
                     &Block::COBBLESTONE
                 });
             }
-            if below_is_soul_soil && world.get_block(&neighbor_pos) == &Block::BLUE_ICE {
+            if below_is_soul_soil && world.get_block(&neighbor_pos).works_like(&Block::BLUE_ICE) {
                 return Some(&Block::BASALT);
             }
         }
@@ -133,7 +133,7 @@ impl FlowingLava {
         };
         let keeps_flowing = form_from_fluid(world, block_pos, &Block::LAVA, block);
         // A generator can't make more obsidian, because that used up the lava.
-        if block != &Block::OBSIDIAN && world.get_block(block_pos) != &Block::LAVA {
+        if !block.works_like(&Block::OBSIDIAN) && world.get_block(block_pos) != &Block::LAVA {
             world.start_generator_wait(block_pos, false);
         }
         if let Some(keeps_flowing) = keeps_flowing {

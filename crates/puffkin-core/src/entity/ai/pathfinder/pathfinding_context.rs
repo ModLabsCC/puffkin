@@ -100,29 +100,29 @@ impl PathfindingContext {
         }
 
         if block.has_tag(&tag::Block::MINECRAFT_TRAPDOORS)
-            || block.id == Block::LILY_PAD.id
-            || block.id == Block::BIG_DRIPLEAF.id
+            || block.works_like(&Block::LILY_PAD)
+            || block.works_like(&Block::BIG_DRIPLEAF)
         {
             return PathType::Trapdoor;
         }
 
-        if block.id == Block::POWDER_SNOW.id {
+        if block.works_like(&Block::POWDER_SNOW) {
             return PathType::PowderSnow;
         }
 
-        if block.id == Block::CACTUS.id || block.id == Block::SWEET_BERRY_BUSH.id {
+        if block.works_like(&Block::CACTUS) || block.works_like(&Block::SWEET_BERRY_BUSH) {
             return PathType::DamageOther;
         }
 
-        if block.id == Block::HONEY_BLOCK.id {
+        if block.works_like(&Block::HONEY_BLOCK) {
             return PathType::StickyHoney;
         }
 
-        if block.id == Block::COCOA.id {
+        if block.works_like(&Block::COCOA) {
             return PathType::Cocoa;
         }
 
-        if block.id == Block::WITHER_ROSE.id || block.id == Block::POINTED_DRIPSTONE.id {
+        if block.works_like(&Block::WITHER_ROSE) || block.works_like(&Block::POINTED_DRIPSTONE) {
             return PathType::DamageCautious;
         }
 
@@ -133,10 +133,10 @@ impl PathfindingContext {
 
         if block.id == Block::FIRE.id
             || block.id == Block::SOUL_FIRE.id
-            || block.id == Block::MAGMA_BLOCK.id
-            || block.id == Block::CAMPFIRE.id
-            || block.id == Block::SOUL_CAMPFIRE.id
-            || block.id == Block::LAVA_CAULDRON.id
+            || block.works_like(&Block::MAGMA_BLOCK)
+            || block.works_like(&Block::CAMPFIRE)
+            || block.works_like(&Block::SOUL_CAMPFIRE)
+            || block.works_like(&Block::LAVA_CAULDRON)
         {
             return PathType::DamageFire;
         }
@@ -146,7 +146,7 @@ impl PathfindingContext {
                 return PathType::DoorOpen;
             }
 
-            return if block.id == Block::IRON_DOOR.id {
+            return if block.works_like(&Block::IRON_DOOR) {
                 PathType::DoorIronClosed
             } else {
                 PathType::DoorWoodClosed

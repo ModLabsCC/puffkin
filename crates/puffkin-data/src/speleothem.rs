@@ -14,7 +14,7 @@ pub struct SpeleothemState {
 impl SpeleothemState {
     #[must_use]
     pub fn from_state(block: &Block, state_id: BlockStateId) -> Self {
-        if block == &Block::ICICLE {
+        if block.works_like(&Block::ICICLE) {
             let props = IcicleLikeProperties::from_state_id(state_id);
             Self {
                 tip_direction: props.vertical_direction,
@@ -40,7 +40,7 @@ impl SpeleothemState {
 
     #[must_use]
     pub fn to_state(self, block: &Block) -> BlockStateId {
-        if block == &Block::ICICLE {
+        if block.works_like(&Block::ICICLE) {
             let mut props = IcicleLikeProperties::default(block);
             props.vertical_direction = self.tip_direction;
             props.thickness = self.thickness;

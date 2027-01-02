@@ -21,7 +21,7 @@ impl PaleHangingMossBlock {
     pub fn can_stay_at_position(accessor: &dyn BlockAccessor, pos: &BlockPos) -> bool {
         let above_pos = pos.up();
         let (above_block, above_state) = accessor.get_block_and_state(&above_pos);
-        above_block == &Block::PALE_HANGING_MOSS
+        above_block.works_like(&Block::PALE_HANGING_MOSS)
             || above_state.is_side_solid(BlockDirection::Down)
             || above_state.is_collision_face_full(BlockDirection::Down)
     }
@@ -31,7 +31,10 @@ impl PaleHangingMossBlock {
         let mut cur = *pos;
         loop {
             let next = cur.down();
-            if accessor.get_block(&next) == &Block::PALE_HANGING_MOSS {
+            if accessor
+                .get_block(&next)
+                .works_like(&Block::PALE_HANGING_MOSS)
+            {
                 cur = next;
             } else {
                 return cur;
@@ -52,7 +55,10 @@ impl BlockBehaviour for PaleHangingMossBlock {
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
         let mut props = PaleHangingMossLikeProperties::default(args.block);
-        props.tip = args.world.get_block(&args.position.down()) != &Block::PALE_HANGING_MOSS;
+        props.tip = !args
+            .world
+            .get_block(&args.position.down())
+            .works_like(&Block::PALE_HANGING_MOSS);
         props.to_state_id(args.block)
     }
 
@@ -65,7 +71,10 @@ impl BlockBehaviour for PaleHangingMossBlock {
                 .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
         }
         let mut props = PaleHangingMossLikeProperties::from_state_id(args.state_id);
-        props.tip = args.level.get_block(&args.position.down()) != &Block::PALE_HANGING_MOSS;
+        props.tip = !args
+            .level
+            .get_block(&args.position.down())
+            .works_like(&Block::PALE_HANGING_MOSS);
         props.to_state_id(args.block)
     }
 
@@ -93,11 +102,11 @@ impl BlockBehaviour for PaleHangingMossBlock {
         if args.world.is_in_build_limit(below_tip)
             && Self::can_grow_into(args.world.as_ref(), &below_tip)
         {
-            let mut props = PaleHangingMossLikeProperties::default(&Block::PALE_HANGING_MOSS);
+            let mut props = PaleHangingMossLikeProperties::default(args.block);
             props.tip = true;
             args.world.set_block_state(
                 &below_tip,
-                props.to_state_id(&Block::PALE_HANGING_MOSS),
+                props.to_state_id(args.block),
                 BlockFlags::NOTIFY_ALL,
             );
         }

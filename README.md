@@ -19,7 +19,7 @@
 | **Next to no resources** | A server without players costs almost nothing, so one machine can hold many. What nobody uses takes no memory and no CPU. | [Hosting behavior](#hosting-behavior), [measurements](benchmarks/servers.md) |
 | **Scalability** | The same program runs a server for five friends, a full event and the servers of a network. | Supports the proxies Velocity and BungeeCord. Players can [change the server](#from-one-server-to-another) without a new connection. How many players one survival world can take is not known yet. |
 | **Integrations** | What most hosts and networks need is built in and works without setup. | Older Java versions, Bedrock, [voice chat](#voice-chat), [Axiom](#axiom), [resource packs](#resource-packs), and a part of the [Bukkit API](#bukkit-plugins) |
-| **Custom content** | Owners add content of their own, and players join with the normal game. | [Items, enchantments, biomes and dimensions](docs/superpowers/specs/2026-12-29-plugin-content.md) from plugins and data packs. New blocks and mobs are missing. |
+| **Custom content** | Owners add content of their own, and players join with the normal game. | [Items, blocks, enchantments, biomes and dimensions](docs/superpowers/specs/2026-12-29-plugin-content.md) from plugins and data packs. Bedrock players don't see new blocks yet, and new mobs are missing. |
 | **Map makers** | Building, moving and testing a map needs no other server. | [Axiom](#axiom) and [schematics](#schematics) |
 
 [AGENTS.md](AGENTS.md#goal) says how this decides what we build.

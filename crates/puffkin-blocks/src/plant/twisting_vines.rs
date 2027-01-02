@@ -22,7 +22,7 @@ impl BlockMetadata for TwistingVinesBlock {
 
 impl TwistingVinesBlock {
     fn get_head_pos(world: &World, pos: &BlockPos, block: &Block) -> Option<BlockPos> {
-        if block == &Block::TWISTING_VINES {
+        if block.works_like(&Block::TWISTING_VINES) {
             return Some(*pos);
         }
         let mut cursor = pos.up();
@@ -30,7 +30,7 @@ impl TwistingVinesBlock {
             let current = world.get_block(&cursor);
             if current == &Block::TWISTING_VINES_PLANT {
                 cursor = cursor.up();
-            } else if current == &Block::TWISTING_VINES {
+            } else if current.works_like(&Block::TWISTING_VINES) {
                 return Some(cursor);
             } else {
                 return None;
@@ -56,9 +56,10 @@ impl BlockBehaviour for TwistingVinesBlock {
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
-        if args.block == &Block::TWISTING_VINES {
+        if args.block.works_like(&Block::TWISTING_VINES) {
             let above_block = args.world.get_block(&args.position.up());
-            if above_block == &Block::TWISTING_VINES || above_block == &Block::TWISTING_VINES_PLANT
+            if above_block.works_like(&Block::TWISTING_VINES)
+                || above_block == &Block::TWISTING_VINES_PLANT
             {
                 return Block::TWISTING_VINES_PLANT.default_state.id;
             }
@@ -75,7 +76,7 @@ impl BlockBehaviour for TwistingVinesBlock {
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
-        if args.block == &Block::TWISTING_VINES {
+        if args.block.works_like(&Block::TWISTING_VINES) {
             let state_id = args.world.get_block_state_id(args.position);
             let mut props = TwistingVinesProperties::from_state_id(state_id);
             if props.age < 25 && args.world.random().next_f64() < 0.1 {
@@ -108,11 +109,11 @@ impl BlockBehaviour for TwistingVinesBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if args.block == &Block::TWISTING_VINES {
+        if args.block.works_like(&Block::TWISTING_VINES) {
             if args.direction == BlockDirection::Down {
                 if <Self as PlantBlockBase>::can_place_at(self, args.level, args.position) {
                     let above_block = args.level.get_block(&args.position.up());
-                    if above_block == &Block::TWISTING_VINES
+                    if above_block.works_like(&Block::TWISTING_VINES)
                         || above_block == &Block::TWISTING_VINES_PLANT
                     {
                         return Block::TWISTING_VINES_PLANT.default_state.id;
@@ -128,7 +129,7 @@ impl BlockBehaviour for TwistingVinesBlock {
             }
             if args.direction == BlockDirection::Up {
                 let neighbor_block = args.level.get_block(args.neighbor_position);
-                if neighbor_block == &Block::TWISTING_VINES
+                if neighbor_block.works_like(&Block::TWISTING_VINES)
                     || neighbor_block == &Block::TWISTING_VINES_PLANT
                 {
                     return Block::TWISTING_VINES_PLANT.default_state.id;
@@ -143,7 +144,7 @@ impl BlockBehaviour for TwistingVinesBlock {
             }
             if args.direction == BlockDirection::Up {
                 let neighbor_block = args.level.get_block(args.neighbor_position);
-                if neighbor_block != &Block::TWISTING_VINES
+                if !neighbor_block.works_like(&Block::TWISTING_VINES)
                     && neighbor_block != &Block::TWISTING_VINES_PLANT
                 {
                     let mut props = TwistingVinesProperties::default(&Block::TWISTING_VINES);
@@ -198,7 +199,8 @@ impl PlantBlockBase for TwistingVinesBlock {
     fn can_plant_on_top(&self, block_accessor: &dyn BlockAccessor, pos: &BlockPos) -> bool {
         let (support_block, support_block_state) = block_accessor.get_block_and_state(pos);
 
-        if support_block == &Block::TWISTING_VINES || support_block == &Block::TWISTING_VINES_PLANT
+        if support_block.works_like(&Block::TWISTING_VINES)
+            || support_block == &Block::TWISTING_VINES_PLANT
         {
             return true;
         }

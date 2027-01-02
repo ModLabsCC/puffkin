@@ -12,7 +12,7 @@ use puffkin_world::world::BlockFlags;
 pub struct SkullBlock;
 
 const fn get_wall_skull_block(standing_block: &Block) -> &Block {
-    match standing_block.id {
+    match standing_block.base_id() {
         BlockId::SKELETON_SKULL => &Block::SKELETON_WALL_SKULL,
         BlockId::WITHER_SKELETON_SKULL => &Block::WITHER_SKELETON_WALL_SKULL,
         BlockId::PLAYER_HEAD => &Block::PLAYER_WALL_HEAD,

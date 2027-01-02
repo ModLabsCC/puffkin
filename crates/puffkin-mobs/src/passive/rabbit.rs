@@ -744,7 +744,7 @@ impl RaidGardenGoal {
         let world = entity.world.load_full();
         let crops_pos = self.inner.target_pos.up();
         let (block, state_id) = world.get_block_and_state_id(&crops_pos);
-        if self.target.can_raid.load(Ordering::Relaxed) && block == &Block::CARROTS {
+        if self.target.can_raid.load(Ordering::Relaxed) && block.works_like(&Block::CARROTS) {
             let mut props = WheatLikeProperties::from_state_id(state_id);
             if props.age == 0 {
                 world.set_block_state(
@@ -788,7 +788,7 @@ impl MoveToTargetPos for RaidGardenTarget {
         {
             let above = block_pos.up();
             let (block, state_id) = world.get_block_and_state_id(&above);
-            if block == &Block::CARROTS
+            if block.works_like(&Block::CARROTS)
                 && WheatLikeProperties::from_state_id(state_id).age >= MAX_AGE
             {
                 self.can_raid.store(true, Ordering::Relaxed);

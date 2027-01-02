@@ -10,7 +10,7 @@ use puffkin_util::{
     text::{
         DEFAULT_ATLAS, TextComponent, TextComponentBase, color::Color, default_sprite_fallback,
     },
-    translation::{Locale, get_translation},
+    translation::{Locale, get_translation_or},
     version::JavaMinecraftVersion,
 };
 
@@ -140,15 +140,13 @@ fn replace_unknown_translation(tag: &mut NbtCompound, version: JavaMinecraftVers
     let Some(key) = tag.get_string("translate") else {
         return;
     };
-    if client_has_translation(key, version) {
+    let has_field = version >= JavaMinecraftVersion::V_1_19_4;
+    let fallback = tag.get_string("fallback").filter(|_| !has_field);
+    if client_has_translation(key, version) && fallback.is_none() {
         return;
     }
-    let text = get_translation(&format!("minecraft:{key}"), Locale::EnUs);
-    let field = if version >= JavaMinecraftVersion::V_1_19_4 {
-        "fallback"
-    } else {
-        "translate"
-    };
+    let text = get_translation_or(&format!("minecraft:{key}"), fallback, Locale::EnUs);
+    let field = if has_field { "fallback" } else { "translate" };
     tag.put_string(field, text);
 }
 
@@ -343,6 +341,14 @@ mod tests {
             panic!()
         };
         assert!(item.get("fallback").is_none());
+
+        let ruby: TextComponent =
+            serde_json::from_str(r#"{"translate":"block.gems.ruby","fallback":"Ruby"}"#).unwrap();
+        let old = json(&ruby, JavaMinecraftVersion::V_1_12_2);
+        assert_eq!(old["translate"], "Ruby");
+        let newer = json(&ruby, JavaMinecraftVersion::V_1_19_4);
+        assert_eq!(newer["translate"], "block.gems.ruby");
+        assert_eq!(newer["fallback"], "Ruby");
     }
 
     /// Clients before 1.13 stop at a text with more placeholders than arguments.

@@ -66,7 +66,7 @@ impl Goal for EatGrassGoal {
         }
 
         let block_below = world.get_block(&block_pos.down());
-        block_below.id == Block::GRASS_BLOCK.id
+        block_below.works_like(&Block::GRASS_BLOCK)
     }
 
     fn should_continue(&mut self, _mob: &dyn Mob) -> bool {
@@ -106,7 +106,7 @@ impl Goal for EatGrassGoal {
             } else {
                 let below_pos = block_pos.down();
                 let block_below = world.get_block(&below_pos);
-                if block_below.id == Block::GRASS_BLOCK.id {
+                if block_below.works_like(&Block::GRASS_BLOCK) {
                     if mob_griefing {
                         world.sync_world_event(
                             if entity.is_silent() {

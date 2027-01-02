@@ -40,11 +40,11 @@ pub enum BlockPlacingError {
 #[must_use]
 pub fn can_replace_with_other_block(block: &Block, state: &BlockState) -> bool {
     // Vanilla SnowLayerBlock.canBeReplaced: only a single layer gives way to another item.
-    if block == &Block::SNOW {
+    if block.works_like(&Block::SNOW) {
         return SnowLikeProperties::from_state_id(state.id).layers == 1;
     }
     // Sculk veins allow replacement by another block despite their state flag.
-    block == &Block::SCULK_VEIN || state.replaceable()
+    block.works_like(&Block::SCULK_VEIN) || state.replaceable()
 }
 
 fn entity_blocks_block_placement(entity: &dyn EntityBase) -> bool {
@@ -235,7 +235,7 @@ impl BlockRegistry {
             .placement_target(&world, player, placed_block, place_context)
             .and_then(|target| {
                 server.item_registry.update_placement_context(
-                    placed_block.item_id,
+                    placed_block.base().item_id,
                     &world,
                     player,
                     place_context,
@@ -272,7 +272,9 @@ impl BlockRegistry {
             return Ok(None);
         }
 
-        if server.item_registry.must_survive(placed_block.item_id)
+        if server
+            .item_registry
+            .must_survive(placed_block.base().item_id)
             && !self.can_place_at(
                 Some(server),
                 Some(&*world),
@@ -298,6 +300,10 @@ impl BlockRegistry {
             replacing,
             place_context,
         );
+        // Nobody added the block that its base has for walls.
+        if placed_block.custom.is_some() && new_state.to_block() != placed_block {
+            return Ok(None);
+        }
 
         // Mirror vanilla obstruction checks: only entities that block building should prevent
         // placement (e.g. arrows/xp orbs/displays/markers should not).
@@ -385,9 +391,10 @@ impl BlockRegistry {
         );
 
         player.trigger_advancement(AdvancementTrigger::PlacedBlock {
-            block_id: format!("minecraft:{}", placed_block.name),
+            block_id: placed_block.full_name().into_owned(),
         });
 
+        world.play_placing_sound(player, &final_block_pos);
         world.emit_game_event_with_context(
             GameEvent::BlockPlace.name(),
             final_block_pos.to_centered_f64(),
@@ -454,7 +461,7 @@ pub fn apply_item_block_entity_data(
 #[must_use]
 pub const fn is_game_master_block(block: &Block) -> bool {
     matches!(
-        block.id,
+        block.base_id(),
         BlockId::COMMAND_BLOCK
             | BlockId::CHAIN_COMMAND_BLOCK
             | BlockId::REPEATING_COMMAND_BLOCK

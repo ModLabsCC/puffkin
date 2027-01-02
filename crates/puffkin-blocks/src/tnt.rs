@@ -44,7 +44,7 @@ impl TNTBlock {
             location,
             BlockStateId::AIR,
             BlockFlags::NOTIFY_ALL,
-            |state| state.to_block() == &Block::TNT,
+            |state| state.to_block().works_like(&Block::TNT),
         ) else {
             return false;
         };

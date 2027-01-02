@@ -19,7 +19,7 @@ pub struct ScaffoldingBlock;
 impl ScaffoldingBlock {
     #[must_use]
     pub fn is_bottom(world: &dyn BlockAccessor, pos: &BlockPos, distance: u8) -> bool {
-        distance > 0 && world.get_block(&pos.down()) != &Block::SCAFFOLDING
+        distance > 0 && !world.get_block(&pos.down()).works_like(&Block::SCAFFOLDING)
     }
 }
 

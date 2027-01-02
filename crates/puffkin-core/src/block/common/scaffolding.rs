@@ -45,7 +45,7 @@ pub fn get_distance(world: &dyn BlockAccessor, pos: &BlockPos) -> u8 {
     let below_pos = pos.down();
     let (below_block, below_state) = world.get_block_and_state(&below_pos);
     let mut min_dist = 7u8;
-    if below_block == &Block::SCAFFOLDING {
+    if below_block.works_like(&Block::SCAFFOLDING) {
         min_dist = ScaffoldingLikeProperties::from_state_id(below_state.id).distance;
     } else if below_state.is_side_solid(BlockDirection::Up) {
         return 0;
@@ -54,7 +54,7 @@ pub fn get_distance(world: &dyn BlockAccessor, pos: &BlockPos) -> u8 {
     for dir in BlockDirection::horizontal() {
         let neighbor_pos = pos.offset(dir.to_offset());
         let (neighbor_block, neighbor_state) = world.get_block_and_state(&neighbor_pos);
-        if neighbor_block == &Block::SCAFFOLDING {
+        if neighbor_block.works_like(&Block::SCAFFOLDING) {
             let dist = ScaffoldingLikeProperties::from_state_id(neighbor_state.id).distance;
             min_dist = min_dist.min(dist.saturating_add(1));
             if min_dist == 1 {

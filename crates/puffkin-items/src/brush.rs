@@ -43,7 +43,7 @@ impl BrushItem {
     fn skip_dust_particles(world: &World, block: &Block) {
         // Blocks without terrain particles or with `RenderShape.INVISIBLE`.
         if matches!(
-            block.id,
+            block.base_id(),
             BlockId::FIRE
                 | BlockId::SOUL_FIRE
                 | BlockId::BARRIER
@@ -66,7 +66,7 @@ impl BrushItem {
         if !world.may_change_block(rule::BREAK, player, &pos) {
             return;
         }
-        let sound = match block.id {
+        let sound = match block.base_id() {
             BlockId::SUSPICIOUS_SAND => Sound::ItemBrushBrushingSand,
             BlockId::SUSPICIOUS_GRAVEL => Sound::ItemBrushBrushingGravel,
             _ => Sound::ItemBrushBrushingGeneric,

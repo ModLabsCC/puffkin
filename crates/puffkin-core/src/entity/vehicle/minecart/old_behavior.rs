@@ -103,7 +103,7 @@ impl AbstractMinecart {
         if let Some(rail) = rail {
             self.move_along_track_old(caller, &world, rail);
             // The rail from before the move (MC-117477).
-            if rail.block == &Block::ACTIVATOR_RAIL {
+            if rail.block.works_like(&Block::ACTIVATOR_RAIL) {
                 self.activate(PoweredRailLikeProperties::from_state_id(rail.state).powered);
             }
         } else {

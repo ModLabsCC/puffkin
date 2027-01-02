@@ -64,7 +64,7 @@ impl PaleMossCarpetBlock {
         if props.bottom {
             !below_state.is_air()
         } else {
-            below_block == &Block::PALE_MOSS_CARPET
+            below_block.works_like(&Block::PALE_MOSS_CARPET)
                 && PaleMossCarpetLikeProperties::from_state_id(below_state.id).bottom
         }
     }
@@ -171,7 +171,7 @@ impl PaleMossCarpetBlock {
             if side == 1 {
                 if above_props.is_none() {
                     let (above_block, above_state) = block_accessor.get_block_and_state(&pos.up());
-                    if above_block == &Block::PALE_MOSS_CARPET {
+                    if above_block.works_like(&Block::PALE_MOSS_CARPET) {
                         above_props =
                             Some(PaleMossCarpetLikeProperties::from_state_id(above_state.id));
                     }
@@ -187,7 +187,7 @@ impl PaleMossCarpetBlock {
                     if below_props.is_none() {
                         let (below_block, below_state) =
                             block_accessor.get_block_and_state(&pos.down());
-                        if below_block == &Block::PALE_MOSS_CARPET {
+                        if below_block.works_like(&Block::PALE_MOSS_CARPET) {
                             below_props =
                                 Some(PaleMossCarpetLikeProperties::from_state_id(below_state.id));
                         }
@@ -213,7 +213,7 @@ impl PaleMossCarpetBlock {
     ) -> BlockStateId {
         let above = pos.up();
         let (above_block, above_state) = block_accessor.get_block_and_state(&above);
-        let is_mossy_carpet_above = above_block == &Block::PALE_MOSS_CARPET;
+        let is_mossy_carpet_above = above_block.works_like(&Block::PALE_MOSS_CARPET);
         let above_has_base = is_mossy_carpet_above
             && PaleMossCarpetLikeProperties::from_state_id(above_state.id).bottom;
 

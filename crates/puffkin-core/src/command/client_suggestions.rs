@@ -7,7 +7,7 @@ use puffkin_protocol::{
 };
 use std::sync::Arc;
 
-use puffkin_data::custom_item;
+use puffkin_data::{custom_block, custom_item};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::command::CommandSource;
@@ -115,10 +115,11 @@ pub fn complete_command_name(
     names
 }
 
-/// The arguments that are an item, with the name of their second way, see [`add_custom_items`].
-/// There are none without custom items, so clients get what vanilla sends.
-fn item_arguments(dispatcher: &CommandDispatcher) -> Vec<(usize, String)> {
-    if !custom_item::exist() {
+/// The arguments that are an item or a block, with the name of their second way, see
+/// [`add_custom_things`]. There are none without custom ones, so clients get what vanilla sends.
+fn custom_arguments(dispatcher: &CommandDispatcher) -> Vec<(usize, String)> {
+    let (has_items, has_blocks) = (custom_item::exist(), custom_block::exist());
+    if !has_items && !has_blocks {
         return Vec::new();
     }
     let arguments = dispatcher.tree.into_iter().enumerate();
@@ -128,22 +129,23 @@ fn item_arguments(dispatcher: &CommandDispatcher) -> Vec<(usize, String)> {
                 return None;
             };
             let parser = node.meta.argument_type.client_side_parser();
-            matches!(
-                parser,
-                ArgumentType::ItemStack | ArgumentType::ItemPredicate
-            )
-            .then(|| (index, format!("custom {}", node.meta.name)))
+            let has_custom = match parser {
+                ArgumentType::ItemStack | ArgumentType::ItemPredicate => has_items,
+                ArgumentType::BlockState | ArgumentType::BlockPredicate => has_blocks,
+                _ => false,
+            };
+            has_custom.then(|| (index, format!("custom {}", node.meta.name)))
         })
         .collect()
 }
 
-/// Clients look items up among those that they know, and mark all others as a mistake. So they get
-/// a second way next to each item: a score holder, which can be any word. They take the way that
-/// fits all of what somebody typed, and the server tells whether the item exists.
+/// Clients look items and blocks up among those that they know, and mark all others as a mistake.
+/// So they get a second way next to each: a score holder, which can be any word. They take the way
+/// that fits all of what somebody typed, and the server tells whether there is such a thing.
 ///
 /// The second way suggests nothing. Clients only wait for the last answer of the server, so they
 /// must not ask it twice.
-fn add_custom_items<'a>(nodes: &mut Vec<ProtoNode<'a>>, arguments: &'a [(usize, String)]) {
+fn add_custom_things<'a>(nodes: &mut Vec<ProtoNode<'a>>, arguments: &'a [(usize, String)]) {
     let mut ways = FxHashMap::default();
     for (index, name) in arguments {
         let node = &nodes[*index];
@@ -188,9 +190,9 @@ pub fn send_c_commands_packet(
     server: &Arc<Server>,
     dispatcher: &CommandDispatcher,
 ) {
-    let item_arguments = item_arguments(dispatcher);
+    let custom_arguments = custom_arguments(dispatcher);
     let mut proto_nodes: Vec<ProtoNode> =
-        Vec::with_capacity(dispatcher.tree.len() + item_arguments.len());
+        Vec::with_capacity(dispatcher.tree.len() + custom_arguments.len());
     let source = &super::CommandSender::Player(player.clone()).into_source(server);
     for node in &dispatcher.tree {
         let children: Box<[VarInt]> = match node {
@@ -271,7 +273,7 @@ pub fn send_c_commands_packet(
         }
     }
 
-    add_custom_items(&mut proto_nodes, &item_arguments);
+    add_custom_things(&mut proto_nodes, &custom_arguments);
     let root_node_index = ROOT_NODE_ID.0.get() - 1;
     let packet = CCommands::new(proto_nodes.into(), VarInt(root_node_index as i32));
     player.try_send_client_packet(&packet);

@@ -475,7 +475,7 @@ impl BlockRegistry {
     ) -> BlockStateId {
         let puffkin_block = self.get_puffkin_block(block.id);
         if let Some(puffkin_block) = puffkin_block {
-            return puffkin_block.on_place(OnPlaceArgs {
+            return block.own_state(puffkin_block.on_place(OnPlaceArgs {
                 server,
                 world,
                 block,
@@ -484,7 +484,7 @@ impl BlockRegistry {
                 player,
                 replacing,
                 place_context,
-            });
+            }));
         }
         block.default_state.id
     }
@@ -698,16 +698,18 @@ impl BlockRegistry {
         update_fluid_shape(level, world, position, state_id, neighbor_state_id);
         let puffkin_block = self.get_puffkin_block(block.id);
         if let Some(puffkin_block) = puffkin_block {
-            return puffkin_block.get_state_for_neighbor_update(GetStateForNeighborUpdateArgs {
-                level,
-                world,
-                block,
-                state_id,
-                position,
-                direction,
-                neighbor_position: neighbor_location,
-                neighbor_state_id,
-            });
+            let state =
+                puffkin_block.get_state_for_neighbor_update(GetStateForNeighborUpdateArgs {
+                    level,
+                    world,
+                    block,
+                    state_id,
+                    position,
+                    direction,
+                    neighbor_position: neighbor_location,
+                    neighbor_state_id,
+                });
+            return block.own_state(state);
         }
         state_id
     }
@@ -754,7 +756,7 @@ impl BlockRegistry {
     #[inline]
     #[must_use]
     pub fn get_puffkin_block(&self, block: BlockId) -> Option<&Arc<dyn BlockBehaviour>> {
-        let idx = self.block_indices[block.as_u16() as usize];
+        let idx = self.block_indices[block.base().as_u16() as usize];
         if idx == NO_BEHAVIOUR {
             None
         } else {
@@ -778,7 +780,7 @@ impl BlockRegistry {
     /// The type name (`DoorBlock`) of the behaviour that handles a block.
     #[must_use]
     pub fn behaviour_name(&self, block: BlockId) -> Option<&'static str> {
-        let idx = self.block_indices[block.as_u16() as usize];
+        let idx = self.block_indices[block.base().as_u16() as usize];
         (idx != NO_BEHAVIOUR).then(|| {
             let name = self.behaviour_names[idx as usize];
             name.rsplit("::").next().unwrap_or(name)

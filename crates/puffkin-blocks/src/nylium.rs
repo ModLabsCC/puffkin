@@ -59,7 +59,7 @@ impl BlockBehaviour for NyliumBlock {
     }
 
     fn perform_bonemeal(&self, args: BonemealArgs<'_>) {
-        let placed = if args.block == &Block::CRIMSON_NYLIUM {
+        let placed = if args.block.works_like(&Block::CRIMSON_NYLIUM) {
             PlacedFeature::CrimsonForestVegetation
         } else {
             PlacedFeature::WarpedForestVegetation

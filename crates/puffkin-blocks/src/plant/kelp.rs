@@ -23,7 +23,7 @@ impl BlockMetadata for KelpBlock {
 
 impl KelpBlock {
     fn get_head_pos(world: &World, pos: &BlockPos, block: &Block) -> Option<BlockPos> {
-        if block == &Block::KELP {
+        if block.works_like(&Block::KELP) {
             return Some(*pos);
         }
         let mut cursor = pos.up();
@@ -31,7 +31,7 @@ impl KelpBlock {
             let current = world.get_block(&cursor);
             if current == &Block::KELP_PLANT {
                 cursor = cursor.up();
-            } else if current == &Block::KELP {
+            } else if current.works_like(&Block::KELP) {
                 return Some(cursor);
             } else {
                 return None;
@@ -47,9 +47,9 @@ impl BlockBehaviour for KelpBlock {
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
-        if args.block == &Block::KELP {
+        if args.block.works_like(&Block::KELP) {
             let above_block = args.world.get_block(&args.position.up());
-            if above_block == &Block::KELP || above_block == &Block::KELP_PLANT {
+            if above_block.works_like(&Block::KELP) || above_block == &Block::KELP_PLANT {
                 return Block::KELP_PLANT.default_state.id;
             }
             let mut props = KelpProperties::default(&Block::KELP);
@@ -65,7 +65,7 @@ impl BlockBehaviour for KelpBlock {
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
-        if args.block == &Block::KELP {
+        if args.block.works_like(&Block::KELP) {
             let state_id = args.world.get_block_state_id(args.position);
             let mut props = KelpProperties::from_state_id(state_id);
             if props.age < 25 && args.world.random().next_f64() < 0.14 {
@@ -98,11 +98,11 @@ impl BlockBehaviour for KelpBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if args.block == &Block::KELP {
+        if args.block.works_like(&Block::KELP) {
             if args.direction == BlockDirection::Down {
                 if <Self as PlantBlockBase>::can_place_at(self, args.level, args.position) {
                     let above_block = args.level.get_block(&args.position.up());
-                    if above_block == &Block::KELP || above_block == &Block::KELP_PLANT {
+                    if above_block.works_like(&Block::KELP) || above_block == &Block::KELP_PLANT {
                         return Block::KELP_PLANT.default_state.id;
                     }
                 } else {
@@ -116,7 +116,7 @@ impl BlockBehaviour for KelpBlock {
             }
             if args.direction == BlockDirection::Up {
                 let neighbor_block = args.level.get_block(args.neighbor_position);
-                if neighbor_block == &Block::KELP || neighbor_block == &Block::KELP_PLANT {
+                if neighbor_block.works_like(&Block::KELP) || neighbor_block == &Block::KELP_PLANT {
                     return Block::KELP_PLANT.default_state.id;
                 }
             }
@@ -129,7 +129,8 @@ impl BlockBehaviour for KelpBlock {
             }
             if args.direction == BlockDirection::Up {
                 let neighbor_block = args.level.get_block(args.neighbor_position);
-                if neighbor_block != &Block::KELP && neighbor_block != &Block::KELP_PLANT {
+                if !neighbor_block.works_like(&Block::KELP) && neighbor_block != &Block::KELP_PLANT
+                {
                     let mut props = KelpProperties::default(&Block::KELP);
                     props.age = args.level.next_bounded_i32(25) as u8;
                     return props.to_state_id(&Block::KELP);
@@ -187,13 +188,14 @@ impl PlantBlockBase for KelpBlock {
             if water_props.level != 0 && water_props.level != 8 {
                 return false;
             }
-        } else if replacing_block != &Block::KELP_PLANT && replacing_block != &Block::KELP {
+        } else if replacing_block != &Block::KELP_PLANT && !replacing_block.works_like(&Block::KELP)
+        {
             return false;
         }
         if support_block.has_tag(&tag::Block::MINECRAFT_CANNOT_SUPPORT_KELP) {
             return false;
         }
-        if support_block == &Block::KELP || support_block == &Block::KELP_PLANT {
+        if support_block.works_like(&Block::KELP) || support_block == &Block::KELP_PLANT {
             return true;
         }
         support_block_state.is_side_solid(BlockDirection::Up)

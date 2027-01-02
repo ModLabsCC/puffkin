@@ -128,7 +128,7 @@ pub fn to_offset(facing: &FacingHopper) -> Vector3<i32> {
 /// Properties of one state snapshot, `None` for any other block. `from_state_id` parses whatever
 /// it is handed, so only the block id can reject a replacement state.
 fn hopper_properties(block: BlockId, state_id: BlockStateId) -> Option<HopperLikeProperties> {
-    (block == BlockId::HOPPER).then(|| HopperLikeProperties::from_state_id(state_id))
+    (block.base() == BlockId::HOPPER).then(|| HopperLikeProperties::from_state_id(state_id))
 }
 
 impl BlockEntity for HopperBlockEntity {

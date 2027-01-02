@@ -125,6 +125,7 @@ Things that aren't obvious from the code:
 
 - `BlockBehaviour`, `ItemBehaviour` and `Goal` methods are synchronous.
 - `#[puffkin_block(...)]` generates `BlockMetadata`. Mobs get `EntityBase` and `NBTStorage` through blanket impls, so mob NBT goes in `mob_write_nbt` / `mob_read_nbt`.
+- Data packs add blocks that work like one of the game. Ask with `block.works_like(&Block::CHEST)` instead of `==`, and set states of the block you got, not of the constant.
 - A block entity's `write_internal()` already writes `id`, `x`, `y` and `z`. `write_nbt()` only writes its own fields.
 
 ## Mob AI and entity islands

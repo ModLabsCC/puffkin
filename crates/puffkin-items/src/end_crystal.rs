@@ -37,7 +37,7 @@ impl ItemBehaviour for EndCrystalItem {
     ) -> BlockActionResult {
         let world = player.world();
         let block = world.get_block(&location);
-        if block != &Block::OBSIDIAN && block != &Block::BEDROCK {
+        if !block.works_like(&Block::OBSIDIAN) && !block.works_like(&Block::BEDROCK) {
             return BlockActionResult::Fail;
         }
 

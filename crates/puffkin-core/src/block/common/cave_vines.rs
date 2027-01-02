@@ -13,7 +13,7 @@ use puffkin_world::world::BlockFlags;
 
 #[must_use]
 pub fn has_glow_berries(block: &Block, state_id: BlockStateId) -> bool {
-    if block == &Block::CAVE_VINES {
+    if block.works_like(&Block::CAVE_VINES) {
         CaveVinesLikeProperties::from_state_id(state_id).berries
     } else {
         block == &Block::CAVE_VINES_PLANT
@@ -29,7 +29,7 @@ pub fn pick_berries(
     picker: Option<&dyn EntityBase>,
 ) -> bool {
     let (block, state_id) = world.get_block_and_state_id(pos);
-    let new_state = if block == &Block::CAVE_VINES {
+    let new_state = if block.works_like(&Block::CAVE_VINES) {
         let mut props = CaveVinesLikeProperties::from_state_id(state_id);
         if !props.berries {
             return false;

@@ -10,7 +10,9 @@ use std::sync::{
     atomic::{AtomicI8, AtomicI32, AtomicU8, AtomicU32, Ordering},
 };
 
-use puffkin_data::{BlockStateId, damage::DamageType, item_stack::ItemStack};
+use puffkin_data::{
+    BlockStateId, custom_block::raw_seen_on_java, damage::DamageType, item_stack::ItemStack,
+};
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::{
     bedrock::client::{
@@ -743,13 +745,13 @@ impl BlockDisplayEntity {
         self.block_state.store(block_state, Ordering::Relaxed);
         self.display.entity.set_synced_data(
             puffkin_data::tracked_data::block_display::BLOCK_STATE,
-            VarInt(block_state),
+            VarInt(raw_seen_on_java(block_state)),
         );
     }
 }
 
 fn display_state_id(raw: i32) -> Option<BlockStateId> {
-    u16::try_from(raw).ok().and_then(BlockStateId::new)
+    u16::try_from(raw).ok().and_then(BlockStateId::from_raw)
 }
 
 impl EntityBase for BlockDisplayEntity {
@@ -786,7 +788,7 @@ impl EntityBase for BlockDisplayEntity {
         self.display.init_display_data_tracker();
         self.display.entity.set_synced_data(
             puffkin_data::tracked_data::block_display::BLOCK_STATE,
-            VarInt(self.block_state.load(Ordering::Relaxed)),
+            VarInt(raw_seen_on_java(self.get_block_state())),
         );
     }
 

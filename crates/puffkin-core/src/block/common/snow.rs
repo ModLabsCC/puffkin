@@ -24,5 +24,6 @@ pub fn can_place_at(block_accessor: &dyn BlockAccessor, position: &BlockPos) -> 
             && shape.max.x >= 1.0
             && shape.min.z <= 0.0
             && shape.max.z >= 1.0
-    }) || (below_block == &Block::SNOW && SnowLikeProperties::from_state_id(state.id).layers == 8)
+    }) || (below_block.works_like(&Block::SNOW)
+        && SnowLikeProperties::from_state_id(state.id).layers == 8)
 }

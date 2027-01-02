@@ -114,7 +114,7 @@ impl FireBlock {
             }
 
             // The TNT was already replaced above, so `prime` would find no TNT here.
-            if old_block == &Block::TNT {
+            if old_block.works_like(&Block::TNT) {
                 TNTBlock::spawn_primed(world, pos, None);
             }
         }

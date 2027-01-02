@@ -35,7 +35,7 @@ pub fn calculate_signal_strength(
 pub fn update_signal_strength(world: &Arc<World>, block_pos: &BlockPos) {
     let (block, state) = world.get_block_and_state(block_pos);
     // A converted world can keep the block entity after its block is gone.
-    if block != &Block::DAYLIGHT_DETECTOR {
+    if !block.works_like(&Block::DAYLIGHT_DETECTOR) {
         return;
     }
     let mut props = DaylightDetectorProperties::from_state_id(state.id);

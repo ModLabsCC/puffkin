@@ -1385,7 +1385,9 @@ fn mobs_at(
             && bounds
                 .iter()
                 .any(|b| b.structure == puffkin_data::structures::StructureKeys::Fortress)
-            && world.get_block(&pos.down()).id == Block::NETHER_BRICKS.id;
+            && world
+                .get_block(&pos.down())
+                .works_like(&Block::NETHER_BRICKS);
         structure_spawn_override_at(bounds, category, pos, below_is_nether_bricks)
     }) {
         return spawns;
@@ -1597,17 +1599,17 @@ pub fn is_block_dangerous(entity_type: &'static EntityType, state: &BlockState) 
     if !entity_type.fire_immune && is_burning_block(block, state) {
         return true;
     }
-    block.id == Block::WITHER_ROSE.id
-        || block.id == Block::SWEET_BERRY_BUSH.id
-        || block.id == Block::CACTUS.id
-        || block.id == Block::POWDER_SNOW.id
+    block.works_like(&Block::WITHER_ROSE)
+        || block.works_like(&Block::SWEET_BERRY_BUSH)
+        || block.works_like(&Block::CACTUS)
+        || block.works_like(&Block::POWDER_SNOW)
 }
 
 fn is_burning_block(block: &Block, state: &BlockState) -> bool {
     block.has_tag(&MINECRAFT_FIRE)
         || block.id == Block::LAVA.id
-        || block.id == Block::MAGMA_BLOCK.id
-        || block.id == Block::LAVA_CAULDRON.id
+        || block.works_like(&Block::MAGMA_BLOCK)
+        || block.works_like(&Block::LAVA_CAULDRON)
         || (block.has_tag(&MINECRAFT_CAMPFIRES)
             && CampfireLikeProperties::from_state_id(state.id).lit)
 }

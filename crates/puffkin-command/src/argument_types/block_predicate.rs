@@ -4,6 +4,7 @@ use puffkin_data::tag::{RegistryKey, get_tag_ids};
 use puffkin_data::{Block, BlockStateId, Property, translation};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
+use puffkin_protocol::java::client::play::SuggestionProviders;
 use puffkin_util::identifier::Identifier;
 use puffkin_util::text::TextComponent;
 
@@ -11,7 +12,7 @@ use crate::argument_types::FromStringReader;
 use crate::argument_types::argument_type::{ArgumentType, JavaClientArgumentType};
 use crate::argument_types::block::{
     ERROR_DUPLICATE_PROPERTY, ERROR_EXPECTED_VALUE, ERROR_UNCLOSED_PROPERTIES, parse_block_input,
-    parse_nbt_compound,
+    parse_nbt_compound, suggest_blocks, suggestion_provider,
 };
 use crate::argument_types::nbt_path::compare_nbt;
 use crate::context::command_context::CommandContext;
@@ -251,7 +252,11 @@ impl<S: crate::source::CommandSource> ArgumentType<S> for BlockPredicateArgument
         _context: &CommandContext<S>,
         builder: SuggestionsBuilder,
     ) -> Suggestions {
-        builder.build()
+        suggest_blocks(&builder, true)
+    }
+
+    fn override_suggestion_providers(&self) -> Option<SuggestionProviders> {
+        suggestion_provider()
     }
 }
 

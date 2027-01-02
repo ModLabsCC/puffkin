@@ -768,7 +768,7 @@ impl FishingBobberEntity {
 
     fn get_open_water_type_for_block(world: &World, pos: &BlockPos) -> OpenWaterType {
         let (block, state) = world.get_block_and_state(pos);
-        if !state.is_air() && block != &Block::LILY_PAD {
+        if !state.is_air() && !block.works_like(&Block::LILY_PAD) {
             if Self::is_source_water(world, pos)
                 && state.get_block_collision_shapes_at(pos).next().is_none()
             {

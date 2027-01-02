@@ -41,7 +41,7 @@ impl BlockBehaviour for GrassBlock {
             args.world,
             args.position,
             &Block::DIRT,
-            Block::GRASS_BLOCK.default_state,
+            args.block.default_state,
         );
     }
 
@@ -62,7 +62,7 @@ impl BlockBehaviour for GrassBlock {
         const TALL_GRASS_CHANCE: f32 = 0.1;
         const FLOWER_CHANCE: f32 = 0.125;
 
-        if args.block != &Block::GRASS_BLOCK {
+        if !args.block.works_like(&Block::GRASS_BLOCK) {
             return;
         }
 
@@ -94,7 +94,7 @@ impl BlockBehaviour for GrassBlock {
                 continue;
             }
             let target_state = args.world.get_block_state(&target);
-            if Block::from_state_id(target_state.id) == &Block::SHORT_GRASS
+            if Block::from_state_id(target_state.id).works_like(&Block::SHORT_GRASS)
                 && random.next_f32() < TALL_GRASS_CHANCE
             {
                 let above = target.up();

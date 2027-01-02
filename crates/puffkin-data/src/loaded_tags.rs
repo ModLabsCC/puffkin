@@ -14,6 +14,7 @@ use arc_swap::ArcSwapOption;
 
 use puffkin_util::version::JavaMinecraftVersion;
 
+use crate::BlockId;
 use crate::item::Item;
 use crate::tag::{BUILT_IN_TAG_COUNT, RegistryKey, get_latest_map};
 
@@ -238,18 +239,26 @@ impl From<ResolvedTag> for LoadedTag {
     }
 }
 
-/// Moves the custom items of a tag to its end.
-fn vanilla_first(tag: ResolvedTag) -> ResolvedTag {
+/// Moves what packs added from a tag to its end.
+fn vanilla_first(tag: ResolvedTag, built_in_count: u16) -> ResolvedTag {
     let members = tag.values.into_iter().zip(tag.ids);
-    let (vanilla, custom): (Vec<_>, Vec<_>) =
-        members.partition(|(_, id)| *id < Item::BUILT_IN_COUNT);
+    let (vanilla, custom): (Vec<_>, Vec<_>) = members.partition(|(_, id)| *id < built_in_count);
     let (values, ids) = vanilla.into_iter().chain(custom).unzip();
     ResolvedTag { values, ids }
 }
 
-/// The items of a tag that clients know.
-fn known_items(items: &[u16]) -> &[u16] {
-    &items[..items.partition_point(|&id| id < Item::BUILT_IN_COUNT)]
+/// How many elements clients know of a registry to which packs add others.
+const fn built_in_count(registry: RegistryKey) -> Option<u16> {
+    match registry {
+        RegistryKey::Item => Some(Item::BUILT_IN_COUNT),
+        RegistryKey::Block => Some(BlockId::COUNT),
+        _ => None,
+    }
+}
+
+/// The members of a tag that clients know.
+fn known(ids: &[u16], built_in_count: u16) -> &[u16] {
+    &ids[..ids.partition_point(|&id| id < built_in_count)]
 }
 
 /// A tag's members, where a lookup found them.
@@ -321,9 +330,9 @@ pub fn load(tags: HashMap<RegistryKey, BTreeMap<String, ResolvedTag>>) {
         .collect();
     let mut added = HashMap::new();
     for (registry, mut resolved) in tags {
-        if registry == RegistryKey::Item {
+        if let Some(count) = built_in_count(registry) {
             for tag in resolved.values_mut() {
-                *tag = vanilla_first(std::mem::take(tag));
+                *tag = vanilla_first(std::mem::take(tag), count);
             }
         }
         for built_in in get_latest_map(registry).values() {
@@ -443,9 +452,9 @@ impl Snapshot {
             .filter(|key| key.is_valid_for_version(version))
             .map(|&key| {
                 let mut tags = self.all(key);
-                if key == RegistryKey::Item {
+                if let Some(count) = built_in_count(key) {
                     for (_, ids) in &mut tags {
-                        *ids = known_items(ids);
+                        *ids = known(ids, count);
                     }
                 }
                 (key, tags)
@@ -467,13 +476,13 @@ mod tests {
             values: vec!["tags:gem".to_owned(), "emerald".to_owned()],
             ids: vec![gem.id, Item::EMERALD.id],
         };
-        let tag: LoadedTag = vanilla_first(tag).into();
+        let tag: LoadedTag = vanilla_first(tag, Item::BUILT_IN_COUNT).into();
         assert_eq!(*tag.ids, [Item::EMERALD.id, gem.id]);
         assert_eq!(
             tag.names.iter().map(|n| &**n).collect::<Vec<_>>(),
             ["emerald", "tags:gem"]
         );
-        assert_eq!(known_items(&tag.ids), [Item::EMERALD.id]);
+        assert_eq!(known(&tag.ids, Item::BUILT_IN_COUNT), [Item::EMERALD.id]);
     }
 
     #[test]

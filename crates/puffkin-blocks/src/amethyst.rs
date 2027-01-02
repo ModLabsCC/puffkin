@@ -75,7 +75,7 @@ impl BlockBehaviour for AmethystClusterBlock {
     }
 
     fn on_projectile_hit(&self, args: OnProjectileHitArgs<'_>) {
-        if args.block != &Block::ICE_CRYSTAL {
+        if !args.block.works_like(&Block::ICE_CRYSTAL) {
             play_projectile_hit_chime(args.world, args.position);
         }
     }
@@ -108,15 +108,15 @@ impl BlockBehaviour for BuddingAmethystBlock {
             let next_stage_and_water =
                 if can_cluster_grow_at_state(relative_block, relative_state_id) {
                     Some((&Block::SMALL_AMETHYST_BUD, relative_block == &Block::WATER))
-                } else if relative_block == &Block::SMALL_AMETHYST_BUD {
+                } else if relative_block.works_like(&Block::SMALL_AMETHYST_BUD) {
                     let props = IceCrystalLikeProperties::from_state_id(relative_state_id);
                     (props.facing == grow_direction.to_facing())
                         .then_some((&Block::MEDIUM_AMETHYST_BUD, props.waterlogged))
-                } else if relative_block == &Block::MEDIUM_AMETHYST_BUD {
+                } else if relative_block.works_like(&Block::MEDIUM_AMETHYST_BUD) {
                     let props = IceCrystalLikeProperties::from_state_id(relative_state_id);
                     (props.facing == grow_direction.to_facing())
                         .then_some((&Block::LARGE_AMETHYST_BUD, props.waterlogged))
-                } else if relative_block == &Block::LARGE_AMETHYST_BUD {
+                } else if relative_block.works_like(&Block::LARGE_AMETHYST_BUD) {
                     let props = IceCrystalLikeProperties::from_state_id(relative_state_id);
                     (props.facing == grow_direction.to_facing())
                         .then_some((&Block::AMETHYST_CLUSTER, props.waterlogged))

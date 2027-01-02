@@ -946,7 +946,7 @@ impl DispenserBlock {
 
         let ignited = if Self::try_ignite_explosive_entities(ctx.world, &front) {
             true
-        } else if front_block == &Block::TNT {
+        } else if front_block.works_like(&Block::TNT) {
             TNTBlock::prime(ctx.world, &front)
         } else {
             Ignition::ignite_block(
@@ -1270,7 +1270,7 @@ impl DispenserBlock {
 
         let target = Self::target_position(ctx);
         let (block, state_id) = ctx.world.get_block_and_state_id(&target);
-        if block != &Block::RESPAWN_ANCHOR {
+        if !block.works_like(&Block::RESPAWN_ANCHOR) {
             return None;
         }
 
@@ -1314,7 +1314,7 @@ impl DispenserBlock {
         let target = Self::target_position(ctx);
 
         let summons_mob = ctx.world.get_block_state(&target).is_air()
-            && if block == &Block::WITHER_SKELETON_SKULL {
+            && if block.works_like(&Block::WITHER_SKELETON_SKULL) {
                 item.item.works_like(&Item::WITHER_SKELETON_SKULL)
                     && wither_skull::can_spawn_wither(ctx.world, &target)
             } else {
@@ -1324,7 +1324,7 @@ impl DispenserBlock {
         if !summons_mob {
             return false;
         }
-        let state_id = if block == &Block::WITHER_SKELETON_SKULL {
+        let state_id = if block.works_like(&Block::WITHER_SKELETON_SKULL) {
             let mut props = SkeletonSkullLikeProperties::default(block);
             props.rotation = to_rotation16(ctx.facing);
             props.to_state_id(block)
@@ -1334,7 +1334,7 @@ impl DispenserBlock {
 
         ctx.world
             .set_block_state(&target, state_id, BlockFlags::NOTIFY_ALL);
-        if block == &Block::WITHER_SKELETON_SKULL {
+        if block.works_like(&Block::WITHER_SKELETON_SKULL) {
             ctx.world
                 .emit_game_event(GameEvent::BlockPlace.name(), target.to_centered_f64());
             wither_skull::check_spawn(ctx.world, &target);
@@ -1344,7 +1344,7 @@ impl DispenserBlock {
     }
 
     fn dispense_shulker_box(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
-        let Some(block) = Block::from_item_id(item.item.base().id) else {
+        let Some(block) = Block::from_item(item.item) else {
             return false;
         };
 

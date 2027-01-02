@@ -103,7 +103,7 @@ pub(crate) fn recover_generated_hearts(
     let mut scheduled = false;
     chunk.section.with_blocks(|sections| {
         for (section, palette) in sections.iter().enumerate() {
-            if !palette.contains_matching(|id| id.to_block() == &Block::CREAKING_HEART) {
+            if !palette.contains_matching(|id| id.to_block().works_like(&Block::CREAKING_HEART)) {
                 continue;
             }
             let mut pending = chunk
@@ -111,7 +111,7 @@ pub(crate) fn recover_generated_hearts(
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             for (index, id) in palette.iter().enumerate() {
-                if id.to_block() != &Block::CREAKING_HEART {
+                if !id.to_block().works_like(&Block::CREAKING_HEART) {
                     continue;
                 }
                 let pos = BlockPos::new(
@@ -200,7 +200,7 @@ impl BlockEntity for CreakingHeartBlockEntity {
         let Some(state_id) = world.get_block_state_id_if_loaded(&self.position) else {
             return;
         };
-        if state_id.to_block() != &Block::CREAKING_HEART {
+        if !state_id.to_block().works_like(&Block::CREAKING_HEART) {
             return;
         }
         let mut props = CreakingHeartLikeProperties::from_state_id(state_id);
@@ -340,7 +340,7 @@ impl CreakingHeartBlockEntity {
         world
             .get_block_state_id_if_loaded(&self.position)
             .is_some_and(|id| {
-                id.to_block() == &Block::CREAKING_HEART
+                id.to_block().works_like(&Block::CREAKING_HEART)
                     && CreakingHeartLikeProperties::from_state_id(id).creaking_heart_state
                         == CreakingHeartState::Awake
             })
@@ -591,7 +591,7 @@ impl CreakingHeartBlockEntity {
         let entity = creaking.get_entity();
         let bounds = entity.bounding_box.load();
         let state_id = world.get_block_state_id(&self.position);
-        if state_id.to_block() != &Block::CREAKING_HEART {
+        if !state_id.to_block().works_like(&Block::CREAKING_HEART) {
             return;
         }
         let mut state = self.lock_state();
@@ -798,7 +798,7 @@ impl CreakingHeartBlockEntity {
 
     fn resin_with_face(state: BlockStateId, face: BlockDirection) -> Option<BlockStateId> {
         let block = state.to_block();
-        let mut resin = if block == &Block::RESIN_CLUMP {
+        let mut resin = if block.works_like(&Block::RESIN_CLUMP) {
             ResinClumpProperties::from_state_id(state)
         } else if state.to_state().is_air() || state == Block::WATER.default_state.id {
             let mut default = ResinClumpProperties::default(&Block::RESIN_CLUMP);

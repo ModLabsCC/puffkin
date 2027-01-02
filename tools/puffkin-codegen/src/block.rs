@@ -521,7 +521,7 @@ impl ToTokens for BlockPropertyStruct {
                 #[inline]
                 #[allow(clippy::manual_range_patterns)]
                 fn handles_block_id(block_id: BlockId) -> bool where Self: Sized {
-                    matches!(block_id, #(BlockId::#block_ids)|*)
+                    matches!(block_id.base(), #(BlockId::#block_ids)|*)
                 }
 
                 fn to_state_id(&self, block: &Block) -> BlockStateId {
@@ -1010,6 +1010,7 @@ impl ToTokens for Block {
                 default_state: &mappings::BLOCK_STATES[#default_state],
                 states: block_states(#first_state, #state_count),
                 property_slots: &[#(#property_slots),*],
+                custom: None,
                 flammable: #flammable,
                 experience: #experience,
                 loot_table: #loot_table,
@@ -1759,6 +1760,7 @@ pub fn build() -> TokenStream {
             blocks::{Flammable, PropertySlot, ShapeOffset, ShapeOffsetType, SpawnFloorPredicate, SuffocationPredicate},
         };
         use crate::block_state::{PistonBehavior, SoundType};
+        use crate::custom_block;
         use crate::sound::Sound;
         use puffkin_util::math::int_provider::{UniformIntProvider, IntProvider, NormalIntProvider};
         use puffkin_util::math::experience::Experience;
@@ -1865,6 +1867,7 @@ pub fn build() -> TokenStream {
         pub trait BlockProperties where Self: 'static {
             fn to_index(&self) -> u16;
             fn from_index(index: u16) -> Self where Self: Sized;
+            /// Also for an added block, which has the properties of its base.
             fn handles_block_id(id: BlockId) -> bool where Self: Sized;
             fn to_state_id(&self, block: &Block) -> BlockStateId;
             fn from_state_id(id: BlockStateId, block: &Block) -> Self where Self: Sized;
@@ -1901,24 +1904,29 @@ pub fn build() -> TokenStream {
 
         #[inline(always)]
         #[must_use]
-        pub const fn is_liquid(id: BlockStateId) -> bool {
+        pub fn is_liquid(id: BlockStateId) -> bool {
             BlockState::from_id(id).is_liquid()
         }
 
         #[inline(always)]
         #[must_use]
         pub fn has_random_ticks(id: BlockStateId) -> bool {
-            #mod_ident::#contains_ident(id.as_u16())
+            if id.is_custom() {
+                BlockState::from_id(id).has_random_ticks()
+            } else {
+                #mod_ident::#contains_ident(id.as_u16())
+            }
         }
 
         #[must_use]
-        pub const fn blocks_movement(block_state: &BlockState, id: BlockId) -> bool {
-            block_state.is_solid() && !matches!(id, BlockId::COBWEB | BlockId::BAMBOO_SAPLING)
+        pub fn blocks_movement(block_state: &BlockState, id: BlockId) -> bool {
+            block_state.is_solid()
+                && !matches!(id.base(), BlockId::COBWEB | BlockId::BAMBOO_SAPLING)
         }
 
         impl BlockState {
             pub(crate) fn visual_shapes(&self) -> &'static [u16] {
-                match self.id.as_u16() {
+                match self.id.base().as_u16() {
                     #(#visual_arms)*
                     _ => self.collision_shapes,
                 }
@@ -1935,24 +1943,25 @@ pub fn build() -> TokenStream {
             /// If you need access to the block use `BlockState::from_id_with_block` instead.
             #[inline]
             #[must_use]
-            pub const fn from_id(id: BlockStateId) -> &'static Self {
-                // SAFETY: BlockStateId < STATE_COUNT, see layout asserts.
-                unsafe { lookup(&mappings::BLOCK_STATES, id.as_u16()) }
+            pub fn from_id(id: BlockStateId) -> &'static Self {
+                match mappings::BLOCK_STATES.get(usize::from(id.as_u16())) {
+                    Some(state) => state,
+                    None => custom_block::state(id),
+                }
             }
 
             #[doc = r" Get a block state from a state id and the corresponding block."]
             #[inline]
             #[must_use]
-            pub const fn from_id_with_block(id: BlockStateId) -> (&'static Block, &'static Self) {
+            pub fn from_id_with_block(id: BlockStateId) -> (&'static Block, &'static Self) {
                 let block = Block::from_state_id(id);
                 let state = Self::from_id(id);
                 (block, state)
             }
 
             #[must_use]
-            pub const fn to_be_network_id(id: BlockStateId) -> u32 {
-                // SAFETY: BlockStateId < STATE_COUNT, see layout asserts.
-                unsafe { *lookup(Self::STATE_ID_TO_BEDROCK, id.as_u16()) }
+            pub fn to_be_network_id(id: BlockStateId) -> u32 {
+                Self::STATE_ID_TO_BEDROCK[usize::from(id.base().as_u16())]
             }
 
             /// The id of the Bedrock item that stands for the block, also of blocks without an item
@@ -1960,7 +1969,7 @@ pub fn build() -> TokenStream {
             #[must_use]
             pub fn to_bedrock_item_id(id: BlockStateId) -> i16 {
                 let runs = Self::BEDROCK_ITEMS;
-                let next = runs.partition_point(|(first, _)| *first <= id.as_u16());
+                let next = runs.partition_point(|(first, _)| *first <= id.base().as_u16());
                 runs[next - 1].1
             }
         }
@@ -1969,12 +1978,6 @@ pub fn build() -> TokenStream {
             pub const AIR: Self = Block::AIR.default_state.id;
 
             pub(crate) const STATE_COUNT: u16 = mappings::BLOCK_STATES.len() as u16;
-        }
-
-        // unchecked lookup
-        #[inline(always)]
-        const unsafe fn lookup<T>(table: &'static [T], index: u16) -> &'static T {
-            unsafe { &*table.as_ptr().add(index as usize) }
         }
 
         // block states
@@ -2044,7 +2047,7 @@ pub fn build() -> TokenStream {
 
             #[must_use]
             pub const fn spawn_floor_predicate(&self) -> SpawnFloorPredicate {
-                match self.id {
+                match self.base_id() {
                     #(#spawn_floor_predicate_arms)*
                     _ => SpawnFloorPredicate::Default,
                 }
@@ -2052,14 +2055,14 @@ pub fn build() -> TokenStream {
 
             #[must_use]
             pub const fn suffocation_predicate(&self) -> SuffocationPredicate {
-                match self.id {
+                match self.base_id() {
                     #(#suffocation_predicate_arms)*
                     _ => SuffocationPredicate::Default,
                 }
             }
 
             pub(crate) const fn shape_offset(&self) -> Option<ShapeOffset> {
-                match self.id {
+                match self.base_id() {
                     #(#shape_offset_arms)*
                     _ => None,
                 }
@@ -2069,34 +2072,38 @@ pub fn build() -> TokenStream {
             #[inline]
             #[must_use]
             pub fn from_registry_key(name: &str) -> Option<&'static Self> {
-                mappings::BLOCK_FROM_NAME_MAP.get(name).map(|id| Self::from_id(*id))
+                match mappings::BLOCK_FROM_NAME_MAP.get(name) {
+                    Some(id) => Some(Self::from_id(*id)),
+                    None => custom_block::by_name(name),
+                }
             }
 
             #[doc = r" Try to get a block from a namespace prefixed name."]
             #[must_use]
             pub fn from_name(name: &str) -> Option<&'static Self> {
-                let key = name.strip_prefix("minecraft:").unwrap_or(name);
-                mappings::BLOCK_FROM_NAME_MAP.get(key).map(|id| Self::from_id(*id))
+                Self::from_registry_key(name.strip_prefix("minecraft:").unwrap_or(name))
             }
 
             /// Get a [`Block`] from a [`BlockId`]
             #[inline]
             #[must_use]
-            pub const fn from_id(id: BlockId) -> &'static Self {
-                // SAFETY: BlockId < BLOCK_COUNT, see layout asserts.
-                unsafe { lookup(&mappings::BLOCKS, id.as_u16()) }
+            pub fn from_id(id: BlockId) -> &'static Self {
+                match mappings::BLOCKS.get(usize::from(id.as_u16())) {
+                    Some(block) => block,
+                    None => custom_block::block(id),
+                }
             }
 
             /// Get a [`Block`] from a state id
             #[inline]
             #[must_use]
-            pub const fn from_state_id(id: BlockStateId) -> &'static Self {
+            pub fn from_state_id(id: BlockStateId) -> &'static Self {
                 Self::from_id(BlockId::from_state_id(id))
             }
 
             #[doc = r" Try to parse a block from an item id."]
             #[must_use]
-            pub const fn from_item_id(id: u16) -> Option<&'static Self> {
+            pub fn from_item_id(id: u16) -> Option<&'static Self> {
                 #[allow(unreachable_patterns)]
                 match id {
                     #(#block_from_item_id_arms)*
@@ -2107,7 +2114,7 @@ pub fn build() -> TokenStream {
             #[track_caller]
             #[doc = r" Get the properties of the block."]
             pub fn properties(&self, state_id: BlockStateId) -> Option<Box<dyn BlockProperties>> {
-                Some(match self.id {
+                Some(match self.base_id() {
                     #(#block_properties_from_state_and_block_id_arms)*
                     _ => return None,
                 })
@@ -2116,7 +2123,7 @@ pub fn build() -> TokenStream {
             #[track_caller]
             #[doc = r" Get the properties of the block."]
             pub fn from_properties(&self, props: &[Property]) -> Box<dyn BlockProperties> {
-                match self.id {
+                match self.base_id() {
                     #(#block_properties_from_props_and_name_arms)*
                     _ => panic!("Invalid props")
                 }
@@ -2131,9 +2138,11 @@ pub fn build() -> TokenStream {
             /// Get a [`BlockId`] from a [`BlockStateId`]
             #[inline]
             #[must_use]
-            pub const fn from_state_id(id: BlockStateId) -> BlockId {
-                // SAFETY: BlockStateId < STATE_COUNT, see layout asserts.
-                unsafe { *lookup(&mappings::BLOCK_ID_FROM_STATE_ID, id.as_u16()) }
+            pub fn from_state_id(id: BlockStateId) -> BlockId {
+                match mappings::BLOCK_ID_FROM_STATE_ID.get(usize::from(id.as_u16())) {
+                    Some(block) => *block,
+                    None => custom_block::block_of(id),
+                }
             }
         }
 

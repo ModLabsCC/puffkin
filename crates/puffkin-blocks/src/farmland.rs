@@ -60,7 +60,7 @@ impl BlockBehaviour for FarmlandBlock {
                 entity_pos.z.floor() as i32,
             ))
         });
-        if args.world.get_block(&pos) == &Block::FARMLAND
+        if args.world.get_block(&pos).works_like(&Block::FARMLAND)
             && f64::from(args.world.random().next_f32()) < args.fall_distance - 0.5
             && args.entity.get_living_entity().is_some()
             && args.entity.disturbs_blocks()

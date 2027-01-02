@@ -921,7 +921,7 @@ impl TrialSpawner {
     pub fn get_state(&self, world: &World, spawner_pos: BlockPos) -> TrialSpawnerState {
         let block_id = world.get_block_state_id(&spawner_pos);
         let block = block_id.to_block();
-        if block.id == puffkin_data::BlockId::TRIAL_SPAWNER {
+        if block.base_id() == puffkin_data::BlockId::TRIAL_SPAWNER {
             TrialSpawnerLikeProperties::from_state_id(block_id).trial_spawner_state
         } else {
             TrialSpawnerState::Inactive
@@ -931,7 +931,7 @@ impl TrialSpawner {
     pub fn set_state(&self, world: &Arc<World>, spawner_pos: BlockPos, state: TrialSpawnerState) {
         let block_id = world.get_block_state_id(&spawner_pos);
         let block = block_id.to_block();
-        if block.id == puffkin_data::BlockId::TRIAL_SPAWNER {
+        if block.base_id() == puffkin_data::BlockId::TRIAL_SPAWNER {
             let mut props = TrialSpawnerLikeProperties::from_state_id(block_id);
             if props.trial_spawner_state != state {
                 props.trial_spawner_state = state;
@@ -947,7 +947,7 @@ impl TrialSpawner {
     pub fn set_ominous(&self, world: &Arc<World>, spawner_pos: BlockPos, ominous: bool) {
         let block_id = world.get_block_state_id(&spawner_pos);
         let block = block_id.to_block();
-        if block.id == puffkin_data::BlockId::TRIAL_SPAWNER {
+        if block.base_id() == puffkin_data::BlockId::TRIAL_SPAWNER {
             let mut props = TrialSpawnerLikeProperties::from_state_id(block_id);
             if props.ominous != ominous {
                 props.ominous = ominous;
@@ -1567,7 +1567,7 @@ impl BlockEntity for TrialSpawnerBlockEntity {
 
     fn tick(&self, world: &Arc<World>) {
         let block_id = world.get_block_state_id(&self.position);
-        if block_id.to_block().id != puffkin_data::BlockId::TRIAL_SPAWNER {
+        if block_id.to_block().base_id() != puffkin_data::BlockId::TRIAL_SPAWNER {
             return;
         }
         let is_ominous = TrialSpawnerLikeProperties::from_state_id(block_id).ominous;

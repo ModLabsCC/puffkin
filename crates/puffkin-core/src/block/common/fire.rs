@@ -161,7 +161,10 @@ pub fn should_light_portal_at(
     let mut found = false;
 
     for dir in BlockDirection::all() {
-        if world.get_block(&block_pos.offset(dir.to_offset())) == &Block::OBSIDIAN {
+        if world
+            .get_block(&block_pos.offset(dir.to_offset()))
+            .works_like(&Block::OBSIDIAN)
+        {
             found = true;
             break;
         }

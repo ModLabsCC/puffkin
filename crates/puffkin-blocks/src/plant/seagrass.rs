@@ -66,7 +66,7 @@ impl PlantBlockBase for SeaGrassBlock {
             if water_props.level != 0 && water_props.level != 8 {
                 return false;
             }
-        } else if replacing_block != &Block::SEAGRASS {
+        } else if !replacing_block.works_like(&Block::SEAGRASS) {
             return false;
         }
         supports_seagrass(support_block, support_block_state)

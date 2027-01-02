@@ -187,7 +187,7 @@ impl BrushableBlockBlockEntity {
         drop(data);
         let block = world.get_block(&self.position);
         if !matches!(
-            block.id,
+            block.base_id(),
             BlockId::SUSPICIOUS_SAND | BlockId::SUSPICIOUS_GRAVEL
         ) {
             return false;
@@ -204,7 +204,7 @@ impl BrushableBlockBlockEntity {
                 self.position,
                 i32::from(state.as_u16()),
             );
-            let target = if block.id == BlockId::SUSPICIOUS_SAND {
+            let target = if block.base_id() == BlockId::SUSPICIOUS_SAND {
                 &Block::SAND
             } else {
                 &Block::GRAVEL

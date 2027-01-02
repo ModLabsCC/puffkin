@@ -57,7 +57,7 @@ impl BlockBehaviour for BonemealableFeaturePlacerBlock {
     }
 
     fn perform_bonemeal(&self, args: BonemealArgs<'_>) {
-        let (key, placed) = if args.block == &Block::PALE_MOSS_BLOCK {
+        let (key, placed) = if args.block.works_like(&Block::PALE_MOSS_BLOCK) {
             (
                 FeatureKey::PaleMossPatchBonemeal,
                 PlacedFeature::PaleMossPatch,

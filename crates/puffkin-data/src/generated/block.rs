@@ -1,5 +1,6 @@
 /* This file is generated. Do not edit manually. */
 use crate::block_state::{PistonBehavior, SoundType};
+use crate::custom_block;
 use crate::sound::Sound;
 use crate::{
     Block, BlockId, BlockState, BlockStateId,
@@ -2940,6 +2941,7 @@ where
     fn from_index(index: u16) -> Self
     where
         Self: Sized;
+    #[doc = r" Also for an added block, which has the properties of its base."]
     fn handles_block_id(id: BlockId) -> bool
     where
         Self: Sized;
@@ -7372,21 +7374,25 @@ pub const fn is_air(id: BlockStateId) -> bool {
 }
 #[inline(always)]
 #[must_use]
-pub const fn is_liquid(id: BlockStateId) -> bool {
+pub fn is_liquid(id: BlockStateId) -> bool {
     BlockState::from_id(id).is_liquid()
 }
 #[inline(always)]
 #[must_use]
 pub fn has_random_ticks(id: BlockStateId) -> bool {
-    __random_ticks_bitset::random_ticks_contains(id.as_u16())
+    if id.is_custom() {
+        BlockState::from_id(id).has_random_ticks()
+    } else {
+        __random_ticks_bitset::random_ticks_contains(id.as_u16())
+    }
 }
 #[must_use]
-pub const fn blocks_movement(block_state: &BlockState, id: BlockId) -> bool {
-    block_state.is_solid() && !matches!(id, BlockId::COBWEB | BlockId::BAMBOO_SAPLING)
+pub fn blocks_movement(block_state: &BlockState, id: BlockId) -> bool {
+    block_state.is_solid() && !matches!(id.base(), BlockId::COBWEB | BlockId::BAMBOO_SAPLING)
 }
 impl BlockState {
     pub(crate) fn visual_shapes(&self) -> &'static [u16] {
-        match self.id.as_u16() {
+        match self.id.base().as_u16() {
             661
             | 9181..=9196
             | 10105..=10392
@@ -14204,37 +14210,36 @@ impl BlockState {
     #[doc = r" If you need access to the block use `BlockState::from_id_with_block` instead."]
     #[inline]
     #[must_use]
-    pub const fn from_id(id: BlockStateId) -> &'static Self {
-        unsafe { lookup(&mappings::BLOCK_STATES, id.as_u16()) }
+    pub fn from_id(id: BlockStateId) -> &'static Self {
+        match mappings::BLOCK_STATES.get(usize::from(id.as_u16())) {
+            Some(state) => state,
+            None => custom_block::state(id),
+        }
     }
     #[doc = r" Get a block state from a state id and the corresponding block."]
     #[inline]
     #[must_use]
-    pub const fn from_id_with_block(id: BlockStateId) -> (&'static Block, &'static Self) {
+    pub fn from_id_with_block(id: BlockStateId) -> (&'static Block, &'static Self) {
         let block = Block::from_state_id(id);
         let state = Self::from_id(id);
         (block, state)
     }
     #[must_use]
-    pub const fn to_be_network_id(id: BlockStateId) -> u32 {
-        unsafe { *lookup(Self::STATE_ID_TO_BEDROCK, id.as_u16()) }
+    pub fn to_be_network_id(id: BlockStateId) -> u32 {
+        Self::STATE_ID_TO_BEDROCK[usize::from(id.base().as_u16())]
     }
     #[doc = r" The id of the Bedrock item that stands for the block, also of blocks without an item"]
     #[doc = r" on Java."]
     #[must_use]
     pub fn to_bedrock_item_id(id: BlockStateId) -> i16 {
         let runs = Self::BEDROCK_ITEMS;
-        let next = runs.partition_point(|(first, _)| *first <= id.as_u16());
+        let next = runs.partition_point(|(first, _)| *first <= id.base().as_u16());
         runs[next - 1].1
     }
 }
 impl BlockStateId {
     pub const AIR: Self = Block::AIR.default_state.id;
     pub(crate) const STATE_COUNT: u16 = mappings::BLOCK_STATES.len() as u16;
-}
-#[inline(always)]
-const unsafe fn lookup<T>(table: &'static [T], index: u16) -> &'static T {
-    unsafe { &*table.as_ptr().add(index as usize) }
 }
 const fn block_states(first: usize, len: usize) -> &'static [BlockState] {
     mappings::BLOCK_STATES.split_at(first).1.split_at(len).0
@@ -16545,6 +16550,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[0],
         states: block_states(0, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -16569,6 +16575,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[1],
         states: block_states(1, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stone"),
@@ -16593,6 +16600,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2],
         states: block_states(2, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/granite"),
@@ -16617,6 +16625,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3],
         states: block_states(3, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_granite"),
@@ -16641,6 +16650,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[4],
         states: block_states(4, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/diorite"),
@@ -16665,6 +16675,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[5],
         states: block_states(5, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_diorite"),
@@ -16689,6 +16700,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[6],
         states: block_states(6, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/andesite"),
@@ -16713,6 +16725,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[7],
         states: block_states(7, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_andesite"),
@@ -16741,6 +16754,7 @@ impl Block {
             stride: 1u16,
             values: SNOWY_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/grass_block"),
@@ -16765,6 +16779,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[10],
         states: block_states(10, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dirt"),
@@ -16789,6 +16804,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11],
         states: block_states(11, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/coarse_dirt"),
@@ -16817,6 +16833,7 @@ impl Block {
             stride: 1u16,
             values: SNOWY_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/podzol"),
@@ -16841,6 +16858,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[14],
         states: block_states(14, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cobblestone"),
@@ -16865,6 +16883,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15],
         states: block_states(15, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -16892,6 +16911,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[16],
         states: block_states(16, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -16919,6 +16939,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17],
         states: block_states(17, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -16946,6 +16967,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[18],
         states: block_states(18, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -16973,6 +16995,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19],
         states: block_states(19, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -17000,6 +17023,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[20],
         states: block_states(20, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -17027,6 +17051,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[21],
         states: block_states(21, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -17058,6 +17083,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -17085,6 +17111,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25],
         states: block_states(25, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -17112,6 +17139,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26],
         states: block_states(26, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -17139,6 +17167,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[27],
         states: block_states(27, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -17166,6 +17195,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[28],
         states: block_states(28, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -17193,6 +17223,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[29],
         states: block_states(29, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -17224,6 +17255,7 @@ impl Block {
             stride: 1u16,
             values: STAGE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oak_sapling"),
@@ -17252,6 +17284,7 @@ impl Block {
             stride: 1u16,
             values: STAGE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/spruce_sapling"),
@@ -17280,6 +17313,7 @@ impl Block {
             stride: 1u16,
             values: STAGE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/birch_sapling"),
@@ -17308,6 +17342,7 @@ impl Block {
             stride: 1u16,
             values: STAGE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/jungle_sapling"),
@@ -17336,6 +17371,7 @@ impl Block {
             stride: 1u16,
             values: STAGE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/acacia_sapling"),
@@ -17364,6 +17400,7 @@ impl Block {
             stride: 1u16,
             values: STAGE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cherry_sapling"),
@@ -17392,6 +17429,7 @@ impl Block {
             stride: 1u16,
             values: STAGE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dark_oak_sapling"),
@@ -17420,6 +17458,7 @@ impl Block {
             stride: 1u16,
             values: STAGE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pale_oak_sapling"),
@@ -17465,6 +17504,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mangrove_propagule"),
@@ -17493,6 +17533,7 @@ impl Block {
             stride: 1u16,
             values: STAGE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/poplar_sapling"),
@@ -17517,6 +17558,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[88],
         states: block_states(88, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -17545,6 +17587,7 @@ impl Block {
             stride: 1u16,
             values: LEVEL_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -17573,6 +17616,7 @@ impl Block {
             stride: 1u16,
             values: LEVEL_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -17597,6 +17641,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[121],
         states: block_states(121, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sand"),
@@ -17625,6 +17670,7 @@ impl Block {
             stride: 1u16,
             values: DUSTED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/suspicious_sand"),
@@ -17649,6 +17695,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[126],
         states: block_states(126, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_sand"),
@@ -17673,6 +17720,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[127],
         states: block_states(127, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gravel"),
@@ -17701,6 +17749,7 @@ impl Block {
             stride: 1u16,
             values: DUSTED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/suspicious_gravel"),
@@ -17725,6 +17774,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[132],
         states: block_states(132, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Constant(0i32),
@@ -17751,6 +17801,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[133],
         states: block_states(133, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Constant(0i32),
@@ -17777,6 +17828,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[134],
         states: block_states(134, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Constant(0i32),
@@ -17803,6 +17855,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[135],
         states: block_states(135, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Constant(0i32),
@@ -17829,6 +17882,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[136],
         states: block_states(136, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
@@ -17858,6 +17912,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[137],
         states: block_states(137, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
@@ -17887,6 +17942,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[138],
         states: block_states(138, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
@@ -17920,6 +17976,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -17951,6 +18008,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -17982,6 +18040,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18013,6 +18072,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18044,6 +18104,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18075,6 +18136,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18106,6 +18168,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18137,6 +18200,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18168,6 +18232,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18199,6 +18264,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18230,6 +18296,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -18261,6 +18328,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/muddy_mangrove_roots"),
@@ -18289,6 +18357,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18320,6 +18389,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18351,6 +18421,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18382,6 +18453,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18413,6 +18485,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18444,6 +18517,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18475,6 +18549,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18506,6 +18581,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18537,6 +18613,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18568,6 +18645,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18599,6 +18677,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18630,6 +18709,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18661,6 +18741,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18692,6 +18773,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18723,6 +18805,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18754,6 +18837,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18785,6 +18869,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18816,6 +18901,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18847,6 +18933,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18878,6 +18965,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18909,6 +18997,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18940,6 +19029,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -18971,6 +19061,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -19002,6 +19093,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -19033,6 +19125,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -19064,6 +19157,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -19095,6 +19189,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -19126,6 +19221,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -19157,6 +19253,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -19188,6 +19285,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -19219,6 +19317,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -19262,6 +19361,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19305,6 +19405,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19348,6 +19449,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19391,6 +19493,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19434,6 +19537,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19477,6 +19581,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19520,6 +19625,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19563,6 +19669,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19606,6 +19713,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19649,6 +19757,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19692,6 +19801,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19735,6 +19845,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19778,6 +19889,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19821,6 +19933,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -19848,6 +19961,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[659],
         states: block_states(659, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sponge"),
@@ -19872,6 +19986,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[660],
         states: block_states(660, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/wet_sponge"),
@@ -19896,6 +20011,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[661],
         states: block_states(661, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/glass"),
@@ -19920,6 +20036,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[662],
         states: block_states(662, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
@@ -19949,6 +20066,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[663],
         states: block_states(663, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
@@ -19978,6 +20096,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[664],
         states: block_states(664, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lapis_block"),
@@ -20013,6 +20132,7 @@ impl Block {
                 values: TRIGGERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dispenser"),
@@ -20037,6 +20157,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[677],
         states: block_states(677, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sandstone"),
@@ -20061,6 +20182,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[678],
         states: block_states(678, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_sandstone"),
@@ -20085,6 +20207,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[679],
         states: block_states(679, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cut_sandstone"),
@@ -20125,6 +20248,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/note_block"),
@@ -20165,6 +20289,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_bed"),
@@ -20205,6 +20330,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_bed"),
@@ -20245,6 +20371,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_bed"),
@@ -20285,6 +20412,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_bed"),
@@ -20325,6 +20453,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_bed"),
@@ -20365,6 +20494,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_bed"),
@@ -20405,6 +20535,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_bed"),
@@ -20445,6 +20576,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_bed"),
@@ -20485,6 +20617,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_bed"),
@@ -20525,6 +20658,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_bed"),
@@ -20565,6 +20699,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_bed"),
@@ -20605,6 +20740,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_bed"),
@@ -20645,6 +20781,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_bed"),
@@ -20685,6 +20822,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_bed"),
@@ -20725,6 +20863,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_bed"),
@@ -20765,6 +20904,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_bed"),
@@ -20805,6 +20945,7 @@ impl Block {
                 values: BED_PART_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -20848,6 +20989,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/powered_rail"),
@@ -20888,6 +21030,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/detector_rail"),
@@ -20923,6 +21066,7 @@ impl Block {
                 values: FACING_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sticky_piston"),
@@ -20947,6 +21091,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2362],
         states: block_states(2362, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cobweb"),
@@ -20971,6 +21116,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2363],
         states: block_states(2363, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -20998,6 +21144,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2364],
         states: block_states(2364, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -21025,6 +21172,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2365],
         states: block_states(2365, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -21052,6 +21200,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2366],
         states: block_states(2366, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -21079,6 +21228,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2367],
         states: block_states(2367, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -21106,6 +21256,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2368],
         states: block_states(2368, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -21133,6 +21284,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2369],
         states: block_states(2369, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -21160,6 +21312,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2370],
         states: block_states(2370, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/seagrass"),
@@ -21188,6 +21341,7 @@ impl Block {
             stride: 1u16,
             values: DOUBLE_BLOCK_HALF_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tall_seagrass"),
@@ -21223,6 +21377,7 @@ impl Block {
                 values: FACING_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/piston"),
@@ -21263,6 +21418,7 @@ impl Block {
                 values: PISTON_TYPE_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -21287,6 +21443,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2409],
         states: block_states(2409, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21314,6 +21471,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2410],
         states: block_states(2410, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21341,6 +21499,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2411],
         states: block_states(2411, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21368,6 +21527,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2412],
         states: block_states(2412, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21395,6 +21555,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2413],
         states: block_states(2413, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21422,6 +21583,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2414],
         states: block_states(2414, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21449,6 +21611,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2415],
         states: block_states(2415, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21476,6 +21639,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2416],
         states: block_states(2416, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21503,6 +21667,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2417],
         states: block_states(2417, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21530,6 +21695,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2418],
         states: block_states(2418, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21557,6 +21723,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2419],
         states: block_states(2419, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21584,6 +21751,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2420],
         states: block_states(2420, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21611,6 +21779,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2421],
         states: block_states(2421, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21638,6 +21807,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2422],
         states: block_states(2422, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21665,6 +21835,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2423],
         states: block_states(2423, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21692,6 +21863,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[2424],
         states: block_states(2424, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21740,6 +21912,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21788,6 +21961,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21836,6 +22010,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21884,6 +22059,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21932,6 +22108,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -21980,6 +22157,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22028,6 +22206,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22076,6 +22255,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22124,6 +22304,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22172,6 +22353,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22220,6 +22402,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22268,6 +22451,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22316,6 +22500,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22364,6 +22549,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22412,6 +22598,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22460,6 +22647,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22498,6 +22686,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22536,6 +22725,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22574,6 +22764,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22612,6 +22803,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22650,6 +22842,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22688,6 +22881,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22726,6 +22920,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22764,6 +22959,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22802,6 +22998,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22840,6 +23037,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22878,6 +23076,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22916,6 +23115,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22954,6 +23154,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -22992,6 +23193,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -23030,6 +23232,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -23068,6 +23271,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -23106,6 +23310,7 @@ impl Block {
                 values: PISTON_TYPE_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -23130,6 +23335,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3813],
         states: block_states(3813, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23157,6 +23363,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3814],
         states: block_states(3814, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23184,6 +23391,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3815],
         states: block_states(3815, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23211,6 +23419,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3816],
         states: block_states(3816, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23238,6 +23447,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3817],
         states: block_states(3817, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23265,6 +23475,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3818],
         states: block_states(3818, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23292,6 +23503,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3819],
         states: block_states(3819, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23319,6 +23531,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3820],
         states: block_states(3820, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23346,6 +23559,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3821],
         states: block_states(3821, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23373,6 +23587,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3822],
         states: block_states(3822, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23400,6 +23615,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3823],
         states: block_states(3823, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23427,6 +23643,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3824],
         states: block_states(3824, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23454,6 +23671,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3825],
         states: block_states(3825, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23481,6 +23699,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3826],
         states: block_states(3826, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23508,6 +23727,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3827],
         states: block_states(3827, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -23535,6 +23755,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3828],
         states: block_states(3828, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_mushroom"),
@@ -23559,6 +23780,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3829],
         states: block_states(3829, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_mushroom"),
@@ -23583,6 +23805,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3830],
         states: block_states(3830, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gold_block"),
@@ -23607,6 +23830,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3831],
         states: block_states(3831, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/iron_block"),
@@ -23631,6 +23855,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3832],
         states: block_states(3832, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bricks"),
@@ -23659,6 +23884,7 @@ impl Block {
             stride: 1u16,
             values: UNSTABLE_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 15u8,
             burn_chance: 100u8,
@@ -23686,6 +23912,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[3835],
         states: block_states(3835, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -23749,6 +23976,7 @@ impl Block {
                 values: SLOT_5_OCCUPIED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_bookshelf"),
@@ -23794,6 +24022,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -23842,6 +24071,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -23890,6 +24120,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -23938,6 +24169,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -23986,6 +24218,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_shelf"),
@@ -24031,6 +24264,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -24079,6 +24313,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -24127,6 +24362,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -24175,6 +24411,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -24223,6 +24460,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -24271,6 +24509,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -24319,6 +24558,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -24367,6 +24607,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_shelf"),
@@ -24391,6 +24632,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[4924],
         states: block_states(4924, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mossy_cobblestone"),
@@ -24415,6 +24657,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[4925],
         states: block_states(4925, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/obsidian"),
@@ -24439,6 +24682,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[4926],
         states: block_states(4926, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/torch"),
@@ -24467,6 +24711,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/torch"),
@@ -24522,6 +24767,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/fire"),
@@ -24546,6 +24792,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[5443],
         states: block_states(5443, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/soul_fire"),
@@ -24570,6 +24817,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[5444],
         states: block_states(5444, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/spawner"),
@@ -24610,6 +24858,7 @@ impl Block {
                 values: NATURAL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/creaking_heart"),
@@ -24655,6 +24904,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -24698,6 +24948,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chest"),
@@ -24748,6 +24999,7 @@ impl Block {
                 values: WEST_REDSTONE_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/redstone_wire"),
@@ -24772,6 +25024,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[6863],
         states: block_states(6863, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
@@ -24801,6 +25054,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[6864],
         states: block_states(6864, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
@@ -24830,6 +25084,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[6865],
         states: block_states(6865, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/diamond_block"),
@@ -24854,6 +25109,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[6866],
         states: block_states(6866, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crafting_table"),
@@ -24882,6 +25138,7 @@ impl Block {
             stride: 1u16,
             values: AGE_7_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/wheat"),
@@ -24910,6 +25167,7 @@ impl Block {
             stride: 1u16,
             values: MOISTURE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/farmland"),
@@ -24945,6 +25203,7 @@ impl Block {
                 values: LIT_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/furnace"),
@@ -24980,6 +25239,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oak_sign"),
@@ -25015,6 +25275,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/spruce_sign"),
@@ -25050,6 +25311,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/birch_sign"),
@@ -25085,6 +25347,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/acacia_sign"),
@@ -25120,6 +25383,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cherry_sign"),
@@ -25155,6 +25419,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/jungle_sign"),
@@ -25190,6 +25455,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dark_oak_sign"),
@@ -25225,6 +25491,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pale_oak_sign"),
@@ -25260,6 +25527,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mangrove_sign"),
@@ -25295,6 +25563,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/poplar_sign"),
@@ -25330,6 +25599,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bamboo_sign"),
@@ -25380,6 +25650,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oak_door"),
@@ -25415,6 +25686,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/ladder"),
@@ -25450,6 +25722,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/rail"),
@@ -25495,6 +25768,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cobblestone_stairs"),
@@ -25530,6 +25804,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oak_sign"),
@@ -25565,6 +25840,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/spruce_sign"),
@@ -25600,6 +25876,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/birch_sign"),
@@ -25635,6 +25912,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/acacia_sign"),
@@ -25670,6 +25948,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cherry_sign"),
@@ -25705,6 +25984,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/jungle_sign"),
@@ -25740,6 +26020,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dark_oak_sign"),
@@ -25775,6 +26056,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pale_oak_sign"),
@@ -25810,6 +26092,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mangrove_sign"),
@@ -25845,6 +26128,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/poplar_sign"),
@@ -25880,6 +26164,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bamboo_sign"),
@@ -25920,6 +26205,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oak_hanging_sign"),
@@ -25960,6 +26246,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/spruce_hanging_sign"),
@@ -26000,6 +26287,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/birch_hanging_sign"),
@@ -26040,6 +26328,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/acacia_hanging_sign"),
@@ -26080,6 +26369,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cherry_hanging_sign"),
@@ -26120,6 +26410,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/jungle_hanging_sign"),
@@ -26160,6 +26451,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dark_oak_hanging_sign"),
@@ -26200,6 +26492,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pale_oak_hanging_sign"),
@@ -26240,6 +26533,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_hanging_sign"),
@@ -26280,6 +26574,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_hanging_sign"),
@@ -26320,6 +26615,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mangrove_hanging_sign"),
@@ -26360,6 +26656,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/poplar_hanging_sign"),
@@ -26400,6 +26697,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bamboo_hanging_sign"),
@@ -26435,6 +26733,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oak_hanging_sign"),
@@ -26470,6 +26769,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/spruce_hanging_sign"),
@@ -26505,6 +26805,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/birch_hanging_sign"),
@@ -26540,6 +26841,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/acacia_hanging_sign"),
@@ -26575,6 +26877,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cherry_hanging_sign"),
@@ -26610,6 +26913,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/jungle_hanging_sign"),
@@ -26645,6 +26949,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dark_oak_hanging_sign"),
@@ -26680,6 +26985,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pale_oak_hanging_sign"),
@@ -26715,6 +27021,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mangrove_hanging_sign"),
@@ -26750,6 +27057,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/poplar_hanging_sign"),
@@ -26785,6 +27093,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_hanging_sign"),
@@ -26820,6 +27129,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_hanging_sign"),
@@ -26855,6 +27165,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bamboo_hanging_sign"),
@@ -26895,6 +27206,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lever"),
@@ -26923,6 +27235,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stone_pressure_plate"),
@@ -26973,6 +27286,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/iron_door"),
@@ -27001,6 +27315,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oak_pressure_plate"),
@@ -27029,6 +27344,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/spruce_pressure_plate"),
@@ -27057,6 +27373,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/birch_pressure_plate"),
@@ -27085,6 +27402,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/jungle_pressure_plate"),
@@ -27113,6 +27431,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/acacia_pressure_plate"),
@@ -27141,6 +27460,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cherry_pressure_plate"),
@@ -27169,6 +27489,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dark_oak_pressure_plate"),
@@ -27197,6 +27518,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pale_oak_pressure_plate"),
@@ -27225,6 +27547,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mangrove_pressure_plate"),
@@ -27253,6 +27576,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/poplar_pressure_plate"),
@@ -27281,6 +27605,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bamboo_pressure_plate"),
@@ -27309,6 +27634,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
@@ -27342,6 +27668,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
@@ -27375,6 +27702,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/redstone_torch"),
@@ -27410,6 +27738,7 @@ impl Block {
                 values: LIT_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/redstone_torch"),
@@ -27450,6 +27779,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stone_button"),
@@ -27478,6 +27808,7 @@ impl Block {
             stride: 1u16,
             values: LAYERS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/snow"),
@@ -27502,6 +27833,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[8597],
         states: block_states(8597, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/ice"),
@@ -27526,6 +27858,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[8598],
         states: block_states(8598, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/snow_block"),
@@ -27550,6 +27883,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[8599],
         states: block_states(8599, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/snow_bricks"),
@@ -27585,6 +27919,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/snow_brick_slab"),
@@ -27630,6 +27965,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/snow_brick_stairs"),
@@ -27685,6 +28021,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/snow_brick_wall"),
@@ -27713,6 +28050,7 @@ impl Block {
             stride: 1u16,
             values: AGE_15_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cactus"),
@@ -27737,6 +28075,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9026],
         states: block_states(9026, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -27764,6 +28103,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9027],
         states: block_states(9027, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/clay"),
@@ -27792,6 +28132,7 @@ impl Block {
             stride: 1u16,
             values: AGE_15_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sugar_cane"),
@@ -27827,6 +28168,7 @@ impl Block {
                 values: PLAYLIST_MODE_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/jukebox"),
@@ -27877,6 +28219,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -27904,6 +28247,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9080],
         states: block_states(9080, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/netherrack"),
@@ -27928,6 +28272,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9081],
         states: block_states(9081, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/soul_sand"),
@@ -27952,6 +28297,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9082],
         states: block_states(9082, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/soul_soil"),
@@ -27980,6 +28326,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/basalt"),
@@ -28008,6 +28355,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_basalt"),
@@ -28032,6 +28380,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9089],
         states: block_states(9089, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/soul_torch"),
@@ -28060,6 +28409,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/soul_torch"),
@@ -28084,6 +28434,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9094],
         states: block_states(9094, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/copper_torch"),
@@ -28112,6 +28463,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/copper_torch"),
@@ -28136,6 +28488,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9099],
         states: block_states(9099, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/glowstone"),
@@ -28164,6 +28517,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/nether_portal"),
@@ -28192,6 +28546,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/carved_pumpkin"),
@@ -28220,6 +28575,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/jack_o_lantern"),
@@ -28248,6 +28604,7 @@ impl Block {
             stride: 1u16,
             values: BITES_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cake"),
@@ -28293,6 +28650,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/repeater"),
@@ -28317,6 +28675,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9181],
         states: block_states(9181, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_stained_glass"),
@@ -28341,6 +28700,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9182],
         states: block_states(9182, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_stained_glass"),
@@ -28365,6 +28725,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9183],
         states: block_states(9183, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_stained_glass"),
@@ -28389,6 +28750,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9184],
         states: block_states(9184, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_stained_glass"),
@@ -28413,6 +28775,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9185],
         states: block_states(9185, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_stained_glass"),
@@ -28437,6 +28800,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9186],
         states: block_states(9186, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_stained_glass"),
@@ -28461,6 +28825,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9187],
         states: block_states(9187, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_stained_glass"),
@@ -28485,6 +28850,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9188],
         states: block_states(9188, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_stained_glass"),
@@ -28509,6 +28875,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9189],
         states: block_states(9189, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_stained_glass"),
@@ -28533,6 +28900,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9190],
         states: block_states(9190, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_stained_glass"),
@@ -28557,6 +28925,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9191],
         states: block_states(9191, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_stained_glass"),
@@ -28581,6 +28950,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9192],
         states: block_states(9192, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_stained_glass"),
@@ -28605,6 +28975,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9193],
         states: block_states(9193, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_stained_glass"),
@@ -28629,6 +29000,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9194],
         states: block_states(9194, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_stained_glass"),
@@ -28653,6 +29025,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9195],
         states: block_states(9195, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_stained_glass"),
@@ -28677,6 +29050,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9196],
         states: block_states(9196, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_stained_glass"),
@@ -28727,6 +29101,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oak_trapdoor"),
@@ -28777,6 +29152,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/spruce_trapdoor"),
@@ -28827,6 +29203,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/birch_trapdoor"),
@@ -28877,6 +29254,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/jungle_trapdoor"),
@@ -28927,6 +29305,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/acacia_trapdoor"),
@@ -28977,6 +29356,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cherry_trapdoor"),
@@ -29027,6 +29407,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dark_oak_trapdoor"),
@@ -29077,6 +29458,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pale_oak_trapdoor"),
@@ -29127,6 +29509,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mangrove_trapdoor"),
@@ -29177,6 +29560,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/poplar_trapdoor"),
@@ -29227,6 +29611,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bamboo_trapdoor"),
@@ -29251,6 +29636,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9901],
         states: block_states(9901, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stone_bricks"),
@@ -29275,6 +29661,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9902],
         states: block_states(9902, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mossy_stone_bricks"),
@@ -29299,6 +29686,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9903],
         states: block_states(9903, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cracked_stone_bricks"),
@@ -29323,6 +29711,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9904],
         states: block_states(9904, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_stone_bricks"),
@@ -29347,6 +29736,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9905],
         states: block_states(9905, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/packed_mud"),
@@ -29371,6 +29761,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9906],
         states: block_states(9906, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mud_bricks"),
@@ -29395,6 +29786,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9907],
         states: block_states(9907, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/infested_stone"),
@@ -29419,6 +29811,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9908],
         states: block_states(9908, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/infested_cobblestone"),
@@ -29443,6 +29836,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9909],
         states: block_states(9909, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/infested_stone_bricks"),
@@ -29467,6 +29861,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9910],
         states: block_states(9910, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/infested_mossy_stone_bricks"),
@@ -29491,6 +29886,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9911],
         states: block_states(9911, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/infested_cracked_stone_bricks"),
@@ -29515,6 +29911,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[9912],
         states: block_states(9912, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/infested_chiseled_stone_bricks"),
@@ -29570,6 +29967,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_mushroom_block"),
@@ -29625,6 +30023,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_mushroom_block"),
@@ -29680,6 +30079,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mushroom_stem"),
@@ -29730,6 +30130,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/iron_bars"),
@@ -29780,6 +30181,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/copper_bars"),
@@ -29830,6 +30232,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_copper_bars"),
@@ -29880,6 +30283,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_copper_bars"),
@@ -29930,6 +30334,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_copper_bars"),
@@ -29980,6 +30385,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_copper_bars"),
@@ -30030,6 +30436,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_copper_bars"),
@@ -30080,6 +30487,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_copper_bars"),
@@ -30130,6 +30538,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_copper_bars"),
@@ -30165,6 +30574,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/iron_chain"),
@@ -30200,6 +30610,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/copper_chain"),
@@ -30235,6 +30646,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_copper_chain"),
@@ -30270,6 +30682,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_copper_chain"),
@@ -30305,6 +30718,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_copper_chain"),
@@ -30340,6 +30754,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_copper_chain"),
@@ -30375,6 +30790,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_copper_chain"),
@@ -30410,6 +30826,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_copper_chain"),
@@ -30445,6 +30862,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_copper_chain"),
@@ -30495,6 +30913,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/glass_pane"),
@@ -30519,6 +30938,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[10479],
         states: block_states(10479, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pumpkin"),
@@ -30543,6 +30963,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[10480],
         states: block_states(10480, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/melon"),
@@ -30571,6 +30992,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/attached_pumpkin_stem"),
@@ -30599,6 +31021,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/attached_melon_stem"),
@@ -30627,6 +31050,7 @@ impl Block {
             stride: 1u16,
             values: AGE_7_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pumpkin_stem"),
@@ -30655,6 +31079,7 @@ impl Block {
             stride: 1u16,
             values: AGE_7_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/melon_stem"),
@@ -30705,6 +31130,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 15u8,
             burn_chance: 100u8,
@@ -30768,6 +31194,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 15u8,
             burn_chance: 100u8,
@@ -30831,6 +31258,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/resin_clump"),
@@ -30876,6 +31304,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -30924,6 +31353,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brick_stairs"),
@@ -30969,6 +31399,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stone_brick_stairs"),
@@ -31014,6 +31445,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mud_brick_stairs"),
@@ -31042,6 +31474,7 @@ impl Block {
             stride: 1u16,
             values: SNOWY_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mycelium"),
@@ -31066,6 +31499,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11067],
         states: block_states(11067, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lily_pad"),
@@ -31090,6 +31524,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11068],
         states: block_states(11068, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/resin_block"),
@@ -31114,6 +31549,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11069],
         states: block_states(11069, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/resin_bricks"),
@@ -31159,6 +31595,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/resin_brick_stairs"),
@@ -31194,6 +31631,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/resin_brick_slab"),
@@ -31249,6 +31687,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/resin_brick_wall"),
@@ -31273,6 +31712,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11480],
         states: block_states(11480, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_resin_bricks"),
@@ -31297,6 +31737,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11481],
         states: block_states(11481, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/nether_bricks"),
@@ -31347,6 +31788,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/nether_brick_fence"),
@@ -31392,6 +31834,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/nether_brick_stairs"),
@@ -31420,6 +31863,7 @@ impl Block {
             stride: 1u16,
             values: AGE_3_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/nether_wart"),
@@ -31444,6 +31888,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11598],
         states: block_states(11598, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/enchanting_table"),
@@ -31484,6 +31929,7 @@ impl Block {
                 values: HAS_BOTTLE_2_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brewing_stand"),
@@ -31508,6 +31954,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11607],
         states: block_states(11607, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cauldron"),
@@ -31536,6 +31983,7 @@ impl Block {
             stride: 1u16,
             values: LEVEL_CAULDRON_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/water_cauldron"),
@@ -31560,6 +32008,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11611],
         states: block_states(11611, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lava_cauldron"),
@@ -31588,6 +32037,7 @@ impl Block {
             stride: 1u16,
             values: LEVEL_CAULDRON_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/powder_snow_cauldron"),
@@ -31612,6 +32062,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11615],
         states: block_states(11615, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -31647,6 +32098,7 @@ impl Block {
                 values: HORIZONTAL_FACING_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -31671,6 +32123,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11624],
         states: block_states(11624, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/end_stone"),
@@ -31695,6 +32148,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11625],
         states: block_states(11625, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dragon_egg"),
@@ -31723,6 +32177,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/redstone_lamp"),
@@ -31758,6 +32213,7 @@ impl Block {
                 values: HORIZONTAL_FACING_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cocoa"),
@@ -31793,6 +32249,7 @@ impl Block {
                 values: HORIZONTAL_FACING_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/shelf_mushroom"),
@@ -31838,6 +32295,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sandstone_stairs"),
@@ -31862,6 +32320,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11728],
         states: block_states(11728, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
@@ -31891,6 +32350,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11729],
         states: block_states(11729, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
@@ -31931,6 +32391,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/ender_chest"),
@@ -31971,6 +32432,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tripwire_hook"),
@@ -32031,6 +32493,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tripwire"),
@@ -32055,6 +32518,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[11882],
         states: block_states(11882, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/emerald_block"),
@@ -32100,6 +32564,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -32148,6 +32613,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -32196,6 +32662,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -32234,6 +32701,7 @@ impl Block {
                 values: FACING_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -32258,6 +32726,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12135],
         states: block_states(12135, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/beacon"),
@@ -32313,6 +32782,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cobblestone_wall"),
@@ -32368,6 +32838,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mossy_cobblestone_wall"),
@@ -32392,6 +32863,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12784],
         states: block_states(12784, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/flower_pot"),
@@ -32416,6 +32888,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12785],
         states: block_states(12785, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_torchflower"),
@@ -32440,6 +32913,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12786],
         states: block_states(12786, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_oak_sapling"),
@@ -32464,6 +32938,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12787],
         states: block_states(12787, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_spruce_sapling"),
@@ -32488,6 +32963,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12788],
         states: block_states(12788, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_birch_sapling"),
@@ -32512,6 +32988,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12789],
         states: block_states(12789, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_jungle_sapling"),
@@ -32536,6 +33013,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12790],
         states: block_states(12790, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_acacia_sapling"),
@@ -32560,6 +33038,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12791],
         states: block_states(12791, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_cherry_sapling"),
@@ -32584,6 +33063,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12792],
         states: block_states(12792, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_dark_oak_sapling"),
@@ -32608,6 +33088,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12793],
         states: block_states(12793, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_pale_oak_sapling"),
@@ -32632,6 +33113,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12794],
         states: block_states(12794, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_poplar_sapling"),
@@ -32656,6 +33138,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12795],
         states: block_states(12795, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_mangrove_propagule"),
@@ -32680,6 +33163,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12796],
         states: block_states(12796, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_fern"),
@@ -32704,6 +33188,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12797],
         states: block_states(12797, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_dandelion"),
@@ -32728,6 +33213,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12798],
         states: block_states(12798, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_golden_dandelion"),
@@ -32752,6 +33238,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12799],
         states: block_states(12799, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_poppy"),
@@ -32776,6 +33263,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12800],
         states: block_states(12800, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_blue_orchid"),
@@ -32800,6 +33288,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12801],
         states: block_states(12801, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_allium"),
@@ -32824,6 +33313,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12802],
         states: block_states(12802, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_azure_bluet"),
@@ -32848,6 +33338,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12803],
         states: block_states(12803, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_red_tulip"),
@@ -32872,6 +33363,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12804],
         states: block_states(12804, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_orange_tulip"),
@@ -32896,6 +33388,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12805],
         states: block_states(12805, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_white_tulip"),
@@ -32920,6 +33413,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12806],
         states: block_states(12806, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_pink_tulip"),
@@ -32944,6 +33438,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12807],
         states: block_states(12807, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_oxeye_daisy"),
@@ -32968,6 +33463,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12808],
         states: block_states(12808, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_cornflower"),
@@ -32992,6 +33488,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12809],
         states: block_states(12809, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_lily_of_the_valley"),
@@ -33016,6 +33513,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12810],
         states: block_states(12810, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_wither_rose"),
@@ -33040,6 +33538,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12811],
         states: block_states(12811, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_red_mushroom"),
@@ -33064,6 +33563,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12812],
         states: block_states(12812, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_brown_mushroom"),
@@ -33088,6 +33588,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12813],
         states: block_states(12813, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_dead_bush"),
@@ -33112,6 +33613,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[12814],
         states: block_states(12814, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_cactus"),
@@ -33140,6 +33642,7 @@ impl Block {
             stride: 1u16,
             values: AGE_7_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/carrots"),
@@ -33168,6 +33671,7 @@ impl Block {
             stride: 1u16,
             values: AGE_7_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potatoes"),
@@ -33208,6 +33712,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oak_button"),
@@ -33248,6 +33753,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/spruce_button"),
@@ -33288,6 +33794,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/birch_button"),
@@ -33328,6 +33835,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/jungle_button"),
@@ -33368,6 +33876,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/acacia_button"),
@@ -33408,6 +33917,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cherry_button"),
@@ -33448,6 +33958,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dark_oak_button"),
@@ -33488,6 +33999,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pale_oak_button"),
@@ -33528,6 +34040,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mangrove_button"),
@@ -33568,6 +34081,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/poplar_button"),
@@ -33608,6 +34122,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bamboo_button"),
@@ -33643,6 +34158,7 @@ impl Block {
                 values: ROTATION_16_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/skeleton_skull"),
@@ -33678,6 +34194,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/skeleton_skull"),
@@ -33713,6 +34230,7 @@ impl Block {
                 values: ROTATION_16_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/wither_skeleton_skull"),
@@ -33748,6 +34266,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/wither_skeleton_skull"),
@@ -33783,6 +34302,7 @@ impl Block {
                 values: ROTATION_16_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/zombie_head"),
@@ -33818,6 +34338,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/zombie_head"),
@@ -33853,6 +34374,7 @@ impl Block {
                 values: ROTATION_16_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/player_head"),
@@ -33888,6 +34410,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/player_head"),
@@ -33923,6 +34446,7 @@ impl Block {
                 values: ROTATION_16_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/creeper_head"),
@@ -33958,6 +34482,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/creeper_head"),
@@ -33993,6 +34518,7 @@ impl Block {
                 values: ROTATION_16_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dragon_head"),
@@ -34028,6 +34554,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dragon_head"),
@@ -34063,6 +34590,7 @@ impl Block {
                 values: ROTATION_16_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/piglin_head"),
@@ -34098,6 +34626,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/piglin_head"),
@@ -34126,6 +34655,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/anvil"),
@@ -34154,6 +34684,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chipped_anvil"),
@@ -34182,6 +34713,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/damaged_anvil"),
@@ -34222,6 +34754,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/trapped_chest"),
@@ -34250,6 +34783,7 @@ impl Block {
             stride: 1u16,
             values: POWER_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_weighted_pressure_plate"),
@@ -34278,6 +34812,7 @@ impl Block {
             stride: 1u16,
             values: POWER_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/heavy_weighted_pressure_plate"),
@@ -34318,6 +34853,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/comparator"),
@@ -34353,6 +34889,7 @@ impl Block {
                 values: POWER_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/daylight_detector"),
@@ -34377,6 +34914,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13491],
         states: block_states(13491, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/redstone_block"),
@@ -34401,6 +34939,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13492],
         states: block_states(13492, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
@@ -34441,6 +34980,7 @@ impl Block {
                 values: FACING_HOPPER_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/hopper"),
@@ -34465,6 +35005,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13503],
         states: block_states(13503, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/quartz_block"),
@@ -34489,6 +35030,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13504],
         states: block_states(13504, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_quartz_block"),
@@ -34517,6 +35059,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/quartz_pillar"),
@@ -34562,6 +35105,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/quartz_stairs"),
@@ -34602,6 +35146,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/activator_rail"),
@@ -34637,6 +35182,7 @@ impl Block {
                 values: TRIGGERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dropper"),
@@ -34661,6 +35207,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13624],
         states: block_states(13624, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_terracotta"),
@@ -34685,6 +35232,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13625],
         states: block_states(13625, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_terracotta"),
@@ -34709,6 +35257,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13626],
         states: block_states(13626, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_terracotta"),
@@ -34733,6 +35282,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13627],
         states: block_states(13627, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_terracotta"),
@@ -34757,6 +35307,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13628],
         states: block_states(13628, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_terracotta"),
@@ -34781,6 +35332,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13629],
         states: block_states(13629, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_terracotta"),
@@ -34805,6 +35357,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13630],
         states: block_states(13630, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_terracotta"),
@@ -34829,6 +35382,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13631],
         states: block_states(13631, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_terracotta"),
@@ -34853,6 +35407,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13632],
         states: block_states(13632, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_terracotta"),
@@ -34877,6 +35432,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13633],
         states: block_states(13633, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_terracotta"),
@@ -34901,6 +35457,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13634],
         states: block_states(13634, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_terracotta"),
@@ -34925,6 +35482,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13635],
         states: block_states(13635, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_terracotta"),
@@ -34949,6 +35507,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13636],
         states: block_states(13636, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_terracotta"),
@@ -34973,6 +35532,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13637],
         states: block_states(13637, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_terracotta"),
@@ -34997,6 +35557,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13638],
         states: block_states(13638, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_terracotta"),
@@ -35021,6 +35582,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[13639],
         states: block_states(13639, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_terracotta"),
@@ -35071,6 +35633,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_stained_glass_pane"),
@@ -35121,6 +35684,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_stained_glass_pane"),
@@ -35171,6 +35735,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_stained_glass_pane"),
@@ -35221,6 +35786,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_stained_glass_pane"),
@@ -35271,6 +35837,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_stained_glass_pane"),
@@ -35321,6 +35888,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_stained_glass_pane"),
@@ -35371,6 +35939,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_stained_glass_pane"),
@@ -35421,6 +35990,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_stained_glass_pane"),
@@ -35471,6 +36041,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_stained_glass_pane"),
@@ -35521,6 +36092,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_stained_glass_pane"),
@@ -35571,6 +36143,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_stained_glass_pane"),
@@ -35621,6 +36194,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_stained_glass_pane"),
@@ -35671,6 +36245,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_stained_glass_pane"),
@@ -35721,6 +36296,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_stained_glass_pane"),
@@ -35771,6 +36347,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_stained_glass_pane"),
@@ -35821,6 +36398,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_stained_glass_pane"),
@@ -35866,6 +36444,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -35914,6 +36493,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -35962,6 +36542,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -36010,6 +36591,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -36058,6 +36640,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -36106,6 +36689,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -36154,6 +36738,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -36202,6 +36787,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -36229,6 +36815,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[14792],
         states: block_states(14792, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/slime_block"),
@@ -36257,6 +36844,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -36292,6 +36880,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -36342,6 +36931,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/iron_trapdoor"),
@@ -36366,6 +36956,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[14891],
         states: block_states(14891, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/prismarine"),
@@ -36390,6 +36981,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[14892],
         states: block_states(14892, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/prismarine_bricks"),
@@ -36414,6 +37006,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[14893],
         states: block_states(14893, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dark_prismarine"),
@@ -36459,6 +37052,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/prismarine_stairs"),
@@ -36504,6 +37098,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/prismarine_brick_stairs"),
@@ -36549,6 +37144,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dark_prismarine_stairs"),
@@ -36584,6 +37180,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/prismarine_slab"),
@@ -36619,6 +37216,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/prismarine_brick_slab"),
@@ -36654,6 +37252,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dark_prismarine_slab"),
@@ -36678,6 +37277,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15152],
         states: block_states(15152, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sea_lantern"),
@@ -36706,6 +37306,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -36733,6 +37334,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15156],
         states: block_states(15156, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -36760,6 +37362,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15157],
         states: block_states(15157, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -36787,6 +37390,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15158],
         states: block_states(15158, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -36814,6 +37418,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15159],
         states: block_states(15159, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -36841,6 +37446,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15160],
         states: block_states(15160, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -36868,6 +37474,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15161],
         states: block_states(15161, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -36895,6 +37502,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15162],
         states: block_states(15162, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -36922,6 +37530,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15163],
         states: block_states(15163, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -36949,6 +37558,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15164],
         states: block_states(15164, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -36976,6 +37586,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15165],
         states: block_states(15165, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -37003,6 +37614,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15166],
         states: block_states(15166, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -37030,6 +37642,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15167],
         states: block_states(15167, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -37057,6 +37670,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15168],
         states: block_states(15168, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -37084,6 +37698,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15169],
         states: block_states(15169, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -37111,6 +37726,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15170],
         states: block_states(15170, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -37138,6 +37754,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15171],
         states: block_states(15171, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 20u8,
@@ -37165,6 +37782,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15172],
         states: block_states(15172, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/terracotta"),
@@ -37189,6 +37807,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15173],
         states: block_states(15173, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 5u8,
@@ -37216,6 +37835,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15174],
         states: block_states(15174, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/packed_ice"),
@@ -37240,6 +37860,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15175],
         states: block_states(15175, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/packed_ice_bricks"),
@@ -37275,6 +37896,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/packed_ice_brick_slab"),
@@ -37320,6 +37942,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/packed_ice_brick_stairs"),
@@ -37375,6 +37998,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/packed_ice_brick_wall"),
@@ -37399,6 +38023,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15586],
         states: block_states(15586, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_packed_ice"),
@@ -37427,6 +38052,7 @@ impl Block {
             stride: 1u16,
             values: DOUBLE_BLOCK_HALF_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -37458,6 +38084,7 @@ impl Block {
             stride: 1u16,
             values: DOUBLE_BLOCK_HALF_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -37489,6 +38116,7 @@ impl Block {
             stride: 1u16,
             values: DOUBLE_BLOCK_HALF_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -37520,6 +38148,7 @@ impl Block {
             stride: 1u16,
             values: DOUBLE_BLOCK_HALF_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -37551,6 +38180,7 @@ impl Block {
             stride: 1u16,
             values: DOUBLE_BLOCK_HALF_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -37582,6 +38212,7 @@ impl Block {
             stride: 1u16,
             values: DOUBLE_BLOCK_HALF_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -37613,6 +38244,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_banner"),
@@ -37641,6 +38273,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_banner"),
@@ -37669,6 +38302,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_banner"),
@@ -37697,6 +38331,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_banner"),
@@ -37725,6 +38360,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_banner"),
@@ -37753,6 +38389,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_banner"),
@@ -37781,6 +38418,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_banner"),
@@ -37809,6 +38447,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_banner"),
@@ -37837,6 +38476,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_banner"),
@@ -37865,6 +38505,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_banner"),
@@ -37893,6 +38534,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_banner"),
@@ -37921,6 +38563,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_banner"),
@@ -37949,6 +38592,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_banner"),
@@ -37977,6 +38621,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_banner"),
@@ -38005,6 +38650,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_banner"),
@@ -38033,6 +38679,7 @@ impl Block {
             stride: 1u16,
             values: ROTATION_16_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_banner"),
@@ -38061,6 +38708,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_banner"),
@@ -38089,6 +38737,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_banner"),
@@ -38117,6 +38766,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_banner"),
@@ -38145,6 +38795,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_banner"),
@@ -38173,6 +38824,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_banner"),
@@ -38201,6 +38853,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_banner"),
@@ -38229,6 +38882,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_banner"),
@@ -38257,6 +38911,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_banner"),
@@ -38285,6 +38940,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_banner"),
@@ -38313,6 +38969,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_banner"),
@@ -38341,6 +38998,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_banner"),
@@ -38369,6 +39027,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_banner"),
@@ -38397,6 +39056,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_banner"),
@@ -38425,6 +39085,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_banner"),
@@ -38453,6 +39114,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_banner"),
@@ -38481,6 +39143,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_banner"),
@@ -38505,6 +39168,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15919],
         states: block_states(15919, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_sandstone"),
@@ -38529,6 +39193,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15920],
         states: block_states(15920, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_red_sandstone"),
@@ -38553,6 +39218,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[15921],
         states: block_states(15921, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cut_red_sandstone"),
@@ -38598,6 +39264,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_sandstone_stairs"),
@@ -38633,6 +39300,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -38671,6 +39339,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -38709,6 +39378,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -38747,6 +39417,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -38785,6 +39456,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -38823,6 +39495,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -38861,6 +39534,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -38899,6 +39573,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -38937,6 +39612,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -38975,6 +39651,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -39013,6 +39690,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -39051,6 +39729,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -39089,6 +39768,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stone_slab"),
@@ -39124,6 +39804,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sandstone_slab"),
@@ -39159,6 +39840,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cut_sandstone_slab"),
@@ -39194,6 +39876,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/petrified_oak_slab"),
@@ -39229,6 +39912,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cobblestone_slab"),
@@ -39264,6 +39948,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brick_slab"),
@@ -39299,6 +39984,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stone_brick_slab"),
@@ -39334,6 +40020,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mud_brick_slab"),
@@ -39369,6 +40056,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/nether_brick_slab"),
@@ -39404,6 +40092,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/quartz_slab"),
@@ -39439,6 +40128,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_sandstone_slab"),
@@ -39474,6 +40164,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cut_red_sandstone_slab"),
@@ -39498,6 +40189,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[16146],
         states: block_states(16146, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smooth_stone"),
@@ -39533,6 +40225,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smooth_stone_slab"),
@@ -39557,6 +40250,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[16153],
         states: block_states(16153, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smooth_sandstone"),
@@ -39581,6 +40275,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[16154],
         states: block_states(16154, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smooth_quartz"),
@@ -39605,6 +40300,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[16155],
         states: block_states(16155, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smooth_red_sandstone"),
@@ -39650,6 +40346,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -39698,6 +40395,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -39746,6 +40444,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -39794,6 +40493,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -39842,6 +40542,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -39890,6 +40591,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -39938,6 +40640,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -39986,6 +40689,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40034,6 +40738,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40082,6 +40787,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40135,6 +40841,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40188,6 +40895,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40241,6 +40949,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40294,6 +41003,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40347,6 +41057,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40400,6 +41111,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40453,6 +41165,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40506,6 +41219,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40559,6 +41273,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40612,6 +41327,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -40665,6 +41381,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/spruce_door"),
@@ -40715,6 +41432,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/birch_door"),
@@ -40765,6 +41483,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/jungle_door"),
@@ -40815,6 +41534,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/acacia_door"),
@@ -40865,6 +41585,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cherry_door"),
@@ -40915,6 +41636,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dark_oak_door"),
@@ -40965,6 +41687,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pale_oak_door"),
@@ -41015,6 +41738,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mangrove_door"),
@@ -41065,6 +41789,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/poplar_door"),
@@ -41115,6 +41840,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bamboo_door"),
@@ -41143,6 +41869,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/end_rod"),
@@ -41198,6 +41925,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chorus_plant"),
@@ -41226,6 +41954,7 @@ impl Block {
             stride: 1u16,
             values: AGE_5_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chorus_flower"),
@@ -41250,6 +41979,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17512],
         states: block_states(17512, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purpur_block"),
@@ -41285,6 +42015,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purpur_slab"),
@@ -41313,6 +42044,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purpur_pillar"),
@@ -41358,6 +42090,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purpur_stairs"),
@@ -41382,6 +42115,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17602],
         states: block_states(17602, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/end_stone_bricks"),
@@ -41410,6 +42144,7 @@ impl Block {
             stride: 1u16,
             values: AGE_1_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/torchflower_crop"),
@@ -41445,6 +42180,7 @@ impl Block {
                 values: DOUBLE_BLOCK_HALF_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pitcher_crop"),
@@ -41473,6 +42209,7 @@ impl Block {
             stride: 1u16,
             values: DOUBLE_BLOCK_HALF_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -41504,6 +42241,7 @@ impl Block {
             stride: 1u16,
             values: AGE_3_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/beetroots"),
@@ -41528,6 +42266,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17621],
         states: block_states(17621, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dirt_path"),
@@ -41552,6 +42291,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17622],
         states: block_states(17622, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -41587,6 +42327,7 @@ impl Block {
                 values: FACING_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -41622,6 +42363,7 @@ impl Block {
                 values: FACING_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -41650,6 +42392,7 @@ impl Block {
             stride: 1u16,
             values: AGE_3_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/frosted_ice"),
@@ -41678,6 +42421,7 @@ impl Block {
             stride: 1u16,
             values: AGE_3_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brittle_ice"),
@@ -41702,6 +42446,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17655],
         states: block_states(17655, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magma_block"),
@@ -41726,6 +42471,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17656],
         states: block_states(17656, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/nether_wart_block"),
@@ -41750,6 +42496,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17657],
         states: block_states(17657, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_nether_bricks"),
@@ -41778,6 +42525,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bone_block"),
@@ -41802,6 +42550,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17661],
         states: block_states(17661, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -41837,6 +42586,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/observer"),
@@ -41865,6 +42615,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/shulker_box"),
@@ -41893,6 +42644,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_shulker_box"),
@@ -41921,6 +42673,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_shulker_box"),
@@ -41949,6 +42702,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_shulker_box"),
@@ -41977,6 +42731,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_shulker_box"),
@@ -42005,6 +42760,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_shulker_box"),
@@ -42033,6 +42789,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_shulker_box"),
@@ -42061,6 +42818,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_shulker_box"),
@@ -42089,6 +42847,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_shulker_box"),
@@ -42117,6 +42876,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_shulker_box"),
@@ -42145,6 +42905,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_shulker_box"),
@@ -42173,6 +42934,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_shulker_box"),
@@ -42201,6 +42963,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_shulker_box"),
@@ -42229,6 +42992,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_shulker_box"),
@@ -42257,6 +43021,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_shulker_box"),
@@ -42285,6 +43050,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_shulker_box"),
@@ -42313,6 +43079,7 @@ impl Block {
             stride: 1u16,
             values: FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_shulker_box"),
@@ -42341,6 +43108,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_glazed_terracotta"),
@@ -42369,6 +43137,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_glazed_terracotta"),
@@ -42397,6 +43166,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_glazed_terracotta"),
@@ -42425,6 +43195,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_glazed_terracotta"),
@@ -42453,6 +43224,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_glazed_terracotta"),
@@ -42481,6 +43253,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_glazed_terracotta"),
@@ -42509,6 +43282,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_glazed_terracotta"),
@@ -42537,6 +43311,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_glazed_terracotta"),
@@ -42565,6 +43340,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_glazed_terracotta"),
@@ -42593,6 +43369,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_glazed_terracotta"),
@@ -42621,6 +43398,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_glazed_terracotta"),
@@ -42649,6 +43427,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_glazed_terracotta"),
@@ -42677,6 +43456,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_glazed_terracotta"),
@@ -42705,6 +43485,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_glazed_terracotta"),
@@ -42733,6 +43514,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_glazed_terracotta"),
@@ -42761,6 +43543,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_glazed_terracotta"),
@@ -42785,6 +43568,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17840],
         states: block_states(17840, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_concrete"),
@@ -42809,6 +43593,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17841],
         states: block_states(17841, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_concrete"),
@@ -42833,6 +43618,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17842],
         states: block_states(17842, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_concrete"),
@@ -42857,6 +43643,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17843],
         states: block_states(17843, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_concrete"),
@@ -42881,6 +43668,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17844],
         states: block_states(17844, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_concrete"),
@@ -42905,6 +43693,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17845],
         states: block_states(17845, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_concrete"),
@@ -42929,6 +43718,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17846],
         states: block_states(17846, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_concrete"),
@@ -42953,6 +43743,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17847],
         states: block_states(17847, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_concrete"),
@@ -42977,6 +43768,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17848],
         states: block_states(17848, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_concrete"),
@@ -43001,6 +43793,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17849],
         states: block_states(17849, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_concrete"),
@@ -43025,6 +43818,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17850],
         states: block_states(17850, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_concrete"),
@@ -43049,6 +43843,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17851],
         states: block_states(17851, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_concrete"),
@@ -43073,6 +43868,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17852],
         states: block_states(17852, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_concrete"),
@@ -43097,6 +43893,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17853],
         states: block_states(17853, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_concrete"),
@@ -43121,6 +43918,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17854],
         states: block_states(17854, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_concrete"),
@@ -43145,6 +43943,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[17855],
         states: block_states(17855, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_concrete"),
@@ -43190,6 +43989,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_concrete_stairs"),
@@ -43235,6 +44035,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_concrete_stairs"),
@@ -43280,6 +44081,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_concrete_stairs"),
@@ -43325,6 +44127,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_concrete_stairs"),
@@ -43370,6 +44173,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_concrete_stairs"),
@@ -43415,6 +44219,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_concrete_stairs"),
@@ -43460,6 +44265,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_concrete_stairs"),
@@ -43505,6 +44311,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_concrete_stairs"),
@@ -43550,6 +44357,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_concrete_stairs"),
@@ -43595,6 +44403,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_concrete_stairs"),
@@ -43640,6 +44449,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_concrete_stairs"),
@@ -43685,6 +44495,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_concrete_stairs"),
@@ -43730,6 +44541,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_concrete_stairs"),
@@ -43775,6 +44587,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_concrete_stairs"),
@@ -43820,6 +44633,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_concrete_stairs"),
@@ -43865,6 +44679,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_concrete_stairs"),
@@ -43900,6 +44715,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_concrete_slab"),
@@ -43935,6 +44751,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_concrete_slab"),
@@ -43970,6 +44787,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_concrete_slab"),
@@ -44005,6 +44823,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_concrete_slab"),
@@ -44040,6 +44859,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_concrete_slab"),
@@ -44075,6 +44895,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_concrete_slab"),
@@ -44110,6 +44931,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_concrete_slab"),
@@ -44145,6 +44967,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_concrete_slab"),
@@ -44180,6 +45003,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_concrete_slab"),
@@ -44215,6 +45039,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_concrete_slab"),
@@ -44250,6 +45075,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_concrete_slab"),
@@ -44285,6 +45111,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_concrete_slab"),
@@ -44320,6 +45147,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_concrete_slab"),
@@ -44355,6 +45183,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_concrete_slab"),
@@ -44390,6 +45219,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_concrete_slab"),
@@ -44425,6 +45255,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_concrete_slab"),
@@ -44449,6 +45280,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19232],
         states: block_states(19232, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_concrete_powder"),
@@ -44473,6 +45305,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19233],
         states: block_states(19233, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_concrete_powder"),
@@ -44497,6 +45330,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19234],
         states: block_states(19234, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_concrete_powder"),
@@ -44521,6 +45355,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19235],
         states: block_states(19235, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_concrete_powder"),
@@ -44545,6 +45380,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19236],
         states: block_states(19236, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_concrete_powder"),
@@ -44569,6 +45405,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19237],
         states: block_states(19237, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_concrete_powder"),
@@ -44593,6 +45430,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19238],
         states: block_states(19238, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_concrete_powder"),
@@ -44617,6 +45455,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19239],
         states: block_states(19239, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_concrete_powder"),
@@ -44641,6 +45480,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19240],
         states: block_states(19240, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_concrete_powder"),
@@ -44665,6 +45505,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19241],
         states: block_states(19241, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_concrete_powder"),
@@ -44689,6 +45530,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19242],
         states: block_states(19242, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_concrete_powder"),
@@ -44713,6 +45555,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19243],
         states: block_states(19243, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_concrete_powder"),
@@ -44737,6 +45580,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19244],
         states: block_states(19244, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_concrete_powder"),
@@ -44761,6 +45605,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19245],
         states: block_states(19245, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_concrete_powder"),
@@ -44785,6 +45630,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19246],
         states: block_states(19246, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_concrete_powder"),
@@ -44809,6 +45655,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19247],
         states: block_states(19247, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_concrete_powder"),
@@ -44837,6 +45684,7 @@ impl Block {
             stride: 1u16,
             values: AGE_25_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/kelp"),
@@ -44861,6 +45709,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19274],
         states: block_states(19274, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/kelp_plant"),
@@ -44885,6 +45734,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19275],
         states: block_states(19275, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -44923,6 +45773,7 @@ impl Block {
                 values: HATCH_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/turtle_egg"),
@@ -44951,6 +45802,7 @@ impl Block {
             stride: 1u16,
             values: HATCH_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sniffer_egg"),
@@ -44991,6 +45843,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dried_ghast"),
@@ -45015,6 +45868,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19323],
         states: block_states(19323, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_tube_coral_block"),
@@ -45039,6 +45893,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19324],
         states: block_states(19324, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_brain_coral_block"),
@@ -45063,6 +45918,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19325],
         states: block_states(19325, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_bubble_coral_block"),
@@ -45087,6 +45943,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19326],
         states: block_states(19326, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_fire_coral_block"),
@@ -45111,6 +45968,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19327],
         states: block_states(19327, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_horn_coral_block"),
@@ -45135,6 +45993,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19328],
         states: block_states(19328, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tube_coral_block"),
@@ -45159,6 +46018,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19329],
         states: block_states(19329, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brain_coral_block"),
@@ -45183,6 +46043,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19330],
         states: block_states(19330, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bubble_coral_block"),
@@ -45207,6 +46068,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19331],
         states: block_states(19331, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/fire_coral_block"),
@@ -45231,6 +46093,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19332],
         states: block_states(19332, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/horn_coral_block"),
@@ -45259,6 +46122,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_tube_coral"),
@@ -45287,6 +46151,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_brain_coral"),
@@ -45315,6 +46180,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_bubble_coral"),
@@ -45343,6 +46209,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_fire_coral"),
@@ -45371,6 +46238,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_horn_coral"),
@@ -45399,6 +46267,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tube_coral"),
@@ -45427,6 +46296,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brain_coral"),
@@ -45455,6 +46325,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bubble_coral"),
@@ -45483,6 +46354,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/fire_coral"),
@@ -45511,6 +46383,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/horn_coral"),
@@ -45539,6 +46412,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_tube_coral_fan"),
@@ -45567,6 +46441,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_brain_coral_fan"),
@@ -45595,6 +46470,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_bubble_coral_fan"),
@@ -45623,6 +46499,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_fire_coral_fan"),
@@ -45651,6 +46528,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_horn_coral_fan"),
@@ -45679,6 +46557,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tube_coral_fan"),
@@ -45707,6 +46586,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brain_coral_fan"),
@@ -45735,6 +46615,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bubble_coral_fan"),
@@ -45763,6 +46644,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/fire_coral_fan"),
@@ -45791,6 +46673,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/horn_coral_fan"),
@@ -45826,6 +46709,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_tube_coral_fan"),
@@ -45861,6 +46745,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_brain_coral_fan"),
@@ -45896,6 +46781,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_bubble_coral_fan"),
@@ -45931,6 +46817,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_fire_coral_fan"),
@@ -45966,6 +46853,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dead_horn_coral_fan"),
@@ -46001,6 +46889,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tube_coral_fan"),
@@ -46036,6 +46925,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brain_coral_fan"),
@@ -46071,6 +46961,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bubble_coral_fan"),
@@ -46106,6 +46997,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/fire_coral_fan"),
@@ -46141,6 +47033,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/horn_coral_fan"),
@@ -46176,6 +47069,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sea_pickle"),
@@ -46200,6 +47094,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19461],
         states: block_states(19461, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_ice"),
@@ -46228,6 +47123,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/conduit"),
@@ -46252,6 +47148,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19464],
         states: block_states(19464, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bamboo_sapling"),
@@ -46292,6 +47189,7 @@ impl Block {
                 values: STAGE_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 60u8,
@@ -46319,6 +47217,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19477],
         states: block_states(19477, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_bamboo"),
@@ -46343,6 +47242,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19478],
         states: block_states(19478, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -46367,6 +47267,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[19479],
         states: block_states(19479, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -46395,6 +47296,7 @@ impl Block {
             stride: 1u16,
             values: DRAG_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -46440,6 +47342,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_granite_stairs"),
@@ -46485,6 +47388,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smooth_red_sandstone_stairs"),
@@ -46530,6 +47434,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mossy_stone_brick_stairs"),
@@ -46575,6 +47480,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_diorite_stairs"),
@@ -46620,6 +47526,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mossy_cobblestone_stairs"),
@@ -46665,6 +47572,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/end_stone_brick_stairs"),
@@ -46710,6 +47618,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stone_stairs"),
@@ -46755,6 +47664,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smooth_sandstone_stairs"),
@@ -46800,6 +47710,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smooth_quartz_stairs"),
@@ -46845,6 +47756,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/granite_stairs"),
@@ -46890,6 +47802,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/andesite_stairs"),
@@ -46935,6 +47848,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_nether_brick_stairs"),
@@ -46980,6 +47894,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_andesite_stairs"),
@@ -47025,6 +47940,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/diorite_stairs"),
@@ -47060,6 +47976,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_granite_slab"),
@@ -47095,6 +48012,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smooth_red_sandstone_slab"),
@@ -47130,6 +48048,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mossy_stone_brick_slab"),
@@ -47165,6 +48084,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_diorite_slab"),
@@ -47200,6 +48120,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mossy_cobblestone_slab"),
@@ -47235,6 +48156,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/end_stone_brick_slab"),
@@ -47270,6 +48192,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smooth_sandstone_slab"),
@@ -47305,6 +48228,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smooth_quartz_slab"),
@@ -47340,6 +48264,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/granite_slab"),
@@ -47375,6 +48300,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/andesite_slab"),
@@ -47410,6 +48336,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_nether_brick_slab"),
@@ -47445,6 +48372,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_andesite_slab"),
@@ -47480,6 +48408,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/diorite_slab"),
@@ -47535,6 +48464,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brick_wall"),
@@ -47590,6 +48520,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/prismarine_wall"),
@@ -47645,6 +48576,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_sandstone_wall"),
@@ -47700,6 +48632,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mossy_stone_brick_wall"),
@@ -47755,6 +48688,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/granite_wall"),
@@ -47810,6 +48744,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stone_brick_wall"),
@@ -47865,6 +48800,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mud_brick_wall"),
@@ -47920,6 +48856,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/nether_brick_wall"),
@@ -47975,6 +48912,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/andesite_wall"),
@@ -48030,6 +48968,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_nether_brick_wall"),
@@ -48085,6 +49024,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sandstone_wall"),
@@ -48140,6 +49080,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/end_stone_brick_wall"),
@@ -48195,6 +49136,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/diorite_wall"),
@@ -48235,6 +49177,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 60u8,
@@ -48266,6 +49209,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/loom"),
@@ -48301,6 +49245,7 @@ impl Block {
                 values: OPEN_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/barrel"),
@@ -48336,6 +49281,7 @@ impl Block {
                 values: LIT_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smoker"),
@@ -48371,6 +49317,7 @@ impl Block {
                 values: LIT_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blast_furnace"),
@@ -48395,6 +49342,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[24956],
         states: block_states(24956, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cartography_table"),
@@ -48419,6 +49367,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[24957],
         states: block_states(24957, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/fletching_table"),
@@ -48454,6 +49403,7 @@ impl Block {
                 values: HORIZONTAL_FACING_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/grindstone"),
@@ -48494,6 +49444,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -48521,6 +49472,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[24986],
         states: block_states(24986, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smithing_table"),
@@ -48549,6 +49501,7 @@ impl Block {
             stride: 1u16,
             values: HORIZONTAL_FACING_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stonecutter"),
@@ -48589,6 +49542,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/bell"),
@@ -48624,6 +49578,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lantern"),
@@ -48659,6 +49614,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/soul_lantern"),
@@ -48694,6 +49650,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/copper_lantern"),
@@ -48729,6 +49686,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_copper_lantern"),
@@ -48764,6 +49722,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_copper_lantern"),
@@ -48799,6 +49758,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_copper_lantern"),
@@ -48834,6 +49794,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_copper_lantern"),
@@ -48869,6 +49830,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_copper_lantern"),
@@ -48904,6 +49866,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_copper_lantern"),
@@ -48939,6 +49902,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_copper_lantern"),
@@ -48984,6 +49948,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/campfire"),
@@ -49029,6 +49994,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/soul_campfire"),
@@ -49057,6 +50023,7 @@ impl Block {
             stride: 1u16,
             values: AGE_3_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -49088,6 +50055,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_stem"),
@@ -49116,6 +50084,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stripped_warped_stem"),
@@ -49144,6 +50113,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_hyphae"),
@@ -49172,6 +50142,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stripped_warped_hyphae"),
@@ -49196,6 +50167,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25143],
         states: block_states(25143, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_nylium"),
@@ -49220,6 +50192,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25144],
         states: block_states(25144, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_fungus"),
@@ -49244,6 +50217,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25145],
         states: block_states(25145, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_wart_block"),
@@ -49268,6 +50242,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25146],
         states: block_states(25146, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_roots"),
@@ -49292,6 +50267,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25147],
         states: block_states(25147, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/nether_sprouts"),
@@ -49320,6 +50296,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_stem"),
@@ -49348,6 +50325,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stripped_crimson_stem"),
@@ -49376,6 +50354,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_hyphae"),
@@ -49404,6 +50383,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/stripped_crimson_hyphae"),
@@ -49428,6 +50408,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25160],
         states: block_states(25160, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_nylium"),
@@ -49452,6 +50433,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25161],
         states: block_states(25161, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_fungus"),
@@ -49476,6 +50458,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25162],
         states: block_states(25162, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/shroomlight"),
@@ -49504,6 +50487,7 @@ impl Block {
             stride: 1u16,
             values: AGE_25_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weeping_vines"),
@@ -49528,6 +50512,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25189],
         states: block_states(25189, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weeping_vines_plant"),
@@ -49556,6 +50541,7 @@ impl Block {
             stride: 1u16,
             values: AGE_25_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/twisting_vines"),
@@ -49580,6 +50566,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25216],
         states: block_states(25216, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/twisting_vines_plant"),
@@ -49604,6 +50591,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25217],
         states: block_states(25217, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_roots"),
@@ -49628,6 +50616,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25218],
         states: block_states(25218, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_planks"),
@@ -49652,6 +50641,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25219],
         states: block_states(25219, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_planks"),
@@ -49687,6 +50677,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_slab"),
@@ -49722,6 +50713,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_slab"),
@@ -49750,6 +50742,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_pressure_plate"),
@@ -49778,6 +50771,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_pressure_plate"),
@@ -49828,6 +50822,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_fence"),
@@ -49878,6 +50873,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_fence"),
@@ -49928,6 +50924,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_trapdoor"),
@@ -49978,6 +50975,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_trapdoor"),
@@ -50023,6 +51021,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_fence_gate"),
@@ -50068,6 +51067,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_fence_gate"),
@@ -50113,6 +51113,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_stairs"),
@@ -50158,6 +51159,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_stairs"),
@@ -50198,6 +51200,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_button"),
@@ -50238,6 +51241,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_button"),
@@ -50288,6 +51292,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_door"),
@@ -50338,6 +51343,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_door"),
@@ -50373,6 +51379,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_sign"),
@@ -50408,6 +51415,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_sign"),
@@ -50443,6 +51451,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crimson_sign"),
@@ -50478,6 +51487,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/warped_sign"),
@@ -50506,6 +51516,7 @@ impl Block {
             stride: 1u16,
             values: STRUCTUREBLOCK_MODE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -50534,6 +51545,7 @@ impl Block {
             stride: 1u16,
             values: ORIENTATION_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -50562,6 +51574,7 @@ impl Block {
             stride: 1u16,
             values: TEST_BLOCK_MODE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -50586,6 +51599,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[25928],
         states: block_states(25928, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: None,
@@ -50614,6 +51628,7 @@ impl Block {
             stride: 1u16,
             values: LEVEL_COMPOSTER_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -50645,6 +51660,7 @@ impl Block {
             stride: 1u16,
             values: POWER_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 15u8,
             burn_chance: 20u8,
@@ -50683,6 +51699,7 @@ impl Block {
                 values: LEVEL_HONEY_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 20u8,
@@ -50721,6 +51738,7 @@ impl Block {
                 values: LEVEL_HONEY_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 20u8,
@@ -50748,6 +51766,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26002],
         states: block_states(26002, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/honey_block"),
@@ -50772,6 +51791,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26003],
         states: block_states(26003, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/honeycomb_block"),
@@ -50796,6 +51816,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26004],
         states: block_states(26004, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/netherite_block"),
@@ -50820,6 +51841,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26005],
         states: block_states(26005, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/ancient_debris"),
@@ -50844,6 +51866,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26006],
         states: block_states(26006, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crying_obsidian"),
@@ -50872,6 +51895,7 @@ impl Block {
             stride: 1u16,
             values: RESPAWN_ANCHOR_CHARGES_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/respawn_anchor"),
@@ -50896,6 +51920,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26012],
         states: block_states(26012, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_crimson_fungus"),
@@ -50920,6 +51945,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26013],
         states: block_states(26013, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_warped_fungus"),
@@ -50944,6 +51970,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26014],
         states: block_states(26014, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_crimson_roots"),
@@ -50968,6 +51995,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26015],
         states: block_states(26015, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_warped_roots"),
@@ -50992,6 +52020,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26016],
         states: block_states(26016, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lodestone"),
@@ -51016,6 +52045,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26017],
         states: block_states(26017, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blackstone"),
@@ -51061,6 +52091,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blackstone_stairs"),
@@ -51116,6 +52147,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blackstone_wall"),
@@ -51151,6 +52183,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blackstone_slab"),
@@ -51175,6 +52208,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26428],
         states: block_states(26428, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_blackstone"),
@@ -51199,6 +52233,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26429],
         states: block_states(26429, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_blackstone_bricks"),
@@ -51223,6 +52258,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26430],
         states: block_states(26430, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cracked_polished_blackstone_bricks"),
@@ -51247,6 +52283,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26431],
         states: block_states(26431, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_polished_blackstone"),
@@ -51282,6 +52319,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_blackstone_brick_slab"),
@@ -51327,6 +52365,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_blackstone_brick_stairs"),
@@ -51382,6 +52421,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_blackstone_brick_wall"),
@@ -51406,6 +52446,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[26842],
         states: block_states(26842, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gilded_blackstone"),
@@ -51451,6 +52492,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_blackstone_stairs"),
@@ -51486,6 +52528,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_blackstone_slab"),
@@ -51514,6 +52557,7 @@ impl Block {
             stride: 1u16,
             values: POWERED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_blackstone_pressure_plate"),
@@ -51554,6 +52598,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_blackstone_button"),
@@ -51609,6 +52654,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_blackstone_wall"),
@@ -51633,6 +52679,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[27279],
         states: block_states(27279, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_nether_bricks"),
@@ -51657,6 +52704,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[27280],
         states: block_states(27280, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cracked_nether_bricks"),
@@ -51681,6 +52729,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[27281],
         states: block_states(27281, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/quartz_bricks"),
@@ -51721,6 +52770,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/candle"),
@@ -51761,6 +52811,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_candle"),
@@ -51801,6 +52852,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_candle"),
@@ -51841,6 +52893,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_candle"),
@@ -51881,6 +52934,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_candle"),
@@ -51921,6 +52975,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_candle"),
@@ -51961,6 +53016,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_candle"),
@@ -52001,6 +53057,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_candle"),
@@ -52041,6 +53098,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_candle"),
@@ -52081,6 +53139,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_candle"),
@@ -52121,6 +53180,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_candle"),
@@ -52161,6 +53221,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_candle"),
@@ -52201,6 +53262,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_candle"),
@@ -52241,6 +53303,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_candle"),
@@ -52281,6 +53344,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_candle"),
@@ -52321,6 +53385,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_candle"),
@@ -52361,6 +53426,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_candle"),
@@ -52389,6 +53455,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/candle_cake"),
@@ -52417,6 +53484,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/white_candle_cake"),
@@ -52445,6 +53513,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/orange_candle_cake"),
@@ -52473,6 +53542,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/magenta_candle_cake"),
@@ -52501,6 +53571,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_blue_candle_cake"),
@@ -52529,6 +53600,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/yellow_candle_cake"),
@@ -52557,6 +53629,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lime_candle_cake"),
@@ -52585,6 +53658,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pink_candle_cake"),
@@ -52613,6 +53687,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/gray_candle_cake"),
@@ -52641,6 +53716,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/light_gray_candle_cake"),
@@ -52669,6 +53745,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cyan_candle_cake"),
@@ -52697,6 +53774,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/purple_candle_cake"),
@@ -52725,6 +53803,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/blue_candle_cake"),
@@ -52753,6 +53832,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/brown_candle_cake"),
@@ -52781,6 +53861,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/green_candle_cake"),
@@ -52809,6 +53890,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/red_candle_cake"),
@@ -52837,6 +53919,7 @@ impl Block {
             stride: 1u16,
             values: LIT_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/black_candle_cake"),
@@ -52861,6 +53944,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[27588],
         states: block_states(27588, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/amethyst_block"),
@@ -52896,6 +53980,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/ice_crystal"),
@@ -52920,6 +54005,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[27601],
         states: block_states(27601, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/budding_amethyst"),
@@ -52955,6 +54041,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/amethyst_cluster"),
@@ -52990,6 +54077,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/large_amethyst_bud"),
@@ -53025,6 +54113,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/medium_amethyst_bud"),
@@ -53060,6 +54149,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/small_amethyst_bud"),
@@ -53084,6 +54174,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[27650],
         states: block_states(27650, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tuff"),
@@ -53119,6 +54210,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tuff_slab"),
@@ -53164,6 +54256,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tuff_stairs"),
@@ -53219,6 +54312,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tuff_wall"),
@@ -53243,6 +54337,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[28061],
         states: block_states(28061, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_tuff"),
@@ -53278,6 +54373,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_tuff_slab"),
@@ -53323,6 +54419,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_tuff_stairs"),
@@ -53378,6 +54475,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_tuff_wall"),
@@ -53402,6 +54500,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[28472],
         states: block_states(28472, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_tuff"),
@@ -53426,6 +54525,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[28473],
         states: block_states(28473, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tuff_bricks"),
@@ -53461,6 +54561,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tuff_brick_slab"),
@@ -53506,6 +54607,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tuff_brick_stairs"),
@@ -53561,6 +54663,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tuff_brick_wall"),
@@ -53585,6 +54688,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[28884],
         states: block_states(28884, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_tuff_bricks"),
@@ -53609,6 +54713,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[28885],
         states: block_states(28885, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sulfur"),
@@ -53637,6 +54742,7 @@ impl Block {
             stride: 1u16,
             values: POTENT_SULFUR_STATE_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potent_sulfur"),
@@ -53672,6 +54778,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sulfur_slab"),
@@ -53717,6 +54824,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sulfur_stairs"),
@@ -53772,6 +54880,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sulfur_wall"),
@@ -53796,6 +54905,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[29301],
         states: block_states(29301, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_sulfur"),
@@ -53831,6 +54941,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_sulfur_slab"),
@@ -53876,6 +54987,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_sulfur_stairs"),
@@ -53931,6 +55043,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_sulfur_wall"),
@@ -53955,6 +55068,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[29712],
         states: block_states(29712, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sulfur_bricks"),
@@ -53990,6 +55104,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sulfur_brick_slab"),
@@ -54035,6 +55150,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sulfur_brick_stairs"),
@@ -54090,6 +55206,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sulfur_brick_wall"),
@@ -54114,6 +55231,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[30123],
         states: block_states(30123, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_sulfur"),
@@ -54138,6 +55256,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[30124],
         states: block_states(30124, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cinnabar"),
@@ -54173,6 +55292,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cinnabar_slab"),
@@ -54218,6 +55338,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cinnabar_stairs"),
@@ -54273,6 +55394,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cinnabar_wall"),
@@ -54297,6 +55419,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[30535],
         states: block_states(30535, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_cinnabar"),
@@ -54332,6 +55455,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_cinnabar_slab"),
@@ -54377,6 +55501,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_cinnabar_stairs"),
@@ -54432,6 +55557,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_cinnabar_wall"),
@@ -54456,6 +55582,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[30946],
         states: block_states(30946, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cinnabar_bricks"),
@@ -54491,6 +55618,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cinnabar_brick_slab"),
@@ -54536,6 +55664,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cinnabar_brick_stairs"),
@@ -54591,6 +55720,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cinnabar_brick_wall"),
@@ -54615,6 +55745,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[31357],
         states: block_states(31357, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_cinnabar"),
@@ -54639,6 +55770,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[31358],
         states: block_states(31358, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/calcite"),
@@ -54667,6 +55799,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/calcite_pillar"),
@@ -54702,6 +55835,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/calcite_slab"),
@@ -54747,6 +55881,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/calcite_stairs"),
@@ -54802,6 +55937,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/calcite_wall"),
@@ -54826,6 +55962,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[31772],
         states: block_states(31772, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_calcite"),
@@ -54861,6 +55998,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_calcite_slab"),
@@ -54906,6 +56044,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_calcite_stairs"),
@@ -54961,6 +56100,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_calcite_wall"),
@@ -54985,6 +56125,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[32183],
         states: block_states(32183, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_calcite_bricks"),
@@ -55020,6 +56161,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_calcite_brick_slab"),
@@ -55065,6 +56207,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_calcite_brick_stairs"),
@@ -55120,6 +56263,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_calcite_brick_wall"),
@@ -55144,6 +56288,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[32594],
         states: block_states(32594, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/tinted_glass"),
@@ -55168,6 +56313,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[32595],
         states: block_states(32595, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/powder_snow"),
@@ -55208,6 +56354,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Constant(5i32),
@@ -55255,6 +56402,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Constant(5i32),
@@ -55281,6 +56429,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33076],
         states: block_states(33076, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Constant(1i32),
@@ -55343,6 +56492,7 @@ impl Block {
                 values: WEST_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sculk_vein"),
@@ -55371,6 +56521,7 @@ impl Block {
             stride: 1u16,
             values: BLOOM_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Constant(5i32),
@@ -55413,6 +56564,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Constant(5i32),
@@ -55439,6 +56591,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33215],
         states: block_states(33215, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_soulshale"),
@@ -55463,6 +56616,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33216],
         states: block_states(33216, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/copper_block"),
@@ -55487,6 +56641,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33217],
         states: block_states(33217, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_copper"),
@@ -55511,6 +56666,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33218],
         states: block_states(33218, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_copper"),
@@ -55535,6 +56691,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33219],
         states: block_states(33219, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_copper"),
@@ -55559,6 +56716,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33220],
         states: block_states(33220, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_copper_block"),
@@ -55583,6 +56741,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33221],
         states: block_states(33221, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_copper"),
@@ -55607,6 +56766,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33222],
         states: block_states(33222, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_copper"),
@@ -55631,6 +56791,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33223],
         states: block_states(33223, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_copper"),
@@ -55655,6 +56816,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33224],
         states: block_states(33224, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Constant(0i32),
@@ -55681,6 +56843,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33225],
         states: block_states(33225, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: Some(Experience {
             experience: IntProvider::Constant(0i32),
@@ -55707,6 +56870,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33226],
         states: block_states(33226, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cut_copper"),
@@ -55731,6 +56895,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33227],
         states: block_states(33227, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_cut_copper"),
@@ -55755,6 +56920,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33228],
         states: block_states(33228, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_cut_copper"),
@@ -55779,6 +56945,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33229],
         states: block_states(33229, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_cut_copper"),
@@ -55803,6 +56970,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33230],
         states: block_states(33230, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_cut_copper"),
@@ -55827,6 +56995,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33231],
         states: block_states(33231, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_cut_copper"),
@@ -55851,6 +57020,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33232],
         states: block_states(33232, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_cut_copper"),
@@ -55875,6 +57045,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33233],
         states: block_states(33233, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_cut_copper"),
@@ -55899,6 +57070,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33234],
         states: block_states(33234, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_copper"),
@@ -55923,6 +57095,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33235],
         states: block_states(33235, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_chiseled_copper"),
@@ -55947,6 +57120,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33236],
         states: block_states(33236, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_chiseled_copper"),
@@ -55971,6 +57145,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33237],
         states: block_states(33237, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_chiseled_copper"),
@@ -55995,6 +57170,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33238],
         states: block_states(33238, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_chiseled_copper"),
@@ -56019,6 +57195,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33239],
         states: block_states(33239, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_chiseled_copper"),
@@ -56043,6 +57220,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33240],
         states: block_states(33240, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_chiseled_copper"),
@@ -56067,6 +57245,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[33241],
         states: block_states(33241, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_chiseled_copper"),
@@ -56112,6 +57291,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cut_copper_stairs"),
@@ -56157,6 +57337,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_cut_copper_stairs"),
@@ -56202,6 +57383,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_cut_copper_stairs"),
@@ -56247,6 +57429,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_cut_copper_stairs"),
@@ -56292,6 +57475,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_cut_copper_stairs"),
@@ -56337,6 +57521,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_cut_copper_stairs"),
@@ -56382,6 +57567,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_cut_copper_stairs"),
@@ -56427,6 +57613,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_cut_copper_stairs"),
@@ -56462,6 +57649,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cut_copper_slab"),
@@ -56497,6 +57685,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_cut_copper_slab"),
@@ -56532,6 +57721,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_cut_copper_slab"),
@@ -56567,6 +57757,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_cut_copper_slab"),
@@ -56602,6 +57793,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_cut_copper_slab"),
@@ -56637,6 +57829,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_cut_copper_slab"),
@@ -56672,6 +57865,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_cut_copper_slab"),
@@ -56707,6 +57901,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_cut_copper_slab"),
@@ -56757,6 +57952,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/copper_door"),
@@ -56807,6 +58003,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_copper_door"),
@@ -56857,6 +58054,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_copper_door"),
@@ -56907,6 +58105,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_copper_door"),
@@ -56957,6 +58156,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_copper_door"),
@@ -57007,6 +58207,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_copper_door"),
@@ -57057,6 +58258,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_copper_door"),
@@ -57107,6 +58309,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_copper_door"),
@@ -57157,6 +58360,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/copper_trapdoor"),
@@ -57207,6 +58411,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_copper_trapdoor"),
@@ -57257,6 +58462,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_copper_trapdoor"),
@@ -57307,6 +58513,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_copper_trapdoor"),
@@ -57357,6 +58564,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_copper_trapdoor"),
@@ -57407,6 +58615,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_copper_trapdoor"),
@@ -57457,6 +58666,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_copper_trapdoor"),
@@ -57507,6 +58717,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_copper_trapdoor"),
@@ -57535,6 +58746,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/copper_grate"),
@@ -57563,6 +58775,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_copper_grate"),
@@ -57591,6 +58804,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_copper_grate"),
@@ -57619,6 +58833,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_copper_grate"),
@@ -57647,6 +58862,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_copper_grate"),
@@ -57675,6 +58891,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_copper_grate"),
@@ -57703,6 +58920,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_copper_grate"),
@@ -57731,6 +58949,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_copper_grate"),
@@ -57766,6 +58985,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/copper_bulb"),
@@ -57801,6 +59021,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_copper_bulb"),
@@ -57836,6 +59057,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_copper_bulb"),
@@ -57871,6 +59093,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_copper_bulb"),
@@ -57906,6 +59129,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_copper_bulb"),
@@ -57941,6 +59165,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_copper_bulb"),
@@ -57976,6 +59201,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_copper_bulb"),
@@ -58011,6 +59237,7 @@ impl Block {
                 values: POWERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_copper_bulb"),
@@ -58051,6 +59278,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/copper_chest"),
@@ -58091,6 +59319,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_copper_chest"),
@@ -58131,6 +59360,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_copper_chest"),
@@ -58171,6 +59401,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_copper_chest"),
@@ -58211,6 +59442,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_copper_chest"),
@@ -58251,6 +59483,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_copper_chest"),
@@ -58291,6 +59524,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_copper_chest"),
@@ -58331,6 +59565,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_copper_chest"),
@@ -58371,6 +59606,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/copper_golem_statue"),
@@ -58411,6 +59647,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_copper_golem_statue"),
@@ -58451,6 +59688,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_copper_golem_statue"),
@@ -58491,6 +59729,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_copper_golem_statue"),
@@ -58531,6 +59770,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_copper_golem_statue"),
@@ -58571,6 +59811,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_copper_golem_statue"),
@@ -58611,6 +59852,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_copper_golem_statue"),
@@ -58651,6 +59893,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_copper_golem_statue"),
@@ -58691,6 +59934,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/lightning_rod"),
@@ -58731,6 +59975,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/exposed_lightning_rod"),
@@ -58771,6 +60016,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/weathered_lightning_rod"),
@@ -58811,6 +60057,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/oxidized_lightning_rod"),
@@ -58851,6 +60098,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_lightning_rod"),
@@ -58891,6 +60139,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_exposed_lightning_rod"),
@@ -58931,6 +60180,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_weathered_lightning_rod"),
@@ -58971,6 +60221,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/waxed_oxidized_lightning_rod"),
@@ -58995,6 +60246,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[35642],
         states: block_states(35642, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/dripstone_block"),
@@ -59040,6 +60292,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/icicle"),
@@ -59080,6 +60333,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pointed_dripstone"),
@@ -59120,6 +60374,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/sulfur_spike"),
@@ -59155,6 +60410,7 @@ impl Block {
                 values: BERRIES_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 15u8,
             burn_chance: 60u8,
@@ -59186,6 +60442,7 @@ impl Block {
             stride: 1u16,
             values: BERRIES_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 15u8,
             burn_chance: 60u8,
@@ -59213,6 +60470,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[35777],
         states: block_states(35777, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -59240,6 +60498,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[35778],
         states: block_states(35778, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -59267,6 +60526,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[35779],
         states: block_states(35779, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -59294,6 +60554,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[35780],
         states: block_states(35780, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/moss_carpet"),
@@ -59329,6 +60590,7 @@ impl Block {
                 values: FLOWER_AMOUNT_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -59367,6 +60629,7 @@ impl Block {
                 values: FLOWER_AMOUNT_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -59405,6 +60668,7 @@ impl Block {
                 values: SEGMENT_AMOUNT_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -59432,6 +60696,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[35829],
         states: block_states(35829, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/moss_block"),
@@ -59472,6 +60737,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -59510,6 +60776,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -59553,6 +60820,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -59584,6 +60852,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 30u8,
             burn_chance: 60u8,
@@ -59611,6 +60880,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[35888],
         states: block_states(35888, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/rooted_dirt"),
@@ -59635,6 +60905,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[35889],
         states: block_states(35889, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/mud"),
@@ -59663,6 +60934,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/deepslate"),
@@ -59687,6 +60959,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[35893],
         states: block_states(35893, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cobbled_deepslate"),
@@ -59732,6 +61005,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cobbled_deepslate_stairs"),
@@ -59767,6 +61041,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cobbled_deepslate_slab"),
@@ -59822,6 +61097,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cobbled_deepslate_wall"),
@@ -59846,6 +61122,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[36304],
         states: block_states(36304, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_deepslate"),
@@ -59891,6 +61168,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_deepslate_stairs"),
@@ -59926,6 +61204,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_deepslate_slab"),
@@ -59981,6 +61260,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/polished_deepslate_wall"),
@@ -60005,6 +61285,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[36715],
         states: block_states(36715, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/deepslate_tiles"),
@@ -60050,6 +61331,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/deepslate_tile_stairs"),
@@ -60085,6 +61367,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/deepslate_tile_slab"),
@@ -60140,6 +61423,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/deepslate_tile_wall"),
@@ -60164,6 +61448,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37126],
         states: block_states(37126, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/deepslate_bricks"),
@@ -60209,6 +61494,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/deepslate_brick_stairs"),
@@ -60244,6 +61530,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/deepslate_brick_slab"),
@@ -60299,6 +61586,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/deepslate_brick_wall"),
@@ -60323,6 +61611,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37537],
         states: block_states(37537, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/chiseled_deepslate"),
@@ -60347,6 +61636,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37538],
         states: block_states(37538, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cracked_deepslate_bricks"),
@@ -60371,6 +61661,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37539],
         states: block_states(37539, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/cracked_deepslate_tiles"),
@@ -60399,6 +61690,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/infested_deepslate"),
@@ -60423,6 +61715,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37543],
         states: block_states(37543, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/smooth_basalt"),
@@ -60447,6 +61740,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37544],
         states: block_states(37544, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/raw_iron_block"),
@@ -60471,6 +61765,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37545],
         states: block_states(37545, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/raw_copper_block"),
@@ -60495,6 +61790,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37546],
         states: block_states(37546, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/raw_gold_block"),
@@ -60519,6 +61815,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37547],
         states: block_states(37547, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_azalea_bush"),
@@ -60543,6 +61840,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37548],
         states: block_states(37548, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_flowering_azalea_bush"),
@@ -60571,6 +61869,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/ochre_froglight"),
@@ -60599,6 +61898,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/verdant_froglight"),
@@ -60627,6 +61927,7 @@ impl Block {
             stride: 1u16,
             values: AXIS_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/pearlescent_froglight"),
@@ -60651,6 +61952,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37558],
         states: block_states(37558, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/frogspawn"),
@@ -60675,6 +61977,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37559],
         states: block_states(37559, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/reinforced_deepslate"),
@@ -60715,6 +62018,7 @@ impl Block {
                 values: WATERLOGGED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/decorated_pot"),
@@ -60755,6 +62059,7 @@ impl Block {
                 values: TRIGGERED_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/crafter"),
@@ -60790,6 +62095,7 @@ impl Block {
                 values: TRIAL_SPAWNER_STATE_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/trial_spawner"),
@@ -60830,6 +62136,7 @@ impl Block {
                 values: VAULT_STATE_VALUES,
             },
         ],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/vault"),
@@ -60858,6 +62165,7 @@ impl Block {
             stride: 1u16,
             values: WATERLOGGED_VALUES,
         }],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/heavy_core"),
@@ -60882,6 +62190,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37670],
         states: block_states(37670, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 100u8,
@@ -60935,6 +62244,7 @@ impl Block {
                 values: WEST_WALL_VALUES,
             },
         ],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 100u8,
@@ -60966,6 +62276,7 @@ impl Block {
             stride: 1u16,
             values: TIP_VALUES,
         }],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 5u8,
             burn_chance: 100u8,
@@ -60993,6 +62304,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37835],
         states: block_states(37835, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -61020,6 +62332,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37836],
         states: block_states(37836, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -61047,6 +62360,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37837],
         states: block_states(37837, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_open_eyeblossom"),
@@ -61071,6 +62385,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37838],
         states: block_states(37838, 1),
         property_slots: &[],
+        custom: None,
         flammable: None,
         experience: None,
         loot_table: Some("minecraft:blocks/potted_closed_eyeblossom"),
@@ -61095,6 +62410,7 @@ impl Block {
         default_state: &mappings::BLOCK_STATES[37839],
         states: block_states(37839, 1),
         property_slots: &[],
+        custom: None,
         flammable: Some(Flammable {
             spread_chance: 60u8,
             burn_chance: 100u8,
@@ -61109,7 +62425,7 @@ impl Block {
     };
     #[must_use]
     pub const fn spawn_floor_predicate(&self) -> SpawnFloorPredicate {
-        match self.id {
+        match self.base_id() {
             BlockId::BEDROCK => SpawnFloorPredicate::Never,
             BlockId::OAK_LEAVES => SpawnFloorPredicate::OcelotOrParrot,
             BlockId::SPRUCE_LEAVES => SpawnFloorPredicate::OcelotOrParrot,
@@ -61187,7 +62503,7 @@ impl Block {
     }
     #[must_use]
     pub const fn suffocation_predicate(&self) -> SuffocationPredicate {
-        match self.id {
+        match self.base_id() {
             BlockId::MANGROVE_ROOTS => SuffocationPredicate::Never,
             BlockId::OAK_LEAVES => SuffocationPredicate::Never,
             BlockId::SPRUCE_LEAVES => SuffocationPredicate::Never,
@@ -61237,7 +62553,7 @@ impl Block {
         }
     }
     pub(crate) const fn shape_offset(&self) -> Option<ShapeOffset> {
-        match self.id {
+        match self.base_id() {
             BlockId::MANGROVE_PROPAGULE => Some(ShapeOffset {
                 offset_type: ShapeOffsetType::Xz,
                 max_horizontal: 0.25f32,
@@ -61440,33 +62756,34 @@ impl Block {
     #[inline]
     #[must_use]
     pub fn from_registry_key(name: &str) -> Option<&'static Self> {
-        mappings::BLOCK_FROM_NAME_MAP
-            .get(name)
-            .map(|id| Self::from_id(*id))
+        match mappings::BLOCK_FROM_NAME_MAP.get(name) {
+            Some(id) => Some(Self::from_id(*id)),
+            None => custom_block::by_name(name),
+        }
     }
     #[doc = r" Try to get a block from a namespace prefixed name."]
     #[must_use]
     pub fn from_name(name: &str) -> Option<&'static Self> {
-        let key = name.strip_prefix("minecraft:").unwrap_or(name);
-        mappings::BLOCK_FROM_NAME_MAP
-            .get(key)
-            .map(|id| Self::from_id(*id))
+        Self::from_registry_key(name.strip_prefix("minecraft:").unwrap_or(name))
     }
     #[doc = r" Get a [`Block`] from a [`BlockId`]"]
     #[inline]
     #[must_use]
-    pub const fn from_id(id: BlockId) -> &'static Self {
-        unsafe { lookup(&mappings::BLOCKS, id.as_u16()) }
+    pub fn from_id(id: BlockId) -> &'static Self {
+        match mappings::BLOCKS.get(usize::from(id.as_u16())) {
+            Some(block) => block,
+            None => custom_block::block(id),
+        }
     }
     #[doc = r" Get a [`Block`] from a state id"]
     #[inline]
     #[must_use]
-    pub const fn from_state_id(id: BlockStateId) -> &'static Self {
+    pub fn from_state_id(id: BlockStateId) -> &'static Self {
         Self::from_id(BlockId::from_state_id(id))
     }
     #[doc = r" Try to parse a block from an item id."]
     #[must_use]
-    pub const fn from_item_id(id: u16) -> Option<&'static Self> {
+    pub fn from_item_id(id: u16) -> Option<&'static Self> {
         #[allow(unreachable_patterns)]
         match id {
             0u16 => Some(Self::from_id(BlockId::AIR)),
@@ -62642,7 +63959,7 @@ impl Block {
     #[track_caller]
     #[doc = r" Get the properties of the block."]
     pub fn properties(&self, state_id: BlockStateId) -> Option<Box<dyn BlockProperties>> {
-        Some(match self.id {
+        Some(match self.base_id() {
             BlockId::LEAF_LITTER => Box::new(LeafLitterLikeProperties::from_state_id(state_id)),
             BlockId::RAIL => Box::new(RailLikeProperties::from_state_id(state_id)),
             BlockId::POTENT_SULFUR => Box::new(PotentSulfurLikeProperties::from_state_id(state_id)),
@@ -63648,7 +64965,7 @@ impl Block {
     #[track_caller]
     #[doc = r" Get the properties of the block."]
     pub fn from_properties(&self, props: &[Property]) -> Box<dyn BlockProperties> {
-        match self.id {
+        match self.base_id() {
             BlockId::LEAF_LITTER => Box::new(LeafLitterLikeProperties::from_props(props, self)),
             BlockId::RAIL => Box::new(RailLikeProperties::from_props(props, self)),
             BlockId::POTENT_SULFUR => Box::new(PotentSulfurLikeProperties::from_props(props, self)),
@@ -65968,8 +67285,11 @@ impl BlockId {
     #[doc = r" Get a [`BlockId`] from a [`BlockStateId`]"]
     #[inline]
     #[must_use]
-    pub const fn from_state_id(id: BlockStateId) -> BlockId {
-        unsafe { *lookup(&mappings::BLOCK_ID_FROM_STATE_ID, id.as_u16()) }
+    pub fn from_state_id(id: BlockStateId) -> BlockId {
+        match mappings::BLOCK_ID_FROM_STATE_ID.get(usize::from(id.as_u16())) {
+            Some(block) => *block,
+            None => custom_block::block_of(id),
+        }
     }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -68239,7 +69559,7 @@ impl BlockProperties for LeafLitterLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::LEAF_LITTER)
+        matches!(block_id.base(), BlockId::LEAF_LITTER)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -68375,7 +69695,7 @@ impl BlockProperties for RailLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::RAIL)
+        matches!(block_id.base(), BlockId::RAIL)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -68488,7 +69808,7 @@ impl BlockProperties for PotentSulfurLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::POTENT_SULFUR)
+        matches!(block_id.base(), BlockId::POTENT_SULFUR)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -68603,7 +69923,7 @@ impl BlockProperties for HopperLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::HOPPER)
+        matches!(block_id.base(), BlockId::HOPPER)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -68736,7 +70056,7 @@ impl BlockProperties for StickyPistonLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::STICKY_PISTON | BlockId::PISTON)
+        matches!(block_id.base(), BlockId::STICKY_PISTON | BlockId::PISTON)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -68891,7 +70211,7 @@ impl BlockProperties for ChiseledBookshelfLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::CHISELED_BOOKSHELF)
+        matches!(block_id.base(), BlockId::CHISELED_BOOKSHELF)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -69046,7 +70366,7 @@ impl BlockProperties for IcicleLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::ICICLE)
+        matches!(block_id.base(), BlockId::ICICLE)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -69178,7 +70498,10 @@ impl BlockProperties for PointedDripstoneLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::POINTED_DRIPSTONE | BlockId::SULFUR_SPIKE)
+        matches!(
+            block_id.base(),
+            BlockId::POINTED_DRIPSTONE | BlockId::SULFUR_SPIKE
+        )
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -69293,7 +70616,7 @@ impl BlockProperties for JigsawLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::JIGSAW)
+        matches!(block_id.base(), BlockId::JIGSAW)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -69416,7 +70739,7 @@ impl BlockProperties for CrafterLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::CRAFTER)
+        matches!(block_id.base(), BlockId::CRAFTER)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -69532,7 +70855,7 @@ impl BlockProperties for CactusLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::CACTUS | BlockId::SUGAR_CANE)
+        matches!(block_id.base(), BlockId::CACTUS | BlockId::SUGAR_CANE)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -69678,7 +71001,7 @@ impl BlockProperties for FireLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::FIRE)
+        matches!(block_id.base(), BlockId::FIRE)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -69804,7 +71127,7 @@ impl BlockProperties for KelpLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::KELP | BlockId::WEEPING_VINES | BlockId::TWISTING_VINES
         )
     }
@@ -69923,7 +71246,7 @@ impl BlockProperties for CaveVinesLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::CAVE_VINES)
+        matches!(block_id.base(), BlockId::CAVE_VINES)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -70049,7 +71372,7 @@ impl BlockProperties for ScaffoldingLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::SCAFFOLDING)
+        matches!(block_id.base(), BlockId::SCAFFOLDING)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -70194,7 +71517,7 @@ impl BlockProperties for PaleMossCarpetLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::PALE_MOSS_CARPET)
+        matches!(block_id.base(), BlockId::PALE_MOSS_CARPET)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -70339,7 +71662,7 @@ impl BlockProperties for VaultLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::VAULT)
+        matches!(block_id.base(), BlockId::VAULT)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -70471,7 +71794,7 @@ impl BlockProperties for TrialSpawnerLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::TRIAL_SPAWNER)
+        matches!(block_id.base(), BlockId::TRIAL_SPAWNER)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -70586,7 +71909,7 @@ impl BlockProperties for SuspiciousSandLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::SUSPICIOUS_SAND | BlockId::SUSPICIOUS_GRAVEL
         )
     }
@@ -70717,7 +72040,7 @@ impl BlockProperties for EndRodLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::END_ROD
                 | BlockId::SHULKER_BOX
                 | BlockId::WHITE_SHULKER_BOX
@@ -70851,7 +72174,7 @@ impl BlockProperties for MovingPistonLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::MOVING_PISTON)
+        matches!(block_id.base(), BlockId::MOVING_PISTON)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -70976,7 +72299,7 @@ impl BlockProperties for PistonHeadLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::PISTON_HEAD)
+        matches!(block_id.base(), BlockId::PISTON_HEAD)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -71098,7 +72421,7 @@ impl BlockProperties for DispenserLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::DISPENSER | BlockId::DROPPER)
+        matches!(block_id.base(), BlockId::DISPENSER | BlockId::DROPPER)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -71217,7 +72540,7 @@ impl BlockProperties for ObserverLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::OBSERVER)
+        matches!(block_id.base(), BlockId::OBSERVER)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -71352,7 +72675,7 @@ impl BlockProperties for LightningRodLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::LIGHTNING_ROD
                 | BlockId::EXPOSED_LIGHTNING_ROD
                 | BlockId::WEATHERED_LIGHTNING_ROD
@@ -71482,7 +72805,7 @@ impl BlockProperties for BarrelLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::BARREL)
+        matches!(block_id.base(), BlockId::BARREL)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -71603,7 +72926,7 @@ impl BlockProperties for IceCrystalLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::ICE_CRYSTAL
                 | BlockId::AMETHYST_CLUSTER
                 | BlockId::LARGE_AMETHYST_BUD
@@ -71731,7 +73054,7 @@ impl BlockProperties for CommandBlockLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::COMMAND_BLOCK
                 | BlockId::REPEATING_COMMAND_BLOCK
                 | BlockId::CHAIN_COMMAND_BLOCK
@@ -71862,7 +73185,7 @@ impl BlockProperties for SculkShriekerLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::SCULK_SHRIEKER)
+        matches!(block_id.base(), BlockId::SCULK_SHRIEKER)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -71977,7 +73300,7 @@ impl BlockProperties for SnowLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::SNOW)
+        matches!(block_id.base(), BlockId::SNOW)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -72113,7 +73436,7 @@ impl BlockProperties for RepeaterLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::REPEATER)
+        matches!(block_id.base(), BlockId::REPEATER)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -72250,7 +73573,7 @@ impl BlockProperties for WaterCauldronLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::WATER_CAULDRON | BlockId::POWDER_SNOW_CAULDRON
         )
     }
@@ -72381,7 +73704,7 @@ impl BlockProperties for BrewingStandLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::BREWING_STAND)
+        matches!(block_id.base(), BlockId::BREWING_STAND)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -72510,7 +73833,7 @@ impl BlockProperties for NoteBlockLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::NOTE_BLOCK)
+        matches!(block_id.base(), BlockId::NOTE_BLOCK)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -72655,7 +73978,7 @@ impl BlockProperties for LeverLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::LEVER
                 | BlockId::STONE_BUTTON
                 | BlockId::OAK_BUTTON
@@ -72804,7 +74127,7 @@ impl BlockProperties for GrindstoneLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::GRINDSTONE)
+        matches!(block_id.base(), BlockId::GRINDSTONE)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -72940,7 +74263,7 @@ impl BlockProperties for BambooLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::BAMBOO)
+        matches!(block_id.base(), BlockId::BAMBOO)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -73065,7 +74388,7 @@ impl BlockProperties for SeaPickleLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::SEA_PICKLE)
+        matches!(block_id.base(), BlockId::SEA_PICKLE)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -73201,7 +74524,7 @@ impl BlockProperties for PoweredRailLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::POWERED_RAIL | BlockId::DETECTOR_RAIL | BlockId::ACTIVATOR_RAIL
         )
     }
@@ -73341,7 +74664,7 @@ impl BlockProperties for FarmlandLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::FARMLAND)
+        matches!(block_id.base(), BlockId::FARMLAND)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -73468,7 +74791,7 @@ impl BlockProperties for StonePressurePlateLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::STONE_PRESSURE_PLATE
                 | BlockId::OAK_PRESSURE_PLATE
                 | BlockId::SPRUCE_PRESSURE_PLATE
@@ -73644,7 +74967,7 @@ impl BlockProperties for OakDoorLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::OAK_DOOR
                 | BlockId::IRON_DOOR
                 | BlockId::SPRUCE_DOOR
@@ -73832,7 +75155,7 @@ impl BlockProperties for AcaciaShelfLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::ACACIA_SHELF
                 | BlockId::BAMBOO_SHELF
                 | BlockId::BIRCH_SHELF
@@ -73988,7 +75311,7 @@ impl BlockProperties for CopperBulbLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::COPPER_BULB
                 | BlockId::EXPOSED_COPPER_BULB
                 | BlockId::WEATHERED_COPPER_BULB
@@ -74149,7 +75472,7 @@ impl BlockProperties for TripwireLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::TRIPWIRE)
+        matches!(block_id.base(), BlockId::TRIPWIRE)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -74323,7 +75646,7 @@ impl BlockProperties for OakTrapdoorLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::OAK_TRAPDOOR
                 | BlockId::SPRUCE_TRAPDOOR
                 | BlockId::BIRCH_TRAPDOOR
@@ -74511,7 +75834,7 @@ impl BlockProperties for OakFenceGateLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::OAK_FENCE_GATE
                 | BlockId::SPRUCE_FENCE_GATE
                 | BlockId::BIRCH_FENCE_GATE
@@ -74667,7 +75990,7 @@ impl BlockProperties for LecternLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::LECTERN)
+        matches!(block_id.base(), BlockId::LECTERN)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -74807,7 +76130,7 @@ impl BlockProperties for TripwireHookLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::TRIPWIRE_HOOK)
+        matches!(block_id.base(), BlockId::TRIPWIRE_HOOK)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -74947,7 +76270,7 @@ impl BlockProperties for BellLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::BELL)
+        matches!(block_id.base(), BlockId::BELL)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -75086,7 +76409,7 @@ impl BlockProperties for SkeletonWallSkullLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::SKELETON_WALL_SKULL
                 | BlockId::WITHER_SKELETON_WALL_SKULL
                 | BlockId::ZOMBIE_WALL_HEAD
@@ -75230,7 +76553,7 @@ impl BlockProperties for ComparatorLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::COMPARATOR)
+        matches!(block_id.base(), BlockId::COMPARATOR)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -75369,7 +76692,7 @@ impl BlockProperties for SkeletonSkullLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::SKELETON_SKULL
                 | BlockId::WITHER_SKELETON_SKULL
                 | BlockId::ZOMBIE_HEAD
@@ -75514,7 +76837,7 @@ impl BlockProperties for CopperGolemStatueLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::COPPER_GOLEM_STATUE
                 | BlockId::EXPOSED_COPPER_GOLEM_STATUE
                 | BlockId::WEATHERED_COPPER_GOLEM_STATUE
@@ -75677,7 +77000,7 @@ impl BlockProperties for RedstoneWireLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::REDSTONE_WIRE)
+        matches!(block_id.base(), BlockId::REDSTONE_WIRE)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -75810,7 +77133,7 @@ impl BlockProperties for CaveVinesPlantLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::CAVE_VINES_PLANT)
+        matches!(block_id.base(), BlockId::CAVE_VINES_PLANT)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -76043,7 +77366,7 @@ impl BlockProperties for WhiteWoolStairsLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::WHITE_WOOL_STAIRS
                 | BlockId::ORANGE_WOOL_STAIRS
                 | BlockId::MAGENTA_WOOL_STAIRS
@@ -76274,7 +77597,7 @@ impl BlockProperties for TntLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::TNT)
+        matches!(block_id.base(), BlockId::TNT)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -76422,7 +77745,7 @@ impl BlockProperties for BrownMushroomBlockLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::BROWN_MUSHROOM_BLOCK
                 | BlockId::RED_MUSHROOM_BLOCK
                 | BlockId::MUSHROOM_STEM
@@ -76593,7 +77916,7 @@ impl BlockProperties for GlowLichenLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::GLOW_LICHEN | BlockId::RESIN_CLUMP | BlockId::SCULK_VEIN
         )
     }
@@ -76746,7 +78069,7 @@ impl BlockProperties for VineLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::VINE)
+        matches!(block_id.base(), BlockId::VINE)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -76938,7 +78261,7 @@ impl BlockProperties for SnowBrickWallLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::SNOW_BRICK_WALL
                 | BlockId::RESIN_BRICK_WALL
                 | BlockId::COBBLESTONE_WALL
@@ -77115,7 +78438,7 @@ impl BlockProperties for EndPortalFrameLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::END_PORTAL_FRAME)
+        matches!(block_id.base(), BlockId::END_PORTAL_FRAME)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -77260,7 +78583,7 @@ impl BlockProperties for RedstoneOreLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::REDSTONE_ORE
                 | BlockId::DEEPSLATE_REDSTONE_ORE
                 | BlockId::REDSTONE_TORCH
@@ -77422,7 +78745,7 @@ impl BlockProperties for CandleLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::CANDLE
                 | BlockId::WHITE_CANDLE
                 | BlockId::ORANGE_CANDLE
@@ -77583,7 +78906,7 @@ impl BlockProperties for CampfireLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::CAMPFIRE | BlockId::SOUL_CAMPFIRE)
+        matches!(block_id.base(), BlockId::CAMPFIRE | BlockId::SOUL_CAMPFIRE)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -77721,7 +79044,7 @@ impl BlockProperties for FurnaceLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::FURNACE
                 | BlockId::REDSTONE_WALL_TORCH
                 | BlockId::SMOKER
@@ -77850,7 +79173,7 @@ impl BlockProperties for PaleHangingMossLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::PALE_HANGING_MOSS)
+        matches!(block_id.base(), BlockId::PALE_HANGING_MOSS)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -78022,7 +79345,7 @@ impl BlockProperties for PaleOakWoodLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::PALE_OAK_WOOD
                 | BlockId::OAK_LOG
                 | BlockId::SPRUCE_LOG
@@ -78209,7 +79532,7 @@ impl BlockProperties for CreakingHeartLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::CREAKING_HEART)
+        matches!(block_id.base(), BlockId::CREAKING_HEART)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -78340,7 +79663,7 @@ impl BlockProperties for IronChainLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::IRON_CHAIN
                 | BlockId::COPPER_CHAIN
                 | BlockId::EXPOSED_COPPER_CHAIN
@@ -78463,7 +79786,7 @@ impl BlockProperties for BubbleColumnLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::BUBBLE_COLUMN)
+        matches!(block_id.base(), BlockId::BUBBLE_COLUMN)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -78640,7 +79963,7 @@ impl BlockProperties for OakFenceLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::OAK_FENCE
                 | BlockId::IRON_BARS
                 | BlockId::COPPER_BARS
@@ -78806,7 +80129,7 @@ impl BlockProperties for TurtleEggLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::TURTLE_EGG)
+        matches!(block_id.base(), BlockId::TURTLE_EGG)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -78938,7 +80261,7 @@ impl BlockProperties for BigDripleafLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::BIG_DRIPLEAF)
+        matches!(block_id.base(), BlockId::BIG_DRIPLEAF)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -79064,7 +80387,7 @@ impl BlockProperties for TestBlockLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::TEST_BLOCK)
+        matches!(block_id.base(), BlockId::TEST_BLOCK)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -79173,7 +80496,7 @@ impl BlockProperties for TorchflowerCropLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::TORCHFLOWER_CROP)
+        matches!(block_id.base(), BlockId::TORCHFLOWER_CROP)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -79290,7 +80613,7 @@ impl BlockProperties for ShelfMushroomLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::SHELF_MUSHROOM)
+        matches!(block_id.base(), BlockId::SHELF_MUSHROOM)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -79422,7 +80745,7 @@ impl BlockProperties for CocoaLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::COCOA)
+        matches!(block_id.base(), BlockId::COCOA)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -79553,7 +80876,7 @@ impl BlockProperties for NetherWartLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::NETHER_WART
                 | BlockId::BEETROOTS
                 | BlockId::FROSTED_ICE
@@ -79691,7 +81014,7 @@ impl BlockProperties for MangrovePropaguleLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::MANGROVE_PROPAGULE)
+        matches!(block_id.base(), BlockId::MANGROVE_PROPAGULE)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -79818,7 +81141,7 @@ impl BlockProperties for PitcherCropLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::PITCHER_CROP)
+        matches!(block_id.base(), BlockId::PITCHER_CROP)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -79933,7 +81256,7 @@ impl BlockProperties for ChorusFlowerLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::CHORUS_FLOWER)
+        matches!(block_id.base(), BlockId::CHORUS_FLOWER)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -80049,7 +81372,7 @@ impl BlockProperties for WheatLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::WHEAT
                 | BlockId::PUMPKIN_STEM
                 | BlockId::MELON_STEM
@@ -80166,7 +81489,7 @@ impl BlockProperties for CakeLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::CAKE)
+        matches!(block_id.base(), BlockId::CAKE)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -80277,7 +81600,7 @@ impl BlockProperties for SculkCatalystLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::SCULK_CATALYST)
+        matches!(block_id.base(), BlockId::SCULK_CATALYST)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -80386,7 +81709,7 @@ impl BlockProperties for SnifferEggLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::SNIFFER_EGG)
+        matches!(block_id.base(), BlockId::SNIFFER_EGG)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -80498,7 +81821,7 @@ impl BlockProperties for WaterLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::WATER | BlockId::LAVA)
+        matches!(block_id.base(), BlockId::WATER | BlockId::LAVA)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -80615,7 +81938,7 @@ impl BlockProperties for LightLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::LIGHT)
+        matches!(block_id.base(), BlockId::LIGHT)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -80733,7 +82056,7 @@ impl BlockProperties for LightWeightedPressurePlateLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::LIGHT_WEIGHTED_PRESSURE_PLATE
                 | BlockId::HEAVY_WEIGHTED_PRESSURE_PLATE
                 | BlockId::TARGET
@@ -80854,7 +82177,7 @@ impl BlockProperties for DaylightDetectorLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::DAYLIGHT_DETECTOR)
+        matches!(block_id.base(), BlockId::DAYLIGHT_DETECTOR)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -80990,7 +82313,7 @@ impl BlockProperties for CalibratedSculkSensorLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::CALIBRATED_SCULK_SENSOR)
+        matches!(block_id.base(), BlockId::CALIBRATED_SCULK_SENSOR)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -81134,7 +82457,7 @@ impl BlockProperties for SculkSensorLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::SCULK_SENSOR)
+        matches!(block_id.base(), BlockId::SCULK_SENSOR)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -81254,7 +82577,7 @@ impl BlockProperties for GrassBlockLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::GRASS_BLOCK | BlockId::PODZOL | BlockId::MYCELIUM
         )
     }
@@ -81375,7 +82698,7 @@ impl BlockProperties for OakSaplingLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::OAK_SAPLING
                 | BlockId::SPRUCE_SAPLING
                 | BlockId::BIRCH_SAPLING
@@ -81496,7 +82819,7 @@ impl BlockProperties for StructureBlockLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::STRUCTURE_BLOCK)
+        matches!(block_id.base(), BlockId::STRUCTURE_BLOCK)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -81613,7 +82936,7 @@ impl BlockProperties for TallSeagrassLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::TALL_SEAGRASS
                 | BlockId::SUNFLOWER
                 | BlockId::LILAC
@@ -81745,7 +83068,7 @@ impl BlockProperties for SmallDripleafLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::SMALL_DRIPLEAF)
+        matches!(block_id.base(), BlockId::SMALL_DRIPLEAF)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -81900,7 +83223,7 @@ impl BlockProperties for OakLeavesLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::OAK_LEAVES
                 | BlockId::SPRUCE_LEAVES
                 | BlockId::BIRCH_LEAVES
@@ -82064,7 +83387,7 @@ impl BlockProperties for OakHangingSignLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::OAK_HANGING_SIGN
                 | BlockId::SPRUCE_HANGING_SIGN
                 | BlockId::BIRCH_HANGING_SIGN
@@ -82195,7 +83518,7 @@ impl BlockProperties for ComposterLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::COMPOSTER)
+        matches!(block_id.base(), BlockId::COMPOSTER)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -82419,7 +83742,7 @@ impl BlockProperties for WhiteWoolSlabLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::WHITE_WOOL_SLAB
                 | BlockId::ORANGE_WOOL_SLAB
                 | BlockId::MAGENTA_WOOL_SLAB
@@ -82655,7 +83978,7 @@ impl BlockProperties for LanternLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::LANTERN
                 | BlockId::SOUL_LANTERN
                 | BlockId::COPPER_LANTERN
@@ -82811,7 +84134,7 @@ impl BlockProperties for WhiteBedLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::WHITE_BED
                 | BlockId::ORANGE_BED
                 | BlockId::MAGENTA_BED
@@ -82961,7 +84284,7 @@ impl BlockProperties for JukeboxLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::JUKEBOX)
+        matches!(block_id.base(), BlockId::JUKEBOX)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -83118,7 +84441,7 @@ impl BlockProperties for WallTorchLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::WALL_TORCH
                 | BlockId::SOUL_WALL_TORCH
                 | BlockId::COPPER_WALL_TORCH
@@ -83297,7 +84620,7 @@ impl BlockProperties for DecoratedPotLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::DECORATED_POT)
+        matches!(block_id.base(), BlockId::DECORATED_POT)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -83468,7 +84791,7 @@ impl BlockProperties for LadderLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::LADDER
                 | BlockId::OAK_WALL_SIGN
                 | BlockId::SPRUCE_WALL_SIGN
@@ -83656,7 +84979,7 @@ impl BlockProperties for ChestLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::CHEST
                 | BlockId::TRAPPED_CHEST
                 | BlockId::COPPER_CHEST
@@ -83807,7 +85130,7 @@ impl BlockProperties for DriedGhastLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::DRIED_GHAST)
+        matches!(block_id.base(), BlockId::DRIED_GHAST)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -83942,7 +85265,7 @@ impl BlockProperties for PinkPetalsLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::PINK_PETALS | BlockId::WILDFLOWERS)
+        matches!(block_id.base(), BlockId::PINK_PETALS | BlockId::WILDFLOWERS)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -84079,7 +85402,7 @@ impl BlockProperties for BeeNestLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::BEE_NEST | BlockId::BEEHIVE)
+        matches!(block_id.base(), BlockId::BEE_NEST | BlockId::BEEHIVE)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -84238,7 +85561,7 @@ impl BlockProperties for MangroveRootsLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::MANGROVE_ROOTS
                 | BlockId::BARRIER
                 | BlockId::DEAD_TUBE_CORAL
@@ -84401,7 +85724,7 @@ impl BlockProperties for OakSignLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::OAK_SIGN
                 | BlockId::SPRUCE_SIGN
                 | BlockId::BIRCH_SIGN
@@ -84530,7 +85853,7 @@ impl BlockProperties for NetherPortalLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::NETHER_PORTAL)
+        matches!(block_id.base(), BlockId::NETHER_PORTAL)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -84646,7 +85969,7 @@ impl BlockProperties for RespawnAnchorLikeProperties {
     where
         Self: Sized,
     {
-        matches!(block_id, BlockId::RESPAWN_ANCHOR)
+        matches!(block_id.base(), BlockId::RESPAWN_ANCHOR)
     }
     fn to_state_id(&self, block: &Block) -> BlockStateId {
         debug_assert!(
@@ -84774,7 +86097,7 @@ impl BlockProperties for WhiteBannerLikeProperties {
         Self: Sized,
     {
         matches!(
-            block_id,
+            block_id.base(),
             BlockId::WHITE_BANNER
                 | BlockId::ORANGE_BANNER
                 | BlockId::MAGENTA_BANNER

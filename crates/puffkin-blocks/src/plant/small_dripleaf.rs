@@ -26,7 +26,7 @@ impl SmallDripleafBlock {
             DoubleBlockHalf::Lower => pos.up(),
         };
         let (block, state) = block_accessor.get_block_and_state(&other_pos);
-        if block != &Block::SMALL_DRIPLEAF {
+        if !block.works_like(&Block::SMALL_DRIPLEAF) {
             return None;
         }
         let other = SmallDripleafLikeProperties::from_state_id(state.id);
@@ -96,7 +96,7 @@ impl BlockBehaviour for SmallDripleafBlock {
             && (props.half == DoubleBlockHalf::Lower) == (args.direction == BlockDirection::Up)
         {
             let neighbor_block = args.level.get_block(args.neighbor_position);
-            if neighbor_block != &Block::SMALL_DRIPLEAF
+            if !neighbor_block.works_like(&Block::SMALL_DRIPLEAF)
                 || SmallDripleafLikeProperties::from_state_id(args.neighbor_state_id).half
                     == props.half
             {
@@ -120,8 +120,7 @@ impl BlockBehaviour for SmallDripleafBlock {
 
     fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
         let lower_small_dripleaf_props = SmallDripleafLikeProperties::from_state_id(args.state_id);
-        let mut upper_small_dripleaf_props =
-            SmallDripleafLikeProperties::default(&Block::SMALL_DRIPLEAF);
+        let mut upper_small_dripleaf_props = SmallDripleafLikeProperties::default(args.block);
 
         let up_pos = args.position.up();
         upper_small_dripleaf_props.facing = lower_small_dripleaf_props.facing;
@@ -130,7 +129,7 @@ impl BlockBehaviour for SmallDripleafBlock {
 
         args.world.set_block_state(
             &up_pos,
-            upper_small_dripleaf_props.to_state_id(&Block::SMALL_DRIPLEAF),
+            upper_small_dripleaf_props.to_state_id(args.block),
             BlockFlags::NOTIFY_ALL,
         );
     }

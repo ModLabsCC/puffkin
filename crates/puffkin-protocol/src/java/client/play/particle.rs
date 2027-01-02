@@ -1,7 +1,7 @@
-use std::io::Write;
+use std::{borrow::Cow, io::Write};
 
 use puffkin_data::{
-    BlockStateId,
+    BlockStateId, custom_block,
     game_event::PositionSourceType,
     packet::clientbound::play::LEVEL_PARTICLES,
     particle::{Particle, ParticleField},
@@ -235,6 +235,24 @@ pub fn read_particle_options<'a>(
     Ok(&start[..start.len() - input.len()])
 }
 
+/// Replaces a block that clients don't know in the options of a particle.
+fn with_known_block(id: VarInt, options: &[u8]) -> Result<Cow<'_, [u8]>, WritingError> {
+    let particle = u16::try_from(id.0).ok().and_then(Particle::from_id);
+    if !custom_block::exist()
+        || particle.map(Particle::option_fields) != Some(&[ParticleField::BlockState])
+    {
+        return Ok(Cow::Borrowed(options));
+    }
+    let mut input = options;
+    let Ok(state) = input.get_var_int() else {
+        return Ok(Cow::Borrowed(options));
+    };
+    let mut known = Vec::with_capacity(options.len());
+    known.write_var_int(&VarInt(custom_block::raw_seen_on_java(state.0)))?;
+    known.extend_from_slice(input);
+    Ok(Cow::Owned(known))
+}
+
 impl ClientPacket for CParticle<'_> {
     fn write_packet_data(
         &self,
@@ -242,6 +260,7 @@ impl ClientPacket for CParticle<'_> {
         version: &JavaMinecraftVersion,
     ) -> Result<(), WritingError> {
         let mut write = write;
+        let data = with_known_block(self.particle_id, self.data)?;
 
         if *version <= JavaMinecraftVersion::V_1_7_6 {
             let name = puffkin_data::particle::Particle::from_id(self.particle_id.0 as u16)
@@ -254,7 +273,7 @@ impl ClientPacket for CParticle<'_> {
                 write.write_i32_be(self.particle_id.0)?;
             }
         } else if *version >= JavaMinecraftVersion::V_26_3 {
-            let mut options = self.data;
+            let mut options = &*data;
             read_particle_options(self.particle_id, &mut options)
                 .map_err(|err| WritingError::Message(format!("Invalid particle options: {err}")))?;
             if !options.is_empty() {
@@ -262,7 +281,7 @@ impl ClientPacket for CParticle<'_> {
             }
             // The particle moved back to the front of the packet in 26.3
             write.write_var_int(&self.particle_id)?;
-            write.write_slice(self.data)?;
+            write.write_slice(&data)?;
         }
 
         if *version >= JavaMinecraftVersion::V_26_3 {
@@ -303,7 +322,7 @@ impl ClientPacket for CParticle<'_> {
         if *version >= JavaMinecraftVersion::V_1_20_5 {
             write.write_var_int(&self.particle_id)?;
         }
-        write.write_slice(self.data)?;
+        write.write_slice(&data)?;
 
         Ok(())
     }

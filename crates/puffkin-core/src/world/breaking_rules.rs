@@ -1,13 +1,13 @@
 //! How hard blocks are and which tools break them, where plugins say so.
 
 use std::sync::{
-    Arc, PoisonError, RwLock, RwLockWriteGuard,
+    Arc, LazyLock, PoisonError, RwLock, RwLockWriteGuard,
     atomic::{AtomicBool, Ordering},
 };
 
 use puffkin_data::{
-    Block, BlockId, BlockState, BlockStateId, data_component_impl::ToolImpl, item_stack::ItemStack,
-    tag,
+    Block, BlockId, BlockState, BlockStateId, custom_block, data_component_impl::ToolImpl,
+    item_stack::ItemStack, tag,
 };
 use puffkin_inventory::slot_rules::is_listed;
 use puffkin_nbt::tag::NbtTag;
@@ -115,7 +115,7 @@ fn level_of(stack: &ItemStack, data: &ToolData) -> u8 {
     }
     let breaks = |tier: &&&tag::Tag| {
         let ids = tier.ids();
-        let block = ids.first().and_then(|id| BlockId::new(*id));
+        let block = ids.first().and_then(|id| BlockId::from_raw(*id));
         let block = block.map(Block::from_id);
         block.is_some_and(|block| !refused.iter().any(|rule| rule.blocks.contains(block)))
     };
@@ -233,16 +233,29 @@ struct Rules {
     blocks: FxHashMap<u16, Arc<BreakingRule>>,
 }
 
+/// The rule of blocks that Java clients don't know: they break as if the client knew them.
+static ADDED_BLOCK: LazyLock<Arc<BreakingRule>> = LazyLock::new(|| {
+    Arc::new(BreakingRule {
+        owner: String::new(),
+        hardness: Hardness::OfBlock,
+        tool: None,
+    })
+});
+
 impl BreakingRules {
+    /// Whether any block can have a rule.
     #[must_use]
     pub fn are_used(&self) -> bool {
-        self.is_used.load(Ordering::Relaxed)
+        self.is_used.load(Ordering::Relaxed) || custom_block::exist()
     }
 
-    /// How this block breaks at this position, if a plugin says so.
+    /// How this block breaks at this position, if a plugin says so or clients don't know it.
     #[must_use]
     pub fn get(&self, position: &BlockPos, block: &Block) -> Option<Arc<BreakingRule>> {
-        self.at(position).or_else(|| self.of(block))
+        self.at(position).or_else(|| self.of(block)).or_else(|| {
+            let needs_rule = block.custom.is_some_and(|custom| !custom.breaks_by_itself);
+            needs_rule.then(|| ADDED_BLOCK.clone())
+        })
     }
 
     /// The rule for one position.
@@ -258,7 +271,7 @@ impl BreakingRules {
     }
 
     fn read<T>(&self, read: impl FnOnce(&Rules) -> Option<T>) -> Option<T> {
-        if !self.are_used() {
+        if !self.is_used.load(Ordering::Relaxed) {
             return None;
         }
         read(&self.rules.read().unwrap_or_else(PoisonError::into_inner))
@@ -297,7 +310,7 @@ impl BreakingRules {
 
     /// Removes every rule of a plugin.
     pub(crate) fn remove_all_of(&self, owner: &str) {
-        if self.are_used() {
+        if self.is_used.load(Ordering::Relaxed) {
             self.write(|rules| {
                 rules.positions.retain(|_, rule| rule.owner != owner);
                 rules.blocks.retain(|_, rule| rule.owner != owner);

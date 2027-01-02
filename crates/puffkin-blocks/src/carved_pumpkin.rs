@@ -165,12 +165,14 @@ impl SummonPattern {
 fn cell_matches(cell: u8, state: BlockStateId, entity_type: &EntityType) -> bool {
     let block = Block::from_state_id(state);
     match cell {
-        b'^' => block == &Block::CARVED_PUMPKIN || block == &Block::JACK_O_LANTERN,
-        b'#' if entity_type == &EntityType::SNOW_GOLEM => block == &Block::SNOW_BLOCK,
+        b'^' => {
+            block.works_like(&Block::CARVED_PUMPKIN) || block.works_like(&Block::JACK_O_LANTERN)
+        }
+        b'#' if entity_type == &EntityType::SNOW_GOLEM => block.works_like(&Block::SNOW_BLOCK),
         b'#' if entity_type == &EntityType::COPPER_GOLEM => {
             block.has_tag(&tag::Block::MINECRAFT_COPPER)
         }
-        b'#' => block == &Block::IRON_BLOCK,
+        b'#' => block.works_like(&Block::IRON_BLOCK),
         b'~' => BlockState::from_id(state).is_air(),
         _ => true,
     }

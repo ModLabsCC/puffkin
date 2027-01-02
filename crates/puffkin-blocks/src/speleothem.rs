@@ -78,7 +78,7 @@ struct FluidAboveStalactite {
 pub struct SpeleothemBlock;
 
 const fn block_to_grow_on(block: &Block) -> &'static Block {
-    match block.id {
+    match block.base_id() {
         BlockId::ICICLE => &Block::PACKED_ICE,
         BlockId::SULFUR_SPIKE => &Block::SULFUR,
         _ => &Block::DRIPSTONE_BLOCK,
@@ -86,7 +86,7 @@ const fn block_to_grow_on(block: &Block) -> &'static Block {
 }
 
 const fn max_growth_length(block: &Block) -> i32 {
-    match block.id {
+    match block.base_id() {
         BlockId::ICICLE => ICICLE_MAX_GROWING_LENGTH,
         BlockId::SULFUR_SPIKE => SULFUR_SPIKE_MAX_GROWING_LENGTH,
         _ => MAX_GROWTH_LENGTH,
@@ -319,7 +319,7 @@ impl SpeleothemBlock {
         if world.get_block(&pos.up()) != block_to_grow_on(block) {
             return false;
         }
-        match block.id {
+        match block.base_id() {
             BlockId::POINTED_DRIPSTONE => is_water_source(world, &pos.up_height(2)),
             BlockId::ICICLE => {
                 let (block_here, state_here) = world.get_block_and_state(pos);
@@ -404,7 +404,7 @@ impl SpeleothemBlock {
             existing_block,
             existing_state.id,
             opposite(grow_to),
-        ) && block != &Block::ICICLE
+        ) && !block.works_like(&Block::ICICLE)
         {
             Self::create_merged_tips(world, block, existing_state.id, &target_pos);
         } else if existing_state.is_air() || existing_block == &Block::WATER {
@@ -482,7 +482,9 @@ impl SpeleothemBlock {
                 return;
             }
 
-            if block == &Block::POINTED_DRIPSTONE && !can_drip_through(world, &pos, found_state) {
+            if block.works_like(&Block::POINTED_DRIPSTONE)
+                && !can_drip_through(world, &pos, found_state)
+            {
                 return;
             }
         }
@@ -523,7 +525,7 @@ impl BlockBehaviour for SpeleothemBlock {
             merge_opposing_tips,
         );
         props.waterlogged = args.replacing.water_source();
-        if args.block == &Block::ICICLE {
+        if args.block.works_like(&Block::ICICLE) {
             let state = props.to_state(args.block);
             props.attached = is_stalactite_start_pos(args.world, args.block, state, args.position)
                 || is_stalagmite_start_pos(args.world, args.block, state, args.position);
@@ -597,7 +599,7 @@ impl BlockBehaviour for SpeleothemBlock {
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
         let state = args.world.get_block_state_id(args.position);
-        if args.block == &Block::ICICLE {
+        if args.block.works_like(&Block::ICICLE) {
             let world = args.world.as_ref();
             let is_start_pos = is_stalactite_start_pos(world, args.block, state, args.position)
                 || is_stalagmite_start_pos(world, args.block, state, args.position);
@@ -613,7 +615,7 @@ impl BlockBehaviour for SpeleothemBlock {
                 }
                 return;
             }
-        } else if args.block == &Block::POINTED_DRIPSTONE {
+        } else if args.block.works_like(&Block::POINTED_DRIPSTONE) {
             maybe_transfer_fluid(
                 args.world,
                 args.position,
@@ -638,7 +640,7 @@ impl BlockBehaviour for SpeleothemBlock {
         let entity_pos = args.entity.get_entity().pos.load();
         let pos = BlockPos::floored(entity_pos.x, entity_pos.y, entity_pos.z);
         let (block, state_id) = args.world.get_block_and_state_id(&pos);
-        if (block == &Block::POINTED_DRIPSTONE || block == &Block::ICICLE)
+        if (block.works_like(&Block::POINTED_DRIPSTONE) || block.works_like(&Block::ICICLE))
             && let props = SpeleothemState::from_state(block, state_id)
             && props.tip_direction == VerticalDirection::Up
             && props.thickness == SpeleothemThickness::Tip
@@ -662,7 +664,7 @@ impl BlockBehaviour for SpeleothemBlock {
 
 /// Vanilla `SpeleothemBlock.getNaturalGrowthDirections`.
 fn natural_growth_directions(block: &Block) -> &'static [VerticalDirection] {
-    if block == &Block::ICICLE {
+    if block.works_like(&Block::ICICLE) {
         &[VerticalDirection::Down]
     } else {
         &[VerticalDirection::Up, VerticalDirection::Down]
@@ -755,7 +757,7 @@ fn get_fluid_above_stalactite(
         MAX_SEARCH_LENGTH_WHEN_CHECKING_DRIP_TYPE,
     )?;
     let above_pos = root_pos.up();
-    if world.get_block(&above_pos) == &Block::MUD && !world.water_evaporates(&above_pos) {
+    if world.get_block(&above_pos).works_like(&Block::MUD) && !world.water_evaporates(&above_pos) {
         return Some(FluidAboveStalactite {
             pos: above_pos,
             fluid: CauldronDripFluid::Water,
@@ -839,7 +841,7 @@ fn find_stalactite_tip_above_cauldron(world: &World, cauldron_pos: &BlockPos) ->
 }
 
 fn can_receive_stalactite_drip(block: &Block, fluid: CauldronDripFluid) -> bool {
-    match block.id {
+    match block.base_id() {
         BlockId::CAULDRON => true,
         BlockId::WATER_CAULDRON => fluid == CauldronDripFluid::Water,
         _ => false,

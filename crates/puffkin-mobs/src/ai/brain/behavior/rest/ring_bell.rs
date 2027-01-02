@@ -22,7 +22,7 @@ pub fn create() -> OneShot {
             let pos = meeting_point.pos;
             if pos.squared_distance(&tick.mob.get_entity().block_pos.load())
                 < RING_BELL_FROM_DISTANCE * RING_BELL_FROM_DISTANCE
-                && tick.world.get_block(&pos) == &Block::BELL
+                && tick.world.get_block(&pos).works_like(&Block::BELL)
             {
                 let body = tick.world.get_entity_by_id(tick.mob.get_entity().entity_id);
                 ring_bell(pos, tick.world, None, body);

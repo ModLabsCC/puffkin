@@ -49,7 +49,7 @@ impl BlockBehaviour for BambooBlock {
             let mut props = BambooLikeProperties::from_state_id(Block::BAMBOO.default_state.id);
             if block_below == &Block::BAMBOO_SAPLING {
                 return Block::BAMBOO.default_state.id;
-            } else if block_below == &Block::BAMBOO {
+            } else if block_below.works_like(&Block::BAMBOO) {
                 let props_below = BambooLikeProperties::from_state_id(state_id_below);
                 if props_below.age > 0 {
                     props.age = 1;
@@ -57,7 +57,7 @@ impl BlockBehaviour for BambooBlock {
             } else {
                 let (block_above, state_id_above) =
                     args.world.get_block_and_state_id(&args.position.up());
-                if block_above == &Block::BAMBOO {
+                if block_above.works_like(&Block::BAMBOO) {
                     let props_above = BambooLikeProperties::from_state_id(state_id_above);
                     props.age = props_above.age;
                 } else {
@@ -95,7 +95,7 @@ impl BlockBehaviour for BambooBlock {
                 .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
         }
         let neighbor_block = args.level.get_block(args.neighbor_position);
-        if args.direction == BlockDirection::Up && neighbor_block == &Block::BAMBOO {
+        if args.direction == BlockDirection::Up && neighbor_block.works_like(&Block::BAMBOO) {
             let neighbor_props = BambooLikeProperties::from_state_id(args.neighbor_state_id);
             let mut props = BambooLikeProperties::from_state_id(args.state_id);
             if neighbor_props.age > props.age {
@@ -154,7 +154,7 @@ fn update_leaves_and_grow(world: &Arc<World>, position: &BlockPos, bone_meal: bo
     let mut leaves_below = None;
 
     if height >= 1 {
-        let below_is_bamboo = block_below == &Block::BAMBOO;
+        let below_is_bamboo = block_below.works_like(&Block::BAMBOO);
         let below_has_leaves = props_below.leaves != BambooLeaves::None;
 
         props.leaves = if !below_is_bamboo || !below_has_leaves {
@@ -163,7 +163,7 @@ fn update_leaves_and_grow(world: &Arc<World>, position: &BlockPos, bone_meal: bo
             BambooLeaves::Large
         };
 
-        if props.leaves == BambooLeaves::Large && block_two_below == &Block::BAMBOO {
+        if props.leaves == BambooLeaves::Large && block_two_below.works_like(&Block::BAMBOO) {
             props_below.leaves = BambooLeaves::Small;
 
             let mut props_two_below = BambooLikeProperties::from_state_id(state_id_two_below);
@@ -176,7 +176,7 @@ fn update_leaves_and_grow(world: &Arc<World>, position: &BlockPos, bone_meal: bo
         }
     }
 
-    props.age = u8::from(!(props.age != 1 && block_two_below == &Block::BAMBOO));
+    props.age = u8::from(!(props.age != 1 && block_two_below.works_like(&Block::BAMBOO)));
 
     props.stage = u8::from(!((height < 11 || world.random().next_f32() >= 0.25) && height != 15));
 
@@ -199,7 +199,10 @@ fn count_bamboo_below(world: &World, pos: &BlockPos) -> usize {
     let mut current_position = pos.down();
     while found_bamboo_below && bamboo_count < 16 {
         found_bamboo_below = false;
-        if world.get_block(&current_position) == &Block::BAMBOO {
+        if world
+            .get_block(&current_position)
+            .works_like(&Block::BAMBOO)
+        {
             current_position = current_position.down();
             bamboo_count += 1;
             found_bamboo_below = true;
@@ -214,7 +217,10 @@ fn count_bamboo_above(world: &World, pos: &BlockPos) -> usize {
     let mut current_position = pos.up();
     while found_bamboo_below && bamboo_count < 16 {
         found_bamboo_below = false;
-        if world.get_block(&current_position) == &Block::BAMBOO {
+        if world
+            .get_block(&current_position)
+            .works_like(&Block::BAMBOO)
+        {
             current_position = current_position.up();
             bamboo_count += 1;
             found_bamboo_below = true;

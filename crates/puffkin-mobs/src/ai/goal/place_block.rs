@@ -103,7 +103,7 @@ impl PlaceBlockGoal {
         if !is_air(target_state_id)
             || !below_state.is_solid()
             || !below_state.is_full_cube()
-            || below_block == &Block::BEDROCK
+            || below_block.works_like(&Block::BEDROCK)
         {
             return false;
         }

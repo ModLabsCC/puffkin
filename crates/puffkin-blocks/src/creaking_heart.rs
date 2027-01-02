@@ -159,7 +159,7 @@ impl BlockBehaviour for CreakingHeartBlock {
 
     fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
         let current = args.world.get_block_state_id(args.position);
-        if current.to_block() != &Block::CREAKING_HEART {
+        if !current.to_block().works_like(&Block::CREAKING_HEART) {
             return;
         }
         let props = CreakingHeartLikeProperties::from_state_id(current);

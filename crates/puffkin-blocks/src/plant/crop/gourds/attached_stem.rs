@@ -24,7 +24,7 @@ impl BlockMetadata for AttachedStemBlock {
 
 impl AttachedStemBlock {
     fn get_stem(block: &Block) -> &Block {
-        match block.id {
+        match block.base_id() {
             id if id == Block::ATTACHED_PUMPKIN_STEM.id => &Block::PUMPKIN_STEM,
             id if id == Block::ATTACHED_MELON_STEM.id => &Block::MELON_STEM,
             _ => &Block::MELON_STEM, // Should never happen
@@ -32,7 +32,7 @@ impl AttachedStemBlock {
     }
 
     fn get_gourd(block: &Block) -> &Block {
-        match block.id {
+        match block.base_id() {
             id if id == Block::ATTACHED_PUMPKIN_STEM.id => &Block::PUMPKIN,
             id if id == Block::ATTACHED_MELON_STEM.id => &Block::MELON,
             _ => &Block::MELON, // Should never happen

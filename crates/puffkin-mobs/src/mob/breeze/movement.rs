@@ -142,7 +142,7 @@ impl LongJump {
     }
 
     fn can_jump_from_current_position(world: &World, position: BlockPos) -> bool {
-        world.get_block(&position) != &Block::HONEY_BLOCK
+        !world.get_block(&position).works_like(&Block::HONEY_BLOCK)
             && (1..=REQUIRED_AIR_BLOCKS_ABOVE).all(|height| {
                 let above = position.up_height(height);
                 world.get_block_state(&above).is_air()

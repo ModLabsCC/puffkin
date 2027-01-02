@@ -194,11 +194,11 @@ pub trait IDSetContent {
 
 impl IDSetContent for Block {
     fn registry_id(&self) -> u16 {
-        Taggable::registry_id(self)
+        self.default_state.id.for_java().to_block_id().as_u16()
     }
 
     fn from_id(id: u16) -> Option<&'static Self> {
-        BlockId::new(id).map(Self::from_id)
+        BlockId::from_raw(id).map(Self::from_id)
     }
 
     fn from_str(name: &str) -> Option<&'static Self> {
@@ -206,7 +206,7 @@ impl IDSetContent for Block {
     }
 
     fn to_string(&self) -> String {
-        format!("minecraft:{}", self.name)
+        self.full_name().into_owned()
     }
 }
 

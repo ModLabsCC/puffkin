@@ -92,7 +92,7 @@ impl CommandBlock {
         while remaining > 0 {
             remaining -= 1;
             let (block, state) = world.get_block_and_state_id(&pos);
-            if block != &Block::CHAIN_COMMAND_BLOCK {
+            if !block.works_like(&Block::CHAIN_COMMAND_BLOCK) {
                 break;
             }
             let Some(entity) = command_block::entity(world, &pos) else {
@@ -186,8 +186,8 @@ impl BlockBehaviour for CommandBlock {
         };
         let (block, state) = world.get_block_and_state_id(pos);
         let props = CommandBlockLikeProperties::from_state_id(state);
-        let repeating = block == &Block::REPEATING_COMMAND_BLOCK;
-        if repeating || block == &Block::COMMAND_BLOCK {
+        let repeating = block.works_like(&Block::REPEATING_COMMAND_BLOCK);
+        if repeating || block.works_like(&Block::COMMAND_BLOCK) {
             let was_met = entity.condition_met.load(Ordering::Acquire);
             if repeating {
                 command_block::mark_condition_met(world, &entity, pos);

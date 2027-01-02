@@ -188,11 +188,11 @@ fn get_default_coral_fan_state_id(block: &Block, waterlogged: bool) -> BlockStat
 
 fn is_wall_fan(block: &Block) -> bool {
     block.has_tag(&tag::Block::MINECRAFT_WALL_CORALS)
-        || block == &Block::DEAD_BRAIN_CORAL_WALL_FAN
-        || block == &Block::DEAD_BUBBLE_CORAL_WALL_FAN
-        || block == &Block::DEAD_FIRE_CORAL_WALL_FAN
-        || block == &Block::DEAD_HORN_CORAL_WALL_FAN
-        || block == &Block::DEAD_TUBE_CORAL_WALL_FAN
+        || block.works_like(&Block::DEAD_BRAIN_CORAL_WALL_FAN)
+        || block.works_like(&Block::DEAD_BUBBLE_CORAL_WALL_FAN)
+        || block.works_like(&Block::DEAD_FIRE_CORAL_WALL_FAN)
+        || block.works_like(&Block::DEAD_HORN_CORAL_WALL_FAN)
+        || block.works_like(&Block::DEAD_TUBE_CORAL_WALL_FAN)
 }
 
 const fn get_dead_type(id: BlockId) -> Option<&'static Block> {

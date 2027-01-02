@@ -224,6 +224,7 @@ pub mod environment;
 pub mod particles;
 mod players;
 pub(crate) use players::player_touch::pickup_area;
+pub(crate) mod block_displays;
 pub mod scoreboard;
 pub mod solid_boxes;
 pub mod waypoints;
@@ -240,6 +241,7 @@ use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::plugin::api::events::world::spawn_change::SpawnChangeEvent;
 use crate::plugin::api::events::{Cancellable, Payload};
 use crate::plugin::{HandlerMap, has_handlers};
+use crate::world::block_displays::particle_of;
 use crate::world::natural_spawner::{ChunkRows, NaturalSpawner, SpawnRegion, SpawnState};
 use crate::world::players::player_touch::{pickup_body, touch_entities};
 use crate::world::tick_graph::{IdleEntity, TickGraph};
@@ -560,6 +562,7 @@ pub struct World {
     /// Moving blocks, for their tick order and collisions.
     pub moving_blocks: redstone::moving_blocks::MovingBlocks,
     pub solid_boxes: solid_boxes::SolidBoxIndex,
+    block_displays: block_displays::BlockDisplays,
     extra_steps: redstone::extra_steps::ExtraSteps,
     pending_block_entity_migrations: crossbeam::queue::SegQueue<Vector2<i32>>,
     /// Persistent custom data for the world (matching Bukkit's `PersistentDataHolder`)
@@ -595,8 +598,8 @@ pub struct BlockChange {
 }
 
 fn detach_before_callbacks(old: &Block, new: &Block) -> bool {
-    old == &Block::CREAKING_HEART
-        || old == &Block::SCULK_SHRIEKER
+    old.works_like(&Block::CREAKING_HEART)
+        || old.works_like(&Block::SCULK_SHRIEKER)
         // A moving block must not be saved without its entity.
         || old == &Block::MOVING_PISTON
         || (old.has_block_entity() && old.block_entity_type == new.block_entity_type)
@@ -827,6 +830,7 @@ impl World {
             outdated_block_entities: DashMap::default(),
             moving_blocks: redstone::moving_blocks::MovingBlocks::default(),
             solid_boxes: solid_boxes::SolidBoxIndex::default(),
+            block_displays: block_displays::BlockDisplays::default(),
             extra_steps: redstone::extra_steps::ExtraSteps::default(),
             pending_block_entity_migrations: crossbeam::queue::SegQueue::new(),
             custom_data: std::sync::Mutex::new(custom_data),
@@ -2139,7 +2143,7 @@ impl World {
                     event.pos,
                     event.r#type,
                     event.data,
-                    VarInt(event.block.as_u16() as i32),
+                    VarInt(event.block.base().as_u16() as i32),
                 ),
                 &CBedrockBlockEvent {
                     block_position: event.pos,
@@ -2285,6 +2289,7 @@ impl World {
                 translate,
                 bedrock_translate,
                 with,
+                ..
             } => {
                 let key = bedrock_translate.as_deref().unwrap_or(translate.as_ref());
                 if puffkin_util::translation::has_bedrock_translation(key) {
@@ -2564,10 +2569,10 @@ impl World {
         particle_count: i32,
         state_id: u16,
     ) {
-        let mut data = Vec::new();
-        if VarInt(i32::from(state_id)).encode(&mut data).is_err() {
+        let state = BlockStateId::from_raw(state_id).unwrap_or(BlockStateId::AIR);
+        let Some((particle, data)) = particle_of(state, Particle::Block) else {
             return;
-        }
+        };
         let packet = CParticle::new(
             false,
             false,
@@ -2575,7 +2580,7 @@ impl World {
             offset,
             max_speed,
             particle_count,
-            (puffkin_data::particle::Particle::Block.to_id() as i32).into(),
+            VarInt(particle.to_id() as i32),
             &data,
         );
         self.broadcast_packet_all(&packet);
@@ -2588,10 +2593,9 @@ impl World {
         particle_count: i32,
         state: BlockStateId,
     ) {
-        let mut data = Vec::new();
-        if VarInt(i32::from(state.as_u16())).encode(&mut data).is_err() {
+        let Some((particle, data)) = particle_of(state, Particle::BlockCrumble) else {
             return;
-        }
+        };
         let packet = CParticle::new(
             false,
             false,
@@ -2599,7 +2603,7 @@ impl World {
             offset,
             0.0,
             particle_count,
-            VarInt(Particle::BlockCrumble.to_id() as i32),
+            VarInt(particle.to_id() as i32),
             &data,
         );
         self.broadcast_particle_in_range(&packet);
@@ -3573,6 +3577,7 @@ impl World {
         if !changes.is_empty() && !players.is_empty() {
             self.send_block_changes(&players, &changes);
         }
+        self.update_block_displays();
     }
 
     fn send_block_changes(
@@ -4123,7 +4128,7 @@ impl World {
 
         // Doesn't count blue ice or packed ice
 
-        if block == &Block::ICE || block == &Block::FROSTED_ICE {
+        if block.works_like(&Block::ICE) || block == &Block::FROSTED_ICE {
             return false;
         }
 
@@ -4231,7 +4236,7 @@ impl World {
                 // Added from the moving block below, its shape can leave the cell.
                 continue;
             }
-            if block == &Block::POWDER_SNOW {
+            if block.works_like(&Block::POWDER_SNOW) {
                 if let Some(shape) =
                     crate::block::common::powder_snow::collision_shape_for_entity(entity, &pos)
                 {
@@ -4243,7 +4248,7 @@ impl World {
                 {
                     collide(shape);
                 }
-            } else if block == &Block::SCAFFOLDING {
+            } else if block.works_like(&Block::SCAFFOLDING) {
                 crate::block::common::scaffolding::collision_shapes_for_entity(entity, state, &pos)
                     .for_each(&mut collide);
             } else {
@@ -4404,7 +4409,7 @@ impl World {
         let Some(state) = self.get_block_state_if_loaded(pos) else {
             return false;
         };
-        if state.id.to_block() == &Block::POWDER_SNOW {
+        if state.id.to_block().works_like(&Block::POWDER_SNOW) {
             crate::block::common::powder_snow::collision_shape_for_entity(entity, pos).is_some_and(
                 |shape| BlockState::collision_shape_is_face_full(std::iter::once(shape), face),
             )
@@ -4606,13 +4611,13 @@ impl World {
             .max_snow_accumulation_height;
         if max_snow_height > 0 && self.should_snow_at(biome, &top_pos) {
             let (top_block, top_state_id) = self.get_block_and_state_id(&top_pos);
-            let next_snow_state = if top_block == &Block::SNOW {
+            let next_snow_state = if top_block.works_like(&Block::SNOW) {
                 let mut props =
                     puffkin_data::block_properties::SnowLikeProperties::from_state_id(top_state_id);
                 let cap = max_snow_height.min(8) as u8;
                 (props.layers < cap).then(|| {
                     props.layers += 1;
-                    props.to_state_id(&Block::SNOW)
+                    props.to_state_id(top_block)
                 })
             } else {
                 Some(Block::SNOW.default_state.id)
@@ -4698,7 +4703,7 @@ impl World {
             return false;
         }
         let (block, state) = self.get_block_and_state(pos);
-        (state.is_air() || block == &Block::SNOW)
+        (state.is_air() || block.works_like(&Block::SNOW))
             && crate::block::common::snow::can_place_at(self, pos)
     }
 
@@ -8357,6 +8362,12 @@ impl World {
                         replaced_block_state_id,
                         block_state_id,
                     );
+                    self.block_displays.on_block_changed(
+                        &self.level,
+                        position,
+                        replaced_block_state_id,
+                        block_state_id,
+                    );
                     // Mark chunk dirty if it isn't already
                     if !chunk.is_dirty() {
                         chunk.mark_dirty(true);
@@ -8683,7 +8694,7 @@ impl World {
         }
 
         let mut flags = flags;
-        let heart = if broken_block == &Block::CREAKING_HEART {
+        let heart = if broken_block.works_like(&Block::CREAKING_HEART) {
             match self.get_block_entity_if_chunk_loaded(position) {
                 BlockEntityLookup::Loaded(heart) => heart,
                 BlockEntityLookup::Unloaded => return None,
@@ -8721,15 +8732,16 @@ impl World {
         // Level.destroyBlock rolls against the live block. Player mining rolls after removal.
         let rolled = (infested && cause.is_none() && drops)
             .then(|| crate::block::roll_loot(self, broken_block, &params));
-        let block_entity = cause
-            .filter(|player| !player.is_creative())
-            .filter(|_| broken_block != &Block::CREAKING_HEART && broken_block.has_block_entity())
+        let block_entity = player
+            .filter(|_| {
+                !broken_block.works_like(&Block::CREAKING_HEART) && broken_block.has_block_entity()
+            })
             .and_then(|player| {
                 self.get_block_entity(position)
                     .map(|entity| (player, entity))
             });
         // Publish the removal before a drop listener can refill a hive or replace the air.
-        let removed = if broken_block == &Block::CREAKING_HEART {
+        let removed = if broken_block.works_like(&Block::CREAKING_HEART) {
             let reward = |entity: &dyn BlockEntity| {
                 if let Some(player) = cause {
                     creaking_heart::player_will_destroy(self, position, entity, player, experience);
@@ -8920,7 +8932,7 @@ impl World {
             broken_block,
             *position,
             cause
-                .filter(|_| broken_block == &Block::CREAKING_HEART)
+                .filter(|_| broken_block.works_like(&Block::CREAKING_HEART))
                 .map_or(0, |player| {
                     creaking_heart::break_experience(self, state, player)
                 }),
@@ -8948,7 +8960,7 @@ impl World {
     }
 
     fn destroy_particles_event(block: &Block) -> WorldEvent {
-        if block == &Block::STRAW_BED {
+        if block.works_like(&Block::STRAW_BED) {
             WorldEvent::ParticlesDestroyBlock
         } else {
             WorldEvent::ParticlesAndSoundDestroyBlock
@@ -9006,18 +9018,14 @@ impl World {
         {
             return Vec::new();
         }
-        let Some(loot_table) = block.loot_table.and_then(|key| self.get_loot_table(key)) else {
-            return Vec::new();
-        };
         let params = crate::world::loot::LootContextParameters {
-            world: Some(self),
-            tool: Some(tool.unwrap_or_else(|| ItemStack::EMPTY.clone())),
+            tool,
             block_state: Some(state),
             position: Some(position.to_f64()),
             this_entity: entity,
             ..Default::default()
         };
-        let mut items = crate::world::loot::generate_loot_from_handle(&loot_table, 0, &params);
+        let mut items = crate::block::roll_loot(self, block, &params);
         let tool_for_components = params.tool.as_ref();
         if !items.is_empty()
             && let Some(block_entity) = self.get_block_entity(position)
@@ -9092,18 +9100,20 @@ impl World {
         }
         let broken_block = Block::from_state_id(broken_state_id);
         if trigger_effect && !broken_block.is_air() && broken_state_id != new_state_id {
-            let je_packet = CWorldEvent::new(
-                Self::destroy_particles_event(broken_block) as i32,
-                *position,
-                broken_state_id.as_u16().into(),
-                false,
-            );
+            let event = Self::destroy_particles_event(broken_block);
+            let state = broken_state_id.as_u16().into();
+            let je_packet = CWorldEvent::new(event as i32, *position, state, false);
             let be_packet = CLevelEvent {
                 event_id: VarInt(LevelEvent::ParticlesDestroyBlock as i32),
                 position: position.to_centered_f64().to_f32_lossy(),
                 data: VarInt(BlockState::to_be_network_id(broken_state_id) as i32),
             };
-            self.broadcast_to_chunk_editioned(position.chunk_position(), &je_packet, &be_packet);
+            let chunk = position.chunk_position();
+            if self.play_block_effect(None, event, *position, state) {
+                self.broadcast_to_chunk_bedrock(chunk, &be_packet);
+            } else {
+                self.broadcast_to_chunk_editioned(chunk, &je_packet, &be_packet);
+            }
         }
 
         broken_state_id != new_state_id || !broken_block.is_air()
@@ -9559,6 +9569,9 @@ impl World {
         position: BlockPos,
         data: i32,
     ) {
+        if self.play_block_effect(source, world_event, position, data) {
+            return;
+        }
         let packet = CWorldEvent::new(world_event as i32, position, data, false);
         let origin = position.0.to_f64();
         let players = self.players.load();
@@ -10133,7 +10146,7 @@ impl World {
                 }
                 self.promote_block_entity(chunk, pos).or_else(|| {
                     // A legacy protector can load a generated heart before chunk activation.
-                    if state.to_block() != &Block::CREAKING_HEART
+                    if !state.to_block().works_like(&Block::CREAKING_HEART)
                         || !CreakingHeartLikeProperties::from_state_id(state).natural
                         || chunk
                             .pending_block_entities

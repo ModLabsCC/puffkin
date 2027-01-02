@@ -436,7 +436,7 @@ macro_rules! impl_chest_helper_methods {
                 let (block, state) = world.get_block_and_state(&self.position);
                 // `ChestLikeProperties` also covers the copper chest variants, which this entity
                 // does not represent, so compare against the exact block this entity belongs to.
-                if block.id != $block.id {
+                if !block.works_like(&$block) {
                     return;
                 }
                 let properties =

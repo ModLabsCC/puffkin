@@ -1,6 +1,6 @@
 # New content from plugins and data packs
 
-Status: state of 2026-12-29. Data packs in plugins, enchantments, items, biomes and dimension types are built. Blocks and mobs are not.
+Status: state of 2027-01-02. Data packs in plugins, enchantments, items, blocks, biomes and dimension types are built. Mobs are not.
 
 ## Intent
 
@@ -15,7 +15,7 @@ A plugin can change as much of the game as a mod, and players join with an unmod
 | Items | Done, see below |
 | Biomes | Done, see below. At most 256 in total |
 | Dimensions | Done, see below. Each with its own height, light and rules |
-| Blocks | Not started. The list is fixed at build time |
+| Blocks | Done for Java, see below. Bedrock players see the base |
 | Mobs | Not started. Plugins can give the existing ones another AI, attributes and looks |
 
 ## Items
@@ -31,6 +31,65 @@ A plugin can change as much of the game as a mod, and players join with an unmod
 - Components that only name items, `repairable` and `lock`, name the bases for clients. The original is in the custom data under `puffkin:components`, so a creative client does not lose it.
 
 They do not take over what the game knows by name about the base: recipes, tags, villager trades, composting, brewing and the food of animals. Conditions of loot tables do accept the base, so custom shears cut leaves.
+
+## Blocks
+
+`data/<namespace>/block/<name>.json` has a `base`, a block of the game. The new block works like it: shape, states, redstone, tools, tags, and what happens when somebody uses it. Everything else is optional.
+
+```json
+{
+  "base": "iron_ore",
+  "hardness": 4.5,
+  "blast_resistance": 6,
+  "light": 9,
+  "requires_tool": true,
+  "sound": "amethyst_block",
+  "map_color": "color_red"
+}
+```
+
+`hardness` -1 is for a block that only creative players break. `light` goes from 0 to 15.
+
+### Its item
+
+- Each block comes with an item of its name. `gem/ruby_ore` is "Ruby Ore" and looks for the model `assets/<namespace>/items/gem/ruby_ore.json` in the resource pack. Language files name it with `block.<namespace>.gem.ruby_ore`.
+- An `item/<name>.json` with the same name replaces that item. Its base should not be a block: clients would place that one by themselves, before the server places the right one.
+- Without a loot table in `loot_table/blocks/<name>.json`, it drops what its base does, and itself where the base drops itself.
+
+### How Java players see it
+
+Players need no mod. The client gets a block that it knows, and the server shows the item of the block in an item display at the same place.
+
+- The model is the one of the item. It faces north and stands upright, and the server turns it for `facing` and `axis`. All other properties are in the component `block_state` of the item, so an item model can choose with `minecraft:select` and the property `minecraft:block_state`. A lamp that is on, a slab and the arms of a fence work that way.
+- A full block is a barrier for the client, and a block without collision is a structure void. Every other shape needs a block with the same one, because clients move their player by themselves. There the client has the base, and the display covers it. A model that is smaller than the base shows what is behind it.
+- Only blocks that somebody could see have a display. A client draws a display slower than a block, so these are for decoration, ores and machines. Nobody should build a whole city with them.
+- `"java": {"block": "note_block[instrument=bell,note=3]", "display": false}` takes a real block of the client instead, whose look a resource pack changes. That is as fast as any block. But the pack has to find a state that nobody needs, and the client treats the block like a note block. With `display` left out, the display covers the block.
+
+What a client cannot do:
+
+- There are no cracks while somebody mines a block that is a barrier for the client.
+- Blocks that move on a piston or fall look like their base, or vanish until they stop.
+- Steps and parts away from the middle of a block can flicker from afar, because the base is right behind them.
+- What a block entity draws is missing, such as the text of signs and the cloth of banners.
+
+Older games:
+
+| Java version | What players see |
+| :-- | :-- |
+| 1.21.4 and newer | The same as in the newest game |
+| 1.21.2 and 1.21.3 | The same, but they look for the model in `models/item`, and properties don't change it |
+| 1.19.4 to 1.21.1 | The base. With `custom_model_data` in the item, what the resource pack has for it |
+| Before 1.19.4 | No displays, so nothing where the client has a barrier. Name a visible block in `java.block` if such players can join |
+
+### What else to know
+
+- `puffkin_data::custom_block` keeps them, with ids after the built-in ones until the server stops. The states of all packs together can be 27,695.
+- Worlds save them by name. If the pack is gone, the block stays as bedrock with its name and properties, and is back with its pack.
+- **Code that asks for a block of the game uses `block.works_like(&Block::CHEST)`,** not `==`, and sets states of the block that it got, not of the constant. Otherwise an added block does nothing or turns into its base. `added_blocks_work_like_their_base` in `puffkin-content` tries all behaviours with an added block.
+- Stages that the game looks up by name don't exist for them: copper doesn't weather, an axe doesn't strip logs, and coral doesn't die. Concrete powder hardens if the pack has the same name without `_powder`.
+- These can't be a base, because the game finds other parts of them by name, or clients open their screen by themselves: `Block::can_be_base` has the list. Redstone dust, flower pots, command blocks and the plants that grow in segments are on it. Blocks without an item, such as fire and wall torches, can't be one either.
+- The torches, signs and banners that packs add only stand, because the one on the wall is another block.
+- Bedrock players see the base for now. Their client can learn real blocks, which is the next step.
 
 ## Follow-ups for items
 
@@ -70,7 +129,9 @@ Missing, each with a line in the log: tags of placed features, mob counts other 
 ## Next steps
 
 1. **Try dimensions and biomes with real clients**, Java and Bedrock: heights, light, sky, music and sounds. So far only tests, a bot and the original game's own packet code have seen them.
-2. **Blocks and mobs.** The largest step. An unmodified client cannot learn either, so they need a stand-in as items have: a vanilla state or a display entity, and for mobs a vanilla mob with another model. Decide first whether that is enough, or whether it needs the [Fabric support](2026-12-23-fabric-mod-support-design.md).
+2. **Real blocks on Bedrock.** The client takes them when it joins, as it does with items.
+3. **Mobs.** Java clients get an invisible mob of the game with item displays, and Bedrock clients an entity of their own.
+4. **A Fabric mod that nobody has to have.** With it, a Java client learns the blocks and draws them like those of the game. Players without it still see the displays.
 
 ## Found on the way
 

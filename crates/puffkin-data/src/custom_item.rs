@@ -14,6 +14,7 @@ use puffkin_util::text::TextComponent;
 use puffkin_util::text::click::DIALOG_FOR_CLIENTS;
 use puffkin_util::text::hover::{ITEM_FOR_CLIENTS, ItemComponents};
 
+use crate::custom_block::show_blocks;
 use crate::data_component::DataComponent;
 use crate::data_component_impl::{
     BundleContentsImpl, ChargedProjectilesImpl, ContainerImpl, CustomDataImpl, CustomNameImpl,
@@ -299,6 +300,9 @@ pub fn show_block_entity(nbt: &mut NbtCompound) {
                 }
             }
             ("shared_data", NbtTag::Compound(data)) => show_block_entity(data),
+            ("blockState", NbtTag::Compound(state)) => {
+                show_blocks(state);
+            }
             _ => {}
         }
     }

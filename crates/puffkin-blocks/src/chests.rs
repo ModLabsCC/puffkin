@@ -234,7 +234,7 @@ fn normal_use_chest_impl(args: &NormalUseArgs<'_>) -> BlockActionResult {
         .open_handled_screen(factory.as_ref(), Some(*args.position))
         .is_some()
     {
-        let stat = if args.block.id == Block::TRAPPED_CHEST.id {
+        let stat = if args.block.works_like(&Block::TRAPPED_CHEST) {
             puffkin_data::statistic::CustomStatistic::TriggerTrappedChest
         } else {
             puffkin_data::statistic::CustomStatistic::OpenChest

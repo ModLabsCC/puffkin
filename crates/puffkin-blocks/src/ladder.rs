@@ -20,7 +20,7 @@ impl BlockBehaviour for LadderBlock {
         {
             let behind_pos = args.position.offset(args.direction.to_offset());
             let (behind_block, behind_state_id) = args.world.get_block_and_state_id(&behind_pos);
-            if behind_block == &Block::LADDER {
+            if behind_block.works_like(&Block::LADDER) {
                 let props = LadderLikeProperties::from_state_id(behind_state_id);
                 if props.facing.to_block_direction() == args.direction.opposite() {
                     return Block::AIR.default_state.id;
@@ -70,7 +70,7 @@ impl BlockBehaviour for LadderBlock {
         if let Some(dir) = args.direction {
             let behind_pos = args.position.offset(dir.to_offset());
             let (behind_block, behind_state) = args.block_accessor.get_block_and_state(&behind_pos);
-            if behind_block == &Block::LADDER {
+            if behind_block.works_like(&Block::LADDER) {
                 let props = LadderLikeProperties::from_state_id(behind_state.id);
                 if props.facing.to_block_direction() == dir.opposite() {
                     return false;

@@ -83,12 +83,12 @@ impl BlockBehaviour for ChorusFlowerBlock {
 
                 if below_block.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CHORUS_FLOWER) {
                     grow_upwards = true;
-                } else if below_block == &Block::CHORUS_PLANT {
+                } else if below_block.works_like(&Block::CHORUS_PLANT) {
                     let mut height = 1;
                     for _ in 0..4 {
                         let test_pos = args.position.offset(Vector3::new(0, -(height + 1), 0));
                         let (test_block, _) = args.world.get_block_and_state(&test_pos);
-                        if test_block != &Block::CHORUS_PLANT {
+                        if !test_block.works_like(&Block::CHORUS_PLANT) {
                             if test_block.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CHORUS_FLOWER) {
                                 pillar_on_support_block = true;
                             }
@@ -211,7 +211,7 @@ pub fn all_neighbors_empty(
 pub fn can_survive(block_accessor: &dyn BlockAccessor, pos: &BlockPos) -> bool {
     let (block_below, _) = block_accessor.get_block_and_state(&pos.down());
 
-    if block_below == &Block::CHORUS_PLANT
+    if block_below.works_like(&Block::CHORUS_PLANT)
         || block_below.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CHORUS_FLOWER)
     {
         return true;
@@ -226,7 +226,7 @@ pub fn can_survive(block_accessor: &dyn BlockAccessor, pos: &BlockPos) -> bool {
     let mut plant_count = 0u32;
     for dir in HORIZONTAL_DIRECTIONS {
         let neighbor = block_accessor.get_block(&pos.offset(dir.to_offset()));
-        if neighbor == &Block::CHORUS_PLANT {
+        if neighbor.works_like(&Block::CHORUS_PLANT) {
             plant_count += 1;
             if plant_count > 1 {
                 return false;

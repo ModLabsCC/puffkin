@@ -4,11 +4,23 @@ use puffkin_protocol::java::client::play::{CLightUpdate, LightData};
 use puffkin_protocol::ser::WritingError;
 use puffkin_util::version::JavaMinecraftVersion;
 use puffkin_world::chunk::format::LightContainer;
+use puffkin_world::chunk::palette::BlockPalette;
 use puffkin_world::chunk::{ChunkData, ChunkLight};
+use std::collections::BTreeSet;
 use std::io::Write;
+use std::sync::MutexGuard;
 
 pub trait ChunkLightExt {
     fn from_chunk(chunk: &ChunkData, has_skylight: bool) -> Result<Self, WritingError>
+    where
+        Self: Sized;
+
+    /// Only the light of some sections. `heights` are their vertical positions.
+    fn from_sections(
+        chunk: &ChunkData,
+        has_skylight: bool,
+        heights: &[i32],
+    ) -> Result<Self, WritingError>
     where
         Self: Sized;
 }
@@ -22,17 +34,51 @@ impl ChunkLightExt for CLightUpdate {
             light_data,
         })
     }
+
+    fn from_sections(
+        chunk: &ChunkData,
+        has_skylight: bool,
+        heights: &[i32],
+    ) -> Result<Self, WritingError> {
+        let lowest = chunk.section.min_y.div_euclid(BlockPalette::SIZE as i32);
+        let sections: BTreeSet<_> = (heights.iter())
+            .filter_map(|height| usize::try_from(height - lowest).ok())
+            .collect();
+        let light = lock_light(chunk)?;
+        let sky = has_skylight.then_some(&*light.sky_light);
+        let light_data = layers_to_data(
+            section_masks(sky.unwrap_or_default(), &sections),
+            section_masks(&light.block_light, &sections),
+        );
+        Ok(Self {
+            chunk_x: VarInt(chunk.x),
+            chunk_z: VarInt(chunk.z),
+            light_data,
+        })
+    }
+}
+
+fn lock_light(chunk: &ChunkData) -> Result<MutexGuard<'_, ChunkLight>, WritingError> {
+    (chunk.light_engine.lock())
+        .map_err(|_| WritingError::Message("light_engine lock poisoned".into()))
+}
+
+/// The masks of some sections. A client keeps what it has for the others.
+fn section_masks<'a>(layer: &'a [LightContainer], sections: &BTreeSet<usize>) -> LayerMasks<'a> {
+    let mut out = LayerMasks::default();
+    for &section in sections {
+        if let Some(container) = layer.get(section) {
+            out.section(section + 1, container);
+        }
+    }
+    out
 }
 
 pub fn light_data_from_chunk(
     chunk: &ChunkData,
     has_skylight: bool,
 ) -> Result<LightData, WritingError> {
-    let light = chunk
-        .light_engine
-        .lock()
-        .map_err(|_| WritingError::Message("light_engine lock poisoned".into()))?;
-    Ok(light_data(&light, has_skylight))
+    Ok(light_data(&*lock_light(chunk)?, has_skylight))
 }
 
 /// Chunk packets can write the light arrays directly while the light engine is locked.
@@ -42,17 +88,21 @@ pub(super) fn write_chunk_light(
     write: &mut impl Write,
     version: JavaMinecraftVersion,
 ) -> Result<(), WritingError> {
-    let light = chunk
-        .light_engine
-        .lock()
-        .map_err(|_| WritingError::Message("light_engine lock poisoned".into()))?;
-    light_data::<&[u8]>(&light, has_skylight).write(write, &version)
+    light_data::<&[u8]>(&*lock_light(chunk)?, has_skylight).write(write, &version)
 }
 
 // Standalone updates own their arrays. Chunk packets borrow them for the duration of the write.
 fn light_data<'a, A: From<&'a [u8]>>(light: &'a ChunkLight, has_skylight: bool) -> LightData<A> {
-    let sky = sky_light_masks(&light.sky_light, has_skylight);
-    let block = block_light_masks(&light.block_light);
+    layers_to_data(
+        sky_light_masks(&light.sky_light, has_skylight),
+        block_light_masks(&light.block_light),
+    )
+}
+
+fn layers_to_data<'a, A: From<&'a [u8]>>(
+    sky: LayerMasks<'a>,
+    block: LayerMasks<'a>,
+) -> LightData<A> {
     LightData {
         trust_edges: true,
         sky_light_mask: sky.mask,

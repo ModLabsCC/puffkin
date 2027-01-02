@@ -439,7 +439,7 @@ fn write_blocks(blocks: &BlockPalette) -> NbtCompound {
     let palette = palette.iter().map(|state| {
         let block = state.to_block();
         let properties = block.property_values(*state).collect();
-        let entry = PaletteEntry::with_properties(format!("minecraft:{}", block.name), properties);
+        let entry = PaletteEntry::with_properties(block.full_name().into_owned(), properties);
         NbtTag::Compound(entry.to_nbt_compound())
     });
     let mut nbt = NbtCompound::new();

@@ -15,6 +15,7 @@ use puffkin_util::resource_location::{FromResourceLocation, ResourceLocation, To
 use rustc_hash::FxHashMap;
 
 use crate::{
+    block::saved_state,
     chunk::{
         ChunkEntityData, ChunkReadingError, ChunkSerializingError,
         format::anvil::{SingleChunkDataSerializer, WORLD_DATA_VERSION},
@@ -203,32 +204,8 @@ fn extract_u16_array(tag: &puffkin_nbt::tag::NbtTag) -> Option<Box<[BlockStateId
                     puffkin_nbt::tag::NbtTag::Short(x) => BlockStateId::new_or_air(*x as u16),
                     puffkin_nbt::tag::NbtTag::Byte(x) => BlockStateId::new_or_air(*x as u16),
                     puffkin_nbt::tag::NbtTag::Long(x) => BlockStateId::new_or_air(*x as u16),
-                    puffkin_nbt::tag::NbtTag::String(s) => {
-                        let entry =
-                            crate::generation::structure::template::PaletteEntry::new(s.to_string());
-                        if let Some(state) =
-                            crate::generation::structure::template::BlockStateResolver::resolve_simple(
-                                &entry,
-                            )
-                        {
-                            return state.id;
-                        }
-                        BlockStateId::AIR
-                    }
-                    puffkin_nbt::tag::NbtTag::Compound(compound) => {
-                        if let Ok(entry) =
-                            crate::generation::structure::template::PaletteEntry::from_nbt_compound(
-                                compound,
-                            )
-                            && let Some(state) =
-                                crate::generation::structure::template::BlockStateResolver::resolve_simple(
-                                    &entry,
-                                )
-                        {
-                            return state.id;
-                        }
-                        BlockStateId::AIR
-                    }
+                    puffkin_nbt::tag::NbtTag::String(name) => saved_state(name, &[]),
+                    puffkin_nbt::tag::NbtTag::Compound(compound) => saved_compound(compound),
                     _ => BlockStateId::AIR,
                 })
                 .collect();
@@ -236,6 +213,22 @@ fn extract_u16_array(tag: &puffkin_nbt::tag::NbtTag) -> Option<Box<[BlockStateId
         }
         _ => None,
     }
+}
+
+/// A state as `{id, properties}`, or as `{Name, Properties}` like before 26.3.
+fn saved_compound(state: &NbtCompound) -> BlockStateId {
+    let Some(name) = state.get_string("id").or_else(|| state.get_string("Name")) else {
+        return BlockStateId::AIR;
+    };
+    let properties = state
+        .get_compound("properties")
+        .or_else(|| state.get_compound("Properties"));
+    let properties: Vec<(&str, &str)> = properties
+        .into_iter()
+        .flat_map(|properties| &properties.child_tags)
+        .filter_map(|(key, value)| Some((&**key, value.extract_string()?)))
+        .collect();
+    saved_state(name, &properties)
 }
 
 fn extract_u8_array(
@@ -584,18 +577,13 @@ fn read_pump_v4_block_state_table(buf: &mut &[u8]) -> Result<Vec<BlockStateId>, 
                 "Block property count {prop_count} exceeds maximum {PUMP_MAX_BLOCK_PROPERTIES}"
             )));
         }
-        let block = Block::from_name(name).unwrap_or(&Block::AIR);
-        let mut state_id = block.default_state.id;
+        let mut properties = Vec::with_capacity(prop_count);
         for _ in 0..prop_count {
             let key = read_pump_str(buf, "block property key")?;
             let value = read_pump_str(buf, "block property value")?;
-            if let Ok(prop) = block.parse_property(key, value)
-                && let Some(next) = block.with_property(state_id, prop)
-            {
-                state_id = next;
-            }
+            properties.push((key, value));
         }
-        table.push(state_id);
+        table.push(saved_state(name, &properties));
     }
     Ok(table)
 }
@@ -1246,16 +1234,12 @@ impl ChunkData {
                 .map(|&id| {
                     let block = Block::from_state_id(id);
                     let mut comp = NbtCompound::new();
-                    let name = if block.name.starts_with("minecraft:") {
-                        block.name.to_string()
-                    } else {
-                        format!("minecraft:{}", block.name)
-                    };
-                    comp.put_string("Name", name);
-                    if !block.property_slots.is_empty() {
+                    comp.put_string("Name", block.full_name().into_owned());
+                    let properties = block.saved_properties(id);
+                    if !properties.is_empty() {
                         let mut props_comp = NbtCompound::new();
-                        for p in block.property_values(id) {
-                            props_comp.put_string(p.key_str(), p.value_str().to_string());
+                        for (key, value) in properties {
+                            props_comp.put_string(key, value.to_owned());
                         }
                         comp.put_compound("Properties", props_comp);
                     }
@@ -1536,10 +1520,11 @@ impl ChunkData {
         for state_id in block_state_table {
             let block = Block::from_state_id(state_id);
             write_pump_resource_location(&mut out, block.name);
-            out.put_u8(block.property_slots.len() as u8);
-            for prop in block.property_values(state_id) {
-                write_pump_str(&mut out, prop.key_str());
-                write_pump_str(&mut out, prop.value_str());
+            let properties = block.saved_properties(state_id);
+            out.put_u8(properties.len() as u8);
+            for (key, value) in properties {
+                write_pump_str(&mut out, key);
+                write_pump_str(&mut out, value);
             }
         }
 
@@ -2756,6 +2741,66 @@ mod tests {
         assert!(reloaded.preserved_tags.lock().unwrap().is_empty());
         let anvil = reloaded.to_bytes().expect("chunk serializes");
         assert_eq!(saved_biome_data(&anvil, -4), data);
+    }
+
+    /// Also those whose pack is gone, with the properties that only the pack knows.
+    #[test]
+    fn blocks_of_packs_keep_their_names_in_both_formats() {
+        use puffkin_data::{custom_block, item::Item};
+
+        let definition = custom_block::Definition::of(&Block::OAK_LOG);
+        let log = custom_block::add("saving:log", &Item::STICK, definition).unwrap();
+        let saved = [
+            ("saving:log", "axis", "x"),
+            ("saving:gone", "tone", "3"),
+            ("saving:gone", "tone", "4"),
+        ];
+        let palette = saved.map(|(name, key, value)| {
+            let mut properties = NbtCompound::new();
+            properties.put_string(key, value.to_owned());
+            let mut state = NbtCompound::new();
+            state.put_string("Name", name.to_owned());
+            state.put_compound("Properties", properties);
+            NbtTag::Compound(state)
+        });
+        let mut section = test_section(-4, "minecraft:stone", true);
+        let mut states = NbtCompound::new();
+        states.put_list("palette", palette.to_vec());
+        // Two bits for each block, and four for each since there are at least that many.
+        states.put("data", NbtTag::LongArray(vec![0x2100_2100_2100_2100; 256]));
+        section.put_compound("block_states", states);
+
+        let position = Vector2::new(0, 0);
+        let mut bytes = test_chunk(vec![section]).write();
+        for _ in 0..2 {
+            let chunk = ChunkData::from_bytes(&bytes, position).expect("chunk parses");
+            let at = |x| {
+                let y = chunk.section.min_y;
+                let state = chunk.section.get_block_absolute_y(x, y, 0);
+                state.unwrap()
+            };
+            assert_eq!(at(0).to_block(), log);
+            assert_eq!(at(0).for_java(), Block::BARRIER.default_state.id);
+            assert!(at(2).to_block().is_missing() && at(2) != at(3));
+            assert_eq!(at(3).for_java(), Block::BEDROCK.default_state.id);
+
+            let pump = chunk.to_pump_bytes().expect("chunk serializes");
+            let chunk = ChunkData::from_bytes(&pump, position).expect("pump chunk parses");
+            bytes = chunk.to_bytes().expect("chunk serializes");
+            let root = saved_root_tag(&bytes);
+            let sections = root.get_list("sections").unwrap();
+            let states = (sections.iter())
+                .filter_map(NbtTag::extract_compound)
+                .find(|section| section.get_byte("Y") == Some(-4))
+                .and_then(|section| section.get_compound("block_states"));
+            let names = states
+                .and_then(|states| states.get_list("palette"))
+                .unwrap();
+            assert_eq!(names.len(), palette.len());
+            for state in &palette {
+                assert!(names.contains(state), "{names:?}");
+            }
+        }
     }
 
     /// How a build that predates per-block biomes sees a pump chunk: the noise biomes, and the

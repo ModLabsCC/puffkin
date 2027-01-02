@@ -33,7 +33,7 @@ impl SpongeBlock {
         if let Some(server) = world.server.upgrade() {
             event = server.plugin_manager.fire_blocking(&server, event);
         }
-        if event.cancelled || world.get_block(position) != &Block::SPONGE {
+        if event.cancelled || !world.get_block(position).works_like(&Block::SPONGE) {
             return;
         }
         if remove_water_breadth_first_search(world, position) {
@@ -50,7 +50,7 @@ impl SpongeBlock {
 /// Water a sponge takes. A barrier only gives its water to a creative player.
 fn is_absorbable(state_id: BlockStateId) -> bool {
     Fluid::of_block_state(state_id).has_tag(&tag::Fluid::MINECRAFT_WATER)
-        && state_id.to_block() != &Block::BARRIER
+        && !state_id.to_block().works_like(&Block::BARRIER)
 }
 
 /// Removes one block at a time, so its updates reach the blocks that are still to come.

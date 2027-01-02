@@ -4,7 +4,7 @@ use crate::block::common::infested;
 use std::sync::Arc;
 
 use puffkin_data::{
-    Block, BlockState, BlockStateId, attributes::Attributes, damage::DamageType,
+    Block, BlockId, BlockState, BlockStateId, attributes::Attributes, damage::DamageType,
     entity::EntityType, fluid::Fluid, item_stack::ItemStack, loaded_tags::HolderSet,
     particle::Particle, sound::Sound,
 };
@@ -153,7 +153,8 @@ impl ExplosionDamageCalculator for SimpleExplosionDamageCalculator {
         fluid: &puffkin_data::fluid::FluidState,
     ) -> Option<f32> {
         if let Some(immune) = self.immune_blocks {
-            return immune.contains(block.id.as_u16()).then_some(3_600_000.0);
+            let is_immune = |id: BlockId| immune.contains(id.as_u16());
+            return (is_immune(block.id) || is_immune(block.base_id())).then_some(3_600_000.0);
         }
         if block.default_state.is_air() && fluid.is_empty {
             None
@@ -391,10 +392,10 @@ impl<'a> Explosion<'a> {
     }
 
     fn is_rail(block: &Block) -> bool {
-        block.id == Block::RAIL.id
-            || block.id == Block::POWERED_RAIL.id
-            || block.id == Block::DETECTOR_RAIL.id
-            || block.id == Block::ACTIVATOR_RAIL.id
+        block.works_like(&Block::RAIL)
+            || block.works_like(&Block::POWERED_RAIL)
+            || block.works_like(&Block::DETECTOR_RAIL)
+            || block.works_like(&Block::ACTIVATOR_RAIL)
     }
 
     /// Vanilla `calculateExplodedPositions`, in the order of its `HashSet`.

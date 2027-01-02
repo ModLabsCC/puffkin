@@ -32,7 +32,7 @@ impl ItemBehaviour for CompassItem {
         block: &Block,
         _server: &Server,
     ) -> BlockActionResult {
-        if block.id == Block::LODESTONE.id && item.item.works_like(&Item::COMPASS) {
+        if block.works_like(&Block::LODESTONE) && item.item.works_like(&Item::COMPASS) {
             let world = player.world();
             world.play_sound_fine(
                 Sound::ItemLodestoneCompassLock,

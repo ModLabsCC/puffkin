@@ -120,10 +120,12 @@ impl Resolver<'_> {
             TextContent::Translate {
                 translate,
                 bedrock_translate,
+                fallback,
                 with,
             } => TextContent::Translate {
                 translate: translate.clone(),
                 bedrock_translate: bedrock_translate.clone(),
+                fallback: fallback.clone(),
                 with: self.resolve_all(with, depth)?,
             },
             TextContent::EntityNames {

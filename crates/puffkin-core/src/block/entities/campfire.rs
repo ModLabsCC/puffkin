@@ -82,7 +82,7 @@ impl BlockEntity for CampfireBlockEntity {
 
     fn tick(&self, world: &Arc<World>) {
         let block = world.get_block(&self.position);
-        if block != &Block::CAMPFIRE && block != &Block::SOUL_CAMPFIRE {
+        if !block.works_like(&Block::CAMPFIRE) && !block.works_like(&Block::SOUL_CAMPFIRE) {
             return;
         }
 

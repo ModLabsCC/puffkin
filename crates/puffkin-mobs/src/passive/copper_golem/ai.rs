@@ -133,7 +133,7 @@ fn is_source_block(block: &'static Block) -> bool {
 }
 
 fn is_destination_block(block: &'static Block) -> bool {
-    block == &Block::CHEST || block == &Block::TRAPPED_CHEST
+    block.works_like(&Block::CHEST) || block.works_like(&Block::TRAPPED_CHEST)
 }
 
 fn on_target_interaction(

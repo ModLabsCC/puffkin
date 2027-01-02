@@ -26,8 +26,14 @@ impl BlockBehaviour for SugarCaneBlock {
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
         if args.world.get_block_state(&args.position.up()).is_air()
-            && !(args.world.get_block(&args.position.down()) == &Block::SUGAR_CANE
-                && args.world.get_block(&args.position.down().down()) == &Block::SUGAR_CANE)
+            && !(args
+                .world
+                .get_block(&args.position.down())
+                .works_like(&Block::SUGAR_CANE)
+                && args
+                    .world
+                    .get_block(&args.position.down().down())
+                    .works_like(&Block::SUGAR_CANE))
         {
             let state_id = args.world.get_block_state(args.position).id;
             let age = CactusLikeProperties::from_state_id(state_id).age;
@@ -76,7 +82,7 @@ impl BlockBehaviour for SugarCaneBlock {
 fn can_place_at(block_accessor: &dyn BlockAccessor, block_pos: &BlockPos) -> bool {
     let block_below = block_accessor.get_block(&block_pos.down());
 
-    if block_below == &Block::SUGAR_CANE {
+    if block_below.works_like(&Block::SUGAR_CANE) {
         return true;
     }
 

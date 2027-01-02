@@ -37,7 +37,7 @@ impl JukeboxBlock {
             return state_id;
         }
         props.playlist_mode = should_be_in_playlist_mode;
-        props.to_state_id(&puffkin_data::Block::JUKEBOX)
+        props.to_state_id(state_id.to_block())
     }
 }
 

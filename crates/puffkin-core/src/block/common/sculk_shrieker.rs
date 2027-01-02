@@ -96,7 +96,7 @@ pub fn can_respond(world: &World, can_summon: bool) -> bool {
 
 pub fn try_shriek(world: &Arc<World>, pos: &BlockPos, player: &Arc<Player>) {
     let block = world.get_block(pos);
-    if block.id != BlockId::SCULK_SHRIEKER {
+    if block.base_id() != BlockId::SCULK_SHRIEKER {
         return;
     }
     let state = world.get_block_state(pos);

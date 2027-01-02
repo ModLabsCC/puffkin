@@ -22,7 +22,10 @@ impl FluidMetadata for FlowingWater {
 impl FlowingWater {
     fn receive_neighbor_fluids(world: &Arc<World>, block_pos: &BlockPos) -> bool {
         for dir in BlockDirection::horizontal() {
-            if world.get_block(&block_pos.offset(dir.to_offset())) != &Block::BLUE_ICE {
+            if !world
+                .get_block(&block_pos.offset(dir.to_offset()))
+                .works_like(&Block::BLUE_ICE)
+            {
                 continue;
             }
             return form_from_fluid(world, block_pos, &Block::WATER, &Block::BRITTLE_ICE)

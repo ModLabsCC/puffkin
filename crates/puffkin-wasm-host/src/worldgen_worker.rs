@@ -258,7 +258,7 @@ fn block_state(state_id: u32) -> &'static puffkin_data::BlockState {
     puffkin_data::BlockState::from_id(
         u16::try_from(state_id)
             .ok()
-            .and_then(puffkin_data::BlockStateId::new)
+            .and_then(puffkin_data::BlockStateId::from_raw)
             .unwrap_or(puffkin_data::BlockStateId::AIR),
     )
 }
@@ -285,7 +285,7 @@ fn resolve_block_state(name: &str, properties: &str) -> Option<u16> {
 fn is_block_in_tag(state_id: u32, tag: &str) -> bool {
     let Some(id) = u16::try_from(state_id)
         .ok()
-        .and_then(puffkin_data::BlockStateId::new)
+        .and_then(puffkin_data::BlockStateId::from_raw)
     else {
         return false;
     };
@@ -302,7 +302,7 @@ fn transform_state(
 ) -> i32 {
     u16::try_from(state_id)
         .ok()
-        .and_then(puffkin_data::BlockStateId::new)
+        .and_then(puffkin_data::BlockStateId::from_raw)
         .map_or(-1, |id| i32::from(transform(id).id.as_u16()))
 }
 

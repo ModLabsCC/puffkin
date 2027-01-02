@@ -28,7 +28,7 @@ impl MoveToTargetPos for CatSitOnBlockTarget {
         if !block.has_tag(&tag::Block::MINECRAFT_CATS_CAN_SIT_ON) {
             return false;
         }
-        if block == &Block::CHEST {
+        if block.works_like(&Block::CHEST) {
             return world
                 .get_block_entity(&block_pos)
                 .is_none_or(|block_entity| {
@@ -38,7 +38,7 @@ impl MoveToTargetPos for CatSitOnBlockTarget {
                         .is_none_or(|chest| chest.get_viewer_count() < 1)
                 });
         }
-        if block == &Block::FURNACE {
+        if block.works_like(&Block::FURNACE) {
             return FurnaceLikeProperties::from_state_id(state.id).lit;
         }
         if block.has_tag(&tag::Block::MINECRAFT_BEDS) {

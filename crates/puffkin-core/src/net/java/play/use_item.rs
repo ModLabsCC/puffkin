@@ -21,7 +21,7 @@ impl JavaClient {
             return;
         }
         self.update_sequence(use_item.sequence.0);
-        if player.open_custom_container().is_some() {
+        if player.open_custom_container().is_some() || player.has_finished_use() {
             use_item_on::resend_hand(player, hand);
             return;
         }

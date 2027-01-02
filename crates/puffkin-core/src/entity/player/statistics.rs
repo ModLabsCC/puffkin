@@ -1,5 +1,6 @@
 use puffkin_data::item::Item;
 pub use puffkin_data::statistic::{CustomStatistic, StatisticCategory};
+use puffkin_data::{Block, BlockId};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use rustc_hash::FxHashMap;
@@ -18,18 +19,36 @@ const ITEM_CATEGORIES: [StatisticCategory; 5] = [
     StatisticCategory::Dropped,
 ];
 
-/// The item that `stat` counts if a data pack added it. Clients do not know it, and its id can
-/// change when the server starts.
+/// The name of the item or block that `stat` counts if a data pack added it. Clients do not know
+/// it, and its id can change when the server starts.
 #[must_use]
-pub fn custom_item(category: i32, stat: i32) -> Option<&'static Item> {
+pub fn added_name(category: i32, stat: i32) -> Option<&'static str> {
+    let id = u16::try_from(stat).ok()?;
+    if category == StatisticCategory::Mined as i32 {
+        let block = Block::from_id(BlockId::from_raw(id)?);
+        return block.custom.is_some().then_some(block.name);
+    }
     if !ITEM_CATEGORIES
         .iter()
         .any(|items| *items as i32 == category)
     {
         return None;
     }
-    let item = Item::from_id(u16::try_from(stat).ok()?)?;
-    item.custom.is_some().then_some(item)
+    let item = Item::from_id(id)?;
+    item.custom.is_some().then_some(item.registry_key)
+}
+
+/// The id of what [`added_name`] names.
+fn added_id(category: i32, name: &str) -> Option<i32> {
+    if !name.contains(':') {
+        return None;
+    }
+    let id = if category == StatisticCategory::Mined as i32 {
+        Block::from_name(name)?.id.as_u16()
+    } else {
+        Item::from_registry_key(name)?.id
+    };
+    Some(id.into())
 }
 
 impl Statistics {
@@ -54,9 +73,9 @@ impl Statistics {
     pub fn write_nbt(&self, nbt: &mut NbtCompound) {
         let mut stats_compound = NbtCompound::new();
         for ((category, stat), value) in &self.stats {
-            let key = custom_item(*category, *stat).map_or_else(
+            let key = added_name(*category, *stat).map_or_else(
                 || format!("{category}:{stat}"),
-                |item| format!("{category}:{}", item.registry_key),
+                |name| format!("{category}:{name}"),
             );
             stats_compound.put_int(&key, *value);
         }
@@ -68,12 +87,7 @@ impl Statistics {
             for (key, tag) in &stats_compound.child_tags {
                 if let (NbtTag::Int(value), Some((category, stat))) = (tag, key.split_once(':'))
                     && let Ok(category) = category.parse::<i32>()
-                    && let Some(stat) = stat.parse::<i32>().ok().or_else(|| {
-                        let item = stat
-                            .contains(':')
-                            .then(|| Item::from_registry_key(stat))??;
-                        Some(i32::from(item.id))
-                    })
+                    && let Some(stat) = (stat.parse().ok()).or_else(|| added_id(category, stat))
                 {
                     self.stats.insert((category, stat), *value);
                 }
@@ -87,11 +101,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn saves_custom_items_by_name() {
+    fn saves_what_packs_add_by_name() {
         let ruby =
             puffkin_data::custom_item::add("statistics:ruby", &Item::EMERALD, Vec::new(), None);
         let ruby = i32::from(ruby.unwrap().id);
+        let definition = puffkin_data::custom_block::Definition::of(&Block::STONE);
+        let ore = puffkin_data::custom_block::add("statistics:ore", &Item::PAPER, definition);
+        let ore = i32::from(ore.unwrap().id.as_u16());
         let mut stats = Statistics::default();
+        stats.set(StatisticCategory::Mined, ore, 5);
         stats.set(StatisticCategory::Used, ruby, 4);
         stats.set(StatisticCategory::Used, 1, 2);
         // Another registry, with the number of the ruby.
@@ -102,6 +120,8 @@ mod tests {
         let saved = nbt.get_compound("Statistics").unwrap().clone();
         let used = StatisticCategory::Used as i32;
         assert_eq!(saved.get_int(&format!("{used}:statistics:ruby")), Some(4));
+        let mined = StatisticCategory::Mined as i32;
+        assert_eq!(saved.get_int(&format!("{mined}:statistics:ore")), Some(5));
 
         let mut saved = saved;
         saved.put_int(&format!("{used}:statistics:gone"), 9);

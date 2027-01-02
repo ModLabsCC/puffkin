@@ -228,9 +228,9 @@ pub fn change_over_time(world: &Arc<World>, position: &BlockPos, block: &Block) 
     world.set_block_state(position, new_state_id, BlockFlags::NOTIFY_ALL);
 
     // Chest: update right companion chest if double chest
-    if block == &Block::COPPER_CHEST
-        || block == &Block::EXPOSED_COPPER_CHEST
-        || block == &Block::WEATHERED_COPPER_CHEST
+    if block.works_like(&Block::COPPER_CHEST)
+        || block.works_like(&Block::EXPOSED_COPPER_CHEST)
+        || block.works_like(&Block::WEATHERED_COPPER_CHEST)
     {
         let chest_props = ChestLikeProperties::from_state_id(current_state_id);
         if chest_props.r#type == ChestType::Left {
@@ -392,7 +392,7 @@ impl BlockBehaviour for CopperGolemStatueBlock {
 
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {
         if args.item_stack.item.has_tag(&tag::Item::MINECRAFT_AXES) {
-            if args.block == &Block::COPPER_GOLEM_STATUE {
+            if args.block.works_like(&Block::COPPER_GOLEM_STATUE) {
                 let state_id = args.world.get_block_state_id(args.position);
                 let props = CopperGolemStatueLikeProperties::from_state_id(state_id);
                 let custom_name = args.world.get_block_entity(args.position).and_then(|be| {

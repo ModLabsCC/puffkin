@@ -43,7 +43,7 @@ struct BeamScan {
 
 impl BeamScan {
     fn beam_color(block: &Block) -> Option<u32> {
-        let dye = if block == &Block::BEACON {
+        let dye = if block.works_like(&Block::BEACON) {
             DyeColor::White
         } else {
             let name = block
@@ -84,7 +84,7 @@ impl BeamScan {
             if let Some(color) = Self::beam_color(block) {
                 self.add_color(color);
             } else if let Some(last) = self.checking.last_mut()
-                && (state.opacity < 15 || block == &Block::BEDROCK)
+                && (state.opacity < 15 || block.works_like(&Block::BEDROCK))
             {
                 last.height += 1;
             } else {

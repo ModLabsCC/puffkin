@@ -28,6 +28,6 @@ impl BlockBehaviour for MangroveRootsBlock {
     }
 
     fn is_pathfindable(&self, state: &BlockState, _computation_type: PathComputationType) -> bool {
-        Block::from_state_id(state.id) != &Block::HEAVY_CORE
+        !Block::from_state_id(state.id).works_like(&Block::HEAVY_CORE)
     }
 }

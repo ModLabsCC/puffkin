@@ -146,7 +146,7 @@ fn state_name(id: BlockStateId) -> String {
         .zip(block.property_values(id))
         .map(|(slot, value)| (slot.key.to_str(), value.value_str()))
         .collect();
-    let mut name = format!("minecraft:{}", block.name);
+    let mut name = block.full_name().into_owned();
     if !properties.is_empty() {
         properties.sort_unstable();
         let properties: Vec<_> = properties.iter().map(|(k, v)| format!("{k}={v}")).collect();

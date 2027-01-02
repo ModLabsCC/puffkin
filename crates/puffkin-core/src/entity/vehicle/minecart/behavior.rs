@@ -97,7 +97,7 @@ impl Rail {
 
     /// Vanilla `PoweredRailBlock.POWERED` of a powered rail, `None` for other rails.
     pub(super) fn powered_rail(&self) -> Option<bool> {
-        (self.block == &Block::POWERED_RAIL)
+        (self.block.works_like(&Block::POWERED_RAIL))
             .then(|| PoweredRailLikeProperties::from_state_id(self.state).powered)
     }
 }

@@ -81,9 +81,9 @@ impl BlockBehaviour for SweetBerryBushBlock {
                     harvested_items: drops.clone(),
                     cancelled: false,
                 };
-                let Some(event) =
-                    args.world
-                        .fire_block_event(args.position, &Block::SWEET_BERRY_BUSH, event)
+                let Some(event) = args
+                    .world
+                    .fire_block_event(args.position, args.block, event)
                 else {
                     return BlockActionResult::Pass;
                 };
@@ -99,7 +99,7 @@ impl BlockBehaviour for SweetBerryBushBlock {
                     .world
                     .set_block_state_if(
                         args.position,
-                        props.to_state_id(&Block::SWEET_BERRY_BUSH),
+                        props.to_state_id(args.block),
                         BlockFlags::NOTIFY_LISTENERS,
                         |id| id == state_id,
                     )

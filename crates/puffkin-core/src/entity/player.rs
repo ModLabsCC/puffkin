@@ -817,6 +817,9 @@ pub struct Player {
     pub mining: AtomicBool,
     pub start_mining_time: AtomicI32,
     pub tick_counter: AtomicI32,
+    /// When the player last used a hand on a block in a way that a Java client can't know. It goes
+    /// on with the other ways to use its hands.
+    unknown_use_tick: AtomicI32,
     pub mining_pos: Mutex<BlockPos>,
     /// Face of the block being mined (vanilla `Direction` ordinal), for the mining world events.
     pub mining_face: AtomicU8,
@@ -1076,6 +1079,7 @@ impl Player {
             raid_omen_position: AtomicCell::new(None),
             entered_lava_pos: AtomicCell::new(None),
             tick_counter: AtomicI32::new(0),
+            unknown_use_tick: AtomicI32::new(i32::MIN),
             start_mining_time: AtomicI32::new(0),
             last_input: AtomicI8::new(0),
             carried_item: Mutex::new(None),
@@ -1483,6 +1487,7 @@ impl Player {
         if chunks.is_empty() {
             return;
         }
+        world.prepare_block_displays(chunks);
         if let Some(player) = world.get_player_by_uuid(self.gameprofile.id) {
             world
                 .entity_tracker
@@ -2566,7 +2571,7 @@ impl Player {
 
         let (block, state_id) = world.get_block_and_state_id(pos);
 
-        let (position, yaw, pitch) = if block == &Block::RESPAWN_ANCHOR
+        let (position, yaw, pitch) = if block.works_like(&Block::RESPAWN_ANCHOR)
             && world.dimension.respawn_anchor_works
             && (respawn_point.force || AnchorProperties::from_state_id(state_id).charges > 0)
         {
@@ -2900,7 +2905,7 @@ impl Player {
             && let Some(bed_state) = world.get_block_state_id_if_loaded(&bed_pos)
         {
             let bed = Block::from_state_id(bed_state);
-            let is_straw_bed = bed == &Block::STRAW_BED;
+            let is_straw_bed = bed.works_like(&Block::STRAW_BED);
             if is_straw_bed || bed.has_tag(&tag::Block::MINECRAFT_BEDS) {
                 if is_straw_bed {
                     bed::destroy_after_use(&world, bed_pos);
@@ -2944,7 +2949,7 @@ impl Player {
     fn check_bed_exists(&self) -> bool {
         self.sleeping_bed_pos.load().is_some_and(|bed_pos| {
             let (bed, state) = self.world().get_block_and_state(&bed_pos);
-            (bed == &Block::STRAW_BED || bed.has_tag(&tag::Block::MINECRAFT_BEDS))
+            (bed.works_like(&Block::STRAW_BED) || bed.has_tag(&tag::Block::MINECRAFT_BEDS))
                 && bed::get_sleep_height(state).is_some()
         })
     }
@@ -3143,9 +3148,9 @@ impl Player {
         let je_packet = CBlockUpdate::new(location, (state_id as i32).into());
         let be_packet = puffkin_protocol::bedrock::client::update_block::CUpdateBlock::new(
             location,
-            puffkin_data::BlockState::to_be_network_id(puffkin_data::BlockStateId::new_or_air(
-                state_id,
-            )),
+            puffkin_data::BlockState::to_be_network_id(
+                puffkin_data::BlockStateId::from_raw_or_air(state_id),
+            ),
         );
         self.try_enqueue_packet_editioned(&je_packet, &be_packet);
     }
@@ -3983,7 +3988,7 @@ impl Player {
                 // Vanilla `Player.tick` rechecks the bed rule before `LivingEntity.tick`.
                 let pos = BlockPos::floored_v(self.position());
                 let bed = world.get_block(&pos);
-                if (bed == &Block::STRAW_BED || bed.has_tag(&tag::Block::MINECRAFT_BEDS))
+                if (bed.works_like(&Block::STRAW_BED) || bed.has_tag(&tag::Block::MINECRAFT_BEDS))
                     && !world
                         .environment_attributes()
                         .get_value_bed_rule(&pos)
@@ -4835,7 +4840,7 @@ impl Player {
                     .stats
                     .iter()
                     .filter(|((category, stat), _)| {
-                        statistics::custom_item(*category, *stat).is_none()
+                        statistics::added_name(*category, *stat).is_none()
                     })
                     .map(|((category, stat), value)| Statistic {
                         category_id: VarInt(*category),
@@ -8245,7 +8250,7 @@ impl Player {
             {
                 let pos = BlockPos::new(target.x, target.y, target.z);
                 if world.level.is_chunk_loaded(&pos.chunk_position())
-                    && world.get_block(&pos) != &Block::LODESTONE
+                    && !world.get_block(&pos).works_like(&Block::LODESTONE)
                 {
                     stack.set_data_component(LodestoneTrackerImpl {
                         target: None,
@@ -9752,6 +9757,30 @@ impl Player {
         }
     }
 
+    /// The player used a hand on a block. `is_unknown` if the client doesn't know the block that it
+    /// clicked or placed.
+    pub(crate) fn finish_use_on(
+        &self,
+        result: BlockActionResult,
+        is_unknown: bool,
+    ) -> BlockActionResult {
+        if !is_unknown || !result.consumes_action() {
+            return result;
+        }
+        let now = self.tick_counter.load(Ordering::Relaxed);
+        self.unknown_use_tick.store(now, Ordering::Relaxed);
+        match result {
+            BlockActionResult::Success => BlockActionResult::SuccessServer,
+            result => result,
+        }
+    }
+
+    /// Whether the client only goes on with a click that is over.
+    pub(crate) fn has_finished_use(&self) -> bool {
+        let now = self.tick_counter.load(Ordering::Relaxed);
+        now.saturating_sub(self.unknown_use_tick.load(Ordering::Relaxed)) <= 1
+    }
+
     /// Swings after a use that succeeded. The client already predicted
     /// [`BlockActionResult::Success`], so only the others see it.
     pub fn swing_after_use(
@@ -10419,7 +10448,7 @@ impl EntityBase for Player {
         center_inside: &dyn Fn() -> bool,
     ) {
         self.trigger_advancement(advancement::trigger::AdvancementTrigger::EnterBlock {
-            block_id: format!("minecraft:{}", block.name),
+            block_id: block.full_name().into_owned(),
         });
         let entity = &self.living_entity.entity;
         entity.reset_fall_distance_inside(block, center_inside);

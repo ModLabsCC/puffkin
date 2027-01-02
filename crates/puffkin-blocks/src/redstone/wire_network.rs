@@ -440,7 +440,7 @@ impl Network<'_> {
 }
 
 fn is_wire(state: BlockStateId) -> bool {
-    Block::from_state_id(state) == &Block::REDSTONE_WIRE
+    Block::from_state_id(state).works_like(&Block::REDSTONE_WIRE)
 }
 
 /// The blocks that a wire updates: those next to it, then the diagonal ones, then those two

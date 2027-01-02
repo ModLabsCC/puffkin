@@ -57,7 +57,10 @@ impl BlockBehaviour for PowderSnowBlock {
     fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
         let entity = args.entity.get_entity();
         if args.entity.get_living_entity().is_none()
-            || args.world.get_block(&entity.block_pos.load()) == &Block::POWDER_SNOW
+            || args
+                .world
+                .get_block(&entity.block_pos.load())
+                .works_like(&Block::POWDER_SNOW)
         {
             entity.slow_movement(args.state, STUCK_SPEED);
             let movement = args.entity.known_movement();

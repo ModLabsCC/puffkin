@@ -161,7 +161,7 @@ impl PandaBreedGoal {
                 (-BAMBOO_SEARCH_RADIUS..=BAMBOO_SEARCH_RADIUS).any(|z| {
                     let pos =
                         BlockPos::new(panda_pos.0.x + x, panda_pos.0.y + y, panda_pos.0.z + z);
-                    world.get_block(&pos) == &Block::BAMBOO
+                    world.get_block(&pos).works_like(&Block::BAMBOO)
                 })
             })
         })

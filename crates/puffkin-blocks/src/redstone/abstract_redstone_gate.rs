@@ -194,10 +194,10 @@ pub trait RedstoneGateBlock<T: Send + Sync + BlockProperties + RedstoneGateBlock
         let facing = props.get_facing().opposite();
         let (target_block, target_state) =
             world.get_block_and_state(&pos.offset(facing.to_offset()));
-        if target_block == &Block::COMPARATOR {
+        if target_block.works_like(&Block::COMPARATOR) {
             let props = ComparatorLikeProperties::from_state_id(target_state.id);
             props.facing != facing
-        } else if target_block == &Block::REPEATER {
+        } else if target_block.works_like(&Block::REPEATER) {
             let props = RepeaterLikeProperties::from_state_id(target_state.id);
             props.facing != facing
         } else {
@@ -228,7 +228,7 @@ pub fn get_power<T: BlockProperties + RedstoneGateBlockProperties + Send>(
     if source_level >= 15 {
         source_level
     } else {
-        source_level.max(if source_block == &Block::REDSTONE_WIRE {
+        source_level.max(if source_block.works_like(&Block::REDSTONE_WIRE) {
             let props = RedstoneWireLikeProperties::from_state_id(source_state.id);
             props.power
         } else {
@@ -259,9 +259,9 @@ pub fn get_power_on_side(
         } else {
             0
         }
-    } else if side_block == &Block::REDSTONE_BLOCK {
+    } else if side_block.works_like(&Block::REDSTONE_BLOCK) {
         15
-    } else if side_block == &Block::REDSTONE_WIRE {
+    } else if side_block.works_like(&Block::REDSTONE_WIRE) {
         let props = RedstoneWireLikeProperties::from_state_id(side_state.id);
         props.power
     } else if world

@@ -80,7 +80,7 @@ impl RootSystemFeature {
             })
     }
 
-    const fn is_allowed_tree_space(&self, state: BlockStateId, blocks_above_origin: i32) -> bool {
+    fn is_allowed_tree_space(&self, state: BlockStateId, blocks_above_origin: i32) -> bool {
         if state.to_state().is_air() {
             return true;
         }
