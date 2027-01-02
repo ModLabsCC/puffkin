@@ -1,7 +1,7 @@
-use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach};
+use super::{Controls, Goal, GoalReach};
 
-use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
-use puffkin_core::entity::mob::Mob;
+use crate::entity::ai::goal::melee_attack::MeleeAttackGoal;
+use crate::entity::mob::Mob;
 
 pub struct ZombieAttackGoal {
     melee_attack_goal: MeleeAttackGoal,

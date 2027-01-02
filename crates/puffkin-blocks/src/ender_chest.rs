@@ -1,16 +1,15 @@
 use std::sync::Arc;
 
+use puffkin_core::block::common::chests::has_block_on_top;
 use puffkin_core::block::entities::ender_chest::{EnderChestBlockEntity, EnderChestScreenFactory};
 use puffkin_core::block::{
     BlockBehaviour, GetScreenHandlerFactoryArgs, NormalUseArgs, OnPlaceArgs,
     OnSyncedBlockEventArgs, PathComputationType, registry::BlockActionResult,
 };
-use puffkin_core::world::World;
 use puffkin_data::block_properties::LadderLikeProperties;
 use puffkin_data::{BlockState, BlockStateId};
 use puffkin_inventory::screen_handler::ScreenHandlerFactory;
 use puffkin_macros::puffkin_block;
-use puffkin_util::math::position::BlockPos;
 
 #[puffkin_block("minecraft:ender_chest")]
 pub struct EnderChestBlock;
@@ -64,7 +63,7 @@ impl BlockBehaviour for EnderChestBlock {
         &self,
         args: GetScreenHandlerFactoryArgs<'_>,
     ) -> Option<Box<dyn ScreenHandlerFactory>> {
-        if is_chest_blocked(args.world, args.position) {
+        if has_block_on_top(args.world, args.position) {
             return None;
         }
 
@@ -93,14 +92,6 @@ impl BlockBehaviour for EnderChestBlock {
     }
 }
 
-fn is_chest_blocked(world: &World, block_pos: &BlockPos) -> bool {
-    has_block_on_top(world, block_pos)
-}
-fn has_block_on_top(world: &World, block_pos: &BlockPos) -> bool {
-    let above_pos = block_pos.up();
-    let above_state = world.get_block_state(&above_pos);
-    above_state.is_solid_block()
-}
 impl EnderChestBlock {
     pub const LID_ANIMATION_EVENT_TYPE: u8 = 1;
 }

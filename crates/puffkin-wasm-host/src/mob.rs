@@ -480,7 +480,17 @@ impl HostMob for PluginHostState {
                         ),
                     );
                 }
-                _ => {}
+                crate::puffkin::plugin::world::BuiltinAiGoal::ZombieAttack(speed) => {
+                    mob_entity.add_goal(
+                        priority,
+                        *puffkin_core::entity::ai::goal::zombie_attack::ZombieAttackGoal::new(
+                            f64::from(speed),
+                            false,
+                        ),
+                    );
+                }
+                // TODO: the goals that are still only in the crate of the mobs.
+                other => tracing::warn!("Plugins can't give mobs the goal {other:?} yet"),
             }
         }
         Ok(())

@@ -54,6 +54,7 @@ interface %world {
         blaze-attack,
         creeper-ignite,
         eat-grass,
+        /// Like melee-attack, but the mob lifts its arms while it is after somebody.
         zombie-attack(f32),
     }
 

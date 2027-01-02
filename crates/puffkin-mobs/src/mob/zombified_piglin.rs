@@ -12,10 +12,10 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomSource;
 
 use crate::ai::goal::spear_use::SpearUseGoal;
-use crate::ai::goal::zombie_attack::ZombieAttackGoal;
 use crate::{ai::behavior::neutral::apply_targets, mob::zombie::ZombieEntityBase};
 use puffkin_core::entity::ai::goal::revenge::RevengeGoal;
 use puffkin_core::entity::ai::goal::wander_around::WanderAroundGoal;
+use puffkin_core::entity::ai::goal::zombie_attack::ZombieAttackGoal;
 use puffkin_core::entity::ai::pathfinder::node::PathType;
 use puffkin_core::entity::ai::util::goal_utils;
 use puffkin_core::entity::attributes::{Modifier, ModifierOperation};
