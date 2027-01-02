@@ -269,6 +269,13 @@ pub fn get_chest_properties_if_can_connect(
     None
 }
 
+/// Chests open below the blocks in this tag, no matter how solid they are. It is empty, unless a data pack fills it.
+///
+/// A plugin that shows something open or moving in place of a solid block, such as a barrier, can have such a block on
+/// top of a chest.
+pub const OPENS_BELOW: &str = "puffkin:chests_open_below";
+
+#[must_use]
 pub fn is_chest_blocked(world: &World, block_pos: &BlockPos) -> bool {
     has_block_on_top(world, block_pos) || is_cat_sitting_on_chest(world, block_pos)
 }
@@ -287,9 +294,8 @@ pub fn is_chest_open(block_entity: &dyn BlockEntity) -> bool {
 }
 
 pub fn has_block_on_top(world: &World, block_pos: &BlockPos) -> bool {
-    let above_pos = block_pos.up();
-    let above_state = world.get_block_state(&above_pos);
-    above_state.is_solid_block()
+    let (above, above_state) = world.get_block_and_state(&block_pos.up());
+    above_state.is_solid_block() && above.is_tagged_with(OPENS_BELOW) != Some(true)
 }
 
 pub fn is_cat_sitting_on_chest(world: &World, block_pos: &BlockPos) -> bool {

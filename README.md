@@ -313,6 +313,16 @@ Plugins decide how long a block takes to break and which tools are right for it,
 - In games before 1.20.5, harder blocks also come back until the time is over.
 - The rules work for Bedrock players too, but nobody has tested that with the real game yet.
 
+## Chests under other blocks
+
+As in the game, a chest stays shut while a solid block is on top of it. Plugins often put a barrier where they show a machine or a table with displays, and the chest below it can't be opened either. A data pack or a plugin with one can change that for any block, with the tag `data/puffkin/tags/block/chests_open_below.json`:
+
+```json
+{"values": ["minecraft:barrier"]}
+```
+
+It counts for chests, trapped chests, copper chests and ender chests, and only on this server.
+
 ## Schematics
 
 Operators can place files from Litematica (`.litematic`) and WorldEdit (`.schem`) without a mod or plugin. Put them into the folder `schematics` next to `puffkin.toml`. New files need no restart.
