@@ -289,6 +289,7 @@ secret = "a long random text"
 - Your service sees in `Puffkin-Plugin` which plugin asks, and in `Puffkin-Secret` that the request really comes from your server. Plugins can't change or read either of them. Keep the secret out of everything that they can read.
 - Paths of a plugin always stay below the address. To give two plugins different rights, set up two services with different paths and permissions.
 - Native plugins and `.jar` plugins on Java are not in a sandbox, so nothing stops them from reading the secret. Only install those that you trust with it.
+- With `after_save_all = "/saved"`, Puffkin itself asks this path with `POST` after somebody typed `/save-all`, for example so that the service makes a copy of the world. It gets `{"by": {"id": "…", "name": "…"}}`, or `null` for the console, and your secret but no `Puffkin-Plugin`. If it answers with `{"message": "…"}`, whoever saved reads that.
 - The servers read the services at the start. Plugins use them with [`services`](crates/puffkin-plugin-api/src/services.rs).
 
 ## Solid models
