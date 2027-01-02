@@ -104,7 +104,7 @@ impl PistonBlockEntity {
         dir.to_offset().to_f64() * scale
     }
 
-    const fn pushed_block(&self) -> &'static Block {
+    fn pushed_block(&self) -> &'static Block {
         Block::from_state_id(self.pushed_block_state.id)
     }
 
@@ -122,7 +122,7 @@ impl PistonBlockEntity {
 
     /// Vanilla `instanceof PistonBaseBlock`.
     fn is_piston_base(block: &Block) -> bool {
-        block == &Block::PISTON || block == &Block::STICKY_PISTON
+        block.works_like(&Block::PISTON) || block.works_like(&Block::STICKY_PISTON)
     }
 
     /// Vanilla `AABB.intersect`.
@@ -149,7 +149,7 @@ impl PistonBlockEntity {
             Self::piston_head_state(
                 props.facing.to_block_direction(),
                 self.current_progress.load() > SHORT_HEAD_PROGRESS,
-                block == &Block::STICKY_PISTON,
+                block.works_like(&Block::STICKY_PISTON),
             )
         } else {
             self.pushed_block_state

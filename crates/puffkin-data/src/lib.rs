@@ -537,6 +537,8 @@ pub mod block_state;
 #[cfg(feature = "block")]
 mod blocks;
 #[cfg(feature = "block")]
+pub mod custom_block;
+#[cfg(feature = "block")]
 pub mod speleothem;
 
 #[cfg(feature = "block")]

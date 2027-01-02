@@ -9,6 +9,7 @@ use puffkin_data::dimension::Dimension;
 use puffkin_data::{Block, BlockStateId, Property};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
+use puffkin_util::math::vector3::Vector3;
 use std::sync::Arc;
 use tempfile::TempDir;
 
@@ -540,4 +541,32 @@ async fn broken_emitter_does_not_restore_phantom_light_from_queued_emission() {
     settle(&engine, &level);
 
     assert_eq!(engine.get_block_light_level(&level, &pos), Some(0));
+}
+
+#[tokio::test]
+async fn the_engine_tells_which_sections_changed() {
+    let (level, _dir) = level_with(&[(0, 0), (1, 0)]);
+    let engine = DynamicLightEngine::new();
+    let torch = BlockPos::new(15, SURFACE + 1, 8);
+    let place = |state: BlockStateId| {
+        let chunk = level.loaded_chunks.get(&Vector2::new(0, 0)).unwrap();
+        chunk.set_block_absolute_y(15, torch.0.y, 8, state);
+        engine.update_lighting_at(torch);
+    };
+    place(Block::TORCH.default_state.id);
+    engine.drain_queued(&level);
+    assert!(engine.take_changes().is_empty());
+
+    engine.report_changes();
+    place(Block::AIR.default_state.id);
+    assert!(engine.take_changes().is_empty());
+    while !engine.is_idle() {
+        engine.drain_queued(&level);
+    }
+    // Its light reaches 13 blocks up and down, and the ground stops it in the section of the torch.
+    let mut sections: Vec<_> = engine.take_changes().into_iter().collect();
+    sections.sort_unstable_by_key(|section| (section.x, section.y));
+    let expected = [0, 1].map(|x| [3, 4].map(|y| Vector3::new(x, y, 0)));
+    assert_eq!(sections, expected.as_flattened());
+    assert!(engine.take_changes().is_empty());
 }

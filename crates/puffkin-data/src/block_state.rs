@@ -2,6 +2,7 @@ use puffkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::
 
 use crate::block_properties::{COLLISION_SHAPES, SOUND_TYPES};
 use crate::blocks::SuffocationPredicate;
+use crate::custom_block::Definition;
 use crate::sound::Sound;
 use crate::tag::{self, Taggable};
 use crate::{Block, BlockDirection, BlockId};
@@ -471,15 +472,37 @@ impl BlockState {
     }
 }
 
+/// A state of a block that a pack adds, which is `state` of its base with what differs.
+pub(crate) fn with_changes(
+    state: &BlockState,
+    id: BlockStateId,
+    definition: &Definition,
+) -> BlockState {
+    let state_flags = match definition.requires_tool {
+        Some(true) => state.state_flags | TOOL_REQUIRED,
+        Some(false) => state.state_flags & !TOOL_REQUIRED,
+        None => state.state_flags,
+    };
+    BlockState {
+        id,
+        state_flags,
+        side_flags: state.side_flags,
+        luminance: definition.light.unwrap_or(state.luminance),
+        collision_shapes: state.collision_shapes,
+        outline_shapes: state.outline_shapes,
+        opacity: state.opacity,
+        sound_type: definition.sound.unwrap_or(state.sound_type),
+    }
+}
+
 impl BlockStateId {
     // depends on generated impl:
     // pub(crate) const STATE_COUNT: u16;
 
-    /// The total count of all registered block states.
+    /// How many states the game has. Those of blocks that packs add have higher ids.
     pub const COUNT: u16 = Self::STATE_COUNT;
 
-    // SAFETY: There must never be a BlockStateId where self.0 >= BlockStateId::STATE_COUNT
-
+    /// The state of the game with this id, see also [`Self::from_raw`].
     #[inline]
     #[must_use]
     pub const fn new(inner: u16) -> Option<Self> {
@@ -489,11 +512,8 @@ impl BlockStateId {
         None
     }
 
-    /// # Safety
-    /// `inner < STATE_COUNT`.
-    #[inline]
-    #[must_use]
-    pub(crate) const unsafe fn new_unchecked(inner: u16) -> Self {
+    /// For an id that is known to belong to a state. Any other stands for air.
+    pub(crate) const fn added(inner: u16) -> Self {
         Self(inner)
     }
 
@@ -514,55 +534,55 @@ impl BlockStateId {
 
     #[inline]
     #[must_use]
-    pub const fn to_state(self) -> &'static BlockState {
+    pub fn to_state(self) -> &'static BlockState {
         BlockState::from_id(self)
     }
 
     #[inline]
     #[must_use]
-    pub const fn to_block_id(self) -> BlockId {
+    pub fn to_block_id(self) -> BlockId {
         BlockId::from_state_id(self)
     }
 
     #[inline]
     #[must_use]
-    pub const fn to_block(self) -> &'static Block {
+    pub fn to_block(self) -> &'static Block {
         Block::from_state_id(self)
     }
 
     #[inline]
     #[must_use]
-    pub const fn is_solid_render(self) -> bool {
+    pub fn is_solid_render(self) -> bool {
         self.to_state().is_solid_render()
     }
 
     #[inline]
     #[must_use]
-    pub const fn can_occlude(self) -> bool {
+    pub fn can_occlude(self) -> bool {
         self.to_state().can_occlude()
     }
 
     #[inline]
     #[must_use]
-    pub const fn has_analog_output_signal(self) -> bool {
+    pub fn has_analog_output_signal(self) -> bool {
         self.to_state().has_analog_output_signal()
     }
 
     #[inline]
     #[must_use]
-    pub const fn is_waterlogged(self) -> bool {
+    pub fn is_waterlogged(self) -> bool {
         self.to_state().is_waterlogged()
     }
 
     #[inline]
     #[must_use]
-    pub const fn is_side_solid(self, side: BlockDirection) -> bool {
+    pub fn is_side_solid(self, side: BlockDirection) -> bool {
         self.to_state().is_side_solid(side)
     }
 
     #[inline]
     #[must_use]
-    pub const fn is_center_solid(self, side: BlockDirection) -> bool {
+    pub fn is_center_solid(self, side: BlockDirection) -> bool {
         self.to_state().is_center_solid(side)
     }
 

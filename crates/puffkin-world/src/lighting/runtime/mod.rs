@@ -12,6 +12,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use rustc_hash::{FxBuildHasher, FxHashSet};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 mod block;
@@ -227,6 +228,8 @@ struct Flood {
     /// The positions [`DynamicLightEngine::check_pending_nodes`] has seen, kept between drains
     /// so a drain does not allocate a set.
     seen: FxHashSet<BlockPos>,
+    /// See [`DynamicLightEngine::report_changes`].
+    changed: FxHashSet<Vector3<i32>>,
 }
 
 pub struct DynamicLightEngine {
@@ -235,6 +238,8 @@ pub struct DynamicLightEngine {
     /// Serialises the flood, and only the flood: two concurrent [`Self::drain_queued`]
     /// would ping-pong between the decrease and the increase loop and never settle.
     flood: Mutex<Flood>,
+    /// See [`Self::report_changes`].
+    reports_changes: AtomicBool,
 }
 
 impl DynamicLightEngine {
@@ -246,7 +251,9 @@ impl DynamicLightEngine {
                 block: LayerQueues::new(),
                 sky: LayerQueues::new(),
                 seen: FxHashSet::with_hasher(FxBuildHasher),
+                changed: FxHashSet::with_hasher(FxBuildHasher),
             }),
+            reports_changes: AtomicBool::new(false),
         }
     }
 
@@ -261,6 +268,21 @@ impl DynamicLightEngine {
     pub fn is_idle(&self) -> bool {
         let flood = self.lock_flood();
         self.nodes_to_check.is_empty() && flood.block.is_empty() && flood.sky.is_empty()
+    }
+
+    /// From now on, [`Self::take_changes`] returns the sections whose light changed.
+    pub fn report_changes(&self) {
+        self.reports_changes.store(true, Ordering::Relaxed);
+    }
+
+    /// The chunk sections whose light changed since the last time. None before all of it is up to
+    /// date.
+    pub fn take_changes(&self) -> FxHashSet<Vector3<i32>> {
+        let mut flood = self.lock_flood();
+        if !self.nodes_to_check.is_empty() || !flood.block.is_empty() || !flood.sky.is_empty() {
+            return FxHashSet::default();
+        }
+        std::mem::take(&mut flood.changed)
     }
 
     /// Vanilla `Level.setBlock` -> `LightEngine.checkBlock`: enqueue only, lock-free
@@ -323,6 +345,8 @@ impl DynamicLightEngine {
         // sit in the same chunk, so the hit rate climbs well beyond what a single
         // operation on its own could reach.
         let mut cursor = ChunkCursor::new(level);
+        let reports_changes = self.reports_changes.load(Ordering::Relaxed);
+        cursor.changed = reports_changes.then(|| std::mem::take(&mut flood.changed));
         self.check_pending_nodes(&mut cursor, &mut budget, &mut flood);
         // Vanilla trims `blockNodesToCheck` back to 512 after a burst.
         flood.seen.clear();
@@ -343,6 +367,9 @@ impl DynamicLightEngine {
                 queues.propagate_increase::<SkyLightProvider>(cursor, pos, entry, 0);
             },
         );
+        if let Some(changed) = cursor.changed {
+            flood.changed = changed;
+        }
     }
 
     // Public API for querying light levels. These methods are synchronous and may block if the

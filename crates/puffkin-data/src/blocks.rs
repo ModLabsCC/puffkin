@@ -3,6 +3,7 @@ use crate::{
     block_properties::{MAX_BLOCK_PROPERTIES, NoteblockInstrument},
     block_rotation::{Mirror, Rotation, transform_block_properties},
     block_state::PistonBehavior,
+    custom_block::CustomBlock,
     tag::{RegistryKey, Tag, Taggable},
 };
 use puffkin_util::{
@@ -63,6 +64,8 @@ pub struct Block {
     pub wood_type: Option<&'static crate::wood_type::WoodType>,
     /// State layout of each property, in vanilla order.
     pub property_slots: &'static [PropertySlot],
+    /// Set if a data pack added the block.
+    pub custom: Option<&'static CustomBlock>,
 }
 
 /// One property of a block: `index = (state - first) / stride % values.len()`.
@@ -164,11 +167,24 @@ impl Taggable for Block {
     fn registry_id(&self) -> u16 {
         self.id.as_u16()
     }
+
+    /// An added block has the tags of its base too.
+    fn is_tagged_with(&self, tag: &str) -> Option<bool> {
+        let has = |id: BlockId| crate::loaded_tags::contains(RegistryKey::Block, tag, id.as_u16());
+        let own = has(self.id)?;
+        Some(own || self.id.is_custom() && has(self.base_id())?)
+    }
+
+    #[inline]
+    fn has_tag(&self, tag: &'static Tag) -> bool {
+        tag.contains(self.id.as_u16())
+            || self.id.is_custom() && tag.contains(self.base_id().as_u16())
+    }
 }
 
 impl ToResourceLocation for &'static Block {
     fn to_resource_location(&self) -> ResourceLocation {
-        format!("minecraft:{}", self.name)
+        self.full_name().into_owned()
     }
 }
 
@@ -228,7 +244,7 @@ impl Block {
     }
 
     #[must_use]
-    pub const fn is_waterlogged(&self, id: BlockStateId) -> bool {
+    pub fn is_waterlogged(&self, id: BlockStateId) -> bool {
         id.is_waterlogged()
     }
 
@@ -287,8 +303,8 @@ impl Block {
         }
         let current = offset / slot.stride % slot.count();
         let offset = offset - current * slot.stride + index * slot.stride;
-        // SAFETY: offset < states.len(), mixed radix of a valid state.
-        Some(unsafe { BlockStateId::new_unchecked(self.states[0].id.as_u16() + offset) })
+        // The mixed radix of a state of this block stays below `states.len()`.
+        Some(BlockStateId::added(self.states[0].id.as_u16() + offset))
     }
 
     #[must_use]
@@ -419,7 +435,7 @@ impl Block {
         }
         let values = &values[..count];
         let mut new_id = id;
-        for value in transform_block_properties(self.name, values, rotation, mirror) {
+        for value in transform_block_properties(self.base().name, values, rotation, mirror) {
             // changed only
             if !values.contains(&value) {
                 new_id = self.with_property(new_id, value).unwrap_or(new_id);
@@ -461,11 +477,15 @@ impl BlockId {
     // depends on generated impl:
     // pub(crate) const BLOCK_COUNT: u16;
 
-    /// The total count of all registered blocks.
+    /// How many blocks the game has. Those that packs add have higher ids.
     pub const COUNT: u16 = Self::BLOCK_COUNT;
 
-    // SAFETY: There must never be a BlockId where self.0 >= BlockId::BLOCK_COUNT
+    /// For an id that is known to belong to a block. Any other stands for air.
+    pub(crate) const fn added(inner: u16) -> Self {
+        Self(inner)
+    }
 
+    /// The block of the game with this id, see also [`Self::from_raw`].
     #[inline]
     #[must_use]
     pub const fn new(inner: u16) -> Option<Self> {
@@ -486,7 +506,7 @@ impl BlockId {
 
     #[inline]
     #[must_use]
-    pub const fn to_block(self) -> &'static Block {
+    pub fn to_block(self) -> &'static Block {
         Block::from_id(self)
     }
 
@@ -503,7 +523,8 @@ impl BlockId {
     }
 }
 
-/// The built-in blocks of a tag, one bit each, for code that runs for every generated block.
+/// The built-in blocks of a tag, one bit each, for code that runs for every generated block. An
+/// added block counts as its base.
 pub struct BlockSet([u64; BlockId::COUNT as usize / 64 + 1]);
 
 impl BlockSet {
@@ -521,7 +542,8 @@ impl BlockSet {
 
     #[inline]
     #[must_use]
-    pub const fn contains(&self, block: BlockId) -> bool {
+    pub fn contains(&self, block: BlockId) -> bool {
+        let block = block.base();
         self.0[block.0 as usize / 64] & (1 << (block.0 % 64)) != 0
     }
 }

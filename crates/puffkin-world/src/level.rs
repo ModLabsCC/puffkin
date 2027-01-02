@@ -872,7 +872,7 @@ impl Level {
 
     fn clock_of(&self, block: &Block) -> TickClock {
         let speed = self.tick_speeds.get().map_or(TickSpeed::Game, |speeds| {
-            speeds[usize::from(block.id.as_u16())]
+            speeds[usize::from(block.base_id().as_u16())]
         });
         match speed {
             TickSpeed::Redstone => TickClock::Redstone,

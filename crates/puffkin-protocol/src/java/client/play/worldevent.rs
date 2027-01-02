@@ -4,7 +4,7 @@ use crate::{
     ClientPacket,
     ser::{NetworkWriteExt, WritingError},
 };
-use puffkin_data::packet::clientbound::play::LEVEL_EVENT;
+use puffkin_data::{custom_block, packet::clientbound::play::LEVEL_EVENT, world::WorldEvent};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::version::JavaMinecraftVersion;
 
@@ -48,6 +48,23 @@ impl CWorldEvent {
     }
 }
 
+/// The data of an event for clients, which don't know the blocks that packs add.
+pub(super) fn world_event_data(event: i32, data: i32) -> i32 {
+    const WITH_BLOCK: [WorldEvent; 3] = [
+        WorldEvent::ParticlesAndSoundDestroyBlock,
+        WorldEvent::ParticlesDestroyBlock,
+        WorldEvent::ParticlesAndSoundBrushBlockComplete,
+    ];
+    if WITH_BLOCK
+        .iter()
+        .any(|with_block| *with_block as i32 == event)
+    {
+        custom_block::raw_seen_on_java(data)
+    } else {
+        data
+    }
+}
+
 impl ClientPacket for CWorldEvent {
     fn write_packet_data(
         &self,
@@ -57,7 +74,7 @@ impl ClientPacket for CWorldEvent {
         let mut write = write;
         write.write_i32_be(self.event)?;
         write.write_block_pos(&self.location, version)?;
-        write.write_i32_be(self.data)?;
+        write.write_i32_be(world_event_data(self.event, self.data))?;
         write.write_bool(self.disable_relative_volume)?;
 
         Ok(())

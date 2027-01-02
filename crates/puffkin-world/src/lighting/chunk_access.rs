@@ -10,6 +10,7 @@ use puffkin_data::{Block, BlockDirection};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;
+use rustc_hash::FxHashSet;
 use std::sync::Arc;
 
 #[derive(Clone, Copy)]
@@ -49,6 +50,8 @@ pub(super) struct ChunkCursor<'a> {
     /// Vanilla `LightEngine.getChunk` keeps the last two chunks: a flood along a border
     /// alternates between two, and a single slot would miss on every step. Most recent first.
     memo: [ChunkMemo; 2],
+    /// The sections whose light [`Self::with_chunk`] changed, if somebody wants to know.
+    pub(super) changed: Option<FxHashSet<Vector3<i32>>>,
 }
 
 impl<'a> ChunkCursor<'a> {
@@ -56,6 +59,7 @@ impl<'a> ChunkCursor<'a> {
         Self {
             level,
             memo: [None, None],
+            changed: None,
         }
     }
 
@@ -94,7 +98,19 @@ impl<'a> ChunkCursor<'a> {
         chunk_pos: Vector2<i32>,
         f: impl FnOnce(&mut LockedChunk<'_>) -> R,
     ) -> Option<R> {
-        Some(LockedChunk::with(self.chunk_at(chunk_pos)?, f))
+        let chunk = self.chunk_at(chunk_pos)?;
+        let first_section = chunk.section.min_y / BlockPalette::SIZE as i32;
+        let (result, changed) = LockedChunk::with_changes(chunk, f);
+        if let Some((lowest, highest)) = changed
+            && let Some(sections) = &mut self.changed
+        {
+            sections.extend(
+                (lowest..=highest).map(|index| {
+                    Vector3::new(chunk_pos.x, first_section + index as i32, chunk_pos.y)
+                }),
+            );
+        }
+        Some(result)
     }
 
     pub(super) fn sky_light(&mut self, pos: &BlockPos) -> u8 {
@@ -231,12 +247,21 @@ pub(super) struct LockedChunk<'a> {
     chunk: &'a ChunkData,
     light: &'a mut ChunkLight,
     blocks: &'a [BlockPalette],
-    changed: bool,
+    /// The lowest and the highest section whose light changed.
+    changed: Option<(usize, usize)>,
 }
 
 impl LockedChunk<'_> {
     /// Runs `f` with `chunk` locked. Lock order: light then section.
     pub(super) fn with<R>(chunk: &ChunkData, f: impl FnOnce(&mut LockedChunk<'_>) -> R) -> R {
+        Self::with_changes(chunk, f).0
+    }
+
+    /// Like [`Self::with`]. Also returns the lowest and the highest section that `f` changed.
+    fn with_changes<R>(
+        chunk: &ChunkData,
+        f: impl FnOnce(&mut LockedChunk<'_>) -> R,
+    ) -> (R, Option<(usize, usize)>) {
         let mut light = chunk
             .light_engine
             .lock()
@@ -246,16 +271,16 @@ impl LockedChunk<'_> {
                 chunk,
                 light: &mut light,
                 blocks,
-                changed: false,
+                changed: None,
             };
             let result = f(&mut locked);
             (result, locked.changed)
         });
         drop(light);
-        if changed && !chunk.is_dirty() {
+        if changed.is_some() && !chunk.is_dirty() {
             chunk.mark_dirty(true);
         }
-        result
+        (result, changed)
     }
 
     pub(super) const fn cell(&self, relative: &Vector3<i32>) -> VerticalInChunk {
@@ -319,7 +344,8 @@ impl LockedChunk<'_> {
             return false;
         };
         section.set(local_x, y_in_section, local_z, level);
-        self.changed = true;
+        let (lowest, highest) = self.changed.unwrap_or((section_index, section_index));
+        self.changed = Some((lowest.min(section_index), highest.max(section_index)));
         true
     }
 
