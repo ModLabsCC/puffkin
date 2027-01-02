@@ -3597,7 +3597,7 @@ impl Player {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let world = p.world();
             let (block, state) = world.get_block_and_state(&pos);
-            let rule = world.breaking_rules.get(&pos, block);
+            let rule = world.breaking_rules.get(&p, &pos, block);
             p.set_ruled_mining(rule.is_some());
             // Is the block broken?
             if state.is_air() || rule.is_some() && p.has_left_ruled(&pos, block) {
@@ -4119,7 +4119,7 @@ impl Player {
         let time = self.tick_counter.load(Ordering::Relaxed) - starting_time;
         let block = Block::from_state_id(state.id);
         let speed = self.breaking_speed(world, &location, state, block);
-        let total_progress = if world.breaking_rules.get(&location, block).is_some() {
+        let total_progress = if world.breaking_rules.get(self, &location, block).is_some() {
             self.add_ruled_progress(speed)
         } else {
             speed * (time + 1) as f32
@@ -7743,7 +7743,7 @@ impl Player {
 
         let creative = self.gamemode.load() == GameMode::Creative;
         // It is gone once the block is.
-        let rule = world.breaking_rules.get(position, block);
+        let rule = world.breaking_rules.get(self, position, block);
         // Game event listeners may select another hotbar slot during the break.
         let slot = usize::from(self.inventory.get_selected_slot());
         let held = self.inventory.get_slot(slot);

@@ -18,6 +18,7 @@ use super::World;
 use crate::block::{DIVISOR_WITH_TOOL, DIVISOR_WITHOUT_TOOL};
 use crate::custom_container::is_same_to_players;
 use crate::entity::player::Player;
+use crate::net::java::JavaClient;
 
 /// Tools say here in their custom data what they are for blocks with a rule:
 /// `{puffkin: {tool: {names: ["example:drill"], speed: 12.0, level: 4}}}`. Each of them can be
@@ -249,11 +250,18 @@ impl BreakingRules {
         self.is_used.load(Ordering::Relaxed) || custom_block::exist()
     }
 
-    /// How this block breaks at this position, if a plugin says so or clients don't know it.
+    /// How this block breaks at this position, if a plugin says so or the client of the player
+    /// doesn't know it.
     #[must_use]
-    pub fn get(&self, position: &BlockPos, block: &Block) -> Option<Arc<BreakingRule>> {
+    pub fn get(
+        &self,
+        player: &Player,
+        position: &BlockPos,
+        block: &Block,
+    ) -> Option<Arc<BreakingRule>> {
         self.at(position).or_else(|| self.of(block)).or_else(|| {
-            let needs_rule = block.custom.is_some_and(|custom| !custom.breaks_by_itself);
+            let needs_rule = block.custom.is_some_and(|custom| !custom.breaks_by_itself)
+                && !(player.client.java()).is_some_and(JavaClient::has_block_mod);
             needs_rule.then(|| ADDED_BLOCK.clone())
         })
     }

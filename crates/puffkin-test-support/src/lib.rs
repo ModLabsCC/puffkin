@@ -20,7 +20,13 @@ use webrtc::peer_connection::{
     PeerConnection, PeerConnectionBuilder, PeerConnectionEventHandler, SettingEngineBuilder,
 };
 
-use puffkin_core::{content::Content, data::VanillaData, server::Server, world::World};
+use puffkin_core::{
+    content::Content,
+    data::VanillaData,
+    net::{PacketRateLimiter, java::pending::PendingConnection},
+    server::Server,
+    world::World,
+};
 
 /// Only ends a hung test. Starting a thread can take seconds while many tests run.
 pub const HANG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -87,14 +93,14 @@ pub fn java_player(
     ),
     Box<dyn std::error::Error>,
 > {
-    use puffkin_core::entity::player::Player;
-    use puffkin_core::net::{
-        ClientPlatform, GameProfile, PacketRateLimiter, PlayerConfig,
-        java::{JavaClient, pending::PendingConnection},
-    };
-    use puffkin_protocol::ConnectionState;
-    use puffkin_util::GameMode;
+    let (pending, peer) = java_connection(server)?;
+    Ok((java_player_of(pending, world, id, name)?, peer))
+}
 
+/// A connection that has not done anything yet, and its other end.
+pub fn java_connection(
+    server: &Arc<Server>,
+) -> Result<(PendingConnection, tokio::io::DuplexStream), std::net::AddrParseError> {
     let (transport, peer) = tokio::io::duplex(65536);
     let (read, write) = tokio::io::split(transport);
     let pending = PendingConnection::from_transport(
@@ -105,6 +111,21 @@ pub fn java_player(
         PacketRateLimiter::new(false, 0.0, 0.0),
         Arc::downgrade(server),
     );
+    Ok((pending, peer))
+}
+
+/// Adds the player of a connection.
+pub fn java_player_of(
+    pending: PendingConnection,
+    world: &Arc<World>,
+    id: uuid::Uuid,
+    name: &str,
+) -> Result<Arc<puffkin_core::entity::player::Player>, Box<dyn std::error::Error>> {
+    use puffkin_core::entity::player::Player;
+    use puffkin_core::net::{ClientPlatform, GameProfile, PlayerConfig, java::JavaClient};
+    use puffkin_protocol::ConnectionState;
+    use puffkin_util::GameMode;
+
     let profile = GameProfile {
         id,
         name: name.into(),
@@ -127,8 +148,7 @@ pub fn java_player(
         .ok_or("Expected Java client")?
         .set_player(player.clone());
     world.add_player(&player)?;
-
-    Ok((player, peer))
+    Ok(player)
 }
 
 pub async fn read_java_packets_through_marker(
