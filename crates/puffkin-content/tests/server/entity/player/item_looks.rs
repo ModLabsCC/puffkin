@@ -9,6 +9,7 @@ use puffkin_core::{
     server::Server,
 };
 use puffkin_data::{
+    custom_item,
     data_component_impl::{BundleContentsImpl, ItemNameImpl, LoreImpl},
     dimension::Dimension,
     item::Item,
@@ -119,6 +120,8 @@ struct Client {
     player: Arc<Player>,
     decoder: TCPNetworkDecoder<BufReader<DuplexStream>>,
     marker: i64,
+    /// The revision of the last slots that it got.
+    revision: VarInt,
     shown: HashMap<(i32, i16), ItemStack>,
     /// The slots of the last packets.
     told: Vec<(i32, i16)>,
@@ -139,6 +142,7 @@ impl Client {
             player,
             decoder: TCPNetworkDecoder::new(BufReader::new(peer)),
             marker: 0,
+            revision: VarInt(0),
             shown: HashMap::new(),
             told: Vec::new(),
         })
@@ -166,14 +170,14 @@ impl Client {
             let mut slots = Vec::new();
             if packet.id == play::CONTAINER_SET_CONTENT.0 {
                 let window = read.get_var_int()?.0;
-                read.get_var_int()?;
+                self.revision = read.get_var_int()?;
                 for slot in 0..read.get_var_int()?.0 {
                     slots.push(((window, slot as i16), item(&mut read)?));
                 }
                 slots.push((CURSOR, item(&mut read)?));
             } else if packet.id == play::CONTAINER_SET_SLOT.0 {
                 let window = read.get_var_int()?.0;
-                read.get_var_int()?;
+                self.revision = read.get_var_int()?;
                 slots.push(((window, read.get_i16_be()?), item(&mut read)?));
             } else if packet.id == play::SET_CURSOR_ITEM.0 {
                 slots.push((CURSOR, item(&mut read)?));
@@ -204,7 +208,6 @@ impl Client {
     ) {
         let screen = screen(&self.player);
         let screen = screen.lock().unwrap_or_else(PoisonError::into_inner);
-        let revision = screen.get_behaviour().revision.load(Ordering::Relaxed);
         let window = i32::from(screen.sync_id());
         drop(screen);
         let kind = [(window, slot), CURSOR]
@@ -224,7 +227,7 @@ impl Client {
         self.shown.insert(CURSOR, carried);
         let packet = SClickSlot {
             sync_id: VarInt(window),
-            revision: VarInt(revision as i32),
+            revision: self.revision,
             slot,
             button,
             mode,
@@ -377,11 +380,23 @@ async fn clicks_do_not_bring_items_back() -> TestResult {
     let folder = tempfile::tempdir()?;
     let server = test_support::server(&folder).await?;
     Prices::install(&server, false);
-    let mut client = Client::new(&server)?;
+    // Its custom data has more than one entry for the client.
+    let ruby = custom_item::add("looks:ruby", &Item::EMERALD, Vec::new(), None)?;
+    for item in [&Item::OAK_LOG, ruby] {
+        clicks_do_not_bring_back(item, &server).await?;
+    }
+    server.shutdown().await;
+    Ok(())
+}
+
+async fn clicks_do_not_bring_back(item: &'static Item, server: &Arc<Server>) -> TestResult {
+    let mut client = Client::new(server)?;
     let own = client.player.inventory().clone();
-    own.set_stack(0, log(8));
+    own.set_stack(0, ItemStack::new(8, item));
     client.join();
     client.read().await?;
+    let look = client.lines((OWN, FIRST_HOTBAR_SLOT));
+    assert_eq!(look.len(), 1);
 
     let (a, b) = (FIRST_HOTBAR_SLOT, FIRST_HOTBAR_SLOT + 1);
     // The slot, the button, and how many are there and on the cursor afterwards: half of the stack,
@@ -396,18 +411,44 @@ async fn clicks_do_not_bring_items_back() -> TestResult {
         let after = &[(slot, left)];
         client.click(slot, button, SlotActionType::Pickup, after, cursor);
         client.tick().await?;
-        assert_eq!(client.told, [], "after a click on {slot}");
+        let name = item.registry_key;
+        assert_eq!(client.told, [], "after a click on {slot} with {name}");
     }
     client.click(b, 0, SlotActionType::QuickMove, &[(b, 0), (9, 8)], 0);
     client.tick().await?;
     assert_eq!(client.told, []);
-    assert!(own.get_stack(9).are_equal(&log(8)));
+    assert!(own.get_stack(9).are_equal(&ItemStack::new(8, item)));
 
     // A client that is wrong still gets the item, and it has its look.
     client.click(9, 0, SlotActionType::Pickup, &[(9, 3)], 5);
     client.tick().await?;
     assert_eq!(client.told, [(OWN, 9), CURSOR]);
-    assert_eq!(client.lines(CURSOR), logs_cost(5));
+    assert_eq!(client.lines(CURSOR), look);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_click_that_crosses_the_cursor_leaves_no_ghost() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let prices = Prices::install(&server, false);
+    let mut client = Client::new(&server)?;
+    client.player.inventory().set_stack(0, log(8));
+    client.join();
+    client.read().await?;
+    let slot = FIRST_HOTBAR_SLOT;
+    client.click(slot, 0, SlotActionType::Pickup, &[(slot, 0)], 8);
+    client.tick().await?;
+
+    // The stack on the cursor is on its way again while the client puts it down.
+    prices.price.store(6, Ordering::Relaxed);
+    client.player.refresh_item_looks();
+    client.player.tick();
+    client.click(slot, 0, SlotActionType::Pickup, &[(slot, 8)], 0);
+    client.read().await?;
+    client.tick().await?;
+    assert_eq!(client.shown[&CURSOR].item_count, 0);
+    assert_eq!(client.shown[&(OWN, slot)].item_count, 8);
     server.shutdown().await;
     Ok(())
 }
