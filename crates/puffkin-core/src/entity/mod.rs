@@ -961,16 +961,37 @@ pub trait EntityBase: Send + Sync + std::any::Any {
     }
 
     fn get_pick_result(&self) -> Option<ItemStack> {
+        use puffkin_data::custom_item;
+        use puffkin_data::data_component_impl::EntityDataImpl;
         use puffkin_data::entity::{entity_from_egg, spawn_egg_ids};
         use puffkin_data::item::Item;
 
         let kind = self.get_entity().entity_type;
-        spawn_egg_ids()
+        let egg = spawn_egg_ids()
             .iter()
             .copied()
             .find(|&id| entity_from_egg(id) == Some(kind))
             .and_then(Item::from_id)
-            .map(|item| ItemStack::new(1, item))
+            .map(|item| ItemStack::new(1, item));
+        if kind.custom.is_none() {
+            return egg;
+        }
+        // That of the base spawns it too, if its pack has no item for it
+        let of_packs = custom_item::all().into_iter();
+        let mut of_packs = of_packs.map(|item| ItemStack::new(1, item));
+        let own = of_packs.find(|item| {
+            let data = item.get_data_component::<EntityDataImpl>();
+            let spawned = data.and_then(EntityDataImpl::get_entity_type);
+            spawned.is_some_and(|spawned| spawned.is_exactly(kind))
+        });
+        own.or_else(|| {
+            let mut egg = egg?;
+            egg.set_data_component(EntityDataImpl {
+                entity_type: Some(kind),
+                nbt: None,
+            });
+            Some(egg)
+        })
     }
 
     fn can_hit(&self) -> bool {

@@ -9,8 +9,10 @@ use puffkin_core::entity::r#type::{from_type, load_entity_from_nbt};
 use puffkin_core::net::bedrock::built_in_pack::built_in_pack;
 use puffkin_core::server::Server;
 use puffkin_data::attributes::Attributes;
+use puffkin_data::custom_item;
 use puffkin_data::custom_mob::{self, BedrockLook, Definition, JavaLook, Movement, Part};
-use puffkin_data::data_component_impl::EquipmentSlot;
+use puffkin_data::data_component::DataComponent;
+use puffkin_data::data_component_impl::{DataComponentImpl, EntityDataImpl, EquipmentSlot};
 use puffkin_data::dimension::Dimension;
 use puffkin_data::entity::EntityType;
 use puffkin_data::item::Item;
@@ -256,6 +258,41 @@ async fn java_players_see_the_models_of_a_mob() -> TestResult {
         assert_eq!(removed.get_var_int()?.0, expected);
     }
     server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn picking_a_mob_gives_the_item_that_spawns_it() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let world = world(&folder);
+    let golem = custom_mob::add("picks:golem", Definition::of(&EntityType::HUSK))?;
+    let mob = from_type(golem, Vector3::default(), &world, Uuid::new_v4());
+    let spawns = |item: &ItemStack| {
+        let data = item.get_data_component::<EntityDataImpl>();
+        let spawned = data.and_then(EntityDataImpl::get_entity_type);
+        spawned.map(EntityType::full_name)
+    };
+    let of_base = mob.get_pick_result().ok_or("no egg")?;
+    assert_eq!(of_base.item, &Item::HUSK_SPAWN_EGG);
+    assert_eq!(spawns(&of_base).as_deref(), Some("picks:golem"));
+
+    let data = EntityDataImpl {
+        entity_type: Some(golem),
+        nbt: None,
+    };
+    let patch = vec![(DataComponent::EntityData, Some(data.to_dyn()))];
+    let egg = custom_item::add("picks:egg", &Item::PAPER, patch, None)?;
+    let own = mob.get_pick_result().ok_or("no egg")?;
+    assert_eq!(own.item.registry_key, egg.registry_key);
+    let husk = from_type(
+        &EntityType::HUSK,
+        Vector3::default(),
+        &world,
+        Uuid::new_v4(),
+    );
+    let of_husk = husk.get_pick_result().ok_or("no egg")?;
+    assert_eq!(spawns(&of_husk).as_deref(), Some("minecraft:husk"));
+    world.level.shutdown().await;
     Ok(())
 }
 
