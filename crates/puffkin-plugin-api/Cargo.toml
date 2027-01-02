@@ -98,6 +98,11 @@ name = "crash_fixture"
 path = "tests/fixture/crash.rs"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "added_mob_fixture"
+path = "tests/fixture/added_mobs.rs"
+crate-type = ["cdylib"]
+
 [lints]
 workspace = true
 

@@ -7,6 +7,7 @@ use puffkin_data::block_properties::NoteblockInstrument as InternalNoteblockInst
 use puffkin_data::block_state::PistonBehavior;
 use puffkin_data::{BlockDirection as InternalBlockDirection, BlockId, BlockStateId, custom_block};
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::math::vector3::Vector3;
 use puffkin_world::chunk::io::Dirtiable;
 use puffkin_world::chunk::{ChunkData, ChunkHeightmapType};
 use puffkin_world::world::BlockFlags;
@@ -1738,6 +1739,46 @@ fn finalize_plugin_spawn(
     }
 }
 
+/// Spawns an entity with what the game gives a new one. Also returns whether no plugin cancelled it.
+async fn spawn_new_entity(
+    accessor: &Accessor<PluginHostState, HasSelf<PluginHostState>>,
+    world: Arc<puffkin_core::world::World>,
+    entity_type: &'static puffkin_data::entity::EntityType,
+    pos: Vector3<f64>,
+) -> wasmtime::Result<(Arc<dyn puffkin_core::entity::EntityBase>, bool)> {
+    let id = uuid::Uuid::new_v4();
+    let entity = puffkin_core::entity::r#type::from_type(entity_type, pos, &world, id);
+    finalize_plugin_spawn(&entity, &world);
+    let spawned_entity = Arc::clone(&entity);
+    let spawned = run_blocking(accessor, move || world.spawn_entity(spawned_entity)).await?;
+    Ok((entity, spawned))
+}
+
+/// Spawns an entity and those that ride it as `/summon` does, unless a plugin cancels it.
+async fn spawn_entity_as_summoned(
+    accessor: &Accessor<PluginHostState, HasSelf<PluginHostState>>,
+    world: Arc<puffkin_core::world::World>,
+    entity_type: &'static puffkin_data::entity::EntityType,
+    pos: Vector3<f64>,
+    data: puffkin::plugin::world::EntityData,
+) -> wasmtime::Result<Option<Arc<dyn puffkin_core::entity::EntityBase>>> {
+    let data = EntityChange::read(accessor, data).await?.into_nbt();
+    run_blocking(accessor, move || {
+        let entity = load_entity(entity_type, pos, &data, &world);
+        let mut entities = self_and_passengers(&entity).into_iter();
+        let spawned = entities
+            .next()
+            .is_some_and(|entity| world.spawn_entity(entity));
+        if spawned {
+            for passenger in entities {
+                world.spawn_entity(passenger);
+            }
+        }
+        spawned.then_some(entity)
+    })
+    .await
+}
+
 async fn spawn_entity_with_rotation(
     accessor: &Accessor<PluginHostState, HasSelf<PluginHostState>>,
     world: Arc<puffkin_core::world::World>,
@@ -1961,17 +2002,9 @@ impl puffkin::plugin::world::HostWorldWithStore<PluginHostState> for HasSelf<Plu
     ) -> wasmtime::Result<Resource<puffkin::plugin::world::Entity>> {
         let world = accessor.with(|mut host| world_from_state(host.get(), &world))?;
 
-        let internal_type = super::entity::from_wit_entity_type(entity_type)?;
-        let pos = puffkin_util::math::vector3::Vector3::new(pos.0, pos.1, pos.2);
-        let entity = puffkin_core::entity::r#type::from_type(
-            internal_type,
-            pos,
-            &world,
-            uuid::Uuid::new_v4(),
-        );
-        finalize_plugin_spawn(&entity, &world);
-        let spawned_entity = Arc::clone(&entity);
-        run_blocking(accessor, move || world.spawn_entity(spawned_entity)).await?;
+        let entity_type = super::entity::from_wit_entity_type(entity_type)?;
+        let pos = super::events::from_wasm_position(pos);
+        let (entity, _) = spawn_new_entity(accessor, world, entity_type, pos).await?;
         accessor.add_res(entity)
     }
 
@@ -1985,21 +2018,29 @@ impl puffkin::plugin::world::HostWorldWithStore<PluginHostState> for HasSelf<Plu
         let world = accessor.with(|mut host| world_from_state(host.get(), &world))?;
         let entity_type = super::entity::from_wit_entity_type(entity_type)?;
         let pos = super::events::from_wasm_position(pos);
-        let data = EntityChange::read(accessor, data).await?.into_nbt();
-        let entity = run_blocking(accessor, move || {
-            let entity = load_entity(entity_type, pos, &data, &world);
-            let mut entities = self_and_passengers(&entity).into_iter();
-            let spawned = entities
-                .next()
-                .is_some_and(|entity| world.spawn_entity(entity));
-            if spawned {
-                for passenger in entities {
-                    world.spawn_entity(passenger);
-                }
-            }
+        let entity = spawn_entity_as_summoned(accessor, world, entity_type, pos, data).await?;
+        entity.map(|entity| accessor.add_res(entity)).transpose()
+    }
+
+    async fn spawn_entity_by_name(
+        accessor: &Accessor<PluginHostState, Self>,
+        world: Resource<World>,
+        name: String,
+        pos: WitPosition,
+        data: Option<puffkin::plugin::world::EntityData>,
+    ) -> wasmtime::Result<Option<Resource<puffkin::plugin::world::Entity>>> {
+        let world = accessor.with(|mut host| world_from_state(host.get(), &world))?;
+        let entity_type = puffkin_data::entity::EntityType::from_name(&name);
+        let Some(entity_type) = entity_type.filter(|entity| entity.summonable) else {
+            return Ok(None);
+        };
+        let pos = super::events::from_wasm_position(pos);
+        let entity = if let Some(data) = data {
+            spawn_entity_as_summoned(accessor, world, entity_type, pos, data).await?
+        } else {
+            let (entity, spawned) = spawn_new_entity(accessor, world, entity_type, pos).await?;
             spawned.then_some(entity)
-        })
-        .await?;
+        };
         entity.map(|entity| accessor.add_res(entity)).transpose()
     }
 

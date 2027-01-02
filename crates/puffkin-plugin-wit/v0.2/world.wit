@@ -422,6 +422,11 @@ interface %world {
         get-uuid: func() -> uuid;
         get-type: func() -> entity-type;
 
+        /// The name with its namespace, such as `minecraft:zombie`. Mobs that data packs add have
+        /// their own, while `get-type` gives the mob of the game that they work like.
+        @since(version = 0.2.1)
+        get-type-name: func() -> string;
+
         get-position: func() -> position;
         get-world: func() -> %world;
 
@@ -1179,6 +1184,12 @@ interface %world {
         /// there is already an entity with the UUID in the data.
         @since(version = 0.2.1)
         spawn-entity-with-data: async func(entity-type: entity-type, pos: position, data: entity-data) -> option<entity>;
+
+        /// Spawns an entity by its name, such as `zombie` or that of a mob that a data pack adds.
+        /// Works like `spawn-entity-with-data` with data, and like `spawn-entity` without any.
+        /// Also returns none if nothing with this name can be spawned.
+        @since(version = 0.2.1)
+        spawn-entity-by-name: async func(name: string, pos: position, data: option<entity-data>) -> option<entity>;
 
         /// Shows players an entity that the world does not know. It costs nothing in a tick, nothing
         /// finds, moves or hurts it and it is never saved. A click on it only fires the event. It
