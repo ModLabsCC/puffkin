@@ -1597,6 +1597,25 @@ interface player {
         /// Sends a custom payload packet (plugin message) to the player.
         send-custom-payload: async func(channel: string, data: list<u8>);
 
+        /// Stores something in the game of the player, under a name such as `my-plugin:visits` and
+        /// with at most 5120 bytes. An empty cookie is one too.
+        ///
+        /// The game takes its cookies along when a server sends it on to another one, also with a new
+        /// connection. They are gone once the player closes the game or connects to a server by
+        /// themselves. The player can read, change and keep them, so don't trust what is in there
+        /// without a signature.
+        ///
+        /// Works from the login event on. Fails if the game is older than 1.20.5, or the player has
+        /// left.
+        store-cookie: func(name: string, value: list<u8>) -> result<_, string>;
+
+        /// Asks the game of the player for a cookie, which can also be one of another server. None if
+        /// it has none with this name.
+        ///
+        /// A handler of the login event can wait for it and decide whether the player may join. Fails
+        /// where `store-cookie` does, and if the game doesn't answer within 10 seconds.
+        get-cookie: async func(name: string) -> result<option<list<u8>>, string>;
+
         /// Shows a dialog to the player.
         show-dialog: async func(dialog: dialog);
 

@@ -65,6 +65,7 @@ pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
 pub mod chunk_data;
 pub(crate) mod client_configuration;
 pub mod client_packs;
+pub mod cookies;
 pub mod hand_over;
 pub mod handshake;
 mod item_looks;
@@ -326,6 +327,7 @@ pub struct JavaClient {
     proxy_answers: std::sync::Mutex<Option<UnboundedSender<Bytes>>>,
     /// See [`Self::hold_until_login`].
     awaiting_login: AtomicBool,
+    awaited_cookies: cookies::AwaitedCookies,
     /// What came before the player was in the world.
     read_ahead: std::sync::Mutex<Vec<RawPacket>>,
 }
@@ -393,6 +395,7 @@ impl JavaClient {
             transferring: AtomicBool::new(false),
             proxy_answers: std::sync::Mutex::default(),
             awaiting_login: AtomicBool::new(false),
+            awaited_cookies: cookies::AwaitedCookies::default(),
             read_ahead: std::sync::Mutex::default(),
         }
     }
@@ -586,6 +589,7 @@ impl JavaClient {
                     if let Some(packet) = packet
                         && self.accept_packet(server).await
                     {
+                        self.receive_cookie_early(&packet);
                         read_ahead_bytes += size_of::<RawPacket>() + packet.payload.len();
                         (self.read_ahead.lock())
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -705,6 +709,7 @@ impl JavaClient {
                         break;
                     }
 
+                    self.receive_cookie_early(&packet);
                     player.inbound_packets.push(packet);
                 }
             }

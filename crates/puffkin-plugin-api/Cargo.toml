@@ -89,6 +89,11 @@ path = "tests/fixture/server_list.rs"
 crate-type = ["cdylib"]
 
 [[example]]
+name = "cookie_fixture"
+path = "tests/fixture/cookies.rs"
+crate-type = ["cdylib"]
+
+[[example]]
 name = "crash_fixture"
 path = "tests/fixture/crash.rs"
 crate-type = ["cdylib"]
