@@ -303,6 +303,15 @@ Displays show any model at any place, but players walk through it. With [`SolidB
 - Nothing has to be installed. The game gets invisible shulkers for them, so thin and long boxes cost more than thick ones, and there is a limit for each box.
 - Bedrock players get them too, but nobody has tested that with the real game yet.
 
+## Paths for plugins
+
+With [`PathFinder`](crates/puffkin-plugin-api/src/path.rs), a plugin finds the way from one place to another: for a trail that leads players to a shop, a pet that walks by itself, or to know how long a race takes.
+
+- It is the A* path finding of mobs, with the shortest path instead of a quick one. It goes around walls, over steps and through doors, and swims if that is shorter.
+- The plugin gets the places where the path turns. Between them, it is straight.
+- It runs beside the ticks of the server. If nothing leads there, it says so and ends as close as possible.
+- Blocks of chunks that are not loaded are missing. For far places, load the chunks first.
+
 ## Harder and softer blocks
 
 Plugins decide how long a block takes to break and which tools are right for it, with [`BreakingRule`](crates/puffkin-plugin-api/src/breaking.rs): a machine that only comes off with an iron pickaxe, harder stone in one world, or a drill for obsidian.

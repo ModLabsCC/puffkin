@@ -57,6 +57,7 @@ define_bindings! {
         "puffkin:plugin/player@0.2.1.[method]player.set-permission-level": async | store | trappable,
         "puffkin:plugin/player@0.2.1.[method]player.set-respawn-location-full": async | store | trappable,
         "puffkin:plugin/player@0.2.1.[method]player.teleport": async | store | trappable,
+        "puffkin:plugin/path-finding@0.2.1.find-path": async | store | trappable,
         "puffkin:plugin/player@0.2.1.[method]player.teleport-world": async | store | trappable,
         "puffkin:plugin/player@0.2.1.[method]player.wake-up": async | store | trappable,
         "puffkin:plugin/player@0.2.1.[method]java-player.show-dialog": async | store | trappable,

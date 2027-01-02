@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub mod amphibious_node_evaluator;
 pub mod binary_heap;
 pub mod fly_node_evaluator;
+pub mod found_path;
 pub mod node;
 pub mod node_evaluator;
 pub mod path;
@@ -38,6 +39,7 @@ const MAX_VISITED_NODES_MULTIPLIER: f32 = 16.0;
 
 pub struct PathFinder {
     max_visited_nodes: usize,
+    target_distance_multiplier: f32,
     open_set: BinaryHeap,
     neighbors_buf: Vec<Node>,
 }
@@ -47,9 +49,17 @@ impl PathFinder {
     pub fn new(max_visited_nodes: usize) -> Self {
         Self {
             max_visited_nodes,
+            target_distance_multiplier: TARGET_DISTANCE_MULTIPLIER,
             open_set: BinaryHeap::new(),
             neighbors_buf: Vec::with_capacity(32),
         }
+    }
+
+    /// With 1, it always finds the shortest path, but looks at more blocks for it.
+    #[must_use]
+    pub const fn with_target_distance_multiplier(mut self, multiplier: f32) -> Self {
+        self.target_distance_multiplier = multiplier;
+        self
     }
 
     pub const fn set_max_visited_nodes(&mut self, max_visited_nodes: usize) {
@@ -191,7 +201,7 @@ impl PathFinder {
                         neighbor.came_from = Some(current.pos.0);
                         neighbor.g = tentative_g;
                         neighbor.h = Self::get_best_h(&neighbor, &mut target_entries)
-                            * TARGET_DISTANCE_MULTIPLIER;
+                            * self.target_distance_multiplier;
                         neighbor.f = neighbor.g + neighbor.h;
 
                         if in_open {

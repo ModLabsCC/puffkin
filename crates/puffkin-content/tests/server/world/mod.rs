@@ -4,6 +4,7 @@ mod bulk_edit;
 mod end;
 mod entities;
 mod explosion;
+mod found_path;
 mod generated_area;
 mod generated_entities;
 mod generation;
