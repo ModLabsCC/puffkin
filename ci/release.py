@@ -21,11 +21,12 @@ PAGE = f"https://github.com/{REPOSITORY}"
 OUT = ROOT / "target/jenkins"
 PROGRAM = "puffkin-X64-Linux"
 ARCHIVE = f"{PROGRAM}.tar.gz"
+MOD = ROOT / "client-mod/puffkin-blocks.jar"
 # On the build node. The build itself runs in a container that sees neither of them.
 KEY = Path.home() / ".puffkin/release.key"
 LAST = Path.home() / ".cache/puffkin-release/last"
-# What ends up in the program.
-SOURCES = ["crates", "assets", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "ci/release.sh",
+# What ends up in the program, and the mod.
+SOURCES = ["crates", "assets", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "ci/release.sh", "client-mod",
            ":!assets/tests", ":!*.md"]
 UPLOAD_TRIES = 4
 UPLOAD_PAUSE = 15  # seconds
@@ -103,6 +104,8 @@ def notes(version, previous, merged):
         text.append(f"[All changes]({PAGE}/compare/v{previous}...v{version})")
     text.append(f"`{ARCHIVE}` runs on Linux on x86-64 with glibc 2.36 or newer, such as Debian 12 or Ubuntu 24.04. "
                 f"[How to start it]({PAGE}/blob/v{version}/README.md#download-and-build)")
+    text.append(f"`{MOD.name}` is an optional mod for players. "
+                f"[What it does]({PAGE}/blob/v{version}/client-mod/README.md)")
     return "\n\n".join(text) + "\n"
 
 
@@ -164,8 +167,8 @@ def publish():
         "tag_name": f"v{version}", "target_commitish": git("rev-parse", "HEAD").strip(), "name": f"Puffkin {version}",
         "body": notes(version, previous, changes(known[previous]) if previous else []), "draft": True})
     try:
-        for name in [ARCHIVE, f"{ARCHIVE}.minisig", f"{ARCHIVE}.sha256"]:
-            upload(release, OUT / name)
+        for file in [OUT / ARCHIVE, OUT / f"{ARCHIVE}.minisig", OUT / f"{ARCHIVE}.sha256", MOD]:
+            upload(release, file)
         github("PATCH", release["url"], {"draft": False, "make_latest": "true"})
     except BaseException:
         github("DELETE", release["url"])
