@@ -1,7 +1,7 @@
 //! Services that run next to the server, such as the API of a hosting platform. Plugins get to them
 //! through Puffkin, and some want to hear from the server itself what happens there.
 
-use std::{collections::HashMap, sync::LazyLock, time::Duration};
+use std::{collections::HashMap, hash::BuildHasher, sync::LazyLock, time::Duration};
 
 use puffkin_config::ServiceConfig;
 use reqwest::{
@@ -60,7 +60,7 @@ pub fn secret_of(service: &ServiceConfig) -> Option<HeaderValue> {
 /// Tells all services that want to know it that everything was saved with `/save-all`. Nobody is the
 /// console. Each of them has something to say about it, or why it could not do its part.
 pub async fn tell_saved(
-    services: &HashMap<String, ServiceConfig>,
+    services: &HashMap<String, ServiceConfig, impl BuildHasher>,
     by: Option<By>,
 ) -> Vec<Result<String, String>> {
     let body = serde_json::json!({ "by": by }).to_string();
