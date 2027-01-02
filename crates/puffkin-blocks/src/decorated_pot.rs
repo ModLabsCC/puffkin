@@ -39,7 +39,7 @@ impl BlockBehaviour for DecoratedPotBlock {
         {
             let mut props = DecoratedPotLikeProperties::from_state_id(args.state.id);
             props.cracked = true;
-            let cracked_id = props.to_state_id(&Block::DECORATED_POT);
+            let cracked_id = props.to_state_id(args.state.id.to_block());
             args.world.set_block_state(
                 args.position,
                 cracked_id,

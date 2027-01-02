@@ -23,10 +23,10 @@ impl BlockMetadata for DryVegetationBlock {
 
 impl BlockBehaviour for DryVegetationBlock {
     fn is_valid_bonemeal_target(&self, args: puffkin_core::block::BonemealArgs<'_>) -> bool {
-        if args.block == &Block::SHORT_DRY_GRASS {
+        if args.block.works_like(&Block::SHORT_DRY_GRASS) {
             return true;
         }
-        args.block == &Block::TALL_DRY_GRASS
+        args.block.works_like(&Block::TALL_DRY_GRASS)
             && horizontal_directions().into_iter().any(|direction| {
                 can_spread_to(args.world, args.position.offset(direction.to_offset()))
             })
@@ -34,7 +34,7 @@ impl BlockBehaviour for DryVegetationBlock {
 
     fn perform_bonemeal(&self, args: puffkin_core::block::BonemealArgs<'_>) {
         {
-            if args.block == &Block::SHORT_DRY_GRASS {
+            if args.block.works_like(&Block::SHORT_DRY_GRASS) {
                 args.world.set_block_state(
                     args.position,
                     Block::TALL_DRY_GRASS.default_state.id,

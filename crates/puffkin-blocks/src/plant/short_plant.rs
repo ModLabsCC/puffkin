@@ -26,7 +26,7 @@ impl BlockBehaviour for ShortPlantBlock {
 
     fn perform_bonemeal(&self, args: puffkin_core::block::BonemealArgs<'_>) {
         {
-            let grown = if args.block == &Block::FERN {
+            let grown = if args.block.works_like(&Block::FERN) {
                 &Block::LARGE_FERN
             } else {
                 &Block::TALL_GRASS

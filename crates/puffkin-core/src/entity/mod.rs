@@ -1376,6 +1376,12 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         self.send_bedrock_spawn_extras(client, send);
     }
 
+    /// Whether it is how a Java client sees something in its chunk, so that who has the chunk has
+    /// it too.
+    fn belongs_to_chunk(&self) -> bool {
+        false
+    }
+
     fn shown_as(&self) -> ShownAs {
         ShownAs {
             ids: vec![self.get_entity().entity_id],
@@ -4221,7 +4227,7 @@ impl Entity {
 
     /// Vanilla `isStateClimbable`.
     fn is_state_climbable(block: &Block) -> bool {
-        block.has_tag(&tag::Block::MINECRAFT_CLIMBABLE) || block == &Block::POWDER_SNOW
+        block.has_tag(&tag::Block::MINECRAFT_CLIMBABLE) || block.works_like(&Block::POWDER_SNOW)
     }
 
     /// Vanilla `vibrationAndSoundEffectsFromBlock`.
@@ -7641,12 +7647,12 @@ impl Entity {
                 }
             }
             v if (v == EntityType::SPIDER.id || v == EntityType::CAVE_SPIDER.id)
-                && Block::from_state_id(state.id).id == Block::COBWEB.id =>
+                && Block::from_state_id(state.id).works_like(&Block::COBWEB) =>
             {
                 return;
             }
             v if v == EntityType::FROSTBITE.id
-                && Block::from_state_id(state.id).id == Block::POWDER_SNOW.id =>
+                && Block::from_state_id(state.id).works_like(&Block::POWDER_SNOW) =>
             {
                 return;
             }

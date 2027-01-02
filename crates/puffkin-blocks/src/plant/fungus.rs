@@ -22,7 +22,7 @@ impl BlockMetadata for FungusBlock {
 
 impl BlockBehaviour for FungusBlock {
     fn is_valid_bonemeal_target(&self, args: BonemealArgs<'_>) -> bool {
-        let required = if args.block == &Block::WARPED_FUNGUS {
+        let required = if args.block.works_like(&Block::WARPED_FUNGUS) {
             &Block::WARPED_NYLIUM
         } else {
             &Block::CRIMSON_NYLIUM
@@ -36,7 +36,7 @@ impl BlockBehaviour for FungusBlock {
     }
 
     fn perform_bonemeal(&self, args: BonemealArgs<'_>) {
-        let (key, placed) = if args.block == &Block::WARPED_FUNGUS {
+        let (key, placed) = if args.block.works_like(&Block::WARPED_FUNGUS) {
             (
                 ConfiguredFeature::WarpedFungusPlanted,
                 PlacedFeature::WarpedFungi,
@@ -81,7 +81,7 @@ impl BlockBehaviour for FungusBlock {
 
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
         let block_below = args.block_accessor.get_block(&args.position.down());
-        if args.block == &Block::WARPED_FUNGUS {
+        if args.block.works_like(&Block::WARPED_FUNGUS) {
             block_below.has_tag(&tag::Block::MINECRAFT_SUPPORTS_WARPED_FUNGUS)
         } else {
             block_below.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CRIMSON_FUNGUS)
@@ -93,7 +93,7 @@ impl BlockBehaviour for FungusBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         let block_below = args.level.get_block(&args.position.down());
-        let can_survive = if args.block == &Block::WARPED_FUNGUS {
+        let can_survive = if args.block.works_like(&Block::WARPED_FUNGUS) {
             block_below.has_tag(&tag::Block::MINECRAFT_SUPPORTS_WARPED_FUNGUS)
         } else {
             block_below.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CRIMSON_FUNGUS)

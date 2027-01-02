@@ -536,7 +536,11 @@ impl Mob for AllayEntity {
                         puffkin_data::game_event::GameEvent::JukeboxPlay.notification_radius(),
                     )
                     .powi(2)
-                    || entity.world.load().get_block(&pos) != &puffkin_data::Block::JUKEBOX
+                    || !entity
+                        .world
+                        .load()
+                        .get_block(&pos)
+                        .works_like(&puffkin_data::Block::JUKEBOX)
             })
         {
             self.set_dancing(false);

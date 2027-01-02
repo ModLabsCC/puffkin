@@ -29,7 +29,7 @@ impl ItemBehaviour for ScaffoldingBlockItem {
         target: PlacementTarget,
     ) -> Option<PlacementTarget> {
         let pos = target.position;
-        if world.get_block(&pos) != &Block::SCAFFOLDING {
+        if !world.get_block(&pos).works_like(&Block::SCAFFOLDING) {
             return (scaffolding::get_distance(world, &pos) != STABILITY_MAX_DISTANCE)
                 .then_some(target);
         }
@@ -59,7 +59,7 @@ impl ItemBehaviour for ScaffoldingBlockItem {
             }
 
             let (block, state) = world.get_block_and_state(&placement_pos);
-            if block != &Block::SCAFFOLDING {
+            if !block.works_like(&Block::SCAFFOLDING) {
                 if can_replace_with_other_block(block, state) {
                     return Some(PlacementTarget::at(world, placement_pos, direction));
                 }

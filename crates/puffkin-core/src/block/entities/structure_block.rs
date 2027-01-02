@@ -238,11 +238,11 @@ pub fn capture_structure_template_from_world(
             for z in min_z..=max_z {
                 let world_pos = BlockPos::new(x, y, z);
                 let (block, state) = world.get_block_and_state(&world_pos);
-                if block == &Block::STRUCTURE_VOID || ignored_blocks.contains(&block) {
+                if block.works_like(&Block::STRUCTURE_VOID) || ignored_blocks.contains(&block) {
                     continue;
                 }
 
-                let block_name = format!("minecraft:{}", block.name);
+                let block_name = block.full_name().into_owned();
                 let props = block
                     .properties(state.id)
                     .map(|p| p.to_props())
@@ -483,7 +483,7 @@ pub fn place_structure_template_in_world(
             let mut nbt = template_nbt.clone();
             if nbt.get_string("id").is_none() {
                 let block = Block::from_state_id(resolved_state.id);
-                nbt.put_string("id", format!("minecraft:{}", block.name));
+                nbt.put_string("id", block.full_name().into_owned());
             }
             nbt.put_int("x", pos.0.x);
             nbt.put_int("y", pos.0.y);
@@ -850,7 +850,7 @@ impl StructureBlockBlockEntity {
 
     #[must_use]
     pub fn mode_from_block_state(state_id: BlockStateId) -> Option<StructureblockMode> {
-        if Block::from_state_id(state_id) != &Block::STRUCTURE_BLOCK {
+        if !Block::from_state_id(state_id).works_like(&Block::STRUCTURE_BLOCK) {
             return None;
         }
         Some(StructureBlockLikeProperties::from_state_id(state_id).mode)
@@ -878,7 +878,7 @@ impl StructureBlockBlockEntity {
     pub fn sync_block_state_mode(&self, world: &Arc<World>) {
         let mode = self.mode();
         let state_id = world.get_block_state_id(&self.position);
-        if Block::from_state_id(state_id) == &Block::STRUCTURE_BLOCK {
+        if Block::from_state_id(state_id).works_like(&Block::STRUCTURE_BLOCK) {
             let mut props = StructureBlockLikeProperties::from_state_id(state_id);
             if props.mode != mode {
                 props.mode = mode;
@@ -1112,7 +1112,7 @@ impl StructureBlockBlockEntity {
 
         let mut matching_corners = Vec::new();
         for pos in candidate_positions {
-            if world.get_block(&pos) != &Block::STRUCTURE_BLOCK {
+            if !world.get_block(&pos).works_like(&Block::STRUCTURE_BLOCK) {
                 continue;
             }
             let Some(be) = world.get_block_entity(&pos) else {

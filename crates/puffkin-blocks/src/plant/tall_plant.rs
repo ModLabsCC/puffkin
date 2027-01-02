@@ -129,21 +129,21 @@ impl BlockBehaviour for TallPlantBlock {
 
     fn is_valid_bonemeal_target(&self, args: BonemealArgs<'_>) -> bool {
         matches!(
-            args.block.id,
+            args.block.base_id(),
             BlockId::SUNFLOWER | BlockId::LILAC | BlockId::PEONY | BlockId::ROSE_BUSH
         )
     }
 
     fn is_bonemeal_success(&self, args: BonemealArgs<'_>) -> bool {
         matches!(
-            args.block.id,
+            args.block.base_id(),
             BlockId::SUNFLOWER | BlockId::LILAC | BlockId::PEONY | BlockId::ROSE_BUSH
         )
     }
 
     fn perform_bonemeal(&self, args: BonemealArgs<'_>) {
         if matches!(
-            args.block.id,
+            args.block.base_id(),
             BlockId::SUNFLOWER | BlockId::LILAC | BlockId::PEONY | BlockId::ROSE_BUSH
         ) && let Some(item) = Item::from_id(args.block.item_id)
         {

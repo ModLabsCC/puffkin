@@ -1,7 +1,7 @@
 use crate::block::entities::BlockEntityChanges;
 use puffkin_data::block_properties::{BarrelLikeProperties, BlockProperties};
 use puffkin_data::sound::{Sound, SoundCategory};
-use puffkin_data::{Block, FacingExt, item_stack::ItemStack};
+use puffkin_data::{FacingExt, item_stack::ItemStack};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
@@ -226,7 +226,7 @@ impl BarrelBlockEntity {
 
         world.set_block_state(
             &self.position,
-            properties.to_state_id(&Block::BARREL),
+            properties.to_state_id(block),
             BlockFlags::NOTIFY_ALL,
         );
     }

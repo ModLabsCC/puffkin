@@ -189,7 +189,7 @@ pub trait BlockEntity: Any + Send + Sync {
     fn collect_item_components(&self, _stack: &mut ItemStack) {}
 
     fn is_loot_item(&self, block: &Block, stack: &ItemStack) -> bool {
-        Block::from_item_id(stack.item.id) == Some(block)
+        Block::from_item(stack.item) == Some(block)
     }
 
     /// Copies components onto a loot-table block drop, with the mining tool when available.
@@ -665,7 +665,7 @@ fn create_command_block_for_state(
     Arc::new(command_block::CommandBlockEntity::new(
         pos,
         true,
-        block == &Block::CHAIN_COMMAND_BLOCK,
+        block.works_like(&Block::CHAIN_COMMAND_BLOCK),
     ))
 }
 

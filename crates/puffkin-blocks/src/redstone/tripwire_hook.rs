@@ -161,7 +161,7 @@ impl TripwireHookBlock {
         for k in 1..42 {
             let current_pos = start_hook_pos.offset_dir(start_hook_props.facing.to_offset(), k);
             let current_block = world.get_block(&current_pos);
-            if current_block == &Block::TRIPWIRE_HOOK {
+            if current_block.works_like(&Block::TRIPWIRE_HOOK) {
                 let current_hook_props = {
                     let state_id = world.get_block_state_id(&current_pos);
                     TripwireHookProperties::from_state_id(state_id)
@@ -171,7 +171,7 @@ impl TripwireHookBlock {
                 }
                 break;
             }
-            if current_block == &Block::TRIPWIRE || k == raw_wire_index {
+            if current_block.works_like(&Block::TRIPWIRE) || k == raw_wire_index {
                 let current_wire_props = {
                     let ro_state_id = world.get_block_state_id(&current_pos);
                     let state_id = if k == raw_wire_index {
@@ -220,7 +220,10 @@ impl TripwireHookBlock {
                 end_hook_pos,
                 BlockDirection::from_cardinal_direction(future_hook_facing),
             );
-            if world.get_block(&start_hook_pos) != &Block::TRIPWIRE_HOOK {
+            if !world
+                .get_block(&start_hook_pos)
+                .works_like(&Block::TRIPWIRE_HOOK)
+            {
                 Self::on_removed(
                     world,
                     start_hook_pos,
@@ -247,7 +250,11 @@ impl TripwireHookBlock {
             start_hook_props.powered,
         );
 
-        if !skip_state_update && world.get_block(&start_hook_pos) == &Block::TRIPWIRE_HOOK {
+        if !skip_state_update
+            && world
+                .get_block(&start_hook_pos)
+                .works_like(&Block::TRIPWIRE_HOOK)
+        {
             let mut future_start_hook_state = future_hook_state;
             future_start_hook_state.facing = start_hook_props.facing;
             world.set_block_state(
@@ -271,7 +278,9 @@ impl TripwireHookBlock {
                     start_hook_pos.offset_dir(start_hook_props.facing.to_offset(), l);
                 if let Some(mut lv8) = wires_props[l as usize] {
                     let current_block = world.get_block(&current_wire_pos);
-                    if current_block == &Block::TRIPWIRE || current_block == &Block::TRIPWIRE_HOOK {
+                    if current_block.works_like(&Block::TRIPWIRE)
+                        || current_block.works_like(&Block::TRIPWIRE_HOOK)
+                    {
                         lv8.attached = future_attached;
                         world.set_block_state(
                             &current_wire_pos,

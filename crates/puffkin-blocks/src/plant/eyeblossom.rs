@@ -73,7 +73,7 @@ impl BlockBehaviour for EyeblossomBlock {
     }
 
     fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
-        let was_open = args.block == &Block::OPEN_EYEBLOSSOM;
+        let was_open = args.block.works_like(&Block::OPEN_EYEBLOSSOM);
         if try_changing_state(args.world, args.block, args.position) {
             let sound = if was_open {
                 Sound::BlockEyeblossomClose
@@ -89,7 +89,7 @@ impl BlockBehaviour for EyeblossomBlock {
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
-        let was_open = args.block == &Block::OPEN_EYEBLOSSOM;
+        let was_open = args.block.works_like(&Block::OPEN_EYEBLOSSOM);
         if try_changing_state(args.world, args.block, args.position) {
             let sound = if was_open {
                 Sound::BlockEyeblossomCloseLong
@@ -122,7 +122,7 @@ impl BlockBehaviour for EyeblossomBlock {
 impl PlantBlockBase for EyeblossomBlock {}
 
 pub fn try_changing_state(world: &Arc<World>, current_block: &Block, pos: &BlockPos) -> bool {
-    let is_open = current_block == &Block::OPEN_EYEBLOSSOM;
+    let is_open = current_block.works_like(&Block::OPEN_EYEBLOSSOM);
     let should_be_open = world.eyeblossom_open(pos).unwrap_or(is_open);
 
     if should_be_open == is_open {

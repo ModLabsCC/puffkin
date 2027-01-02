@@ -14,9 +14,9 @@ const MIN_LEVEL_CUTOFF: f32 = 0.444_444_45;
 #[must_use]
 pub fn is_liquid_block_container(block: &Block) -> bool {
     block.is_waterloggable()
-        || block == &Block::KELP
+        || block.works_like(&Block::KELP)
         || block == &Block::KELP_PLANT
-        || block == &Block::SEAGRASS
+        || block.works_like(&Block::SEAGRASS)
         || block == &Block::TALL_SEAGRASS
 }
 
@@ -41,7 +41,7 @@ pub fn can_hold_specific_fluid(
         && props.is_source()
         && block.is_waterloggable()
         // Only a creative player's bucket fills a barrier.
-        && block != &Block::BARRIER
+        && !block.works_like(&Block::BARRIER)
         && !(block.has_tag(&tag::Block::MINECRAFT_SLABS)
             && WhiteWoolSlabLikeProperties::from_state_id(state.id).r#type == SlabType::Double)
 }

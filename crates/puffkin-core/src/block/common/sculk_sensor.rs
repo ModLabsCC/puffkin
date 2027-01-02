@@ -42,7 +42,7 @@ pub fn update_neighbors(world: &Arc<World>, pos: &BlockPos, block: &Block) {
 /// Both sensor variants carry the same phase property under different types.
 #[must_use]
 pub fn sculk_sensor_phase(block: &Block, state_id: BlockStateId) -> SculkSensorPhase {
-    if block.id == BlockId::CALIBRATED_SCULK_SENSOR {
+    if block.base_id() == BlockId::CALIBRATED_SCULK_SENSOR {
         CalibratedSculkSensorLikeProperties::from_state_id(state_id).sculk_sensor_phase
     } else {
         SculkSensorLikeProperties::from_state_id(state_id).sculk_sensor_phase
@@ -93,7 +93,7 @@ pub const RESONANCE_EVENTS: [GameEvent; 15] = [
 #[must_use]
 pub fn with_phase(state: BlockStateId, phase: SculkSensorPhase, power: u8) -> BlockStateId {
     let block = state.to_block();
-    if block.id == BlockId::CALIBRATED_SCULK_SENSOR {
+    if block.base_id() == BlockId::CALIBRATED_SCULK_SENSOR {
         let mut props = CalibratedSculkSensorLikeProperties::from_state_id(state);
         props.sculk_sensor_phase = phase;
         props.power = power;
@@ -128,7 +128,7 @@ pub fn click(world: &World, pos: &BlockPos, active: bool) {
 
 pub fn can_receive(world: &World, pos: &BlockPos, state: BlockStateId, frequency: u8) -> bool {
     let block = state.to_block();
-    if block.id == BlockId::CALIBRATED_SCULK_SENSOR {
+    if block.base_id() == BlockId::CALIBRATED_SCULK_SENSOR {
         let props = CalibratedSculkSensorLikeProperties::from_state_id(state);
         let input = get_calibrated_sculk_sensor_input_strength(world, pos, props.facing);
         if input != 0 && input != frequency {
@@ -152,7 +152,8 @@ pub fn activate<const CALIBRATED: bool>(
     } else {
         BlockId::SCULK_SENSOR
     };
-    if block.id != expected || sculk_sensor_phase(block, state) != SculkSensorPhase::Inactive {
+    if block.base_id() != expected || sculk_sensor_phase(block, state) != SculkSensorPhase::Inactive
+    {
         return;
     }
     let active = with_phase(state, SculkSensorPhase::Active, power);

@@ -17,7 +17,7 @@ pub type ButtonLikeProperties = puffkin_data::block_properties::LeverLikePropert
 
 #[must_use]
 pub fn is_stone_button(block: &Block) -> bool {
-    block == &Block::STONE_BUTTON || block == &Block::POLISHED_BLACKSTONE_BUTTON
+    block.works_like(&Block::STONE_BUTTON) || block.works_like(&Block::POLISHED_BLACKSTONE_BUTTON)
 }
 
 #[must_use]

@@ -102,7 +102,7 @@ fn attracts_bees(world: &World, pos: &BlockPos) -> bool {
     let (block, state) = world.get_block_and_state(pos);
     block.has_tag(&tag::Block::MINECRAFT_BEE_ATTRACTIVE)
         && !state.is_waterlogged()
-        && (block != &Block::SUNFLOWER
+        && (!block.works_like(&Block::SUNFLOWER)
             || TallSeagrassLikeProperties::from_state_id(state.id).half == DoubleBlockHalf::Upper)
 }
 
@@ -710,10 +710,12 @@ impl Goal for BeeGrowCropGoal {
 
 fn grow_crop(world: &std::sync::Arc<World>, pos: &BlockPos) -> Option<BlockStateId> {
     let (block, state) = world.get_block_and_state_id(pos);
-    if !block.has_tag(&tag::Block::MINECRAFT_BEE_GROWABLES) || block == &Block::PITCHER_CROP {
+    if !block.has_tag(&tag::Block::MINECRAFT_BEE_GROWABLES)
+        || block.works_like(&Block::PITCHER_CROP)
+    {
         return None;
     }
-    if block == &Block::CAVE_VINES || block == &Block::CAVE_VINES_PLANT {
+    if block.works_like(&Block::CAVE_VINES) || block == &Block::CAVE_VINES_PLANT {
         let behaviour = world.block_registry.get_puffkin_block(block.id)?;
         let args = || BonemealArgs {
             world,
@@ -741,6 +743,7 @@ fn grow_crop(world: &std::sync::Arc<World>, pos: &BlockPos) -> Option<BlockState
         .map(|state| state.id)
         .or_else(|| {
             // `TorchflowerCropBlock.getStateForAge(2)` turns the crop into the flower.
-            (block == &Block::TORCHFLOWER_CROP).then_some(Block::TORCHFLOWER.default_state.id)
+            (block.works_like(&Block::TORCHFLOWER_CROP))
+                .then_some(Block::TORCHFLOWER.default_state.id)
         })
 }

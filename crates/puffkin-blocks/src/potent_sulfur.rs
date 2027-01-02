@@ -2,7 +2,7 @@ use puffkin_core::block::common::potent_sulfur;
 use std::sync::{Arc, atomic::Ordering};
 
 use puffkin_data::{
-    Block, BlockDirection, BlockStateId,
+    BlockDirection, BlockStateId,
     block_properties::{PotentSulfurLikeProperties, PotentSulfurState},
     fluid::Fluid,
     tag::{self, Taggable},
@@ -33,7 +33,7 @@ impl PotentSulfurBlock {
         let mut props = PotentSulfurLikeProperties::from_state_id(state_id);
         if !potent_sulfur::is_water_source_block(level, &pos.up()) {
             props.potent_sulfur_state = PotentSulfurState::Dry;
-            return props.to_state_id(&Block::POTENT_SULFUR);
+            return props.to_state_id(state_id.to_block());
         }
 
         let below_pos = pos.down();
@@ -69,7 +69,7 @@ impl PotentSulfurBlock {
             props.potent_sulfur_state = PotentSulfurState::Wet;
         }
 
-        props.to_state_id(&Block::POTENT_SULFUR)
+        props.to_state_id(state_id.to_block())
     }
 }
 

@@ -49,7 +49,7 @@ pub fn schedule_auto_if_needed(
         && entity.auto.load(Ordering::Relaxed)
         && !entity.powered.load(Ordering::Relaxed)
         && matches!(
-            block.id,
+            block.base_id(),
             BlockId::COMMAND_BLOCK | BlockId::REPEATING_COMMAND_BLOCK
         )
     {
@@ -77,7 +77,7 @@ pub fn update(world: &World, block: &Block, command_block: &CommandBlockEntity, 
     command_block.changes.mark_unsaved();
     if !powered
         || command_block.auto.load(Ordering::Relaxed)
-        || block.id == Block::CHAIN_COMMAND_BLOCK.id
+        || block.works_like(&Block::CHAIN_COMMAND_BLOCK)
     {
         return;
     }
@@ -97,9 +97,10 @@ pub fn set_placed_by(world: &World, block: &Block, entity: &CommandBlockEntity, 
             world.level_info.load().game_rules.send_command_feedback,
             Ordering::Relaxed,
         );
-        entity
-            .auto
-            .store(block == &Block::CHAIN_COMMAND_BLOCK, Ordering::Relaxed);
+        entity.auto.store(
+            block.works_like(&Block::CHAIN_COMMAND_BLOCK),
+            Ordering::Relaxed,
+        );
     }
     update(
         world,

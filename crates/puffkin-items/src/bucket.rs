@@ -264,7 +264,7 @@ fn identify_fluid_pickup(
 ) -> Option<(FluidPickup, BlockStateId)> {
     let (block, state) = world.get_block_and_state_id(&block_pos);
 
-    if block == &Block::POWDER_SNOW {
+    if block.works_like(&Block::POWDER_SNOW) {
         return Some((FluidPickup::PowderSnow, state));
     }
     // Vanilla `BubbleColumnBlock.pickupBlock`.
@@ -351,7 +351,7 @@ fn remove_fluid_pickup(
 pub fn take_fluid_at(world: &Arc<World>, block_pos: BlockPos) -> Option<&'static Item> {
     let (pickup, target_state_id) = identify_fluid_pickup(world, block_pos)?;
     // Only a creative player's bucket empties a barrier.
-    if target_state_id.to_block() == &Block::BARRIER {
+    if target_state_id.to_block().works_like(&Block::BARRIER) {
         return None;
     }
     remove_fluid_pickup(world, block_pos, pickup, target_state_id)
@@ -400,14 +400,14 @@ fn can_be_replaced_by_fluid(block: &Block, state: &BlockState) -> bool {
 fn is_liquid_container(block: &Block) -> bool {
     block.is_waterloggable()
         || matches!(
-            block.id,
+            block.base_id(),
             BlockId::SEAGRASS | BlockId::TALL_SEAGRASS | BlockId::KELP | BlockId::KELP_PLANT
         )
 }
 
 /// Vanilla `LiquidBlockContainer.canPlaceLiquid` for source water.
 fn can_place_water(player: Option<&Player>, block: &Block, state: &BlockState) -> bool {
-    if block == &Block::BARRIER {
+    if block.works_like(&Block::BARRIER) {
         return player.is_some_and(|player| player.gamemode.load() == GameMode::Creative);
     }
     if block.has_tag(&tag::Block::MINECRAFT_SLABS) {

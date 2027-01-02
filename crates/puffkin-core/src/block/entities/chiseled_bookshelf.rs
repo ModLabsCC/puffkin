@@ -156,7 +156,7 @@ impl ChiseledBookshelfBlockEntity {
             return;
         };
         let (block, state) = world.get_block_and_state(&self.position);
-        if block != &Block::CHISELED_BOOKSHELF {
+        if !block.works_like(&Block::CHISELED_BOOKSHELF) {
             return;
         }
         let mut properties = ChiseledBookshelfLikeProperties::from_state_id(state.id);
@@ -176,7 +176,7 @@ impl ChiseledBookshelfBlockEntity {
             .store(slot as i8, Ordering::Relaxed);
         world.set_block_state(
             &self.position,
-            properties.to_state_id(&Block::CHISELED_BOOKSHELF),
+            properties.to_state_id(block),
             BlockFlags::NOTIFY_ALL,
         );
         world.emit_game_event(
@@ -213,7 +213,7 @@ impl ChiseledBookshelfBlockEntity {
 
             world.set_block_state(
                 &self.position,
-                properties.to_state_id(&Block::CHISELED_BOOKSHELF),
+                properties.to_state_id(world.get_block(&self.position)),
                 BlockFlags::NOTIFY_ALL,
             );
             world.emit_game_event(

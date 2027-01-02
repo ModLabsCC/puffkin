@@ -57,7 +57,7 @@ pub fn get_weak_power(
     side: BlockDirection,
     dust_power: bool,
 ) -> u8 {
-    if !dust_power && block == &Block::REDSTONE_WIRE {
+    if !dust_power && block.works_like(&Block::REDSTONE_WIRE) {
         return 0;
     }
     world
@@ -73,7 +73,7 @@ pub fn get_strong_power(
     side: BlockDirection,
     dust_power: bool,
 ) -> u8 {
-    if !dust_power && block == &Block::REDSTONE_WIRE {
+    if !dust_power && block.works_like(&Block::REDSTONE_WIRE) {
         return 0;
     }
     world
@@ -94,5 +94,5 @@ pub fn block_receives_redstone_power(world: &World, pos: &BlockPos) -> bool {
 
 #[must_use]
 pub fn is_diode(block: &Block) -> bool {
-    block == &Block::REPEATER || block == &Block::COMPARATOR
+    block.works_like(&Block::REPEATER) || block.works_like(&Block::COMPARATOR)
 }

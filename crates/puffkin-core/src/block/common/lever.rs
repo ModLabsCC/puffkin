@@ -23,7 +23,7 @@ pub fn play_lever_sound(world: &Arc<World>, block_pos: &BlockPos, powered: bool)
 
 pub fn pull(world: &Arc<World>, block_pos: &BlockPos) {
     let (block, state) = world.get_block_and_state_id(block_pos);
-    if block != &Block::LEVER {
+    if !block.works_like(&Block::LEVER) {
         return;
     }
 

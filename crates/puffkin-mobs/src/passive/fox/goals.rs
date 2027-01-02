@@ -766,7 +766,9 @@ impl Goal for PounceGoal {
         if entity.pitch.load() > 0.0
             && entity.on_ground.load(Relaxed)
             && entity.velocity.load().y as f32 != 0.0
-            && world.get_block(&entity.block_pos.load()).id == Block::SNOW.id
+            && world
+                .get_block(&entity.block_pos.load())
+                .works_like(&Block::SNOW)
         {
             entity.set_pitch(60.0);
             mob.set_mob_target(None, TargetReason::Unknown);
@@ -1115,7 +1117,7 @@ static EAT_BERRIES_TARGET: FoxEatBerriesTarget = FoxEatBerriesTarget;
 impl MoveToTargetPos for FoxEatBerriesTarget {
     fn is_target_pos(&self, world: &World, block_pos: BlockPos) -> bool {
         let (block, state_id) = world.get_block_and_state_id(&block_pos);
-        (block == &Block::SWEET_BERRY_BUSH
+        (block.works_like(&Block::SWEET_BERRY_BUSH)
             && NetherWartLikeProperties::from_state_id(state_id).age >= 2)
             || cave_vines::has_glow_berries(block, state_id)
     }
@@ -1175,7 +1177,7 @@ impl FoxEatBerriesGoal {
         mob.play_entity_sound(Sound::BlockSweetBerryBushPickBerries, 1.0, 1.0);
         world.set_block_state(
             &pos,
-            props.to_state_id(&Block::SWEET_BERRY_BUSH),
+            props.to_state_id(state_id.to_block()),
             BlockFlags::NOTIFY_LISTENERS,
         );
         world.emit_game_event_with_context(
@@ -1192,7 +1194,7 @@ impl FoxEatBerriesGoal {
         }
         let target_pos = self.inner.target_pos;
         let (block, state_id) = world.get_block_and_state_id(&target_pos);
-        if block == &Block::SWEET_BERRY_BUSH {
+        if block.works_like(&Block::SWEET_BERRY_BUSH) {
             Self::pick_sweet_berries(mob, &world, target_pos, state_id);
         } else if cave_vines::has_glow_berries(block, state_id) {
             cave_vines::pick_berries(&world, &target_pos, Some(mob.get_entity()));

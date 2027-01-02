@@ -31,7 +31,8 @@ impl Goal for ClimbOnTopOfPowderSnowGoal {
         }
         let above = entity.block_pos.load().up();
         let (block, state) = entity.world.load().get_block_and_state(&above);
-        block == &Block::POWDER_SNOW || state.get_block_collision_shapes_at(&above).next().is_none()
+        block.works_like(&Block::POWDER_SNOW)
+            || state.get_block_collision_shapes_at(&above).next().is_none()
     }
 
     fn tick(&mut self, mob: &dyn Mob) {

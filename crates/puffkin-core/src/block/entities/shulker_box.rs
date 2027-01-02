@@ -309,7 +309,7 @@ impl ShulkerBoxBlockEntity {
         let (block, state) = world.get_block_and_state(&self.position);
         if !puffkin_data::tag::Block::MINECRAFT_SHULKER_BOXES
             .built_in_ids()
-            .contains(&block.id.as_u16())
+            .contains(&block.base_id().as_u16())
         {
             return;
         }

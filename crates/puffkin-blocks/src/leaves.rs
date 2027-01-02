@@ -141,17 +141,17 @@ impl BlockBehaviour for LeavesBlock {
 
     fn is_valid_bonemeal_target(&self, args: BonemealArgs<'_>) -> bool {
         let below = args.position.down();
-        args.block == &Block::MANGROVE_LEAVES
+        args.block.works_like(&Block::MANGROVE_LEAVES)
             && args.world.is_in_build_limit(below)
             && args.world.get_block_state(&below).is_air()
     }
 
     fn is_bonemeal_success(&self, args: BonemealArgs<'_>) -> bool {
-        args.block == &Block::MANGROVE_LEAVES
+        args.block.works_like(&Block::MANGROVE_LEAVES)
     }
 
     fn perform_bonemeal(&self, args: BonemealArgs<'_>) {
-        if args.block == &Block::MANGROVE_LEAVES {
+        if args.block.works_like(&Block::MANGROVE_LEAVES) {
             args.world.set_block_state(
                 &args.position.down(),
                 MangrovePropaguleBlock::create_new_hanging_propagule(0),

@@ -121,9 +121,10 @@ impl FallingEntity {
         world.set_block_state_if(&position, leftover, BlockFlags::NOTIFY_ALL, |current| {
             current == observed
         })?;
-        entity
-            .data
-            .store(i32::from(falling_state.as_u16()), Ordering::Relaxed);
+        entity.data.store(
+            falling_state.seen_on_java().as_u16().into(),
+            Ordering::Relaxed,
+        );
         let falling = Arc::new(Self::new(entity, falling_state));
         world.spawn_entity_non_save(falling.clone());
         Some(falling)
@@ -182,7 +183,9 @@ impl FallingEntity {
             if !silent {
                 world.sync_world_event(WorldEvent::SoundAnvilBroken, pos, 0);
             }
-        } else if block == &Block::SUSPICIOUS_SAND || block == &Block::SUSPICIOUS_GRAVEL {
+        } else if block.works_like(&Block::SUSPICIOUS_SAND)
+            || block.works_like(&Block::SUSPICIOUS_GRAVEL)
+        {
             let center = self.entity.bounding_box.load().get_center();
             let center_pos = BlockPos::floored(center.x, center.y, center.z);
             let event = if silent {
@@ -427,7 +430,7 @@ impl EntityBase for FallingEntity {
         self.block_state_id.store(state_id);
         self.entity
             .data
-            .store(i32::from(state_id.as_u16()), Ordering::Relaxed);
+            .store(state_id.seen_on_java().as_u16().into(), Ordering::Relaxed);
         self.time
             .store(nbt.get_numeric_int("Time").unwrap_or(0), Ordering::Relaxed);
         let default_hurt_entities =

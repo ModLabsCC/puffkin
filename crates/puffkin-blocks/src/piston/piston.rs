@@ -55,7 +55,7 @@ impl PistonBlock {
         if state.is_air() {
             return true;
         }
-        if block == &Block::PISTON || block == &Block::STICKY_PISTON {
+        if block.works_like(&Block::PISTON) || block.works_like(&Block::STICKY_PISTON) {
             let props = PistonProps::from_state_id(state.id);
             // Extended pistons are immovable. Non-extended pistons are movable
             return !props.extended;
@@ -119,7 +119,7 @@ impl PistonBlock {
         let dir = props.facing.to_block_direction();
 
         // I don't think this is optimal ?
-        let sticky = block == &Block::STICKY_PISTON;
+        let sticky = block.works_like(&Block::STICKY_PISTON);
 
         let should_extend = should_extend(world, pos, dir);
         if should_extend && (r#type == TRIGGER_CONTRACT || r#type == TRIGGER_DROP) {
@@ -253,8 +253,8 @@ impl PistonBlock {
                     && !state.is_air()
                     && Self::is_movable(block, state, dir.opposite(), false, dir)
                     && (block.piston_behavior == PistonBehavior::Normal
-                        || block == &Block::PISTON
-                        || block == &Block::STICKY_PISTON)
+                        || block.works_like(&Block::PISTON)
+                        || block.works_like(&Block::STICKY_PISTON))
                     && world.get_custom_container(&pull_pos).is_none()
                 {
                     move_piston(world, dir, pos, false, sticky);
@@ -317,8 +317,8 @@ impl PistonBlock {
             if !pushed_state.is_air()
                 && Self::is_movable(pushed_block, pushed_state, dir.opposite(), false, dir)
                 && (pushed_block.piston_behavior == PistonBehavior::Normal
-                    || pushed_block == &Block::PISTON
-                    || pushed_block == &Block::STICKY_PISTON)
+                    || pushed_block.works_like(&Block::PISTON)
+                    || pushed_block.works_like(&Block::STICKY_PISTON))
             {
                 let mut restored_preview = PistonHandler::new_with_override(
                     world,

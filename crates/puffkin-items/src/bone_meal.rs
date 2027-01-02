@@ -156,7 +156,7 @@ impl BoneMealItem {
             let (test_block, test_state) = world.get_block_and_state(&test_pos);
             if is_full_water_source(test_block, test_state) {
                 world.set_block_state(&test_pos, state_id_to_grow, BlockFlags::NOTIFY_ALL);
-            } else if test_block == &Block::SEAGRASS
+            } else if test_block.works_like(&Block::SEAGRASS)
                 && world.get_block(&test_pos.up()) == &Block::WATER
                 && random.next_bounded_i32(10) == 0
             {

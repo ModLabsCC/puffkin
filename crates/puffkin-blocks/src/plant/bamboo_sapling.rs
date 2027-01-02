@@ -39,7 +39,10 @@ impl BlockBehaviour for BambooSaplingBlock {
             return Block::AIR.default_state.id;
         }
         if args.direction == BlockDirection::Up
-            && args.level.get_block(args.neighbor_position) == &Block::BAMBOO
+            && args
+                .level
+                .get_block(args.neighbor_position)
+                .works_like(&Block::BAMBOO)
         {
             return Block::BAMBOO.default_state.id;
         }

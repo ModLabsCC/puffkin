@@ -211,7 +211,10 @@ fn should_deposit_items_at_liked_noteblock(tick: &BrainTick<'_>, liked: &GlobalP
         &tick.world.dimension,
         tick.mob.get_entity().block_pos.load(),
         MAX_NOTEBLOCK_DISTANCE,
-    ) && tick.world.get_block(&liked.pos) == &Block::NOTE_BLOCK
+    ) && tick
+        .world
+        .get_block(&liked.pos)
+        .works_like(&Block::NOTE_BLOCK)
         && tick
             .state
             .has_memory_value(types::LIKED_NOTEBLOCK_COOLDOWN_TICKS.id())

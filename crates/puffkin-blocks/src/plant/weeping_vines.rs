@@ -22,7 +22,7 @@ impl BlockMetadata for WeepingVinesBlock {
 
 impl WeepingVinesBlock {
     fn get_head_pos(world: &World, pos: &BlockPos, block: &Block) -> Option<BlockPos> {
-        if block == &Block::WEEPING_VINES {
+        if block.works_like(&Block::WEEPING_VINES) {
             return Some(*pos);
         }
         let mut cursor = pos.down();
@@ -30,7 +30,7 @@ impl WeepingVinesBlock {
             let current = world.get_block(&cursor);
             if current == &Block::WEEPING_VINES_PLANT {
                 cursor = cursor.down();
-            } else if current == &Block::WEEPING_VINES {
+            } else if current.works_like(&Block::WEEPING_VINES) {
                 return Some(cursor);
             } else {
                 return None;
@@ -56,9 +56,11 @@ impl BlockBehaviour for WeepingVinesBlock {
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
-        if args.block == &Block::WEEPING_VINES {
+        if args.block.works_like(&Block::WEEPING_VINES) {
             let below_block = args.world.get_block(&args.position.down());
-            if below_block == &Block::WEEPING_VINES || below_block == &Block::WEEPING_VINES_PLANT {
+            if below_block.works_like(&Block::WEEPING_VINES)
+                || below_block == &Block::WEEPING_VINES_PLANT
+            {
                 return Block::WEEPING_VINES_PLANT.default_state.id;
             }
             let mut props = WeepingVinesProperties::default(&Block::WEEPING_VINES);
@@ -74,7 +76,7 @@ impl BlockBehaviour for WeepingVinesBlock {
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
-        if args.block == &Block::WEEPING_VINES {
+        if args.block.works_like(&Block::WEEPING_VINES) {
             let state_id = args.world.get_block_state_id(args.position);
             let mut props = WeepingVinesProperties::from_state_id(state_id);
             if props.age < 25 && args.world.random().next_f64() < 0.1 {
@@ -107,11 +109,11 @@ impl BlockBehaviour for WeepingVinesBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if args.block == &Block::WEEPING_VINES {
+        if args.block.works_like(&Block::WEEPING_VINES) {
             if args.direction == BlockDirection::Up {
                 if <Self as PlantBlockBase>::can_place_at(self, args.level, args.position) {
                     let below_block = args.level.get_block(&args.position.down());
-                    if below_block == &Block::WEEPING_VINES
+                    if below_block.works_like(&Block::WEEPING_VINES)
                         || below_block == &Block::WEEPING_VINES_PLANT
                     {
                         return Block::WEEPING_VINES_PLANT.default_state.id;
@@ -127,7 +129,7 @@ impl BlockBehaviour for WeepingVinesBlock {
             }
             if args.direction == BlockDirection::Down {
                 let neighbor_block = args.level.get_block(args.neighbor_position);
-                if neighbor_block == &Block::WEEPING_VINES
+                if neighbor_block.works_like(&Block::WEEPING_VINES)
                     || neighbor_block == &Block::WEEPING_VINES_PLANT
                 {
                     return Block::WEEPING_VINES_PLANT.default_state.id;
@@ -142,7 +144,7 @@ impl BlockBehaviour for WeepingVinesBlock {
             }
             if args.direction == BlockDirection::Down {
                 let neighbor_block = args.level.get_block(args.neighbor_position);
-                if neighbor_block != &Block::WEEPING_VINES
+                if !neighbor_block.works_like(&Block::WEEPING_VINES)
                     && neighbor_block != &Block::WEEPING_VINES_PLANT
                 {
                     let mut props = WeepingVinesProperties::default(&Block::WEEPING_VINES);
@@ -198,7 +200,9 @@ impl PlantBlockBase for WeepingVinesBlock {
         let support_pos = pos.up();
         let (support_block, support_block_state) = block_accessor.get_block_and_state(&support_pos);
 
-        if support_block == &Block::WEEPING_VINES || support_block == &Block::WEEPING_VINES_PLANT {
+        if support_block.works_like(&Block::WEEPING_VINES)
+            || support_block == &Block::WEEPING_VINES_PLANT
+        {
             return true;
         }
         support_block_state.is_side_solid(BlockDirection::Down)

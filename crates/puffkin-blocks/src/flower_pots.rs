@@ -33,7 +33,7 @@ impl BlockBehaviour for FlowerPotBlock {
             return BlockActionResult::PassToDefaultBlockAction;
         }
 
-        if !args.block.eq(&Block::FLOWER_POT) {
+        if !args.block.works_like(&Block::FLOWER_POT) {
             return BlockActionResult::Consume;
         }
 
@@ -57,7 +57,7 @@ impl BlockBehaviour for FlowerPotBlock {
     }
 
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
-        if args.block.eq(&Block::FLOWER_POT) {
+        if args.block.works_like(&Block::FLOWER_POT) {
             return BlockActionResult::Consume;
         }
 

@@ -61,9 +61,9 @@ impl BlockBehaviour for TorchBlock {
                 && can_place_at(args.world, args.position, dir.to_block_direction())
             {
                 let wall_block = {
-                    if args.block == &Block::TORCH {
+                    if args.block.works_like(&Block::TORCH) {
                         Block::WALL_TORCH
-                    } else if args.block == &Block::SOUL_TORCH {
+                    } else if args.block.works_like(&Block::SOUL_TORCH) {
                         Block::SOUL_WALL_TORCH
                     } else {
                         Block::COPPER_WALL_TORCH
@@ -86,9 +86,9 @@ impl BlockBehaviour for TorchBlock {
 
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
         if args.player.is_none() {
-            if args.block == &Block::WALL_TORCH
-                || args.block == &Block::SOUL_WALL_TORCH
-                || args.block == &Block::COPPER_WALL_TORCH
+            if args.block.works_like(&Block::WALL_TORCH)
+                || args.block.works_like(&Block::SOUL_WALL_TORCH)
+                || args.block.works_like(&Block::COPPER_WALL_TORCH)
             {
                 let props = WallTorchProps::from_state_id(args.state.id);
                 return can_place_at(
@@ -123,9 +123,9 @@ impl BlockBehaviour for TorchBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if args.block == &Block::WALL_TORCH
-            || args.block == &Block::SOUL_WALL_TORCH
-            || args.block == &Block::COPPER_WALL_TORCH
+        if args.block.works_like(&Block::WALL_TORCH)
+            || args.block.works_like(&Block::SOUL_WALL_TORCH)
+            || args.block.works_like(&Block::COPPER_WALL_TORCH)
         {
             let props = WallTorchProps::from_state_id(args.state_id);
             if props.facing.to_block_direction().opposite() == args.direction

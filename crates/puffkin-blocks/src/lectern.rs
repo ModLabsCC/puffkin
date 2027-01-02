@@ -136,7 +136,7 @@ impl LecternBlock {
     /// Emits the vanilla page-turn redstone pulse: powered for two game ticks.
     pub(crate) fn pulse(world: &Arc<World>, position: &BlockPos) {
         let (block, state_id) = world.get_block_and_state_id(position);
-        if block != &Block::LECTERN {
+        if !block.works_like(&Block::LECTERN) {
             return;
         }
         let mut props = LecternLikeProperties::from_state_id(state_id);
@@ -155,7 +155,7 @@ impl LecternBlock {
     /// Sets `has_book`, dropping any pending pulse like vanilla `resetBookState`.
     pub(crate) fn set_has_book(world: &Arc<World>, position: &BlockPos, has_book: bool) {
         let (block, state_id) = world.get_block_and_state_id(position);
-        if block != &Block::LECTERN {
+        if !block.works_like(&Block::LECTERN) {
             return;
         }
         let mut props = LecternLikeProperties::from_state_id(state_id);

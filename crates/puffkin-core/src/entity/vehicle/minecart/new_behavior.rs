@@ -259,7 +259,7 @@ impl AbstractMinecart {
             if let Some(rail) = rail {
                 entity.fall_distance.store(0.0);
                 entity.last_pos.store(entity.pos.load());
-                if rail.block == &Block::ACTIVATOR_RAIL {
+                if rail.block.works_like(&Block::ACTIVATOR_RAIL) {
                     self.activate(PoweredRailLikeProperties::from_state_id(rail.state).powered);
                 }
                 let velocity = self.track_speed(world, horizontal(initial), &mut iteration, rail);

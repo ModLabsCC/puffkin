@@ -50,7 +50,7 @@ impl PlantBlockBase for LilyPadBlock {
         let is_source_water = (block == &Block::WATER && state.id == Block::WATER.default_state.id)
             || state.is_waterlogged()
             || matches!(
-                block.id,
+                block.base_id(),
                 BlockId::KELP
                     | BlockId::KELP_PLANT
                     | BlockId::SEAGRASS

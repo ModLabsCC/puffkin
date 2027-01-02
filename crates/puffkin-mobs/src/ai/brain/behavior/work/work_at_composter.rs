@@ -33,7 +33,7 @@ fn use_workstation(tick: &mut BrainTick<'_>, villager: &VillagerEntity) {
         return;
     };
     let (block, state) = tick.world.get_block_and_state(&job_site.pos);
-    if block == &Block::COMPOSTER {
+    if block.works_like(&Block::COMPOSTER) {
         make_bread(villager);
         compost_items(tick.world, villager, job_site.pos, state.id);
     }

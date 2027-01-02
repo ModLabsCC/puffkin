@@ -33,7 +33,7 @@ pub fn ring_bell(
     }
 
     let (block, state_id) = world.get_block_and_state_id(&position);
-    if block != &Block::BELL {
+    if !block.works_like(&Block::BELL) {
         return false;
     }
     let Some(block_entity) = world.get_block_entity(&position) else {

@@ -36,11 +36,11 @@ impl BlockBehaviour for NetherrackBlock {
         for block_pos in BlockPos::iterate_outwards_ref(args.position, 1, 1, 1) {
             let block = args.world.get_block(&block_pos);
 
-            if block.id == Block::WARPED_NYLIUM.id {
+            if block.works_like(&Block::WARPED_NYLIUM) {
                 warped = true;
             }
 
-            if block.id == Block::CRIMSON_NYLIUM.id {
+            if block.works_like(&Block::CRIMSON_NYLIUM) {
                 crimson = true;
             }
 

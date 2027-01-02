@@ -47,7 +47,7 @@ impl ItemBehaviour for EnderEyeItem {
         block: &Block,
         _server: &Server,
     ) -> BlockActionResult {
-        if block.id != BlockId::END_PORTAL_FRAME {
+        if block.base_id() != BlockId::END_PORTAL_FRAME {
             return BlockActionResult::Pass;
         }
 
@@ -97,7 +97,11 @@ impl ItemBehaviour for EnderEyeItem {
             puffkin_world::clip::ClipBlock::Outline,
             puffkin_world::clip::ClipFluid::None,
         ));
-        if !hit.is_miss && world.get_block(&hit.block_pos) == &Block::END_PORTAL_FRAME {
+        if !hit.is_miss
+            && world
+                .get_block(&hit.block_pos)
+                .works_like(&Block::END_PORTAL_FRAME)
+        {
             return BlockActionResult::Pass;
         }
 

@@ -343,7 +343,7 @@ pub trait AbstractHorse: Animal + AgeableMob {
                 .get_block_state(&entity.block_pos.load().down())
                 .id
                 .to_block()
-                == &Block::GRASS_BLOCK
+                .works_like(&Block::GRASS_BLOCK)
         {
             self.set_eating(true);
         }
@@ -1038,7 +1038,7 @@ pub fn play_horse_step_sound(horse: &dyn AbstractHorse, pos: &BlockPos, state: &
     }
     let entity = horse.get_entity();
     let above = entity.world.load().get_block_state(&pos.up());
-    let sound_type = if above.id.to_block() == &Block::SNOW {
+    let sound_type = if above.id.to_block().works_like(&Block::SNOW) {
         above.get_sound_type()
     } else {
         state.get_sound_type()

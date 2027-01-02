@@ -346,7 +346,8 @@ impl VaultBlockEntity {
 
     fn properties(&self, world: &World) -> Option<VaultLikeProperties> {
         let state_id = world.get_block_state_id(&self.position);
-        (state_id.to_block() == &Block::VAULT).then(|| VaultLikeProperties::from_state_id(state_id))
+        (state_id.to_block().works_like(&Block::VAULT))
+            .then(|| VaultLikeProperties::from_state_id(state_id))
     }
 
     fn tick_and_get_next(
@@ -458,7 +459,7 @@ impl VaultBlockEntity {
         let previous = std::mem::replace(&mut props.vault_state, state);
         world.set_block_state(
             &self.position,
-            props.to_state_id(&Block::VAULT),
+            props.to_state_id(world.get_block(&self.position)),
             BlockFlags::NOTIFY_ALL,
         );
 

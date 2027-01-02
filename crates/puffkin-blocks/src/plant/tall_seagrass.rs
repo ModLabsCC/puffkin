@@ -23,7 +23,7 @@ impl TallSeaGrassBlock {
         }
         state.id.is_waterlogged()
             || matches!(
-                block.id,
+                block.base_id(),
                 BlockId::KELP
                     | BlockId::KELP_PLANT
                     | BlockId::SEAGRASS

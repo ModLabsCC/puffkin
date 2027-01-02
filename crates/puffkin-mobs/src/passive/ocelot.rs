@@ -193,7 +193,7 @@ impl Mob for OcelotEntity {
             return false;
         }
         let below = level.get_block(&pos.down());
-        below == &Block::GRASS_BLOCK || below.has_tag(&tag::Block::MINECRAFT_LEAVES)
+        below.works_like(&Block::GRASS_BLOCK) || below.has_tag(&tag::Block::MINECRAFT_LEAVES)
     }
 
     fn remove_when_far_away(&self, _distance_sq: f64) -> bool {

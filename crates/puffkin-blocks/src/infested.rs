@@ -15,7 +15,7 @@ impl BlockMetadata for InfestedBlock {
 
 impl BlockBehaviour for InfestedBlock {
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
-        if args.block == &Block::INFESTED_DEEPSLATE {
+        if args.block.works_like(&Block::INFESTED_DEEPSLATE) {
             let mut props = PaleOakWoodLikeProperties::default(args.block);
             props.axis = args.direction.to_axis();
             props.to_state_id(args.block)
@@ -30,7 +30,7 @@ impl BlockBehaviour for InfestedBlock {
         state_id: BlockStateId,
         rotation: Rotation,
     ) -> &'static BlockState {
-        if block == &Block::INFESTED_DEEPSLATE {
+        if block.works_like(&Block::INFESTED_DEEPSLATE) {
             let mut props = PaleOakWoodLikeProperties::from_state_id(state_id);
             if matches!(
                 rotation,

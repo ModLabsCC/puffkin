@@ -127,8 +127,8 @@ impl BlockEntity for JukeboxBlockEntity {
 
     fn tick(&self, world: &Arc<World>) {
         self.world.get_or_init(|| Arc::downgrade(world));
-        let state = world.get_block_state_id(&self.position);
-        if world.get_block(&self.position) != &Block::JUKEBOX {
+        let (block, state) = world.get_block_and_state_id(&self.position);
+        if !block.works_like(&Block::JUKEBOX) {
             return;
         }
         let props = JukeboxLikeProperties::from_state_id(state);
@@ -280,15 +280,15 @@ impl JukeboxBlockEntity {
     }
 
     fn notify_item_changed_in_jukebox(&self, world: &Arc<World>, was_inserted: bool) {
-        let state = world.get_block_state_id(&self.position);
-        if world.get_block(&self.position) != &Block::JUKEBOX {
+        let (block, state) = world.get_block_and_state_id(&self.position);
+        if !block.works_like(&Block::JUKEBOX) {
             return;
         }
         let mut props = JukeboxLikeProperties::from_state_id(state);
         props.has_record = was_inserted;
         world.set_block_state(
             &self.position,
-            props.to_state_id(&Block::JUKEBOX),
+            props.to_state_id(block),
             BlockFlags::NOTIFY_LISTENERS,
         );
         if !was_inserted || !Self::is_in_playlist_mode(world, &self.position) {
@@ -421,8 +421,8 @@ impl JukeboxBlockEntity {
                 .get_block_entity(&above)
                 .is_some_and(|entity| entity.get_inventory().is_some())
             && (!block_above.has_tag(&tag::Block::MINECRAFT_COPPER_CHESTS)
-                && block_above != &Block::CHEST
-                && block_above != &Block::TRAPPED_CHEST
+                && !block_above.works_like(&Block::CHEST)
+                && !block_above.works_like(&Block::TRAPPED_CHEST)
                 || ChestLikeProperties::from_state_id(state_above).r#type == ChestType::Single)
     }
 

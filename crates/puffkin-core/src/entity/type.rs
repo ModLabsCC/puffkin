@@ -440,7 +440,10 @@ pub fn check_spawn_rules(
             return true;
         }
         let mut check_sky_pos = pos.up();
-        while world.get_block(&check_sky_pos) == &puffkin_data::Block::POWDER_SNOW {
+        while world
+            .get_block(&check_sky_pos)
+            .works_like(&puffkin_data::Block::POWDER_SNOW)
+        {
             check_sky_pos = check_sky_pos.up();
         }
         return reason.is_spawner() || world.can_see_sky(&check_sky_pos.down());
@@ -513,7 +516,9 @@ pub fn check_spawn_rules(
         || id == EntityType::PIGLIN.id
         || id == EntityType::ZOMBIFIED_PIGLIN.id
     {
-        return world.get_block(&pos.down()) != &puffkin_data::Block::NETHER_WART_BLOCK;
+        return !world
+            .get_block(&pos.down())
+            .works_like(&puffkin_data::Block::NETHER_WART_BLOCK);
     }
 
     // Strider

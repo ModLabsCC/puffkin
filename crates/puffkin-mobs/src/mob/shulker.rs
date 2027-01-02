@@ -618,7 +618,7 @@ impl Mob for ShulkerEntity {
             let below = entity.block_pos.load().down();
             let world = entity.world.load_full();
             let (block, state) = world.get_block_and_state(&below);
-            if block == &Block::BRITTLE_ICE {
+            if block.works_like(&Block::BRITTLE_ICE) {
                 world
                     .block_registry
                     .on_entity_step(block, &world, self, &below, state);

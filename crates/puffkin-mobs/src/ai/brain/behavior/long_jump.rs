@@ -305,7 +305,10 @@ impl Behavior for LongJumpToRandomPos {
         let can_start = entity.on_ground.load(Relaxed)
             && !entity.is_in_water()
             && !entity.touching_lava.load(Relaxed)
-            && tick.world.get_block(&entity.block_pos.load()) != &puffkin_data::Block::HONEY_BLOCK;
+            && !tick
+                .world
+                .get_block(&entity.block_pos.load())
+                .works_like(&puffkin_data::Block::HONEY_BLOCK);
         if !can_start {
             self.set_half_cooldown(tick);
         }

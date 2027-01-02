@@ -784,7 +784,9 @@ impl ArrowEntity {
         let entity = self.get_entity();
         let world = entity.world.load();
         if surface == HitSurface::Block
-            && world.get_block(pos) == &puffkin_data::Block::TARGET
+            && world
+                .get_block(pos)
+                .works_like(&puffkin_data::Block::TARGET)
             && let Some(player) = self.owner.get_player(&world)
         {
             player.trigger_advancement(AdvancementTrigger::Bullseye);

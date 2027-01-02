@@ -40,7 +40,7 @@ impl BlockBehaviour for LayeredSnowBlock {
         }
         let mut props = SnowLikeProperties::default(args.block);
         props.layers = 1;
-        props.to_state_id(&Block::SNOW)
+        props.to_state_id(args.block)
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {

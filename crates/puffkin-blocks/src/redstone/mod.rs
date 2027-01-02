@@ -57,7 +57,7 @@ pub fn diode_get_input_strength(world: &World, pos: &BlockPos, facing: BlockDire
     if power >= 15 {
         return power;
     }
-    power.max(if input_block == &Block::REDSTONE_WIRE {
+    power.max(if input_block.works_like(&Block::REDSTONE_WIRE) {
         RedstoneWireLikeProperties::from_state_id(input_state.id).power
     } else {
         0

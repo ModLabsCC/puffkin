@@ -165,19 +165,29 @@ impl BlockEntity for SkullBlockEntity {
         };
 
         let (block, _) = BlockState::from_id_with_block(state_id);
-        let skull_type: i8 = if block == &Block::WITHER_SKELETON_SKULL
-            || block == &Block::WITHER_SKELETON_WALL_SKULL
+        let skull_type: i8 = if block.works_like(&Block::WITHER_SKELETON_SKULL)
+            || block.works_like(&Block::WITHER_SKELETON_WALL_SKULL)
         {
             1
-        } else if block == &Block::ZOMBIE_HEAD || block == &Block::ZOMBIE_WALL_HEAD {
+        } else if block.works_like(&Block::ZOMBIE_HEAD)
+            || block.works_like(&Block::ZOMBIE_WALL_HEAD)
+        {
             2
-        } else if block == &Block::PLAYER_HEAD || block == &Block::PLAYER_WALL_HEAD {
+        } else if block.works_like(&Block::PLAYER_HEAD)
+            || block.works_like(&Block::PLAYER_WALL_HEAD)
+        {
             3
-        } else if block == &Block::CREEPER_HEAD || block == &Block::CREEPER_WALL_HEAD {
+        } else if block.works_like(&Block::CREEPER_HEAD)
+            || block.works_like(&Block::CREEPER_WALL_HEAD)
+        {
             4
-        } else if block == &Block::DRAGON_HEAD || block == &Block::DRAGON_WALL_HEAD {
+        } else if block.works_like(&Block::DRAGON_HEAD)
+            || block.works_like(&Block::DRAGON_WALL_HEAD)
+        {
             5
-        } else if block == &Block::PIGLIN_HEAD || block == &Block::PIGLIN_WALL_HEAD {
+        } else if block.works_like(&Block::PIGLIN_HEAD)
+            || block.works_like(&Block::PIGLIN_WALL_HEAD)
+        {
             6
         } else {
             0

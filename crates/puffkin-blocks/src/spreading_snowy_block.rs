@@ -66,7 +66,7 @@ impl SpreadingSnowyBlock {
         }
         state.id.is_waterlogged()
             || matches!(
-                block.id,
+                block.base_id(),
                 BlockId::KELP
                     | BlockId::KELP_PLANT
                     | BlockId::SEAGRASS
@@ -86,7 +86,7 @@ impl SpreadingSnowyBlock {
         above_state: &BlockState,
         is_full_fluid: bool,
     ) -> bool {
-        if above_state.id.to_block() == &Block::SNOW {
+        if above_state.id.to_block().works_like(&Block::SNOW) {
             let props = SnowLikeProperties::from_state_id(above_state.id);
             if props.layers == 1 {
                 return true;
@@ -213,7 +213,7 @@ impl BlockBehaviour for MyceliumBlock {
             args.world,
             args.position,
             &Block::DIRT,
-            Block::MYCELIUM.default_state,
+            args.block.default_state,
         );
     }
 }

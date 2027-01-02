@@ -39,13 +39,13 @@ pub fn build_state_actor(position: BlockPos, state_id: BlockStateId) -> Option<N
             .put_byte("NewState", state)
             .put_float("Progress", progress)
             .put_float("LastProgress", progress)
-            .put_bool("Sticky", block == &Block::STICKY_PISTON)
+            .put_bool("Sticky", block.works_like(&Block::STICKY_PISTON))
             .finish(),
     )
 }
 
 fn is_piston(block: &Block) -> bool {
-    block == &Block::PISTON || block == &Block::STICKY_PISTON
+    block.works_like(&Block::PISTON) || block.works_like(&Block::STICKY_PISTON)
 }
 
 /// The [`build_state_actor`]s of a chunk.

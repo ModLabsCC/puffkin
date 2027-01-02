@@ -64,7 +64,7 @@ impl BlockEntity for PotentSulfurBlockEntity {
 
     fn tick(&self, world: &Arc<World>) {
         let (block, state_id) = world.get_block_and_state_id(&self.position);
-        if block != &Block::POTENT_SULFUR {
+        if !block.works_like(&Block::POTENT_SULFUR) {
             return;
         }
         let props = PotentSulfurLikeProperties::from_state_id(state_id);
@@ -254,7 +254,7 @@ impl PotentSulfurBlockEntity {
                 PotentSulfurState::Dormant
             };
             props.potent_sulfur_state = new_sulfur_state;
-            let new_state_id: BlockStateId = props.to_state_id(&Block::POTENT_SULFUR);
+            let new_state_id: BlockStateId = props.to_state_id(world.get_block(&self.position));
             world.set_block_state(&self.position, new_state_id, BlockFlags::NOTIFY_ALL);
             potent_sulfur::notify_eruption_started(world, &self.position, new_sulfur_state);
         }

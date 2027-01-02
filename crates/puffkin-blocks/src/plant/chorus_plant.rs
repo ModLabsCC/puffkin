@@ -41,8 +41,8 @@ impl BlockBehaviour for ChorusPlantBlock {
 
         // Update the single face connection for the direction that changed.
         let neighbor_block = args.level.get_block(args.neighbor_position);
-        let connect = neighbor_block == &Block::CHORUS_PLANT
-            || neighbor_block == &Block::CHORUS_FLOWER
+        let connect = neighbor_block.works_like(&Block::CHORUS_PLANT)
+            || neighbor_block.works_like(&Block::CHORUS_FLOWER)
             || (args.direction == BlockDirection::Down
                 && neighbor_block.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CHORUS_PLANT));
 
@@ -116,12 +116,12 @@ fn can_survive(block_accessor: &dyn BlockAccessor, pos: &BlockPos) -> bool {
     for dir in BlockDirection::horizontal() {
         let neighbor_pos = pos.offset(dir.to_offset());
         let neighbor_block = block_accessor.get_block(&neighbor_pos);
-        if neighbor_block == &Block::CHORUS_PLANT {
+        if neighbor_block.works_like(&Block::CHORUS_PLANT) {
             if block_above_or_below {
                 return false;
             }
             let neighbor_below = block_accessor.get_block(&neighbor_pos.down());
-            if neighbor_below == &Block::CHORUS_PLANT
+            if neighbor_below.works_like(&Block::CHORUS_PLANT)
                 || neighbor_below.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CHORUS_PLANT)
             {
                 return true;
@@ -129,6 +129,6 @@ fn can_survive(block_accessor: &dyn BlockAccessor, pos: &BlockPos) -> bool {
         }
     }
 
-    block_below == &Block::CHORUS_PLANT
+    block_below.works_like(&Block::CHORUS_PLANT)
         || block_below.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CHORUS_PLANT)
 }

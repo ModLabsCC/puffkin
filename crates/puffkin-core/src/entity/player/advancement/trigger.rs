@@ -305,7 +305,10 @@ impl Player {
                         for dy in -8..=8 {
                             for dz in -8..=8 {
                                 let check = BlockPos::new(pos.0.x + dx, pos.0.y + dy, pos.0.z + dz);
-                                if world.get_block(&check) == &puffkin_data::Block::SCULK_CATALYST {
+                                if world
+                                    .get_block(&check)
+                                    .works_like(&puffkin_data::Block::SCULK_CATALYST)
+                                {
                                     return true;
                                 }
                             }

@@ -40,7 +40,7 @@ impl PiglinSpecificSensor {
         OutwardIterator::new(origin, 8, 4, 8).find(|pos| {
             let (block, state) = world.get_block_and_state(pos);
             let is_repellent = block.has_tag(&tag::Block::MINECRAFT_PIGLIN_REPELLENTS);
-            if is_repellent && block.id == Block::SOUL_CAMPFIRE.id {
+            if is_repellent && block.works_like(&Block::SOUL_CAMPFIRE) {
                 CampfireLikeProperties::from_state_id(state.id).lit
             } else {
                 is_repellent

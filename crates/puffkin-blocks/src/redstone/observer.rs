@@ -64,10 +64,12 @@ impl BlockBehaviour for ObserverBlock {
             && !props.powered
             && !args
                 .level
-                .is_block_tick_scheduled(args.position, &Block::OBSERVER)
+                .is_block_tick_scheduled(args.position, args.block)
         {
             match args.world {
-                Some(world) => Self::schedule_tick(world, args.position, args.neighbor_position),
+                Some(world) => {
+                    Self::schedule_tick(world, args.block, args.position, args.neighbor_position);
+                }
                 None => args.level.schedule_block_tick(
                     args.block,
                     *args.position,
@@ -146,12 +148,12 @@ impl ObserverBlock {
 
     /// Vanilla `startSignal`. A change in another chunk dirties only that chunk, so the tick
     /// dirties this one too and survives a save or unload.
-    fn schedule_tick(world: &World, block_pos: &BlockPos, observed: &BlockPos) {
+    fn schedule_tick(world: &World, block: &Block, block_pos: &BlockPos, observed: &BlockPos) {
         if observed.chunk_position() == block_pos.chunk_position() {
-            world.schedule_block_tick(&Block::OBSERVER, *block_pos, 2, TickPriority::Normal);
+            world.schedule_block_tick(block, *block_pos, 2, TickPriority::Normal);
         } else {
             world.level.schedule_persistent_block_tick(
-                &Block::OBSERVER,
+                Block::from_id(block.id),
                 *block_pos,
                 2,
                 TickPriority::Normal,

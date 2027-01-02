@@ -39,7 +39,7 @@ impl PitcherCropBlock {
                 .has_tag(&tag::Block::MINECRAFT_SUPPORTS_CROPS)
         } else {
             let (below_block, below_state) = block_accessor.get_block_and_state(&pos.down());
-            below_block == &Block::PITCHER_CROP
+            below_block.works_like(&Block::PITCHER_CROP)
                 && PitcherCropLikeProperties::from_state_id(below_state.id).half
                     == DoubleBlockHalf::Lower
         }
@@ -47,7 +47,7 @@ impl PitcherCropBlock {
 
     fn can_grow_into(world: &World, pos: &BlockPos) -> bool {
         let state = world.get_block_state(pos);
-        state.is_air() || Block::from_state_id(state.id) == &Block::PITCHER_CROP
+        state.is_air() || Block::from_state_id(state.id).works_like(&Block::PITCHER_CROP)
     }
 
     fn can_grow(
@@ -65,6 +65,7 @@ impl PitcherCropBlock {
 
     fn grow(
         world: &Arc<World>,
+        block: &Block,
         lower_pos: &BlockPos,
         lower_props: PitcherCropLikeProperties,
         increase: u8,
@@ -74,7 +75,7 @@ impl PitcherCropBlock {
         if Self::can_grow(world, lower_pos, lower_props, updated_age) {
             let mut new_lower = lower_props;
             new_lower.age = updated_age;
-            let grown = new_lower.to_state_id(&Block::PITCHER_CROP);
+            let grown = new_lower.to_state_id(block);
             let lower_state_id = if bone_meal {
                 grown
             } else if let Some(state_id) = may_grow(world, lower_pos, lower_pos, grown) {
@@ -88,7 +89,7 @@ impl PitcherCropBlock {
                 upper_props.half = DoubleBlockHalf::Upper;
                 world.set_block_state(
                     &lower_pos.up(),
-                    upper_props.to_state_id(&Block::PITCHER_CROP),
+                    upper_props.to_state_id(block),
                     BlockFlags::NOTIFY_ALL,
                 );
             }
@@ -100,7 +101,7 @@ impl PitcherCropBlock {
         pos: &BlockPos,
         state_id: BlockStateId,
     ) -> Option<(BlockPos, PitcherCropLikeProperties)> {
-        if Block::from_state_id(state_id) == &Block::PITCHER_CROP {
+        if Block::from_state_id(state_id).works_like(&Block::PITCHER_CROP) {
             let props = PitcherCropLikeProperties::from_state_id(state_id);
             if props.half == DoubleBlockHalf::Lower {
                 return Some((*pos, props));
@@ -108,7 +109,7 @@ impl PitcherCropBlock {
         }
         let lower_pos = pos.down();
         let (lower_block, lower_state_id) = world.get_block_and_state_id(&lower_pos);
-        if lower_block == &Block::PITCHER_CROP {
+        if lower_block.works_like(&Block::PITCHER_CROP) {
             let lower_props = PitcherCropLikeProperties::from_state_id(lower_state_id);
             if lower_props.half == DoubleBlockHalf::Lower {
                 return Some((lower_pos, lower_props));
@@ -141,7 +142,7 @@ impl BlockBehaviour for PitcherCropBlock {
             && (props.half == DoubleBlockHalf::Lower) == (args.direction == BlockDirection::Up)
         {
             let neighbor_block = Block::from_state_id(args.neighbor_state_id);
-            if neighbor_block != &Block::PITCHER_CROP
+            if !neighbor_block.works_like(&Block::PITCHER_CROP)
                 || PitcherCropLikeProperties::from_state_id(args.neighbor_state_id).half
                     == props.half
             {
@@ -198,7 +199,7 @@ impl BlockBehaviour for PitcherCropBlock {
         if props.half == DoubleBlockHalf::Lower && props.age < MAX_AGE {
             let f = get_available_moisture(args.world, args.position, args.block);
             if args.world.random().next_bounded_i32((25.0 / f) as i32 + 1) == 0 {
-                Self::grow(args.world, args.position, props, 1, false);
+                Self::grow(args.world, args.block, args.position, props, 1, false);
             }
         }
     }
@@ -216,7 +217,7 @@ impl BlockBehaviour for PitcherCropBlock {
         if let Some((lower_pos, lower_props)) =
             Self::get_lower_half(args.world, args.position, args.state_id)
         {
-            Self::grow(args.world, &lower_pos, lower_props, 1, true);
+            Self::grow(args.world, args.block, &lower_pos, lower_props, 1, true);
         }
     }
 }

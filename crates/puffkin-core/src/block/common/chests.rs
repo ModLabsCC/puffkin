@@ -61,8 +61,8 @@ pub fn halves(
     position: &BlockPos,
     state_id: BlockStateId,
 ) -> Vec<BlockPos> {
-    if block != &Block::CHEST
-        && block != &Block::TRAPPED_CHEST
+    if !block.works_like(&Block::CHEST)
+        && !block.works_like(&Block::TRAPPED_CHEST)
         && !block.has_tag(&tag::Block::MINECRAFT_COPPER_CHESTS)
     {
         return vec![*position];
@@ -217,14 +217,15 @@ pub fn chest_container(
 
 #[must_use]
 pub fn get_hinge_sound(block: &Block, open: bool) -> Sound {
-    let (open_sound, close_sound) = if block == &Block::WEATHERED_COPPER_CHEST
-        || block == &Block::WAXED_WEATHERED_COPPER_CHEST
+    let (open_sound, close_sound) = if block.works_like(&Block::WEATHERED_COPPER_CHEST)
+        || block.works_like(&Block::WAXED_WEATHERED_COPPER_CHEST)
     {
         (
             Sound::BlockCopperChestWeatheredOpen,
             Sound::BlockCopperChestWeatheredClose,
         )
-    } else if block == &Block::OXIDIZED_COPPER_CHEST || block == &Block::WAXED_OXIDIZED_COPPER_CHEST
+    } else if block.works_like(&Block::OXIDIZED_COPPER_CHEST)
+        || block.works_like(&Block::WAXED_OXIDIZED_COPPER_CHEST)
     {
         (
             Sound::BlockCopperChestOxidizedOpen,

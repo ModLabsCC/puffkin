@@ -16,7 +16,7 @@ impl BlockMetadata for RootsBlock {
 impl BlockBehaviour for RootsBlock {
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
         let block_below = args.block_accessor.get_block(&args.position.down());
-        if args.block == &Block::WARPED_ROOTS {
+        if args.block.works_like(&Block::WARPED_ROOTS) {
             block_below.has_tag(&tag::Block::MINECRAFT_SUPPORTS_WARPED_ROOTS)
         } else {
             block_below.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CRIMSON_ROOTS)
@@ -28,7 +28,7 @@ impl BlockBehaviour for RootsBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         let block_below = args.level.get_block(&args.position.down());
-        let can_survive = if args.block == &Block::WARPED_ROOTS {
+        let can_survive = if args.block.works_like(&Block::WARPED_ROOTS) {
             block_below.has_tag(&tag::Block::MINECRAFT_SUPPORTS_WARPED_ROOTS)
         } else {
             block_below.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CRIMSON_ROOTS)

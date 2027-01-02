@@ -28,7 +28,7 @@ const MAX_TICK_DELAY: i32 = 40;
 const BRITTLE_ICE_TICK_DELAY: u8 = 24;
 
 fn melts_into(block: &Block) -> BlockStateId {
-    if block == &Block::BRITTLE_ICE {
+    if block.works_like(&Block::BRITTLE_ICE) {
         Block::AIR.default_state.id
     } else {
         Block::WATER.default_state.id
@@ -36,7 +36,7 @@ fn melts_into(block: &Block) -> BlockStateId {
 }
 
 fn melt(world: &Arc<World>, block: &Block, position: &BlockPos) {
-    if block == &Block::BRITTLE_ICE {
+    if block.works_like(&Block::BRITTLE_ICE) {
         world.break_block(
             position,
             None,
@@ -90,7 +90,7 @@ fn random_tick_melt(args: &RandomTickArgs<'_>) {
 }
 
 fn tick_delay(block: &Block, random: &RandomSource) -> u8 {
-    if block == &Block::BRITTLE_ICE {
+    if block.works_like(&Block::BRITTLE_ICE) {
         BRITTLE_ICE_TICK_DELAY
     } else {
         random.next_inbetween_i32(MIN_TICK_DELAY, MAX_TICK_DELAY) as u8
@@ -116,7 +116,7 @@ fn slightly_melt(
         new_props.to_state_id(block),
         BlockFlags::NOTIFY_LISTENERS,
     );
-    if block == &Block::BRITTLE_ICE {
+    if block.works_like(&Block::BRITTLE_ICE) {
         world.play_block_sound(Sound::BlockBrittleIceCrack, SoundCategory::Blocks, *pos);
         if age == 0 {
             world.sync_world_event(

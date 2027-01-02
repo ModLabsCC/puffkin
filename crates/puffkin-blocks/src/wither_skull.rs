@@ -25,7 +25,8 @@ fn cell_matches(cell: u8, state: BlockStateId) -> bool {
     let block = Block::from_state_id(state);
     match cell {
         b'^' => {
-            block == &Block::WITHER_SKELETON_SKULL || block == &Block::WITHER_SKELETON_WALL_SKULL
+            block.works_like(&Block::WITHER_SKELETON_SKULL)
+                || block.works_like(&Block::WITHER_SKELETON_WALL_SKULL)
         }
         b'#' => block.has_tag(&tag::Block::MINECRAFT_WITHER_SUMMON_BASE_BLOCKS),
         b'~' => BlockState::from_id(state).is_air(),

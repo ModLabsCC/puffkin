@@ -41,7 +41,7 @@ pub fn can_support_at_face(
     }
 
     let (above_block, above_state) = world.get_block_and_state(&pos.up());
-    if above_block == &Block::VINE {
+    if above_block.works_like(&Block::VINE) {
         let above_props = VineLikeProperties::from_state_id(above_state.id);
         has_face_property(&above_props, direction)
     } else {
@@ -77,7 +77,7 @@ pub fn get_updated_state(
             if !can_support {
                 let above_p = above_props.get_or_insert_with(|| {
                     let (above_block, above_state) = world.get_block_and_state(&above_pos);
-                    if above_block == &Block::VINE {
+                    if above_block.works_like(&Block::VINE) {
                         VineLikeProperties::from_state_id(above_state.id)
                     } else {
                         VineLikeProperties {
@@ -180,7 +180,7 @@ pub fn can_spread(world: &World, pos: &BlockPos) -> bool {
         for y in min_y..=max_y {
             for z in min_z..=max_z {
                 let check_pos = BlockPos::new(x, y, z);
-                if world.get_block(&check_pos) == &Block::VINE {
+                if world.get_block(&check_pos).works_like(&Block::VINE) {
                     count += 1;
                     if count >= 5 {
                         return false;
@@ -228,7 +228,7 @@ pub fn get_nearest_looking_directions(
 impl BlockBehaviour for VineBlock {
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
         let (clicked_block, clicked_state_id) = args.world.get_block_and_state_id(args.position);
-        let clicked_is_vine = clicked_block == &Block::VINE;
+        let clicked_is_vine = clicked_block.works_like(&Block::VINE);
         let mut result = if clicked_is_vine {
             VineLikeProperties::from_state_id(clicked_state_id)
         } else {
@@ -265,7 +265,7 @@ impl BlockBehaviour for VineBlock {
             return count_faces(&updated_props) > 0;
         }
         let (clicked_block, clicked_state) = args.block_accessor.get_block_and_state(args.position);
-        let clicked_is_vine = clicked_block == &Block::VINE;
+        let clicked_is_vine = clicked_block.works_like(&Block::VINE);
         let result = if clicked_is_vine {
             VineLikeProperties::from_state_id(clicked_state.id)
         } else {
@@ -341,7 +341,7 @@ impl BlockBehaviour for VineBlock {
 
     fn can_update_at(&self, args: CanUpdateAtArgs<'_>) -> bool {
         let (clicked_block, clicked_state) = args.world.get_block_and_state(args.position);
-        if clicked_block != &Block::VINE {
+        if !clicked_block.works_like(&Block::VINE) {
             return false;
         }
         let props = VineLikeProperties::from_state_id(clicked_state.id);
@@ -477,7 +477,7 @@ impl BlockBehaviour for VineBlock {
             if args.position.0.y > args.world.dimension.min_y {
                 let below_pos = args.position.down();
                 let (below_block, below_state) = args.world.get_block_and_state(&below_pos);
-                if below_block.default_state.is_air() || below_block == &Block::VINE {
+                if below_block.default_state.is_air() || below_block.works_like(&Block::VINE) {
                     let before_props = if below_block.default_state.is_air() {
                         VineLikeProperties::default(args.block)
                     } else {

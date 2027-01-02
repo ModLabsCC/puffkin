@@ -93,7 +93,7 @@ pub fn try_wax_block(
             );
         }
     } else if matches!(
-        block.id,
+        block.base_id(),
         BlockId::COPPER_CHEST
             | BlockId::EXPOSED_COPPER_CHEST
             | BlockId::WEATHERED_COPPER_CHEST

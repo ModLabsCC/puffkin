@@ -34,24 +34,24 @@ impl SpawnStrategy {
             }
             Self::LegacyIronGolem => {
                 let block = Block::from_state_id(state.id);
-                let forbidden = block == &Block::COBWEB
-                    || block == &Block::CACTUS
-                    || block == &Block::GLASS_PANE
+                let forbidden = block.works_like(&Block::COBWEB)
+                    || block.works_like(&Block::CACTUS)
+                    || block.works_like(&Block::GLASS_PANE)
                     || block.name.ends_with("_stained_glass_pane")
                     || block.name.ends_with("_stained_glass")
                     || block.has_tag(&BlockTag::MINECRAFT_LEAVES)
-                    || block == &Block::CONDUIT
-                    || block == &Block::ICE
-                    || block == &Block::TNT
-                    || block == &Block::GLOWSTONE
-                    || block == &Block::BEACON
-                    || block == &Block::SEA_LANTERN
+                    || block.works_like(&Block::CONDUIT)
+                    || block.works_like(&Block::ICE)
+                    || block.works_like(&Block::TNT)
+                    || block.works_like(&Block::GLOWSTONE)
+                    || block.works_like(&Block::BEACON)
+                    || block.works_like(&Block::SEA_LANTERN)
                     || block == &Block::FROSTED_ICE
-                    || block == &Block::TINTED_GLASS
-                    || block == &Block::GLASS;
+                    || block.works_like(&Block::TINTED_GLASS)
+                    || block.works_like(&Block::GLASS);
                 !forbidden
                     && (above_state.is_air() || above_state.is_liquid())
-                    && (state.is_solid() || block == &Block::POWDER_SNOW)
+                    && (state.is_solid() || block.works_like(&Block::POWDER_SNOW))
             }
         }
     }

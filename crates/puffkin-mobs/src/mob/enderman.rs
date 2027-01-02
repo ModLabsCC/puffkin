@@ -350,7 +350,7 @@ impl EndermanEntity {
 
     pub fn set_carried_block(&self, block_state: Option<BlockStateId>) {
         self.carried_block.store(block_state);
-        let value = block_state.map_or(VarInt(0), |id| VarInt(id.as_u16() as i32));
+        let value = block_state.map_or(VarInt(0), |id| VarInt(id.seen_on_java().as_u16().into()));
         self.mob_entity
             .living_entity
             .entity
@@ -487,7 +487,7 @@ impl Mob for EndermanEntity {
             .or_else(|| {
                 nbt.get_int("carriedBlockState")
                     .and_then(|id| u16::try_from(id).ok())
-                    .and_then(BlockStateId::new)
+                    .and_then(BlockStateId::from_raw)
             });
         self.set_carried_block(carried.filter(|id| !puffkin_data::block_properties::is_air(*id)));
         self.read_anger_nbt(nbt);
@@ -517,9 +517,6 @@ impl Mob for EndermanEntity {
         }
 
         let (block, state) = puffkin_data::BlockState::from_id_with_block(block_state_id);
-        let Some(loot_table) = block.loot_table.and_then(|key| world.get_loot_table(key)) else {
-            return;
-        };
         let mut tool = puffkin_data::item_stack::ItemStack::new(1, &Item::DIAMOND_AXE);
         EnchantmentProvider::ENDERMAN_LOOT_DROP.apply_to_stack(&mut tool, 0.0, self.get_random());
         let params = puffkin_core::world::loot::LootContextParameters {
@@ -531,7 +528,7 @@ impl Mob for EndermanEntity {
             tool: Some(tool),
             ..Default::default()
         };
-        for stack in puffkin_core::world::loot::generate_loot_from_handle(&loot_table, 0, &params) {
+        for stack in puffkin_core::block::roll_loot(&world, block, &params) {
             entity.spawn_at_location(stack);
         }
     }

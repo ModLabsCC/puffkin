@@ -2896,7 +2896,7 @@ impl LivingEntity {
             if trapdoor.open {
                 let below = pos.down();
                 let (below_block, below_id) = world.get_block_and_state_id(&below);
-                if below_block == &Block::LADDER {
+                if below_block.works_like(&Block::LADDER) {
                     let ladder = LadderLikeProperties::from_state_id(below_id);
                     if ladder.facing == trapdoor.facing {
                         return true;

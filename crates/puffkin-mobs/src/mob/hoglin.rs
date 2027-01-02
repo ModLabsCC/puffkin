@@ -253,7 +253,10 @@ impl Mob for HoglinEntity {
         );
         if hoglin_ai::is_pos_near_nearest_repellent(repellent, pos) {
             Self::WALK_TARGET_VALUE_NEAR_REPELLENT
-        } else if level.get_block(&pos.down()).id == Block::CRIMSON_NYLIUM.id {
+        } else if level
+            .get_block(&pos.down())
+            .works_like(&Block::CRIMSON_NYLIUM)
+        {
             Self::WALK_TARGET_VALUE_ON_CRIMSON_NYLIUM
         } else {
             0.0

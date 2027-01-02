@@ -28,7 +28,7 @@ impl BlockMetadata for SculkSensorBlock {
 const COOLDOWN_TICKS: u8 = 10;
 impl BlockBehaviour for SculkSensorBlock {
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
-        if args.block.id == BlockId::CALIBRATED_SCULK_SENSOR {
+        if args.block.base_id() == BlockId::CALIBRATED_SCULK_SENSOR {
             let mut props = CalibratedSculkSensorLikeProperties::default(args.block);
             props.facing = args.player.living_entity.entity.get_horizontal_facing();
             props.waterlogged = args.replacing.water_source();
@@ -84,7 +84,7 @@ impl BlockBehaviour for SculkSensorBlock {
     }
 
     fn get_weak_redstone_power(&self, args: GetRedstonePowerArgs<'_>) -> u8 {
-        if args.block.id == BlockId::CALIBRATED_SCULK_SENSOR {
+        if args.block.base_id() == BlockId::CALIBRATED_SCULK_SENSOR {
             let props = CalibratedSculkSensorLikeProperties::from_state_id(args.state.id);
             if args.direction == sculk_sensor::horizontal_facing_to_dir(props.facing) {
                 0

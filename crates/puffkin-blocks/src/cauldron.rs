@@ -64,7 +64,7 @@ fn change_cauldron(
         return false;
     }
     let block = Block::from_state_id(state_id);
-    let old_level = cauldron_level(block.id, state_id);
+    let old_level = cauldron_level(block.base_id(), state_id);
     let event =
         CauldronLevelChangeEvent::new(pos, world.clone(), old_level, new_level, reason, entity);
     let Some(event) = world.fire_block_event(&pos, block, event) else {
@@ -498,7 +498,7 @@ impl CauldronBlock {
 impl BlockBehaviour for CauldronBlock {
     fn handle_precipitation(&self, args: HandlePrecipitationArgs<'_>) {
         // Vanilla `LavaCauldronBlock` ignores the weather, so it draws no random number.
-        if args.block == &Block::LAVA_CAULDRON {
+        if args.block.works_like(&Block::LAVA_CAULDRON) {
             return;
         }
         let chance = if args.is_rain {
@@ -509,7 +509,7 @@ impl BlockBehaviour for CauldronBlock {
         if args.world.random().next_f32() >= chance {
             return;
         }
-        match args.block.id {
+        match args.block.base_id() {
             BlockId::CAULDRON => {
                 let target_block = if args.is_rain {
                     &Block::WATER_CAULDRON
@@ -576,7 +576,7 @@ impl BlockBehaviour for CauldronBlock {
 
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {
         let item_id = args.item_stack.item.base().id;
-        let block_id = args.block.id;
+        let block_id = args.block.base_id();
         let state_id = args.world.get_block_state_id(args.position);
 
         if item_id == Item::WATER_BUCKET.id {
@@ -657,12 +657,12 @@ impl BlockBehaviour for CauldronBlock {
     }
 
     fn get_inside_collision_shape(&self, args: GetInsideCollisionShapeArgs<'_>) -> BoundingBox {
-        content_collision_box(args.block.id, args.state.id)
+        content_collision_box(args.block.base_id(), args.state.id)
     }
 
     fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
         let effects = args.effects;
-        match args.block.id {
+        match args.block.base_id() {
             BlockId::WATER_CAULDRON | BlockId::POWDER_SNOW_CAULDRON => {
                 let (world, position, state_id) =
                     (args.world.clone(), *args.position, args.state.id);
@@ -691,7 +691,7 @@ impl BlockBehaviour for CauldronBlock {
             return;
         };
         let state_id = args.world.get_block_state_id(args.position);
-        match (args.block.id, fluid) {
+        match (args.block.base_id(), fluid) {
             (BlockId::CAULDRON, CauldronDripFluid::Water) => {
                 if !change_cauldron(
                     args.world,
@@ -766,7 +766,7 @@ impl BlockBehaviour for CauldronBlock {
     }
 
     fn get_comparator_output(&self, args: GetComparatorOutputArgs<'_>) -> Option<u8> {
-        match args.block.id {
+        match args.block.base_id() {
             BlockId::WATER_CAULDRON | BlockId::POWDER_SNOW_CAULDRON => {
                 let state_id = args.world.get_block_state_id(args.position);
                 let props = WaterCauldronLikeProperties::from_state_id(state_id);
@@ -798,7 +798,7 @@ mod tests {
             for level in 1..=2 {
                 let state = changed_cauldron_state(full, block, 0, level).expect("valid layer");
                 assert_eq!(Block::from_state_id(state).id, block.id);
-                assert_eq!(cauldron_level(block.id, state), level);
+                assert_eq!(cauldron_level(block.base_id(), state), level);
             }
             assert_eq!(
                 changed_cauldron_state(full, block, 0, 0),

@@ -31,7 +31,11 @@ impl BlockBehaviour for CactusBlock {
             let mut props = CactusLikeProperties::from_state_id(state.id);
             let age = props.age;
             let mut i = 1;
-            while args.world.get_block(&args.position.down_height(i)) == &Block::CACTUS {
+            while args
+                .world
+                .get_block(&args.position.down_height(i))
+                .works_like(&Block::CACTUS)
+            {
                 i += 1;
                 if i == 3 && age == 15 {
                     return;
@@ -50,7 +54,7 @@ impl BlockBehaviour for CactusBlock {
                         .set_block_state(&block_up, flower, BlockFlags::NOTIFY_ALL);
                 }
             } else if age == 15 && i < 3 {
-                let new_state_id = Block::CACTUS.default_state.id;
+                let new_state_id = args.block.default_state.id;
                 let Some(new_state_id) =
                     may_grow(args.world, args.position, &block_up, new_state_id)
                 else {
@@ -58,11 +62,11 @@ impl BlockBehaviour for CactusBlock {
                 };
                 args.world
                     .set_block_state(&block_up, new_state_id, BlockFlags::NOTIFY_ALL);
-                let mut new_props = CactusLikeProperties::default(&Block::CACTUS);
+                let mut new_props = CactusLikeProperties::default(args.block);
                 new_props.age = 0;
                 args.world.set_block_state(
                     args.position,
-                    new_props.to_state_id(&Block::CACTUS),
+                    new_props.to_state_id(args.block),
                     BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK,
                 );
             }
@@ -70,7 +74,7 @@ impl BlockBehaviour for CactusBlock {
                 props.age = age + 1;
                 args.world.set_block_state(
                     args.position,
-                    props.to_state_id(&Block::CACTUS),
+                    props.to_state_id(args.block),
                     BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK,
                 );
             }
@@ -115,6 +119,6 @@ fn can_place_at(world: &dyn BlockAccessor, block_pos: &BlockPos) -> bool {
         }
     }
     let block = world.get_block(&block_pos.down());
-    (block == &Block::CACTUS || block.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CACTUS))
+    (block.works_like(&Block::CACTUS) || block.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CACTUS))
         && !world.get_block_state(&block_pos.up()).is_liquid_block()
 }

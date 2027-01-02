@@ -353,7 +353,7 @@ impl EndGatewayBlockEntity {
                         let check_pos = BlockPos::new(around.0.x + xd, y, around.0.z + zd);
                         let (block, state) = level.get_block_and_state(&check_pos);
                         if !state.is_air()
-                            && (allow_bedrock || block != &Block::BEDROCK)
+                            && (allow_bedrock || !block.works_like(&Block::BEDROCK))
                             && state.is_full_cube()
                         {
                             tallest = Some(check_pos);

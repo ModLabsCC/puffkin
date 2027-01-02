@@ -53,7 +53,7 @@ pub fn concrete_of(block: &Block) -> Option<&'static Block> {
 
 #[must_use]
 pub const fn stalactite_landing_sound(block: &Block) -> Option<WorldEvent> {
-    match block.id {
+    match block.base_id() {
         BlockId::POINTED_DRIPSTONE => Some(WorldEvent::SoundPointedDripstoneLand),
         BlockId::SULFUR_SPIKE => Some(WorldEvent::SoundSulfurSpikeLand),
         BlockId::ICICLE => Some(WorldEvent::SoundIcicleLand),

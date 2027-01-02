@@ -50,9 +50,9 @@ impl MushroomPlantBlock {
     }
 
     pub fn grow_mushroom(world: &Arc<World>, pos: &BlockPos, block: &Block) -> bool {
-        let species = if block == &Block::BROWN_MUSHROOM {
+        let species = if block.works_like(&Block::BROWN_MUSHROOM) {
             TreeType::BrownMushroom
-        } else if block == &Block::RED_MUSHROOM {
+        } else if block.works_like(&Block::RED_MUSHROOM) {
             TreeType::RedMushroom
         } else {
             TreeType::Custom
@@ -72,7 +72,7 @@ impl MushroomPlantBlock {
         }
 
         let below_block = world.get_block(&pos.down());
-        let can_place_on = if block == &Block::BROWN_MUSHROOM {
+        let can_place_on = if block.works_like(&Block::BROWN_MUSHROOM) {
             below_block.has_tag(&tag::Block::MINECRAFT_HUGE_BROWN_MUSHROOM_CAN_PLACE_ON)
         } else {
             below_block.has_tag(&tag::Block::MINECRAFT_HUGE_RED_MUSHROOM_CAN_PLACE_ON)
@@ -82,7 +82,7 @@ impl MushroomPlantBlock {
         }
 
         for dy in 0..=tree_height {
-            let radius = if block == &Block::BROWN_MUSHROOM {
+            let radius = if block.works_like(&Block::BROWN_MUSHROOM) {
                 if dy <= 3 { 0 } else { 3 }
             } else if (dy < tree_height && dy >= tree_height - 3) || dy == tree_height {
                 2
@@ -111,9 +111,9 @@ impl MushroomPlantBlock {
 
         world.set_block_state(pos, BlockStateId::AIR, BlockFlags::NOTIFY_ALL);
 
-        if block == &Block::BROWN_MUSHROOM {
+        if block.works_like(&Block::BROWN_MUSHROOM) {
             place_huge_brown_mushroom(world, pos, tree_height);
-        } else if block == &Block::RED_MUSHROOM {
+        } else if block.works_like(&Block::RED_MUSHROOM) {
             place_huge_red_mushroom(world, pos, tree_height);
         }
 
@@ -282,7 +282,7 @@ impl BlockBehaviour for MushroomPlantBlock {
     }
 
     fn is_valid_bonemeal_target(&self, args: BonemealArgs<'_>) -> bool {
-        let foliage_radius = if args.block == &Block::BROWN_MUSHROOM {
+        let foliage_radius = if args.block.works_like(&Block::BROWN_MUSHROOM) {
             3
         } else {
             2
