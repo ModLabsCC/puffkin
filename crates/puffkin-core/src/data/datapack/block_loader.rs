@@ -1,16 +1,21 @@
 //! The `block` folders of data packs, see [`puffkin_data::custom_block`].
 
-use puffkin_data::custom_block::{self, Definition};
+use std::collections::BTreeMap;
+use std::path::{Component, Path};
+
+use puffkin_data::custom_block::{self, Definition, Pictures, Sides};
 use puffkin_data::custom_item;
 use puffkin_data::item::Item;
 use puffkin_data::{Block, Property};
+use puffkin_util::identifier::Identifier;
 use serde_json::{Map, Value, json};
-use tracing::error;
+use tracing::{error, warn};
 
-use super::item_loader::{self, Definitions, check_name};
+use super::item_loader::{self, Definitions, check_name, read_picture};
+use crate::net::bedrock::custom_blocks::can_have_pictures;
 
 /// What a block can have besides its base.
-const FIELDS: [&str; 8] = [
+const FIELDS: [&str; 9] = [
     "base",
     "hardness",
     "blast_resistance",
@@ -19,23 +24,37 @@ const FIELDS: [&str; 8] = [
     "sound",
     "map_color",
     "java",
+    "bedrock",
 ];
 const JAVA_FIELDS: [&str; 2] = ["block", "display"];
+const BEDROCK_FIELDS: [&str; 2] = ["textures", "variants"];
+/// The sides with their own picture, in the order of [`Sides`].
+const SIDES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+/// What stands for several sides.
+const SIDE_GROUPS: [(&str, &[usize]); 2] = [("all", &[0, 1, 2, 3, 4, 5]), ("side", &[2, 3, 4, 5])];
 const MAX_LIGHT: u64 = 15;
 
 /// Adds the blocks with their items. Leaves out broken ones. The items of the packs have to be
 /// there, because a block uses the one with its name.
 pub fn add_blocks(definitions: Definitions) {
     for (name, (path, definition)) in definitions.0 {
-        if let Err(e) = add(&name, &definition) {
+        if let Err(e) = add(&name, &definition, &path) {
             error!("Couldn't load block {name} from {}: {e}", path.display());
         }
     }
 }
 
-fn add(name: &str, definition: &Value) -> Result<&'static Block, String> {
+fn add(name: &str, json: &Value, file: &Path) -> Result<&'static Block, String> {
     check_name(name)?;
-    let definition = parse(definition)?;
+    let mut definition = parse(json)?;
+    let pictures = pictures(name, json.get("bedrock"), file, definition.base)?;
+    definition.pictures = pictures.filter(|_| {
+        let used = can_have_pictures(definition.base);
+        if !used {
+            warn!("Bedrock players see block {name} as its base, which can't have pictures there");
+        }
+        used
+    });
     let item = Item::from_registry_key(name).map_or_else(|| add_item(name), Ok)?;
     custom_block::add(name, item, definition)
 }
@@ -93,7 +112,96 @@ fn parse(definition: &Value) -> Result<Definition, String> {
         })?,
         on_java: on_java.map(block_with_properties).transpose()?,
         has_display: field(java, "display", "true or false", Value::as_bool)?.unwrap_or(true),
+        pictures: None,
     })
+}
+
+/// The pictures for Bedrock players, if the block has any: those that the field `bedrock` names,
+/// or the one next to the file.
+fn pictures(
+    name: &str,
+    bedrock: Option<&Value>,
+    file: &Path,
+    base: &Block,
+) -> Result<Option<Pictures>, String> {
+    let none = Map::new();
+    let fields = bedrock.map_or(Some(&none), Value::as_object);
+    let fields = fields.ok_or("bedrock has to be an object")?;
+    only_has(fields, &BEDROCK_FIELDS)?;
+    let (namespace, path) = name.split_once(':').unwrap_or_default();
+    let sides = match fields.get("textures") {
+        Some(textures) => read_sides(textures, namespace)?,
+        None if bedrock.is_none() && !file.with_extension("png").exists() => return Ok(None),
+        None => std::array::from_fn(|_| Some(name.into())),
+    };
+    if let Some(side) = sides.iter().position(Option::is_none) {
+        return Err(format!("textures needs all or {}", SIDES[side]));
+    }
+    let variants = field(fields, "variants", "an object", Value::as_object)?;
+    let mut variants = variants
+        .into_iter()
+        .flatten()
+        .map(|(state, textures)| Ok((properties(base, state)?, read_sides(textures, namespace)?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    // Those for fewer states win.
+    variants.sort_by_key(|(properties, _)| properties.len());
+
+    let folder = file.ancestors().nth(path.matches('/').count() + 1);
+    let folder = folder.ok_or("it is in no folder")?;
+    let mut files = BTreeMap::new();
+    let all = variants.iter().map(|(_, sides)| sides).chain([&sides]);
+    for texture in all.flatten().flatten() {
+        if files.contains_key(texture) {
+            continue;
+        }
+        let (_, path) = texture.split_once(':').unwrap_or_default();
+        let picture = read_picture(&folder.join(format!("{path}.png")))?;
+        let picture = picture.ok_or_else(|| format!("there is no picture {path}.png"))?;
+        files.insert(texture.clone(), picture);
+    }
+    Ok(Some(Pictures {
+        files,
+        sides,
+        variants,
+    }))
+}
+
+/// Reads `{"all": "machine", "up": "machine_top"}`. The name of a side counts more than those of
+/// several.
+fn read_sides(textures: &Value, namespace: &str) -> Result<Sides, String> {
+    let textures = textures.as_object().ok_or("textures has to be an object")?;
+    let known: Vec<_> = (SIDE_GROUPS.iter().map(|(name, _)| *name))
+        .chain(SIDES)
+        .collect();
+    only_has(textures, &known)?;
+    let mut sides = [const { None }; 6];
+    let groups = SIDE_GROUPS
+        .iter()
+        .map(|(name, sides)| (*name, sides.to_vec()));
+    let single = SIDES
+        .iter()
+        .enumerate()
+        .map(|(side, name)| (*name, vec![side]));
+    for (name, of_name) in groups.chain(single) {
+        let texture = field(
+            textures,
+            name,
+            "the path of a picture in the folder",
+            |path| {
+                let path = path.as_str()?;
+                let mut parts = Path::new(path).components();
+                let is_inside = parts.all(|part| matches!(part, Component::Normal(_)));
+                (is_inside && Identifier::is_valid_path(path))
+                    .then(|| format!("{namespace}:{path}").into_boxed_str())
+            },
+        )?;
+        if texture.is_some() {
+            for side in of_name {
+                sides[side].clone_from(&texture);
+            }
+        }
+    }
+    Ok(sides)
 }
 
 fn only_has(fields: &Map<String, Value>, known: &[&str]) -> Result<(), String> {
@@ -136,7 +244,12 @@ fn block_with_properties(text: &str) -> Result<(&'static Block, Vec<Property>), 
     let block = Block::from_name(name)
         .filter(|block| block.custom.is_none())
         .ok_or_else(|| format!("{name} is no block of the game"))?;
-    let properties = properties
+    Ok((block, self::properties(block, properties)?))
+}
+
+/// Reads `facing=north, lit=true`.
+fn properties(block: &Block, text: &str) -> Result<Vec<Property>, String> {
+    let properties = text
         .split(',')
         .filter(|property| !property.is_empty())
         .map(|property| {
@@ -144,13 +257,12 @@ fn block_with_properties(text: &str) -> Result<(&'static Block, Vec<Property>), 
             block.parse_property(key.trim(), value.trim()).ok()
         })
         .collect::<Option<Vec<_>>>();
-    properties
-        .map(|properties| (block, properties))
-        .ok_or_else(|| format!("there is no {text}"))
+    properties.ok_or_else(|| format!("{} has no state {text}", block.name))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::item_loader::PNG_SIGNATURE;
     use super::*;
     use puffkin_data::data_component_impl::{ItemModelImpl, ItemNameImpl};
     use puffkin_data::item_stack::ItemStack;
@@ -210,6 +322,112 @@ mod tests {
         assert_eq!(Item::from_id(lamp.item_id).unwrap().base(), &Item::STICK);
     }
 
+    fn write(path: &Path, content: &[u8]) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+
+    fn png(name: &str) -> Vec<u8> {
+        [PNG_SIGNATURE, name.as_bytes()].concat()
+    }
+
+    #[test]
+    fn a_block_has_pictures_for_bedrock() {
+        let pack = tempfile::tempdir().unwrap();
+        let folder = pack.path().join("data/pictures/block");
+        let furnace = json!({
+            "base": "furnace",
+            "bedrock": {
+                "textures": {"north": "gem/front", "all": "gem/side", "up": "top"},
+                "variants": {
+                    "facing=north, lit=true": {"up": "gem/side"},
+                    "lit=true": {"north": "gem/front_on", "up": "gem/front_on"},
+                },
+            },
+        });
+        for (name, definition) in [
+            ("gem/plain", &json!({"base": "stone"})),
+            ("gem/furnace", &furnace),
+            ("gem/without", &json!({"base": "stone"})),
+            ("gem/ladder", &json!({"base": "ladder"})),
+        ] {
+            let text = definition.to_string();
+            write(&folder.join(format!("{name}.json")), text.as_bytes());
+        }
+        for name in [
+            "gem/plain",
+            "gem/ladder",
+            "gem/front",
+            "gem/front_on",
+            "gem/side",
+            "top",
+        ] {
+            write(&folder.join(format!("{name}.png")), &png(name));
+        }
+        let mut blocks = Definitions::default();
+        assert_eq!(blocks.read_pack(pack.path(), "block"), 4);
+        add_blocks(blocks);
+        let block = |name: &str| Block::from_name(&format!("pictures:gem/{name}")).unwrap();
+        let pictures = |name: &str| block(name).custom.unwrap().pictures();
+
+        // The one next to the file
+        let plain = pictures("plain").unwrap();
+        let state = block("plain").default_state.id;
+        assert_eq!(plain.of(state), ["pictures:gem/plain"; 6]);
+        assert_eq!(*plain.files["pictures:gem/plain"], png("gem/plain"));
+        assert_eq!(pictures("without"), None);
+        // Players could not climb it
+        assert_eq!(pictures("ladder"), None);
+
+        let furnace = pictures("furnace").unwrap();
+        assert_eq!(furnace.files.len(), 4);
+        for (state, [up, front]) in [
+            ("facing=south,lit=false", ["top", "gem/front"]),
+            ("facing=south,lit=true", ["gem/front_on", "gem/front_on"]),
+            ("facing=north,lit=true", ["gem/side", "gem/front_on"]),
+        ] {
+            let block = block("furnace");
+            let properties = properties(block, state).unwrap().into_iter();
+            let state = properties.fold(block.default_state.id, |state, property| {
+                block.with_property(state, property).unwrap()
+            });
+            let sides = furnace.of(state);
+            assert_eq!(sides[0], "pictures:gem/side");
+            assert_eq!(sides[1], format!("pictures:{up}"));
+            assert_eq!(sides[2], format!("pictures:{front}"));
+        }
+    }
+
+    #[test]
+    fn tells_what_is_wrong_with_pictures() {
+        let pack = tempfile::tempdir().unwrap();
+        let file = pack.path().join("block/broken.json");
+        write(&file.with_file_name("there.png"), &png("there"));
+        write(&pack.path().join("outside.png"), &png("outside"));
+        let error = |bedrock: Value| {
+            pictures("broken:broken", Some(&bedrock), &file, &Block::FURNACE)
+                .err()
+                .unwrap()
+        };
+        let with = |textures: Value| error(json!({ "textures": textures }));
+        assert!(error(json!(true)).contains("bedrock has to be an object"));
+        assert!(error(json!({"texture": {}})).contains("no field texture"));
+        assert!(error(json!({})).contains("no picture broken.png"));
+        assert!(with(json!({"all": "missing"})).contains("no picture missing.png"));
+        assert!(with(json!({"side": "there", "up": "there"})).contains("needs all or down"));
+        assert!(with(json!({"all": "there", "front": "there"})).contains("no field front"));
+        for path in ["../outside", "/outside", "There"] {
+            assert!(with(json!({ "all": path })).contains("the path of a picture"));
+        }
+        for (state, sides, message) in [
+            ("lit=maybe", json!({}), "has no state lit=maybe"),
+            ("lit=true", json!({"up": "gone"}), "no picture gone.png"),
+        ] {
+            let bedrock = json!({"textures": {"all": "there"}, "variants": {state: sides}});
+            assert!(error(bedrock).contains(message));
+        }
+    }
+
     #[test]
     fn tells_what_is_wrong() {
         let with = |key: &str, value: Value| error_of(&json!({"base": "stone", key: value}));
@@ -232,7 +450,7 @@ mod tests {
             assert!(!with("java", java).is_empty());
         }
         for name in ["minecraft:ruby", "loud:Ruby"] {
-            assert!(add(name, &json!({"base": "stone"})).is_err());
+            assert!(add(name, &json!({"base": "stone"}), Path::new("")).is_err());
             assert_eq!(Item::from_registry_key(name), None);
         }
     }

@@ -10,6 +10,7 @@ use crate::entity::projectile::owner::ProjectileOwner;
 use crate::entity::projectile::{
     ProjectileHit, get_hit_result_on_move_vector, hit_target_or_deflect_self, update_rotation,
 };
+use crate::net::bedrock::BedrockClient;
 use crate::plugin::player::fish::{PlayerFishEvent, PlayerFishState};
 use crate::world::World;
 use crate::world::loot::{LootContextParameters, LootTableHandle, generate_loot_from_handle};
@@ -867,6 +868,7 @@ impl EntityBase for FishingBobberEntity {
 
     fn entity_bedrock_spawn_metadata(
         &self,
+        _client: &BedrockClient,
     ) -> Option<puffkin_protocol::bedrock::client::set_actor_data::SyncedActorDataList> {
         let mut meta =
             puffkin_protocol::bedrock::client::set_actor_data::SyncedActorDataList::new();

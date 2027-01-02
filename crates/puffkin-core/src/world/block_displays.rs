@@ -9,6 +9,7 @@
 //! So it gets the light around them from the server, and each display brings its own.
 
 use std::{
+    f32::consts::FRAC_PI_2,
     iter::once,
     mem::take,
     sync::{
@@ -227,30 +228,35 @@ fn shown_item(state: BlockStateId) -> ItemStack {
 /// Clients turn the item in a display around.
 const ITEM_TURN: Quaternion = Quaternion::new(0.0, 1.0, 0.0, 0.0);
 
-/// How a model that faces north and stands upright has to turn for a state.
-fn facing(state: BlockStateId) -> Quaternion {
-    let around = |degrees: f32, x: f64, y: f64| {
-        Quaternion::from_angle_axis(degrees.to_radians(), Vector3::new(x, y, 0.0))
-    };
-    let around_x = |degrees| around(degrees, 1.0, 0.0);
-    let around_y = |degrees| around(degrees, 0.0, 1.0);
-    let mut turn = Quaternion::new(0.0, 0.0, 0.0, 1.0);
+/// How a model that faces north and stands upright has to turn for a state: the quarter turns
+/// around the x axis, and the ones around the y axis that come after them.
+pub fn quarter_turns(state: BlockStateId) -> [i8; 2] {
+    let mut turns = [0, 0];
     for property in state.to_block().property_values(state) {
-        turn = match (property.key_str(), property.value_str()) {
-            ("facing", "east") => around_y(-90.0),
-            ("facing", "south") => around_y(180.0),
-            ("facing", "west") => around_y(90.0),
-            ("facing", "up") => around_x(90.0),
-            ("facing", "down") | ("axis", "z") => around_x(-90.0),
-            ("axis", "x") => around_y(-90.0) * around_x(-90.0),
-            _ => turn,
+        turns = match (property.key_str(), property.value_str()) {
+            ("facing", "east") => [0, -1],
+            ("facing", "south") => [0, 2],
+            ("facing", "west") => [0, 1],
+            ("facing", "up") => [1, 0],
+            ("facing", "down") | ("axis", "z") => [-1, 0],
+            ("axis", "x") => [-1, -1],
+            _ => turns,
         };
     }
-    turn
+    turns
+}
+
+fn facing(state: BlockStateId) -> Quaternion {
+    let [x, y] = quarter_turns(state);
+    let around = |turns: i8, x: f64, y: f64| {
+        let angle = f32::from(turns) * FRAC_PI_2;
+        Quaternion::from_angle_axis(angle, Vector3::new(x, y, 0.0))
+    };
+    around(y, 0.0, 1.0) * around(x, 1.0, 0.0)
 }
 
 /// The outline of a block without the water in it.
-fn shapes(state: &BlockState) -> Vec<BoundingBox> {
+pub fn shapes(state: &BlockState) -> Vec<BoundingBox> {
     let count = state.outline_shapes.len();
     state.get_block_outline_shapes().take(count).collect()
 }

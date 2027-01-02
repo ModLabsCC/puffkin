@@ -19,7 +19,7 @@
 | **Next to no resources** | A server without players costs almost nothing, so one machine can hold many. What nobody uses takes no memory and no CPU. | [Hosting behavior](#hosting-behavior), [measurements](benchmarks/servers.md) |
 | **Scalability** | The same program runs a server for five friends, a full event and the servers of a network. | Supports the proxies Velocity and BungeeCord. Players can [change the server](#from-one-server-to-another) without a new connection. How many players one survival world can take is not known yet. |
 | **Integrations** | What most hosts and networks need is built in and works without setup. | Older Java versions, Bedrock, [voice chat](#voice-chat), [Axiom](#axiom), [resource packs](#resource-packs), and a part of the [Bukkit API](#bukkit-plugins) |
-| **Custom content** | Owners add content of their own, and players join with the normal game. | [Items, blocks, enchantments, biomes and dimensions](docs/superpowers/specs/2026-12-29-plugin-content.md) from plugins and data packs. Bedrock players don't see new blocks yet, and new mobs are missing. |
+| **Custom content** | Owners add content of their own, and players join with the normal game. | [Items, blocks, enchantments, biomes and dimensions](docs/superpowers/specs/2026-12-29-plugin-content.md) from plugins and data packs. Java players see new blocks without a mod, and Bedrock players get real ones. New mobs are missing. |
 | **Map makers** | Building, moving and testing a map needs no other server. | [Axiom](#axiom) and [schematics](#schematics) |
 
 [AGENTS.md](AGENTS.md#goal) says how this decides what we build.
@@ -140,7 +140,7 @@ Put resource packs for Java players as `.zip` files into `resource_packs/`, next
 - Set `folder_url` if clients cannot reach the server like that, for example behind Velocity, BungeeCord or protection that only lets Minecraft through. It is the address of a web server with the same files, or of a proxy to the Java port. A pack `my.zip` is then downloaded from `<folder_url>/my.zip`.
 - Players who are transferred to another Puffkin server keep the packs that both servers have, wherever each of them comes from. They only load what is missing there, and lose what does not belong there. Whoever comes from a server of another kind loses its packs and gets all of yours.
 - Packs for Bedrock players are in the same folder but still have to be listed under `[resource_pack.bedrock]`.
-- Bedrock players are also offered a small pack that the server makes itself. It shows [displays and the pictures of custom items](docs/bedrock-displays.md).
+- Bedrock players are also offered a small pack that the server makes itself. It shows [displays](docs/bedrock-displays.md) and the pictures of custom items and blocks.
 
 ### Packs from PackForge or a link
 

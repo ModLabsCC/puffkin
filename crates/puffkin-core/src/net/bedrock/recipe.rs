@@ -251,7 +251,7 @@ fn owned_output_descriptor(
         id: VarInt::from(item.id),
         stack_size: u16::from(result.count),
         aux_value: VarUInt(item.data),
-        block_runtime_id: VarInt::from(item.block_state),
+        block_runtime_id: VarInt(item.block_state),
         nbt_data: puffkin_nbt::Nbt::default(),
         place_on_blocks: Vec::new(),
         destroy_blocks: Vec::new(),

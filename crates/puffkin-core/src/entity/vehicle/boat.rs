@@ -6,6 +6,7 @@ use crossbeam::atomic::AtomicCell;
 use crate::entity::player::Player;
 use crate::entity::vehicle::minecart::container::{self, MinecartInventory};
 use crate::entity::{Entity, EntityBase, living::LivingEntity, push_entity};
+use crate::net::bedrock::BedrockClient;
 use crate::server::Server;
 use crate::world::game_event::GameEventContext;
 use crate::world::{Explosion, World};
@@ -748,7 +749,10 @@ impl EntityBase for BoatEntity {
     fn set_paddle_state(&self, left: bool, right: bool) {
         self.set_paddles(left, right);
     }
-    fn entity_bedrock_spawn_metadata(&self) -> Option<SyncedActorDataList> {
+    fn entity_bedrock_spawn_metadata(
+        &self,
+        _client: &BedrockClient,
+    ) -> Option<SyncedActorDataList> {
         let mut meta = SyncedActorDataList::new();
         meta.set(
             entity_data_key::VARIANT,

@@ -142,6 +142,9 @@ impl BedrockClient {
         block: Option<&'static Block>,
         title: &TextComponent,
     ) {
+        // An added block that looks like none of the game isn't one either
+        let known_blocks = self.known_blocks();
+        let block = block.filter(|block| !known_blocks.shows(block.default_state.id));
         let own = block_for(screen).filter(|_| !block.is_some_and(|block| shows_at(screen, block)));
         let Some((block, actor)) = own else {
             self.try_enqueue_client_packet(packet);
@@ -220,10 +223,14 @@ impl BedrockClient {
         let world = player.world();
         for position in std::iter::once(block.position).chain(block.second) {
             let state = world.get_block_state_id(&position);
+            let known_blocks = self.known_blocks();
             self.try_enqueue_client_packet(&CUpdateBlock::new(
                 position,
-                BlockState::to_be_network_id(state),
+                known_blocks.network_id(state),
             ));
+            if known_blocks.shows(state) {
+                continue;
+            }
             let actor = build_state_actor(position, state).or_else(|| {
                 let block_entity = world.get_block_entity(&position)?;
                 block_entity.bedrock_block_actor_data(state)
@@ -331,6 +338,7 @@ mod tests {
 
     use bytes::Bytes;
     use puffkin_data::{
+        custom_block::{self, Definition, Pictures},
         data_component_impl::{CustomNameImpl, LoreImpl},
         dimension::Dimension,
         item::Item,
@@ -357,7 +365,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        net::{ClientPlatform, GameProfile, PlayerConfig},
+        net::{ClientPlatform, GameProfile, PlayerConfig, bedrock::built_in_pack::built_in_pack},
         plugin::{
             BoxFuture, EventRwHandler,
             api::{
@@ -513,6 +521,42 @@ mod tests {
             (block.block_position, block.block_runtime_id.0),
             (ABOVE, air)
         );
+        server.shutdown().await;
+        Ok(())
+    }
+
+    /// To the client, an added chest is no chest when it has its own look.
+    #[tokio::test]
+    async fn an_added_chest_opens_at_a_chest_of_the_game() -> TestResult {
+        let pictures = Pictures {
+            files: [("menu:safe".into(), b"png"[..].into())].into(),
+            sides: std::array::from_fn(|_| Some("menu:safe".into())),
+            variants: Vec::new(),
+        };
+        let definition = Definition {
+            pictures: Some(pictures),
+            ..Definition::of(&Block::CHEST)
+        };
+        let safe = custom_block::add("menu:safe", &Item::CHEST, definition)?;
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let (knows_it, was_there_before) =
+            (Viewer::new(&server).await?, Viewer::new(&server).await?);
+        knows_it.client.built_in_pack.store(built_in_pack());
+        let packet = CContainerOpen {
+            container_id: 1,
+            container_type: 0,
+            position: BlockPos::ZERO,
+            target_entity_id: VarLong(-1),
+        };
+        for (viewer, expected) in [
+            (knows_it, &[BLOCK, ACTOR, PROBE][..]),
+            (was_there_before, &[OPEN]),
+        ] {
+            let (screen, title) = (WindowType::Generic9x3, TextComponent::text("Safe"));
+            (viewer.client).open_screen(&viewer.player, screen, &packet, Some(safe), &title);
+            assert_eq!(ids(&viewer.sent().await), expected);
+        }
         server.shutdown().await;
         Ok(())
     }

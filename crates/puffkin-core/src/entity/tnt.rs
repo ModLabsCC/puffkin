@@ -1,4 +1,5 @@
 use super::{Entity, EntityBase, living::LivingEntity, projectile::owner::EntityReference};
+use crate::net::bedrock::BedrockClient;
 use crate::server::Server;
 use crate::world::World;
 use crate::world::entity_islands::AuditedReach;
@@ -200,6 +201,7 @@ impl EntityBase for TNTEntity {
 
     fn entity_bedrock_spawn_metadata(
         &self,
+        _client: &BedrockClient,
     ) -> Option<puffkin_protocol::bedrock::client::set_actor_data::SyncedActorDataList> {
         let mut meta =
             puffkin_protocol::bedrock::client::set_actor_data::SyncedActorDataList::new();

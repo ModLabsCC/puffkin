@@ -7,7 +7,7 @@ use std::sync::{Mutex, PoisonError};
 
 use bytes::Bytes;
 use puffkin_data::{
-    BlockId, BlockState, BlockStateId,
+    BlockId, BlockStateId,
     block_properties::{AttachFace, HorizontalFacing},
     item::Item,
     item_pose::{Held, ItemLook},
@@ -292,9 +292,9 @@ impl Shown {
                 NetworkItemStackDescriptor::default()
             }
             Self::Block(state) => NetworkItemDescriptor {
-                id: VarInt(BlockState::to_bedrock_item_id(*state).into()),
+                id: VarInt(known_items.blocks.item_id(*state).into()),
                 stack_size: 1,
-                block_runtime_id: VarInt(BlockState::to_be_network_id(*state) as i32),
+                block_runtime_id: VarInt(known_items.blocks.network_id(*state).cast_signed()),
                 ..NetworkItemDescriptor::default()
             }
             .into(),
@@ -303,7 +303,7 @@ impl Shown {
                 if item.block_runtime_id.0 != 0
                     && let Some(state) = ItemLook::block_state(stack.get_item())
                 {
-                    item.block_runtime_id = VarUInt(BlockState::to_be_network_id(state));
+                    item.block_runtime_id = VarUInt(known_items.blocks.network_id(state));
                 }
                 item
             }
@@ -552,7 +552,7 @@ impl BedrockActor {
 mod tests {
     use std::collections::{BTreeMap, HashMap};
 
-    use puffkin_data::{Block, entity::EntityType};
+    use puffkin_data::{Block, BlockState, entity::EntityType};
     use puffkin_util::translation::Locale;
     use rand::{RngExt, SeedableRng, rngs::StdRng};
     use serde_json::json;
@@ -930,7 +930,12 @@ mod tests {
         let file = mapped_items::tests::zipped(&json!({ "minecraft:paper": look }));
         let (items, _) = mapped_items::read(&file).unwrap();
         let mapped: &'static MappedItems = Box::leak(Box::new(MappedItems::new([&*items])));
-        let known_items = KnownItems::new(&[], Some(mapped), Locale::EnUs);
+        let known_items = KnownItems::new(
+            &[],
+            KnownItems::default().blocks,
+            Some(mapped),
+            Locale::EnUs,
+        );
 
         let stack = ItemStack::new(1, &Item::PAPER);
         let paper = KnownItems::default().stack(&stack).id;

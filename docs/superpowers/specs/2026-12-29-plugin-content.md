@@ -15,7 +15,7 @@ A plugin can change as much of the game as a mod, and players join with an unmod
 | Items | Done, see below |
 | Biomes | Done, see below. At most 256 in total |
 | Dimensions | Done, see below. Each with its own height, light and rules |
-| Blocks | Done for Java, see below. Bedrock players see the base |
+| Blocks | Done, see below. Displays on Java, real blocks on Bedrock. Nobody has seen them on a real Bedrock client yet |
 | Mobs | Not started. Plugins can give the existing ones another AI, attributes and looks |
 
 ## Items
@@ -81,6 +81,32 @@ Older games:
 | 1.19.4 to 1.21.1 | The base. With `custom_model_data` in the item, what the resource pack has for it |
 | Before 1.19.4 | No displays, so nothing where the client has a barrier. Name a visible block in `java.block` if such players can join |
 
+### How Bedrock players see it
+
+Their clients learn of blocks when they join, so they get a real one that they place, mine and walk on like those of the game. It only needs a picture, because the resource pack of Java is not for them. A PNG next to the JSON, `<name>.png`, is the one for all sides. For more than that:
+
+```json
+{
+  "base": "furnace",
+  "bedrock": {
+    "textures": {"all": "oven_side", "north": "oven_front", "up": "oven_top"},
+    "variants": {
+      "lit=true": {"north": "oven_front_on"}
+    }
+  }
+}
+```
+
+- The names are paths of PNG files in the `block` folder of the same namespace, without `.png`. A name of a side counts more than `side`, which are the four around it, and that more than `all`.
+- The front of the block is `north`, as in the item model for Java. The server turns it for `facing` and `axis`.
+- `variants` has the pictures that are different in some states, such as `lit=true` or `facing=north,lit=true`. Where several fit, the one with more properties wins.
+- The shape is the outline of the base with the part of the picture at each place, or two crossed pictures for plants. Only blocks based on ice, tinted or stained glass can be half transparent. In all others a pixel is there or it isn't.
+- The item in the hand is the block, unless `item/<name>.json` has a picture of its own.
+- A block without a picture looks like its base, and so do all blocks for players who joined before a reload added them.
+- These always look like their base, because clients need the real one: what players climb, bounce on, sink into or are slowed down by, signs, lecterns, beacons and pistons. The log says so if one has pictures.
+
+The client counts as few states as possible. Those that look and feel the same are one variant, and `net/bedrock/custom_blocks.rs` turns the variants into permutations. Ask `BedrockClient::known_blocks` for the id of a state, because two clients can know different blocks. **Anything new that sends a block to Bedrock has to do that.** A packet with an id that a client doesn't know shows a wrong block.
+
 ### What else to know
 
 - `puffkin_data::custom_block` keeps them, with ids after the built-in ones until the server stops. The states of all packs together can be 27,695.
@@ -89,7 +115,8 @@ Older games:
 - Stages that the game looks up by name don't exist for them: copper doesn't weather, an axe doesn't strip logs, and coral doesn't die. Concrete powder hardens if the pack has the same name without `_powder`.
 - These can't be a base, because the game finds other parts of them by name, or clients open their screen by themselves: `Block::can_be_base` has the list. Redstone dust, flower pots, command blocks and the plants that grow in segments are on it. Blocks without an item, such as fire and wall torches, can't be one either.
 - The torches, signs and banners that packs add only stand, because the one on the wall is another block.
-- Bedrock players see the base for now. Their client can learn real blocks, which is the next step.
+- The creative inventory lists none of them, on Java and on Bedrock. `/give` has them all.
+- Where the base turns into another block, so does the added one, and that is the block of the game: a budding amethyst grows the buds of the game, and grass becomes dirt.
 
 ## Follow-ups for items
 
@@ -129,7 +156,7 @@ Missing, each with a line in the log: tags of placed features, mob counts other 
 ## Next steps
 
 1. **Try dimensions and biomes with real clients**, Java and Bedrock: heights, light, sky, music and sounds. So far only tests, a bot and the original game's own packet code have seen them.
-2. **Real blocks on Bedrock.** The client takes them when it joins, as it does with items.
+2. **Try blocks with a real Bedrock client**: pictures and their direction, shapes, mining, sounds and the item in the hand. Tests compare what the client learns with how the original server describes its own blocks. After that, a model file for blocks whose shape is not that of their base.
 3. **Mobs.** Java clients get an invisible mob of the game with item displays, and Bedrock clients an entity of their own.
 4. **A Fabric mod that nobody has to have.** With it, a Java client learns the blocks and draws them like those of the game. Players without it still see the displays.
 

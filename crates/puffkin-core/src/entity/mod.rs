@@ -670,7 +670,10 @@ pub trait EntityBase: Send + Sync + std::any::Any {
     }
 
     /// Extra metadata to accompany this entity when spawned for Bedrock clients (e.g. falling block variant, TNT fuse).
-    fn entity_bedrock_spawn_metadata(&self) -> Option<SyncedActorDataList> {
+    fn entity_bedrock_spawn_metadata(
+        &self,
+        _client: &BedrockClient,
+    ) -> Option<SyncedActorDataList> {
         None
     }
 
@@ -1346,7 +1349,7 @@ pub trait EntityBase: Send + Sync + std::any::Any {
             .and_then(mob::Mob::mob_bedrock_identifier)
             .unwrap_or_else(|| entity_type_to_bedrock_identifier(entity.entity_type));
         let mut metadata = entity.bedrock_metadata();
-        if let Some(extra_meta) = self.entity_bedrock_spawn_metadata() {
+        if let Some(extra_meta) = self.entity_bedrock_spawn_metadata(client) {
             metadata.merge(extra_meta);
         }
         if let Some(mob) = self.get_mob()

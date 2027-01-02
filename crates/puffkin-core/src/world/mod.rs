@@ -12,6 +12,7 @@ use crate::entity::decoration::display::DisplayEntity;
 use crate::entity::decoration::mannequin::walking::Walkers;
 use crate::net::bedrock::{
     built_in_pack::actor_identifiers,
+    custom_blocks::{self, KnownBlocks},
     custom_items::{self, KnownItems},
 };
 use crate::world::redstone::moving_blocks::MovingBlocks;
@@ -132,13 +133,11 @@ use puffkin_data::{BlockDirection, BlockId, BlockState, HorizontalFacingExt, tra
 use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 use puffkin_inventory::screen_handler::InventoryPlayer;
 use puffkin_inventory::{Clearable, Inventory};
-use puffkin_nbt::{compound::NbtCompound, nbt_compress::read_gzip_compound_tag, tag::NbtTag};
+use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::client::set_actor_data::{
     CActorPropertySchema, CSetActorData, PropertySyncData,
 };
-use puffkin_protocol::bedrock::client::start_game::{
-    BlockProperty, CStartGame, ServerTelemetryData,
-};
+use puffkin_protocol::bedrock::client::start_game::{CStartGame, ServerTelemetryData};
 use puffkin_protocol::java::client::play::{
     CBlockUpdate, CDisguisedChatMessage, CExplosion, CRespawn, CSetBlockDestroyStage,
     CSetPassengers, CWorldEvent, PlayerSpawnData,
@@ -2825,7 +2824,21 @@ impl World {
         position: &Vector3<f64>,
         extra_data: i32,
     ) {
-        self.broadcast_bedrock_level_sound(sound_id, position, extra_data, "");
+        self.broadcast_bedrock_level_sound(sound_id, position, |_| extra_data, "");
+    }
+
+    /// Plays a Bedrock level sound that the client resolves from the sounds of a block.
+    pub fn play_bedrock_block_sound(
+        &self,
+        sound_id: &str,
+        position: &Vector3<f64>,
+        state: BlockStateId,
+    ) {
+        let data = |client: &BedrockClient| {
+            let id = client.known_blocks().network_id(state);
+            id.cast_signed()
+        };
+        self.broadcast_bedrock_level_sound(sound_id, position, data, "");
     }
 
     /// Plays a Bedrock level sound that the client resolves from the actor's sound definitions.
@@ -2835,20 +2848,20 @@ impl World {
         position: &Vector3<f64>,
         actor_identifier: &str,
     ) {
-        self.broadcast_bedrock_level_sound(sound_id, position, -1, actor_identifier);
+        self.broadcast_bedrock_level_sound(sound_id, position, |_| -1, actor_identifier);
     }
 
     fn broadcast_bedrock_level_sound(
         &self,
         sound_id: &str,
         position: &Vector3<f64>,
-        extra_data: i32,
+        extra_data: impl Fn(&BedrockClient) -> i32,
         actor_identifier: &str,
     ) {
-        let packet = CLevelSoundEvent {
+        let mut packet = CLevelSoundEvent {
             sound_event: sound_id.to_string(),
             position: Vector3::new(position.x as f32, position.y as f32, position.z as f32),
-            data: VarInt(extra_data),
+            data: VarInt(0),
             actor_identifier: actor_identifier.to_string(),
             is_baby: false,
             is_global: false,
@@ -2860,9 +2873,11 @@ impl World {
         for player in self.players.load().iter() {
             if is_within_chebyshev_distance(chunk_pos, player.get_entity().chunk_pos.load(), 1)
                 && let ClientPlatform::Bedrock(client) = player.client.as_ref()
-                && let Ok(data) = client.serialize_packet(&packet)
             {
-                client.try_enqueue_packet(data);
+                packet.data = VarInt(extra_data(client));
+                if let Ok(data) = client.serialize_packet(&packet) {
+                    client.try_enqueue_packet(data);
+                }
             }
         }
     }
@@ -3605,11 +3620,15 @@ impl World {
             };
 
             if let [(block_pos, block_state_id)] = updates {
-                self.broadcast_to_chunk_editioned(
+                self.broadcast_to_chunk(
                     chunk_pos,
                     &CBlockUpdate::new(*block_pos, i32::from(block_state_id.as_u16()).into()),
-                    &CUpdateBlock::new(*block_pos, BlockState::to_be_network_id(*block_state_id)),
                 );
+                if has_bedrock {
+                    self.broadcast_blocks_to_chunk_bedrock(chunk_pos, |known| {
+                        CUpdateBlock::new(*block_pos, known.network_id(*block_state_id))
+                    });
+                }
             } else {
                 Self::broadcast_java_players(
                     &CMultiBlockUpdate::new(updates),
@@ -3618,10 +3637,11 @@ impl World {
                 if has_bedrock {
                     for player in players.iter().filter(in_range) {
                         if let ClientPlatform::Bedrock(client) = player.client.as_ref() {
+                            let known = client.known_blocks();
                             for (block_pos, block_state_id) in updates {
                                 let packet = CUpdateBlock::new(
                                     *block_pos,
-                                    BlockState::to_be_network_id(*block_state_id),
+                                    known.network_id(*block_state_id),
                                 );
                                 if let Ok(data) = client.serialize_packet(&packet) {
                                     client.try_enqueue_packet(data);
@@ -3650,10 +3670,7 @@ impl World {
                 if has_bedrock
                     && let Some(data) = block_entity.bedrock_block_actor_data(*block_state_id)
                 {
-                    self.broadcast_to_chunk_bedrock(
-                        chunk_pos,
-                        &CBlockActorData::new(*block_pos, data),
-                    );
+                    self.broadcast_bedrock_block_actor(*block_pos, *block_state_id, data);
                 }
             }
 
@@ -5153,8 +5170,6 @@ impl World {
             Vec<CreativeGroupInfoPayload>,
             Vec<CreativeItemEntryPayload>,
         )> = std::sync::OnceLock::new();
-        static DATA_DRIVEN_BLOCKS: std::sync::OnceLock<Vec<BlockProperty>> =
-            std::sync::OnceLock::new();
 
         let level_info = server.level_info.load();
         let (rain_level, lightning_level) = {
@@ -5267,6 +5282,9 @@ impl World {
             return;
         };
 
+        let pack = client.built_in_pack.load_full();
+        let own_blocks = (pack.iter())
+            .flat_map(|pack| custom_blocks::in_language(&pack.block_definitions, player.locale()));
         let start_game = CStartGame {
             entity_id: VarLong(runtime_id as _),
             runtime_entity_id: VarULong(runtime_id),
@@ -5289,23 +5307,11 @@ impl World {
             server_authoritative_block_breaking: true,
             current_level_time: self.get_world_age() as _,
             enchantment_seed: VarInt(0),
-            block_properties: DATA_DRIVEN_BLOCKS
-                .get_or_init(|| {
-                    let data = include_bytes!("../../../../assets/bedrock/data_driven_blocks.nbt");
-                    let mut blocks: Vec<_> = read_gzip_compound_tag(std::io::Cursor::new(data))
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|(name, tag)| match tag {
-                            NbtTag::Compound(properties) => {
-                                Some(BlockProperty::new(name, properties))
-                            }
-                            _ => None,
-                        })
-                        .collect();
-                    blocks.sort_unstable_by(|a, b| a.name.cmp(&b.name));
-                    blocks
-                })
-                .clone(),
+            block_properties: custom_blocks::BLOCKS_OF_THE_GAME
+                .iter()
+                .cloned()
+                .chain(own_blocks)
+                .collect(),
             // TODO Make this unique
             multiplayer_correlation_id: Uuid::default().to_string(),
             enable_itemstack_net_manager: true,
@@ -5353,7 +5359,6 @@ impl World {
             client.send_game_packet(data).await;
         }
 
-        let pack = client.built_in_pack.load_full();
         let custom_items = pack.as_ref().map_or(&[][..], |pack| &pack.items);
         let mapped_items = client.offered_packs.load().items;
         let custom_items = custom_items::definitions(custom_items, mapped_items, player.locale());
@@ -5372,6 +5377,10 @@ impl World {
                     component_data: b.definition_components.into(),
                 })
                 .chain(custom_items)
+                .chain(
+                    pack.iter()
+                        .flat_map(|pack| custom_blocks::items(&pack.blocks)),
+                )
                 .collect::<Vec<_>>(),
         };
         if let Ok(data) = client.serialize_packet(&item_registry) {
@@ -8988,16 +8997,19 @@ impl World {
                 *position,
                 broken_state_id.as_u16().into(),
             );
-            let be_packet = CLevelEvent {
-                event_id: VarInt(LevelEvent::ParticlesDestroyBlock as i32),
-                position: position.to_centered_f64().to_f32_lossy(),
-                data: VarInt(BlockState::to_be_network_id(broken_state_id) as i32),
-            };
-            self.broadcast_to_chunk_bedrock(position.chunk_position(), &be_packet);
+            self.show_destroyed_block_bedrock(position, broken_state_id);
         }
         if broken_state_id != new_state_id {
             crate::entity::common::piglin_ai::on_guarded_block_broken(self, broken_block, cause);
         }
+    }
+
+    fn show_destroyed_block_bedrock(&self, position: &BlockPos, state: BlockStateId) {
+        self.broadcast_blocks_to_chunk_bedrock(position.chunk_position(), |known| CLevelEvent {
+            event_id: VarInt(LevelEvent::ParticlesDestroyBlock as i32),
+            position: position.to_centered_f64().to_f32_lossy(),
+            data: VarInt(known.network_id(state).cast_signed()),
+        });
     }
 
     #[must_use]
@@ -9103,17 +9115,10 @@ impl World {
             let event = Self::destroy_particles_event(broken_block);
             let state = broken_state_id.as_u16().into();
             let je_packet = CWorldEvent::new(event as i32, *position, state, false);
-            let be_packet = CLevelEvent {
-                event_id: VarInt(LevelEvent::ParticlesDestroyBlock as i32),
-                position: position.to_centered_f64().to_f32_lossy(),
-                data: VarInt(BlockState::to_be_network_id(broken_state_id) as i32),
-            };
-            let chunk = position.chunk_position();
-            if self.play_block_effect(None, event, *position, state) {
-                self.broadcast_to_chunk_bedrock(chunk, &be_packet);
-            } else {
-                self.broadcast_to_chunk_editioned(chunk, &je_packet, &be_packet);
+            if !self.play_block_effect(None, event, *position, state) {
+                self.broadcast_to_chunk(position.chunk_position(), &je_packet);
             }
+            self.show_destroyed_block_bedrock(position, broken_state_id);
         }
 
         broken_state_id != new_state_id || !broken_block.is_air()
@@ -10245,7 +10250,12 @@ impl World {
     }
 
     /// Builds Bedrock block actor tags that are not represented by Java block states alone.
-    pub fn bedrock_chunk_block_actors(&self, chunk: &ChunkData) -> Vec<NbtCompound> {
+    /// Blocks that the client shows as themselves have none.
+    pub fn bedrock_chunk_block_actors(
+        &self,
+        chunk: &ChunkData,
+        known_blocks: KnownBlocks,
+    ) -> Vec<NbtCompound> {
         let chunk_pos = Vector2::new(chunk.x, chunk.z);
         let live_entities: FxHashMap<_, _> = self
             .block_entities
@@ -10275,6 +10285,7 @@ impl World {
                 chunk
                     .section
                     .get_block_absolute_y(relative.x as usize, relative.y, relative.z as usize)
+                    .filter(|state_id| !known_blocks.shows(*state_id))
                     .and_then(|state_id| {
                         bedrock_chest_block_actor(state_id, *position)
                             .or_else(|| entity.bedrock_block_actor_data(state_id))
@@ -10282,11 +10293,9 @@ impl World {
             })
             .chain(pending.iter().filter_map(|(position, nbt)| {
                 let relative = position.chunk_relative_position();
-                let state_id = chunk.section.get_block_absolute_y(
-                    relative.x as usize,
-                    relative.y,
-                    relative.z as usize,
-                )?;
+                let state_id = (chunk.section)
+                    .get_block_absolute_y(relative.x as usize, relative.y, relative.z as usize)
+                    .filter(|state_id| !known_blocks.shows(*state_id))?;
                 bedrock_chest_block_actor(state_id, *position)
                     .or_else(|| block_entity_from_nbt(nbt)?.bedrock_block_actor_data(state_id))
             }))
@@ -10409,7 +10418,7 @@ impl World {
         if let Some(data) = bedrock_chest_block_actor(state.id, block_pos)
             .or_else(|| block_entity.bedrock_block_actor_data(state.id))
         {
-            self.broadcast_to_chunk_bedrock(chunk_pos, &CBlockActorData::new(block_pos, data));
+            self.broadcast_bedrock_block_actor(block_pos, state.id, data);
         }
 
         // Track after the insert: the moving block tick drops tracked positions it can't find.
@@ -10653,7 +10662,7 @@ impl World {
         if let Some(data) = bedrock_chest_block_actor(state.id, block_pos)
             .or_else(|| block_entity.bedrock_block_actor_data(state.id))
         {
-            self.broadcast_to_chunk_bedrock(chunk_pos, &CBlockActorData::new(block_pos, data));
+            self.broadcast_bedrock_block_actor(block_pos, state.id, data);
         }
     }
 
@@ -11081,6 +11090,42 @@ impl World {
             None
         });
         Self::broadcast_bedrock_grouped(packet, recipients);
+    }
+
+    /// Like [`Self::broadcast_to_chunk_bedrock`] for blocks, which not all clients know.
+    pub fn broadcast_blocks_to_chunk_bedrock<P: BClientPacket>(
+        &self,
+        chunk_pos: Vector2<i32>,
+        packet: impl Fn(KnownBlocks) -> P,
+    ) {
+        for client in self.players.load().iter().filter_map(|player| {
+            let watches = player.watched_section.load();
+            let watches = watches.is_within_distance(chunk_pos.x, chunk_pos.y);
+            player.client.bedrock().filter(|_| watches)
+        }) {
+            let packet = packet(client.known_blocks());
+            Self::broadcast_bedrock_grouped(&packet, std::iter::once(client));
+        }
+    }
+
+    /// Sends the block actor of a state to those who don't see a block of its own there.
+    fn broadcast_bedrock_block_actor(
+        &self,
+        position: BlockPos,
+        state: BlockStateId,
+        data: NbtCompound,
+    ) {
+        let chunk_pos = position.chunk_position();
+        let packet = CBlockActorData::new(position, data);
+        let players = self.players.load();
+        let recipients = players.iter().filter_map(|player| {
+            let watches = player.watched_section.load();
+            let client = player.client.bedrock()?;
+            (watches.is_within_distance(chunk_pos.x, chunk_pos.y)
+                && !client.known_blocks().shows(state))
+            .then_some(client)
+        });
+        Self::broadcast_bedrock_grouped(&packet, recipients);
     }
 
     pub fn broadcast_to_chunk_editioned<J: ClientPacket, B: BClientPacket>(

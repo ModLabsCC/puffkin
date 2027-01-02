@@ -11,8 +11,9 @@ Bedrock Edition has no display entities. This page says what Puffkin sends inste
 | Block and item displays | An actor of our own, `puffkin:display`, that holds the block or item in its hand. Its 30 properties have the transformation, and Molang in the pack moves the bones, so smooth turns need no packets |
 | Text displays | A text shape of the packet `PrimitiveShapes`, on a hidden armor stand. The client cannot fade between two shapes, so every tick of a change is sent |
 | Custom items with a picture | An item of their own that the client learns about when it joins |
+| Added blocks with a picture | [A real block](superpowers/specs/2026-12-29-plugin-content.md#how-bedrock-players-see-it) that the client learns about when it joins, so they need no display |
 
-The actor and the pictures are in a small resource pack that the server builds itself and offers to every Bedrock player. The player can join without it, and the client does not tell the server. They then see no block and item displays, and no pictures of custom items.
+The actor and the pictures are in a small resource pack that the server builds itself and offers to every Bedrock player. The player can join without it, and the client does not tell the server. They then see no block and item displays, and no pictures of custom items and blocks.
 
 Issue #90 asked to choose between models in a pack and a vanilla entity that holds the block. This is a mix: the hand shows the block that the client already has, so no block needs a model, and bones of our own turn and stretch it on each axis, which a vanilla entity cannot.
 
@@ -80,6 +81,7 @@ A picture `data/<namespace>/item/<name>.png` next to the `.json` of a [custom it
 - Clients only learn new items when they join. Whoever is online during a `/reload` sees the base of an item that it adds until they join again.
 - Items that work like a block, a bow, a crossbow, a trident, a brush, a spyglass, a fishing rod, a bucket, a glass bottle, a written book, a spear, a map, a horn, a bundle, or anything that can be worn, keep the look of their base. The client only handles these for the items of the game.
 - Items in campfires, jukeboxes and other blocks look like their base.
+- Items without a picture that place an added block show that block.
 - Not checked: all of it, above all the speed of tools, eating, cooldowns and the picture in the hand.
 
 ## Items from PackForge
