@@ -18,10 +18,10 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomSource;
 
 use crate::ai::goal::ranged_attack::{AttackInterval, RangedAttackGoal};
-use crate::ai::goal::zombie_attack::ZombieAttackGoal;
 use crate::mob::zombie::{ZOMBIE_HUNTS, ZOMBIE_PREY, ZombieEntityBase};
 use puffkin_core::entity::ai::behavior::hunting;
 use puffkin_core::entity::ai::goal::wander_around::WanderAroundGoal;
+use puffkin_core::entity::ai::goal::zombie_attack::ZombieAttackGoal;
 use puffkin_core::entity::ai::goal::{Controls, Goal};
 use puffkin_core::entity::ai::pathfinder::node::PathType;
 use puffkin_core::entity::ai::target_match::TargetMatch;

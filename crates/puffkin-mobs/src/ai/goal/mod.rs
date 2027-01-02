@@ -49,4 +49,3 @@ pub mod teleport_towards_player;
 pub mod trade_with_player;
 pub mod use_item;
 pub mod water_avoiding_random_flying;
-pub mod zombie_attack;

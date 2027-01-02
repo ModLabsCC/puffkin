@@ -22,6 +22,7 @@ pub mod tempt;
 pub mod track_target;
 pub mod try_find_water;
 pub mod wander_around;
+pub mod zombie_attack;
 
 #[must_use]
 pub const fn to_goal_ticks(server_ticks: i32) -> i32 {
