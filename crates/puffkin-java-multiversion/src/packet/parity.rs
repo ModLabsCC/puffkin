@@ -399,7 +399,7 @@ fn run_samples() -> Report {
         );
         CONTAINER_SET_DATA => CSetContainerProperty::new(VarInt(1), 2, 300);
         CONTAINER_SET_SLOT => CSetContainerSlot::new(1, 2, 36, &stack());
-        COOKIE_REQUEST => CPlayCookieRequest::new(&"minecraft:cookie".into());
+        COOKIE_REQUEST => CPlayCookieRequest::new("minecraft:cookie");
         COOLDOWN => CItemCooldown::new("minecraft:ender_pearl".into(), VarInt(20));
         CUSTOM_CHAT_COMPLETIONS => CCustomChatCompletions::new(VarInt(1), &["one", "two"]);
         CUSTOM_PAYLOAD => CCustomPayload::new("minecraft:brand", b"\x07Puffkin");
@@ -669,7 +669,7 @@ fn run_samples() -> Report {
         STOP_SOUND => CStopSound::new(
             Some("minecraft:block.stone.break".into()), Some(SoundCategory::Blocks),
         );
-        STORE_COOKIE => CStoreCookie::new(&"minecraft:cookie".into(), &[1, 2, 3]);
+        STORE_COOKIE => CStoreCookie::new("minecraft:cookie", &[1, 2, 3]);
         SYSTEM_CHAT => CSystemChatMessage::new(&hello, true);
         TAB_LIST => CTabList::new(&hello, &world);
         TAG_QUERY => CTagQueryResponse::new(VarInt(3), &nbt_bytes());

@@ -4405,6 +4405,8 @@ impl puffkin::plugin::player::HostJavaPlayerWithStore<PluginHostState>
             puffkin_data::packet::CURRENT_MC_VERSION,
         ) {
             client.try_enqueue_packet_data(bytes);
+        } else {
+            accessor.with(|mut host| host.get().warn_about_lost_packet(&packet));
         }
         Ok(())
     }
@@ -4926,6 +4928,8 @@ impl puffkin::plugin::player::HostBedrockPlayerWithStore<PluginHostState>
 
         if let Some(bytes) = crate::generated_packets::serialize_bedrock_packet(&packet) {
             in_active_context(accessor, player.client.send_packet_now_data(bytes)).await?;
+        } else {
+            accessor.with(|mut host| host.get().warn_about_lost_packet(&packet));
         }
         Ok(())
     }

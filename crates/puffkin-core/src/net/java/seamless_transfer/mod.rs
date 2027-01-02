@@ -813,7 +813,7 @@ impl PendingConnection {
             return;
         }
         let cookie = write_pack_cookie(&self.resource_packs, host, port);
-        self.send_packet_now(&CStoreCookie::new(&PACK_COOKIE.to_owned(), &cookie))
+        self.send_packet_now(&CStoreCookie::new(PACK_COOKIE, &cookie))
             .await;
         self.send_packet_now(&CTransfer::new(host, i32::from(port).into()))
             .await;

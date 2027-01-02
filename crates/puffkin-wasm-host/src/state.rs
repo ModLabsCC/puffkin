@@ -1,4 +1,6 @@
 use std::{
+    collections::HashSet,
+    fmt::Debug,
     future::Future,
     sync::{Arc, Weak},
 };
@@ -180,6 +182,8 @@ pub struct PluginHostState {
     pub cache_dir: Option<std::path::PathBuf>,
     /// Cancelled when the plugin starts to unload, so that it does not wait for others any more.
     pub unloading: CancellationToken,
+    /// Kinds of packets that the plugin has sent and the server can't write.
+    pub lost_packets: HashSet<String>,
 }
 
 impl Default for PluginHostState {
@@ -208,7 +212,23 @@ impl PluginHostState {
             native_data_folder: None,
             views: crate::views::Views::default(),
             cache_dir: None,
+            lost_packets: HashSet::new(),
             unloading: CancellationToken::new(),
+        }
+    }
+
+    /// Says once for each kind that the plugin has sent a packet that can't be written.
+    pub(crate) fn warn_about_lost_packet(&mut self, packet: &impl Debug) {
+        let packet = format!("{packet:?}");
+        // `ClientboundPacket::CLogin(CLogin { .. })`
+        let variant = packet.split('(').next().unwrap_or_default();
+        let kind = variant.rsplit("::").next().unwrap_or_default();
+        if self.lost_packets.insert(kind.to_owned()) {
+            let name = self.name.as_deref().unwrap_or("unknown");
+            tracing::warn!(
+                "Plugin {name} sent a {kind} that the server can't write, so it got lost. \
+                 send_raw_packet takes all packets"
+            );
         }
     }
 
@@ -343,5 +363,25 @@ impl WasiHttpView for PluginHostState {
             table: &mut self.resource_table,
             hooks: &mut self.wasi_http_hooks,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generated_packets::java_clientbound_samples;
+
+    #[test]
+    fn names_each_kind_of_lost_packets_once() {
+        let mut state = PluginHostState::new();
+        for packet in java_clientbound_samples().iter().take(2) {
+            state.warn_about_lost_packet(packet);
+            state.warn_about_lost_packet(packet);
+        }
+        let expected = ["CAcknowledgeBlockChange", "CActionBar"];
+        assert_eq!(
+            state.lost_packets,
+            HashSet::from(expected.map(str::to_owned))
+        );
     }
 }

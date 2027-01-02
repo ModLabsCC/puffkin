@@ -1583,6 +1583,8 @@ interface player {
         get-settings: func() -> java-player-settings;
 
         /// Sends a Java-specific clientbound packet to the player.
+        ///
+        /// The server can't write some kinds, and says so in its log. `send-raw-packet` takes all.
         send-packet: async func(packet: java-packet);
 
         /// Sends an already-encoded clientbound packet of the server's version to the player without
@@ -1658,6 +1660,8 @@ interface player {
         set-status-flag: async func(flag: bedrock-status-flag, value: bool);
 
         /// Sends a Bedrock-specific clientbound packet to the player.
+        ///
+        /// The server can't write some kinds, and says so in its log. `send-raw-packet` takes all.
         send-packet: async func(packet: bedrock-packet);
 
         /// Sends an already-encoded clientbound Bedrock game packet directly to the player.
