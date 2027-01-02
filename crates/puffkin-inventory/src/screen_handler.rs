@@ -652,6 +652,9 @@ pub trait ScreenHandler: Send + Sync {
                 behaviour
                     .previous_cursor_stack
                     .set_received_stack(cursor_stack.clone());
+                // The packet has no revision. A click from before it arrives has to count as
+                // outdated, or the client keeps a stack on the cursor that it just put down.
+                behaviour.next_revision();
                 if let Some(sync_handler) = behaviour.sync_handler.as_ref() {
                     sync_handler.update_cursor_stack(&cursor_stack);
                 }

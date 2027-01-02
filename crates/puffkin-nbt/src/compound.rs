@@ -38,7 +38,7 @@ macro_rules! nbt_compound_tag {
 /// just like Minecraft: Java Edition, but it does mean lookups are O(1).
 ///
 /// With the `btreemap` feature (used for codegen), a `BTreeMap` is used,
-/// so keys are sorted at insert and serialization is deterministic.
+/// so keys are sorted at insert and iteration is deterministic.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NbtCompound {
     pub child_tags: InternalMap<Box<str>, NbtTag>,
@@ -128,9 +128,12 @@ impl NbtCompound {
         Ok(compound)
     }
 
-    /// Serializes the compound's entries followed by an end tag.
+    /// Serializes the compound's entries, sorted by name, followed by an end tag. Equal compounds
+    /// become equal bytes that way.
     pub fn serialize_content<W: NbtWriteHelper>(self, w: &mut W) -> Result<(), Error> {
-        for (name, tag) in self.child_tags {
+        let mut tags: Vec<_> = self.child_tags.into_iter().collect();
+        tags.sort_unstable_by(|(name, _), (other, _)| name.cmp(other));
+        for (name, tag) in tags {
             w.write_u8(tag.get_type_id())?;
             w.write_string(&name)?;
             tag.serialize_data(w)?;
@@ -556,6 +559,30 @@ mod tests {
         ] {
             assert_eq!(NbtTag::String(input.into()).to_string(), expected);
         }
+    }
+
+    #[test]
+    fn equal_compounds_are_written_the_same() {
+        use crate::serializer::NbtWriteHelperJava;
+
+        let write = |names: &[&str]| {
+            let mut compound = NbtCompound::new();
+            for name in names {
+                let mut inner = NbtCompound::new();
+                for name in names {
+                    inner.put_int(name, 1);
+                }
+                compound.put_compound(name, inner);
+            }
+            let mut bytes = Vec::new();
+            let written = compound.serialize_content(&mut NbtWriteHelperJava::new(&mut bytes));
+            written.unwrap();
+            bytes
+        };
+        let names = ["lore", "item_name", "rarity", "tooltip_style", "id", "a"];
+        let mut reversed = names;
+        reversed.reverse();
+        assert_eq!(write(&names), write(&reversed));
     }
 
     /// Requires an explicit end tag at each compound level in both NBT formats.

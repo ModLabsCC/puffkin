@@ -1039,11 +1039,13 @@ fn update_cursor_stack(
     let mut handler = screen_handler_arc
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    *handler
-        .get_behaviour_mut()
+    let behaviour = handler.get_behaviour_mut();
+    *behaviour
         .cursor_stack
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = stack.clone();
+    // The packet has no revision, and a click from before it arrives has to count as outdated.
+    behaviour.next_revision();
 }
 
 impl HostPlayerInventoryWithStore<PluginHostState> for HasSelf<PluginHostState> {
