@@ -1,0 +1,7 @@
+{
+  "base": "minecraft:husk",
+  "attributes": {
+    "max_health": 35
+  },
+  "experience": 0
+}

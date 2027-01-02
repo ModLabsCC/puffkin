@@ -133,7 +133,7 @@ use puffkin_data::{BlockDirection, BlockId, BlockState, HorizontalFacingExt, tra
 use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 use puffkin_inventory::screen_handler::InventoryPlayer;
 use puffkin_inventory::{Clearable, Inventory};
-use puffkin_nbt::compound::NbtCompound;
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::bedrock::client::set_actor_data::{
     CActorPropertySchema, CSetActorData, PropertySyncData,
 };
@@ -224,6 +224,7 @@ pub mod particles;
 mod players;
 pub(crate) use players::player_touch::pickup_area;
 pub(crate) mod block_displays;
+pub(crate) mod mob_displays;
 pub mod scoreboard;
 pub mod solid_boxes;
 pub mod waypoints;
@@ -289,7 +290,7 @@ fn tick_entity(entity: &dyn EntityBase, server: &Server) {
     }
     cost::measure(
         CostKind::Entity,
-        base.entity_type.resource_name,
+        base.entity_type.name(),
         || profiled_chunk(base.chunk_pos.load()),
         || entity.tick(entity, server),
     );
@@ -2787,7 +2788,7 @@ impl World {
             pitch,
             seed,
         );
-        self.broadcast_packet_all(&packet);
+        self.broadcast_sound(&packet, position, volume);
     }
 
     /// Spawns a cluster of particles in the world for all players in range.
@@ -2920,7 +2921,11 @@ impl World {
             return;
         }
         let packet = CSoundEffect::new(IdOr::Id(sound_id), category, position, volume, pitch, seed);
+        self.broadcast_sound(&packet, position, volume);
+    }
 
+    /// Sends a sound to the players who can hear it.
+    fn broadcast_sound(&self, packet: &CSoundEffect, position: &Vector3<f64>, volume: f32) {
         // Calculate the number of chunks the sound can be heard from based on its volume.
         let audible_chunks = f64::from(volume.max(1.0)).ceil() as i32;
         let chunk_pos = BlockPos::floored_v(*position).chunk_position();
@@ -2932,7 +2937,7 @@ impl World {
             is_within_chebyshev_distance(chunk_pos, center, audible_chunks)
         });
 
-        Self::broadcast_java_players(&packet, recipients);
+        Self::broadcast_java_players(packet, recipients);
     }
 
     pub fn play_sound_raw_expect(
@@ -5346,8 +5351,9 @@ impl World {
                 client.send_game_packet(data).await;
             }
         }
-        if let Some(actors) = actor_identifiers()
-            && let Ok(data) = client.serialize_packet(actors)
+        let mobs = pack.as_ref().map_or(&[][..], |pack| &pack.mobs);
+        if let Some(actors) = actor_identifiers(mobs)
+            && let Ok(data) = client.serialize_packet(&actors)
         {
             client.send_game_packet(data).await;
         }
@@ -6832,7 +6838,10 @@ impl World {
             return None;
         }
 
-        let entity_nbts = std::mem::take(&mut *data);
+        let mut entity_nbts = std::mem::take(&mut *data);
+        // Mobs whose pack is gone wait in the records for it to come back.
+        let mut missing = Vec::new();
+        entity_nbts.retain_mut(|record| !take_missing(record, &mut missing));
         let mut entities = Vec::new();
         for entity_nbt in &entity_nbts {
             let Some(root) = load_entity_from_nbt(entity_nbt, Vector3::default(), self) else {
@@ -6869,6 +6878,7 @@ impl World {
         if self.dimension_data_save_lock.try_lock().is_err() {
             *data = entity_nbts;
         }
+        data.extend(missing);
         Some(entities)
     }
 
@@ -7782,10 +7792,7 @@ impl World {
     ) -> bool {
         let mut event = crate::plugin::api::events::entity::entity_spawn::EntitySpawnEvent::new(
             entity.get_entity().entity_id,
-            format!(
-                "minecraft:{}",
-                entity.get_entity().entity_type.resource_name
-            ),
+            entity.get_entity().entity_type.full_name().into_owned(),
             entity.get_entity().pos.load(),
             self.clone(),
             entity.clone(),
@@ -7813,7 +7820,7 @@ impl World {
         let base = entity.get_entity();
         let mut event = crate::plugin::api::events::entity::creature_spawn::CreatureSpawnEvent::new(
             base.entity_id,
-            base.entity_type.resource_name.to_string(),
+            base.entity_type.name().to_string(),
             base.pos.load(),
             self.clone(),
             reason,
@@ -11958,11 +11965,15 @@ fn saved_chunk_pos(entity: &dyn EntityBase) -> Vector2<i32> {
     )
 }
 
-/// A live chunk's records were already spawned, so `fresh` replaces them. Otherwise the
-/// records are the only copy of unspawned entities, so they stay and are only replaced by UUID.
+/// Puts `fresh` in the records of a chunk.
+///
+/// Those of a live chunk were already spawned, so `fresh` replaces all but those of mobs whose pack
+/// is gone. Otherwise the records are the only copy of unspawned entities, so they stay and are only
+/// replaced by UUID.
 pub fn merge_entity_records(data: &mut Vec<NbtCompound>, live: bool, fresh: Vec<NbtCompound>) {
     if live {
-        *data = fresh;
+        data.retain(is_missing);
+        data.extend(fresh);
         return;
     }
 
@@ -11972,6 +11983,31 @@ pub fn merge_entity_records(data: &mut Vec<NbtCompound>, live: bool, fresh: Vec<
         }
         data.push(record);
     }
+}
+
+/// Whether the record is of a mob that a pack added, which isn't there any more.
+fn is_missing(record: &NbtCompound) -> bool {
+    record.get_string("id").is_some_and(|id| {
+        let is_of_pack =
+            (id.split_once(':')).is_some_and(|(namespace, _)| namespace != "minecraft");
+        is_of_pack && EntityType::from_name(id).is_none()
+    })
+}
+
+/// Moves the records of missing mobs to `missing`, and tells if `record` itself is of one. Those
+/// that ride another entity stop riding it.
+fn take_missing(record: &mut NbtCompound, missing: &mut Vec<NbtCompound>) -> bool {
+    if is_missing(record) {
+        missing.push(std::mem::take(record));
+        return true;
+    }
+    if let Some(NbtTag::List(riders)) = record.child_tags.get_mut("Passengers") {
+        riders.retain_mut(|rider| match rider {
+            NbtTag::Compound(rider) => !take_missing(rider, missing),
+            _ => true,
+        });
+    }
+    false
 }
 
 fn block_entity_nbt(block_entity: &dyn BlockEntity) -> NbtCompound {

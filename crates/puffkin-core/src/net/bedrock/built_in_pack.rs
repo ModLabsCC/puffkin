@@ -1,5 +1,5 @@
-//! The resource pack that every Bedrock player gets. It has the actor that shows displays, and the
-//! pictures of custom items and blocks.
+//! The resource pack that every Bedrock player gets. It has the actor that shows displays, the
+//! pictures of custom items and blocks, and the models of added mobs.
 
 use std::{
     collections::BTreeMap,
@@ -8,7 +8,7 @@ use std::{
 };
 
 use bytes::Bytes;
-use puffkin_data::{Block, custom_block, custom_item, item::Item};
+use puffkin_data::{Block, custom_block, custom_item, custom_mob, entity::EntityType, item::Item};
 use puffkin_nbt::{Nbt, NbtCompound, deserializer::NbtReadHelperBedrock, tag::NbtTag};
 use puffkin_protocol::bedrock::client::{BlockProperty, CAvailableActorIdentifiers};
 use serde_json::json;
@@ -20,6 +20,7 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 use super::{
     custom_blocks::{self, KnownBlocks},
     custom_items::icon,
+    custom_mobs,
 };
 use crate::entity::decoration::display::DisplayEntity;
 
@@ -48,12 +49,18 @@ pub struct BuiltInPack {
     pub known_blocks: KnownBlocks,
     /// What clients have to know about them, but for their names.
     pub block_definitions: Vec<BlockProperty>,
+    /// The added mobs when it was built.
+    pub mobs: Vec<&'static EntityType>,
 }
 
 impl BuiltInPack {
     pub const VERSION: &str = "1.0.0";
 
-    fn build(items: Vec<&'static Item>, blocks: Vec<&'static Block>) -> io::Result<Self> {
+    fn build(
+        items: Vec<&'static Item>,
+        blocks: Vec<&'static Block>,
+        mobs: Vec<&'static EntityType>,
+    ) -> io::Result<Self> {
         let pictures: BTreeMap<_, _> = items
             .iter()
             .filter_map(|item| Some((icon(item.registry_key), item.custom?.picture.as_deref()?)))
@@ -82,6 +89,7 @@ impl BuiltInPack {
             .chain([("textures/item_texture.json".into(), textures.as_bytes())])
             .chain(pictures)
             .chain(of_blocks)
+            .chain(custom_mobs::pack_files(&mobs))
             .collect();
 
         let mut hash = Sha256::new();
@@ -123,46 +131,53 @@ impl BuiltInPack {
             known_blocks: KnownBlocks::new(&blocks),
             block_definitions: custom_blocks::definitions(&blocks),
             blocks,
+            mobs,
         })
     }
 }
 
-/// The actors of the game and that of the pack. Clients refuse to show any other.
-pub fn actor_identifiers() -> Option<&'static CAvailableActorIdentifiers> {
+/// The actors of the game, that of displays, and the mobs with a look of their own. Clients refuse
+/// to show any other.
+pub fn actor_identifiers(mobs: &[&'static EntityType]) -> Option<CAvailableActorIdentifiers> {
     /// Above those of the game.
-    const DISPLAY_RUNTIME_ID: i32 = 100_000;
+    const FIRST_RUNTIME_ID: i32 = 100_000;
 
-    static ACTORS: LazyLock<Option<CAvailableActorIdentifiers>> = LazyLock::new(|| {
+    static OF_THE_GAME: LazyLock<Option<Nbt>> = LazyLock::new(|| {
         let data = include_bytes!("../../../../../assets/bedrock/entity_identifiers.nbt");
-        let mut identifiers = Nbt::read(&mut NbtReadHelperBedrock::new(Cursor::new(&data[..])))
+        Nbt::read(&mut NbtReadHelperBedrock::new(Cursor::new(&data[..])))
             .inspect_err(|err| error!("Failed to read the Bedrock actors: {err}"))
-            .ok()?;
-        let mut display = NbtCompound::new();
-        display.put_string("bid", String::new());
-        display.put_bool("hasspawnegg", false);
-        display.put_string("id", DisplayEntity::BEDROCK_IDENTIFIER.into());
-        display.put_int("rid", DISPLAY_RUNTIME_ID);
-        display.put_bool("summonable", false);
-        let mut actors = identifiers.root_tag.get_list("idlist")?.to_vec();
-        actors.push(NbtTag::Compound(display));
-        identifiers.root_tag.put_list("idlist", actors);
-        Some(CAvailableActorIdentifiers { identifiers })
+            .ok()
     });
-    ACTORS.as_ref()
+    let mut identifiers = OF_THE_GAME.clone()?;
+    let mut actors = identifiers.root_tag.get_list("idlist")?.to_vec();
+    let mobs = mobs.iter().filter(|mob| mob.bedrock_look().is_some());
+    let own = std::iter::once(DisplayEntity::BEDROCK_IDENTIFIER).chain(mobs.map(|mob| mob.name()));
+    actors.extend((FIRST_RUNTIME_ID..).zip(own).map(|(runtime_id, name)| {
+        let mut actor = NbtCompound::new();
+        actor.put_string("bid", String::new());
+        actor.put_bool("hasspawnegg", false);
+        actor.put_string("id", name.into());
+        actor.put_int("rid", runtime_id);
+        actor.put_bool("summonable", false);
+        NbtTag::Compound(actor)
+    }));
+    identifiers.root_tag.put_list("idlist", actors);
+    Some(CAvailableActorIdentifiers { identifiers })
 }
 
 /// The pack for a client that joins now, unless it couldn't be built.
 pub fn built_in_pack() -> Option<Arc<BuiltInPack>> {
     static PACK: Mutex<Option<Arc<BuiltInPack>>> = Mutex::new(None);
 
-    let (items, blocks) = (custom_item::all(), custom_block::all());
+    let (items, blocks, mobs) = (custom_item::all(), custom_block::all(), custom_mob::all());
+    let counts = [items.len(), blocks.len(), mobs.len()];
     let mut pack = PACK.lock().unwrap_or_else(PoisonError::into_inner);
-    // Both are only ever added
+    // They are only ever added
     if pack
         .as_ref()
-        .is_none_or(|pack| (pack.items.len(), pack.blocks.len()) != (items.len(), blocks.len()))
+        .is_none_or(|pack| [pack.items.len(), pack.blocks.len(), pack.mobs.len()] != counts)
     {
-        *pack = BuiltInPack::build(items, blocks)
+        *pack = BuiltInPack::build(items, blocks, mobs)
             .inspect_err(|err| error!("Failed to build the Bedrock resource pack: {err}"))
             .ok()
             .map(Arc::new);
@@ -173,6 +188,8 @@ pub fn built_in_pack() -> Option<Arc<BuiltInPack>> {
 #[cfg(test)]
 mod tests {
     use std::io::Read;
+
+    use puffkin_data::custom_mob::BedrockLook;
 
     use super::*;
 
@@ -212,7 +229,7 @@ mod tests {
     }
 
     #[test]
-    fn other_items_and_blocks_make_another_pack() {
+    fn other_items_blocks_and_mobs_make_another_pack() {
         let first = built_in_pack().unwrap();
         custom_item::add("pack_test:other", &Item::EMERALD, Vec::new(), None).unwrap();
         let second = built_in_pack().unwrap();
@@ -220,12 +237,30 @@ mod tests {
         let definition = custom_block::Definition::of(&Block::STONE);
         let block = custom_block::add("pack_test:block", &Item::PAPER, definition).unwrap();
         assert!(built_in_pack().unwrap().blocks.contains(&block));
+        let definition = custom_mob::Definition::of(&EntityType::COW);
+        let mob = custom_mob::add("pack_test:mob", definition).unwrap();
+        let mobs = &built_in_pack().unwrap().mobs;
+        assert!(mobs.iter().any(|other| other.is_exactly(mob)));
     }
 
     #[test]
-    fn clients_learn_of_the_display_next_to_their_own_actors() {
-        let actors = &actor_identifiers().unwrap().identifiers.root_tag;
-        let actors = actors.get_list("idlist").unwrap();
+    fn clients_learn_of_displays_and_mobs_next_to_their_own_actors() {
+        let with_look = |name, files| {
+            let definition = custom_mob::Definition {
+                bedrock_look: Some(BedrockLook { files }),
+                ..custom_mob::Definition::of(&EntityType::COW)
+            };
+            custom_mob::add(name, definition).unwrap()
+        };
+        let file = ("entity/golem.entity.json".into(), b"{}"[..].into());
+        let golem = with_look("actor_test:golem", [file].into());
+        let other = with_look("actor_test:other", BTreeMap::new());
+        let definition = custom_mob::Definition::of(&EntityType::COW);
+        let plain = custom_mob::add("actor_test:plain", definition).unwrap();
+
+        let mobs = [golem, plain, other];
+        let actors = actor_identifiers(&mobs).unwrap();
+        let actors = actors.identifiers.root_tag.get_list("idlist").unwrap();
         let ids: Vec<_> = actors
             .iter()
             .map(|actor| {
@@ -237,8 +272,13 @@ mod tests {
             })
             .collect();
         assert!(ids.iter().any(|(id, _)| *id == "minecraft:armor_stand"));
-        let (display, others) = ids.split_last().unwrap();
-        assert_eq!(display.0, DisplayEntity::BEDROCK_IDENTIFIER);
-        assert!(others.iter().all(|(_, rid)| *rid < display.1));
+        let (others, own) = ids.split_at(ids.len() - 3);
+        let names: Vec<_> = own.iter().map(|(id, _)| *id).collect();
+        let display = DisplayEntity::BEDROCK_IDENTIFIER;
+        assert_eq!(names, [display, "actor_test:golem", "actor_test:other"]);
+        assert!(own.is_sorted_by(|one, other| one.1 < other.1));
+        assert!(others.iter().all(|(_, rid)| *rid < own[0].1));
+        let files: Vec<_> = custom_mobs::pack_files(&mobs).collect();
+        assert_eq!(files, [("entity/golem.entity.json".into(), &b"{}"[..])]);
     }
 }

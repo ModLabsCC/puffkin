@@ -108,6 +108,7 @@ define_bindings! {
         "puffkin:plugin/world@0.2.1.[method]world.set-worldgen-worker": async | store | trappable,
         "puffkin:plugin/world@0.2.1.[method]world.show-entity": async | store | trappable,
         "puffkin:plugin/world@0.2.1.[method]world.spawn-entity": async | store | trappable,
+        "puffkin:plugin/world@0.2.1.[method]world.spawn-entity-by-name": async | store | trappable,
         "puffkin:plugin/world@0.2.1.[method]world.spawn-entity-with-data": async | store | trappable,
         "puffkin:plugin/world@0.2.1.[method]world.spawn-entity-with-uuid": async | store | trappable,
         "puffkin:plugin/world@0.2.1.[method]world.spawn-experience-orb-with-uuid": async | store | trappable,

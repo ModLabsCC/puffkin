@@ -1,3 +1,4 @@
+mod added_mobs;
 mod ai;
 mod bucketable;
 mod cross_dimension_teleport_tests;

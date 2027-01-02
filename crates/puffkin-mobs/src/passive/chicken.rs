@@ -193,7 +193,7 @@ impl Animal for ChickenEntity {
         let baby = Self::new(Entity::new(
             entity.world.load_full(),
             entity.pos.load(),
-            &EntityType::CHICKEN,
+            entity.entity_type,
         ));
         if let Some(partner) = partner.cast_any().downcast_ref::<Self>() {
             let parent = if self.get_random().next_bool() {

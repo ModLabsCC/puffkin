@@ -1,4 +1,4 @@
-use puffkin_data::{entity::EntityType, sound::Sound};
+use puffkin_data::{custom_mob, entity::EntityType, sound::Sound};
 use puffkin_protocol::java::client::play::SuggestionProviders;
 
 use crate::context::command_context::CommandContext;
@@ -52,8 +52,8 @@ impl<S: CommandSource> SuggestionProvider<S> for ClientSuggestions {
             // Those clients have none
             Self::PostEffects => builder,
             Self::SummonableEntities => {
-                let summonable = EntityType::ALL.iter().filter(|entity| entity.summonable);
-                builder.filter_and_suggest_resources("", summonable.map(|e| e.resource_name))
+                let summonable = EntityType::all().filter(|entity| entity.summonable);
+                builder.filter_and_suggest_resources("", summonable.map(EntityType::name))
             }
         };
         builder.build()
@@ -63,7 +63,16 @@ impl<S: CommandSource> SuggestionProvider<S> for ClientSuggestions {
         match self {
             Self::AvailableSounds => SuggestionProviders::AvailableSounds,
             Self::PostEffects => SuggestionProviders::PostEffects,
-            Self::SummonableEntities => SuggestionProviders::SummonableEntities,
+            Self::SummonableEntities => summonable_entities(),
         }
+    }
+}
+
+/// Who suggests the entities to summon. Clients don't know the mobs of packs.
+pub(crate) fn summonable_entities() -> SuggestionProviders {
+    if custom_mob::exist() {
+        SuggestionProviders::AskServer
+    } else {
+        SuggestionProviders::SummonableEntities
     }
 }

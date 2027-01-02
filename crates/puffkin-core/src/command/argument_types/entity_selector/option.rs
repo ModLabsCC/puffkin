@@ -15,7 +15,7 @@ use crate::command::suggestion::suggestions::SuggestionsBuilder;
 use puffkin_data::entity::EntityType;
 use puffkin_data::translation;
 use puffkin_util::GameMode;
-use puffkin_util::identifier::{Identifier, VANILLA_NAMESPACE};
+use puffkin_util::identifier::Identifier;
 use puffkin_util::math::bounds::{DoubleBounds, FloatDegreeBounds, IntBounds};
 use puffkin_util::text::TextComponent;
 use std::collections::HashMap;
@@ -339,10 +339,7 @@ impl EntitySelectorOption {
                     return Err(self.inapplicable_error(parser.reader));
                 }
                 let id = Identifier::from_reader(parser.reader)?;
-                let Some(entity_type) = Some(&id)
-                    .filter(|id| id.namespace() == VANILLA_NAMESPACE)
-                    .and_then(|id| EntityType::from_name(id.path()))
-                else {
+                let Some(entity_type) = EntityType::from_name(&id.to_string()) else {
                     parser.reader.set_cursor(start);
                     return Err(TYPE_INVALID_ERROR_TYPE
                         .create(parser.reader, TextComponent::text(id.to_string())));

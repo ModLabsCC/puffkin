@@ -1,5 +1,6 @@
 /* This file is generated. Do not edit manually. */
 use crate::attributes::Attributes;
+use crate::custom_mob::{self, CustomMob};
 use crate::data_component_impl::IDSetContent;
 use crate::entity_pose::EntityPose;
 use crate::sound::{Sound, SoundCategory};
@@ -58,6 +59,9 @@ pub struct EntityType {
     pub baby_poses: &'static [PoseDimensions],
     pub boat: Option<BoatSeats>,
     pub resource_name: &'static str,
+    #[doc = r" What sets a mob that a pack added apart from the one of the game. It has the id and the"]
+    #[doc = r" `resource_name` of that one."]
+    pub custom: Option<&'static CustomMob>,
 }
 #[doc = r" Where a boat seats its riders: the seat height and the lone rider's forward offset."]
 #[derive(Debug, Clone, Copy)]
@@ -101,6 +105,15 @@ impl Taggable for EntityType {
     #[inline]
     fn registry_id(&self) -> u16 {
         self.id
+    }
+    #[doc = r" An added mob has the tags of its base too."]
+    fn is_tagged_with(&self, tag: &str) -> Option<bool> {
+        let has = |id| crate::loaded_tags::contains(RegistryKey::EntityType, tag, id);
+        let own = self.custom.is_some() && has(self.tag_id())?;
+        Some(own || has(self.id)?)
+    }
+    fn has_tag(&self, tag: &'static crate::tag::Tag) -> bool {
+        tag.contains(self.id) || self.custom.is_some() && tag.contains(self.tag_id())
     }
 }
 #[doc = r" Vanilla `Entity.MovementEmission`: whether moving plays step sounds, emits game events, or both."]
@@ -278,6 +291,7 @@ impl EntityType {
             single_passenger_x_offset: 0f32,
         }),
         resource_name: "acacia_boat",
+        custom: None,
     };
     pub const ACACIA_CHEST_BOAT: EntityType = EntityType {
         id: 1,
@@ -336,6 +350,7 @@ impl EntityType {
             single_passenger_x_offset: 0.15f32,
         }),
         resource_name: "acacia_chest_boat",
+        custom: None,
     };
     pub const ALLAY: EntityType = EntityType {
         id: 2,
@@ -432,6 +447,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "allay",
+        custom: None,
     };
     pub const AREA_EFFECT_CLOUD: EntityType = EntityType {
         id: 3,
@@ -487,6 +503,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "area_effect_cloud",
+        custom: None,
     };
     pub const ARMADILLO: EntityType = EntityType {
         id: 4,
@@ -600,6 +617,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "armadillo",
+        custom: None,
     };
     pub const ARMOR_STAND: EntityType = EntityType {
         id: 5,
@@ -693,6 +711,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "armor_stand",
+        custom: None,
     };
     pub const ARROW: EntityType = EntityType {
         id: 6,
@@ -748,6 +767,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "arrow",
+        custom: None,
     };
     pub const AXOLOTL: EntityType = EntityType {
         id: 7,
@@ -862,6 +882,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "axolotl",
+        custom: None,
     };
     pub const BAMBOO_CHEST_RAFT: EntityType = EntityType {
         id: 8,
@@ -920,6 +941,7 @@ impl EntityType {
             single_passenger_x_offset: 0.15f32,
         }),
         resource_name: "bamboo_chest_raft",
+        custom: None,
     };
     pub const BAMBOO_RAFT: EntityType = EntityType {
         id: 9,
@@ -978,6 +1000,7 @@ impl EntityType {
             single_passenger_x_offset: 0f32,
         }),
         resource_name: "bamboo_raft",
+        custom: None,
     };
     pub const BAT: EntityType = EntityType {
         id: 10,
@@ -1072,6 +1095,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "bat",
+        custom: None,
     };
     pub const BEE: EntityType = EntityType {
         id: 11,
@@ -1187,6 +1211,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "bee",
+        custom: None,
     };
     pub const BIRCH_BOAT: EntityType = EntityType {
         id: 12,
@@ -1245,6 +1270,7 @@ impl EntityType {
             single_passenger_x_offset: 0f32,
         }),
         resource_name: "birch_boat",
+        custom: None,
     };
     pub const BIRCH_CHEST_BOAT: EntityType = EntityType {
         id: 13,
@@ -1303,6 +1329,7 @@ impl EntityType {
             single_passenger_x_offset: 0.15f32,
         }),
         resource_name: "birch_chest_boat",
+        custom: None,
     };
     pub const BLAZE: EntityType = EntityType {
         id: 14,
@@ -1398,6 +1425,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "blaze",
+        custom: None,
     };
     pub const BLOCK_DISPLAY: EntityType = EntityType {
         id: 15,
@@ -1453,6 +1481,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "block_display",
+        custom: None,
     };
     pub const BOGGED: EntityType = EntityType {
         id: 16,
@@ -1548,6 +1577,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "bogged",
+        custom: None,
     };
     pub const BREEZE: EntityType = EntityType {
         id: 17,
@@ -1643,6 +1673,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "breeze",
+        custom: None,
     };
     pub const BREEZE_WIND_CHARGE: EntityType = EntityType {
         id: 18,
@@ -1698,6 +1729,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "breeze_wind_charge",
+        custom: None,
     };
     pub const CAMEL: EntityType = EntityType {
         id: 19,
@@ -1839,6 +1871,7 @@ impl EntityType {
         ],
         boat: None,
         resource_name: "camel",
+        custom: None,
     };
     pub const CAMEL_HUSK: EntityType = EntityType {
         id: 20,
@@ -1948,6 +1981,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "camel_husk",
+        custom: None,
     };
     pub const CAT: EntityType = EntityType {
         id: 21,
@@ -2062,6 +2096,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "cat",
+        custom: None,
     };
     pub const CAVE_SPIDER: EntityType = EntityType {
         id: 22,
@@ -2157,6 +2192,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "cave_spider",
+        custom: None,
     };
     pub const CHERRY_BOAT: EntityType = EntityType {
         id: 23,
@@ -2215,6 +2251,7 @@ impl EntityType {
             single_passenger_x_offset: 0f32,
         }),
         resource_name: "cherry_boat",
+        custom: None,
     };
     pub const CHERRY_CHEST_BOAT: EntityType = EntityType {
         id: 24,
@@ -2273,6 +2310,7 @@ impl EntityType {
             single_passenger_x_offset: 0.15f32,
         }),
         resource_name: "cherry_chest_boat",
+        custom: None,
     };
     pub const CHEST_MINECART: EntityType = EntityType {
         id: 25,
@@ -2328,6 +2366,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "chest_minecart",
+        custom: None,
     };
     pub const CHICKEN: EntityType = EntityType {
         id: 26,
@@ -2441,6 +2480,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "chicken",
+        custom: None,
     };
     pub const COD: EntityType = EntityType {
         id: 27,
@@ -2535,6 +2575,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "cod",
+        custom: None,
     };
     pub const COMMAND_BLOCK_MINECART: EntityType = EntityType {
         id: 29,
@@ -2590,6 +2631,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "command_block_minecart",
+        custom: None,
     };
     pub const COPPER_GOLEM: EntityType = EntityType {
         id: 28,
@@ -2684,6 +2726,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "copper_golem",
+        custom: None,
     };
     pub const COW: EntityType = EntityType {
         id: 30,
@@ -2797,6 +2840,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "cow",
+        custom: None,
     };
     pub const CREAKING: EntityType = EntityType {
         id: 31,
@@ -2892,6 +2936,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "creaking",
+        custom: None,
     };
     pub const CREEPER: EntityType = EntityType {
         id: 32,
@@ -2987,6 +3032,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "creeper",
+        custom: None,
     };
     pub const CUSHION: EntityType = EntityType {
         id: 33,
@@ -3042,6 +3088,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "cushion",
+        custom: None,
     };
     pub const DARK_OAK_BOAT: EntityType = EntityType {
         id: 34,
@@ -3100,6 +3147,7 @@ impl EntityType {
             single_passenger_x_offset: 0f32,
         }),
         resource_name: "dark_oak_boat",
+        custom: None,
     };
     pub const DARK_OAK_CHEST_BOAT: EntityType = EntityType {
         id: 35,
@@ -3158,6 +3206,7 @@ impl EntityType {
             single_passenger_x_offset: 0.15f32,
         }),
         resource_name: "dark_oak_chest_boat",
+        custom: None,
     };
     pub const DOLPHIN: EntityType = EntityType {
         id: 36,
@@ -3271,6 +3320,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "dolphin",
+        custom: None,
     };
     pub const DONKEY: EntityType = EntityType {
         id: 37,
@@ -3384,6 +3434,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "donkey",
+        custom: None,
     };
     pub const DRAGON_FIREBALL: EntityType = EntityType {
         id: 38,
@@ -3439,6 +3490,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "dragon_fireball",
+        custom: None,
     };
     pub const DROWNED: EntityType = EntityType {
         id: 39,
@@ -3553,6 +3605,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "drowned",
+        custom: None,
     };
     pub const EGG: EntityType = EntityType {
         id: 40,
@@ -3608,6 +3661,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "egg",
+        custom: None,
     };
     pub const ELDER_GUARDIAN: EntityType = EntityType {
         id: 41,
@@ -3703,6 +3757,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "elder_guardian",
+        custom: None,
     };
     pub const END_CRYSTAL: EntityType = EntityType {
         id: 46,
@@ -3758,6 +3813,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "end_crystal",
+        custom: None,
     };
     pub const ENDER_DRAGON: EntityType = EntityType {
         id: 44,
@@ -3852,6 +3908,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "ender_dragon",
+        custom: None,
     };
     pub const ENDER_PEARL: EntityType = EntityType {
         id: 45,
@@ -3907,6 +3964,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "ender_pearl",
+        custom: None,
     };
     pub const ENDERMAN: EntityType = EntityType {
         id: 42,
@@ -4002,6 +4060,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "enderman",
+        custom: None,
     };
     pub const ENDERMITE: EntityType = EntityType {
         id: 43,
@@ -4097,6 +4156,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "endermite",
+        custom: None,
     };
     pub const EVOKER: EntityType = EntityType {
         id: 47,
@@ -4192,6 +4252,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "evoker",
+        custom: None,
     };
     pub const EVOKER_FANGS: EntityType = EntityType {
         id: 48,
@@ -4247,6 +4308,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "evoker_fangs",
+        custom: None,
     };
     pub const EXPERIENCE_BOTTLE: EntityType = EntityType {
         id: 49,
@@ -4302,6 +4364,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "experience_bottle",
+        custom: None,
     };
     pub const EXPERIENCE_ORB: EntityType = EntityType {
         id: 50,
@@ -4357,6 +4420,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "experience_orb",
+        custom: None,
     };
     pub const EYE_OF_ENDER: EntityType = EntityType {
         id: 51,
@@ -4412,6 +4476,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "eye_of_ender",
+        custom: None,
     };
     pub const FALLING_BLOCK: EntityType = EntityType {
         id: 52,
@@ -4467,6 +4532,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "falling_block",
+        custom: None,
     };
     pub const FIREBALL: EntityType = EntityType {
         id: 53,
@@ -4522,6 +4588,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "fireball",
+        custom: None,
     };
     pub const FIREWORK_ROCKET: EntityType = EntityType {
         id: 54,
@@ -4577,6 +4644,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "firework_rocket",
+        custom: None,
     };
     pub const FISHING_BOBBER: EntityType = EntityType {
         id: 162,
@@ -4632,6 +4700,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "fishing_bobber",
+        custom: None,
     };
     pub const FOX: EntityType = EntityType {
         id: 55,
@@ -4746,6 +4815,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "fox",
+        custom: None,
     };
     pub const FROG: EntityType = EntityType {
         id: 56,
@@ -4842,6 +4912,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "frog",
+        custom: None,
     };
     pub const FROSTBITE: EntityType = EntityType {
         id: 57,
@@ -4956,6 +5027,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "frostbite",
+        custom: None,
     };
     pub const FURNACE_MINECART: EntityType = EntityType {
         id: 58,
@@ -5011,6 +5083,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "furnace_minecart",
+        custom: None,
     };
     pub const GHAST: EntityType = EntityType {
         id: 59,
@@ -5106,6 +5179,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "ghast",
+        custom: None,
     };
     pub const GIANT: EntityType = EntityType {
         id: 61,
@@ -5201,6 +5275,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "giant",
+        custom: None,
     };
     pub const GLOW_ITEM_FRAME: EntityType = EntityType {
         id: 62,
@@ -5256,6 +5331,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "glow_item_frame",
+        custom: None,
     };
     pub const GLOW_SQUID: EntityType = EntityType {
         id: 63,
@@ -5368,6 +5444,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "glow_squid",
+        custom: None,
     };
     pub const GOAT: EntityType = EntityType {
         id: 64,
@@ -5510,6 +5587,7 @@ impl EntityType {
         ],
         boat: None,
         resource_name: "goat",
+        custom: None,
     };
     pub const GUARDIAN: EntityType = EntityType {
         id: 65,
@@ -5605,6 +5683,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "guardian",
+        custom: None,
     };
     pub const HAPPY_GHAST: EntityType = EntityType {
         id: 60,
@@ -5729,6 +5808,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "happy_ghast",
+        custom: None,
     };
     pub const HOGLIN: EntityType = EntityType {
         id: 66,
@@ -5842,6 +5922,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "hoglin",
+        custom: None,
     };
     pub const HOPPER_MINECART: EntityType = EntityType {
         id: 67,
@@ -5897,6 +5978,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "hopper_minecart",
+        custom: None,
     };
     pub const HORSE: EntityType = EntityType {
         id: 68,
@@ -6010,6 +6092,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "horse",
+        custom: None,
     };
     pub const HUSK: EntityType = EntityType {
         id: 69,
@@ -6124,6 +6207,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "husk",
+        custom: None,
     };
     pub const ICE_BALL: EntityType = EntityType {
         id: 70,
@@ -6179,6 +6263,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "ice_ball",
+        custom: None,
     };
     pub const ILLUSIONER: EntityType = EntityType {
         id: 71,
@@ -6274,6 +6359,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "illusioner",
+        custom: None,
     };
     pub const INTERACTION: EntityType = EntityType {
         id: 72,
@@ -6329,6 +6415,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "interaction",
+        custom: None,
     };
     pub const IRON_GOLEM: EntityType = EntityType {
         id: 73,
@@ -6424,6 +6511,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "iron_golem",
+        custom: None,
     };
     pub const ITEM: EntityType = EntityType {
         id: 74,
@@ -6479,6 +6567,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "item",
+        custom: None,
     };
     pub const ITEM_DISPLAY: EntityType = EntityType {
         id: 75,
@@ -6534,6 +6623,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "item_display",
+        custom: None,
     };
     pub const ITEM_FRAME: EntityType = EntityType {
         id: 76,
@@ -6589,6 +6679,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "item_frame",
+        custom: None,
     };
     pub const JUNGLE_BOAT: EntityType = EntityType {
         id: 77,
@@ -6647,6 +6738,7 @@ impl EntityType {
             single_passenger_x_offset: 0f32,
         }),
         resource_name: "jungle_boat",
+        custom: None,
     };
     pub const JUNGLE_CHEST_BOAT: EntityType = EntityType {
         id: 78,
@@ -6705,6 +6797,7 @@ impl EntityType {
             single_passenger_x_offset: 0.15f32,
         }),
         resource_name: "jungle_chest_boat",
+        custom: None,
     };
     pub const LEASH_KNOT: EntityType = EntityType {
         id: 79,
@@ -6760,6 +6853,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "leash_knot",
+        custom: None,
     };
     pub const LIGHTNING_BOLT: EntityType = EntityType {
         id: 80,
@@ -6815,6 +6909,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "lightning_bolt",
+        custom: None,
     };
     pub const LINGERING_POTION: EntityType = EntityType {
         id: 111,
@@ -6870,6 +6965,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "lingering_potion",
+        custom: None,
     };
     pub const LLAMA: EntityType = EntityType {
         id: 81,
@@ -6983,6 +7079,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "llama",
+        custom: None,
     };
     pub const LLAMA_SPIT: EntityType = EntityType {
         id: 82,
@@ -7038,6 +7135,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "llama_spit",
+        custom: None,
     };
     pub const MAGMA_CUBE: EntityType = EntityType {
         id: 83,
@@ -7133,6 +7231,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "magma_cube",
+        custom: None,
     };
     pub const MANGROVE_BOAT: EntityType = EntityType {
         id: 84,
@@ -7191,6 +7290,7 @@ impl EntityType {
             single_passenger_x_offset: 0f32,
         }),
         resource_name: "mangrove_boat",
+        custom: None,
     };
     pub const MANGROVE_CHEST_BOAT: EntityType = EntityType {
         id: 85,
@@ -7249,6 +7349,7 @@ impl EntityType {
             single_passenger_x_offset: 0.15f32,
         }),
         resource_name: "mangrove_chest_boat",
+        custom: None,
     };
     pub const MANNEQUIN: EntityType = EntityType {
         id: 86,
@@ -7404,6 +7505,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "mannequin",
+        custom: None,
     };
     pub const MARKER: EntityType = EntityType {
         id: 87,
@@ -7459,6 +7561,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "marker",
+        custom: None,
     };
     pub const MINECART: EntityType = EntityType {
         id: 88,
@@ -7514,6 +7617,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "minecart",
+        custom: None,
     };
     pub const MOOSHROOM: EntityType = EntityType {
         id: 89,
@@ -7627,6 +7731,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "mooshroom",
+        custom: None,
     };
     pub const MULE: EntityType = EntityType {
         id: 90,
@@ -7740,6 +7845,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "mule",
+        custom: None,
     };
     pub const NAUTILUS: EntityType = EntityType {
         id: 91,
@@ -7854,6 +7960,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "nautilus",
+        custom: None,
     };
     pub const OAK_BOAT: EntityType = EntityType {
         id: 92,
@@ -7912,6 +8019,7 @@ impl EntityType {
             single_passenger_x_offset: 0f32,
         }),
         resource_name: "oak_boat",
+        custom: None,
     };
     pub const OAK_CHEST_BOAT: EntityType = EntityType {
         id: 93,
@@ -7970,6 +8078,7 @@ impl EntityType {
             single_passenger_x_offset: 0.15f32,
         }),
         resource_name: "oak_chest_boat",
+        custom: None,
     };
     pub const OCELOT: EntityType = EntityType {
         id: 94,
@@ -8084,6 +8193,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "ocelot",
+        custom: None,
     };
     pub const OMINOUS_ITEM_SPAWNER: EntityType = EntityType {
         id: 95,
@@ -8139,6 +8249,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "ominous_item_spawner",
+        custom: None,
     };
     pub const PAINTING: EntityType = EntityType {
         id: 96,
@@ -8194,6 +8305,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "painting",
+        custom: None,
     };
     pub const PALE_OAK_BOAT: EntityType = EntityType {
         id: 97,
@@ -8252,6 +8364,7 @@ impl EntityType {
             single_passenger_x_offset: 0f32,
         }),
         resource_name: "pale_oak_boat",
+        custom: None,
     };
     pub const PALE_OAK_CHEST_BOAT: EntityType = EntityType {
         id: 98,
@@ -8310,6 +8423,7 @@ impl EntityType {
             single_passenger_x_offset: 0.15f32,
         }),
         resource_name: "pale_oak_chest_boat",
+        custom: None,
     };
     pub const PANDA: EntityType = EntityType {
         id: 99,
@@ -8424,6 +8538,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "panda",
+        custom: None,
     };
     pub const PARCHED: EntityType = EntityType {
         id: 100,
@@ -8519,6 +8634,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "parched",
+        custom: None,
     };
     pub const PARROT: EntityType = EntityType {
         id: 101,
@@ -8616,6 +8732,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "parrot",
+        custom: None,
     };
     pub const PHANTOM: EntityType = EntityType {
         id: 102,
@@ -8711,6 +8828,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "phantom",
+        custom: None,
     };
     pub const PIG: EntityType = EntityType {
         id: 103,
@@ -8824,6 +8942,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "pig",
+        custom: None,
     };
     pub const PIGLIN: EntityType = EntityType {
         id: 104,
@@ -8937,6 +9056,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "piglin",
+        custom: None,
     };
     pub const PIGLIN_BRUTE: EntityType = EntityType {
         id: 105,
@@ -9032,6 +9152,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "piglin_brute",
+        custom: None,
     };
     pub const PILLAGER: EntityType = EntityType {
         id: 106,
@@ -9127,6 +9248,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "pillager",
+        custom: None,
     };
     pub const PLAYER: EntityType = EntityType {
         id: 161,
@@ -9292,6 +9414,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "player",
+        custom: None,
     };
     pub const POLAR_BEAR: EntityType = EntityType {
         id: 107,
@@ -9406,6 +9529,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "polar_bear",
+        custom: None,
     };
     pub const POPLAR_BOAT: EntityType = EntityType {
         id: 108,
@@ -9464,6 +9588,7 @@ impl EntityType {
             single_passenger_x_offset: 0f32,
         }),
         resource_name: "poplar_boat",
+        custom: None,
     };
     pub const POPLAR_CHEST_BOAT: EntityType = EntityType {
         id: 109,
@@ -9522,6 +9647,7 @@ impl EntityType {
             single_passenger_x_offset: 0.15f32,
         }),
         resource_name: "poplar_chest_boat",
+        custom: None,
     };
     pub const PUFFERFISH: EntityType = EntityType {
         id: 112,
@@ -9616,6 +9742,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "pufferfish",
+        custom: None,
     };
     pub const RABBIT: EntityType = EntityType {
         id: 113,
@@ -9730,6 +9857,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "rabbit",
+        custom: None,
     };
     pub const RAVAGER: EntityType = EntityType {
         id: 114,
@@ -9825,6 +9953,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "ravager",
+        custom: None,
     };
     pub const SALMON: EntityType = EntityType {
         id: 115,
@@ -9919,6 +10048,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "salmon",
+        custom: None,
     };
     pub const SHEEP: EntityType = EntityType {
         id: 116,
@@ -10032,6 +10162,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "sheep",
+        custom: None,
     };
     pub const SHULKER: EntityType = EntityType {
         id: 117,
@@ -10126,6 +10257,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "shulker",
+        custom: None,
     };
     pub const SHULKER_BULLET: EntityType = EntityType {
         id: 118,
@@ -10181,6 +10313,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "shulker_bullet",
+        custom: None,
     };
     pub const SILVERFISH: EntityType = EntityType {
         id: 119,
@@ -10276,6 +10409,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "silverfish",
+        custom: None,
     };
     pub const SKELETON: EntityType = EntityType {
         id: 120,
@@ -10371,6 +10505,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "skeleton",
+        custom: None,
     };
     pub const SKELETON_HORSE: EntityType = EntityType {
         id: 121,
@@ -10484,6 +10619,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "skeleton_horse",
+        custom: None,
     };
     pub const SLIME: EntityType = EntityType {
         id: 122,
@@ -10579,6 +10715,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "slime",
+        custom: None,
     };
     pub const SMALL_FIREBALL: EntityType = EntityType {
         id: 123,
@@ -10634,6 +10771,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "small_fireball",
+        custom: None,
     };
     pub const SNIFFER: EntityType = EntityType {
         id: 124,
@@ -10747,6 +10885,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "sniffer",
+        custom: None,
     };
     pub const SNOW_GOLEM: EntityType = EntityType {
         id: 126,
@@ -10841,6 +10980,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "snow_golem",
+        custom: None,
     };
     pub const SNOWBALL: EntityType = EntityType {
         id: 125,
@@ -10896,6 +11036,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "snowball",
+        custom: None,
     };
     pub const SPAWNER_MINECART: EntityType = EntityType {
         id: 127,
@@ -10951,6 +11092,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "spawner_minecart",
+        custom: None,
     };
     pub const SPECTRAL_ARROW: EntityType = EntityType {
         id: 128,
@@ -11006,6 +11148,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "spectral_arrow",
+        custom: None,
     };
     pub const SPIDER: EntityType = EntityType {
         id: 129,
@@ -11101,6 +11244,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "spider",
+        custom: None,
     };
     pub const SPLASH_POTION: EntityType = EntityType {
         id: 110,
@@ -11156,6 +11300,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "splash_potion",
+        custom: None,
     };
     pub const SPRUCE_BOAT: EntityType = EntityType {
         id: 130,
@@ -11214,6 +11359,7 @@ impl EntityType {
             single_passenger_x_offset: 0f32,
         }),
         resource_name: "spruce_boat",
+        custom: None,
     };
     pub const SPRUCE_CHEST_BOAT: EntityType = EntityType {
         id: 131,
@@ -11272,6 +11418,7 @@ impl EntityType {
             single_passenger_x_offset: 0.15f32,
         }),
         resource_name: "spruce_chest_boat",
+        custom: None,
     };
     pub const SQUID: EntityType = EntityType {
         id: 132,
@@ -11384,6 +11531,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "squid",
+        custom: None,
     };
     pub const STRAY: EntityType = EntityType {
         id: 133,
@@ -11479,6 +11627,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "stray",
+        custom: None,
     };
     pub const STRIDER: EntityType = EntityType {
         id: 134,
@@ -11592,6 +11741,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "strider",
+        custom: None,
     };
     pub const SULFUR_CUBE: EntityType = EntityType {
         id: 135,
@@ -11705,6 +11855,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "sulfur_cube",
+        custom: None,
     };
     pub const TADPOLE: EntityType = EntityType {
         id: 136,
@@ -11800,6 +11951,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "tadpole",
+        custom: None,
     };
     pub const TEXT_DISPLAY: EntityType = EntityType {
         id: 137,
@@ -11855,6 +12007,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "text_display",
+        custom: None,
     };
     pub const TNT: EntityType = EntityType {
         id: 138,
@@ -11910,6 +12063,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "tnt",
+        custom: None,
     };
     pub const TNT_MINECART: EntityType = EntityType {
         id: 139,
@@ -11965,6 +12119,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "tnt_minecart",
+        custom: None,
     };
     pub const TRADER_LLAMA: EntityType = EntityType {
         id: 140,
@@ -12078,6 +12233,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "trader_llama",
+        custom: None,
     };
     pub const TRIDENT: EntityType = EntityType {
         id: 141,
@@ -12133,6 +12289,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "trident",
+        custom: None,
     };
     pub const TROPICAL_FISH: EntityType = EntityType {
         id: 142,
@@ -12227,6 +12384,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "tropical_fish",
+        custom: None,
     };
     pub const TURTLE: EntityType = EntityType {
         id: 143,
@@ -12340,6 +12498,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "turtle",
+        custom: None,
     };
     pub const VEX: EntityType = EntityType {
         id: 144,
@@ -12435,6 +12594,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "vex",
+        custom: None,
     };
     pub const VILLAGER: EntityType = EntityType {
         id: 145,
@@ -12547,6 +12707,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "villager",
+        custom: None,
     };
     pub const VINDICATOR: EntityType = EntityType {
         id: 146,
@@ -12642,6 +12803,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "vindicator",
+        custom: None,
     };
     pub const WANDERING_TRADER: EntityType = EntityType {
         id: 147,
@@ -12754,6 +12916,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "wandering_trader",
+        custom: None,
     };
     pub const WARDEN: EntityType = EntityType {
         id: 148,
@@ -12849,6 +13012,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "warden",
+        custom: None,
     };
     pub const WIND_CHARGE: EntityType = EntityType {
         id: 149,
@@ -12904,6 +13068,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "wind_charge",
+        custom: None,
     };
     pub const WITCH: EntityType = EntityType {
         id: 150,
@@ -12999,6 +13164,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "witch",
+        custom: None,
     };
     pub const WITHER: EntityType = EntityType {
         id: 151,
@@ -13095,6 +13261,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "wither",
+        custom: None,
     };
     pub const WITHER_SKELETON: EntityType = EntityType {
         id: 152,
@@ -13190,6 +13357,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "wither_skeleton",
+        custom: None,
     };
     pub const WITHER_SKULL: EntityType = EntityType {
         id: 153,
@@ -13245,6 +13413,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "wither_skull",
+        custom: None,
     };
     pub const WOLF: EntityType = EntityType {
         id: 154,
@@ -13359,6 +13528,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "wolf",
+        custom: None,
     };
     pub const ZOGLIN: EntityType = EntityType {
         id: 155,
@@ -13472,6 +13642,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "zoglin",
+        custom: None,
     };
     pub const ZOMBIE: EntityType = EntityType {
         id: 156,
@@ -13586,6 +13757,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "zombie",
+        custom: None,
     };
     pub const ZOMBIE_HORSE: EntityType = EntityType {
         id: 157,
@@ -13699,6 +13871,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "zombie_horse",
+        custom: None,
     };
     pub const ZOMBIE_NAUTILUS: EntityType = EntityType {
         id: 158,
@@ -13795,6 +13968,7 @@ impl EntityType {
         baby_poses: &[],
         boat: None,
         resource_name: "zombie_nautilus",
+        custom: None,
     };
     pub const ZOMBIE_VILLAGER: EntityType = EntityType {
         id: 159,
@@ -13909,6 +14083,7 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "zombie_villager",
+        custom: None,
     };
     pub const ZOMBIFIED_PIGLIN: EntityType = EntityType {
         id: 160,
@@ -14023,7 +14198,9 @@ impl EntityType {
         }],
         boat: None,
         resource_name: "zombified_piglin",
+        custom: None,
     };
+    #[doc = r" Those of the game. [`Self::all`] also has those of packs."]
     pub const ALL: &'static [&'static Self] = &[
         &Self::ACACIA_BOAT,
         &Self::ACACIA_CHEST_BOAT,
@@ -14523,7 +14700,7 @@ impl EntityType {
             "zombie_nautilus" => Some(&Self::ZOMBIE_NAUTILUS),
             "zombie_villager" => Some(&Self::ZOMBIE_VILLAGER),
             "zombified_piglin" => Some(&Self::ZOMBIFIED_PIGLIN),
-            _ => None,
+            _ => custom_mob::by_name(name),
         }
     }
     #[must_use]

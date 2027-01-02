@@ -215,7 +215,7 @@ impl Animal for HorseEntity {
         let baby = Self::new(Entity::new(
             entity.world.load_full(),
             entity.pos.load(),
-            &EntityType::HORSE,
+            entity.entity_type,
         ));
         let random = self.get_random();
         let color = match random.next_bounded_i32(9) {

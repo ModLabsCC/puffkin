@@ -39,7 +39,7 @@ impl ItemBehaviour for SpyglassItem {
         player.increment_stat(StatisticCategory::Used, i32::from(item.id), 1);
         let looking_at = player
             .get_target_entity(&player.world(), 128.0)
-            .map(|e| format!("minecraft:{}", e.get_entity().entity_type.resource_name));
+            .map(|e| e.get_entity().entity_type.full_name().into_owned());
         player.trigger_advancement(
             puffkin_core::entity::player::advancement::trigger::AdvancementTrigger::UsingItem {
                 item_id: "minecraft:spyglass".to_string(),

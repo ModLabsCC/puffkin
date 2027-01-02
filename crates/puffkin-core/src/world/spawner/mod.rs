@@ -1,3 +1,4 @@
+pub(super) mod added_spawns;
 pub mod cat_spawner;
 pub mod natural_spawner;
 pub mod patrol_spawner;

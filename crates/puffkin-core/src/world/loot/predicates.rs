@@ -53,7 +53,7 @@ fn entity_matches(
                 let matches = |name: &str| {
                     let kind = entity.get_entity().entity_type;
                     name.strip_prefix('#').map_or_else(
-                        || kind.resource_name == name.strip_prefix("minecraft:").unwrap_or(name),
+                        || kind.is_named(name),
                         |tag| kind.is_tagged_with(tag) == Some(true),
                     )
                 };

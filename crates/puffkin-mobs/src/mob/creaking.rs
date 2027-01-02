@@ -183,6 +183,10 @@ impl CreakingEntity {
 
     fn send_bedrock_pose(&self, pose: CreakingState) {
         let entity = self.get_entity();
+        if entity.entity_type.bedrock_look().is_some() {
+            // Clients only know them for the one of the game
+            return;
+        }
         entity.world.load().send_to_tracking_players_bedrock(
             entity,
             &CSetActorData {
@@ -375,7 +379,7 @@ impl Mob for CreakingEntity {
         (!self.is_active()).then_some(Sound::EntityCreakingAmbient)
     }
 
-    fn play_ambient_sound(&self) {
+    fn mob_play_ambient_sound(&self) {
         if let Some(sound) = self.get_ambient_sound() {
             self.bedrock_sound("ambient");
             self.make_sound(sound);

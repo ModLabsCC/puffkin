@@ -611,7 +611,7 @@ impl Animal for PandaEntity {
         let baby = Self::new(Entity::new(
             entity.world.load_full(),
             entity.pos.load(),
-            &EntityType::PANDA,
+            entity.entity_type,
         ));
         if let Some(partner) = partner.cast_any().downcast_ref::<Self>() {
             baby.set_gene_from_parents(self, partner);

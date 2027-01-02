@@ -1596,6 +1596,24 @@ impl TextComponent {
         })
     }
 
+    /// A translation key that only a resource pack can have, with the text for everybody else.
+    #[must_use]
+    pub fn translate_with_fallback(
+        key: impl Into<Cow<'static, str>>,
+        fallback: impl Into<Cow<'static, str>>,
+    ) -> Self {
+        Self(TextComponentBase {
+            content: Box::new(TextContent::Translate {
+                translate: key.into(),
+                bedrock_translate: None,
+                fallback: Some(fallback.into()),
+                with: Vec::new(),
+            }),
+            style: Box::new(Style::default()),
+            extra: vec![],
+        })
+    }
+
     /// Creates a new text component with a translation key that has a Bedrock-specific fallback.
     ///
     /// # Arguments

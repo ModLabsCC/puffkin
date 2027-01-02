@@ -6,7 +6,6 @@ use std::sync::{
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component_impl::{AxolotlVariantImpl, BucketEntityDataImpl};
 use puffkin_data::effect::StatusEffect;
-use puffkin_data::entity::EntityType;
 use puffkin_data::entity_variant::AxolotlVariant;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
@@ -377,7 +376,7 @@ impl Animal for AxolotlEntity {
         let baby = Self::new(Entity::new(
             entity.world.load_full(),
             entity.pos.load(),
-            &EntityType::AXOLOTL,
+            entity.entity_type,
         ));
         let partner_variant = partner
             .cast_any()
@@ -535,7 +534,7 @@ impl Mob for AxolotlEntity {
         !self.is_playing_dead()
     }
 
-    fn play_ambient_sound(&self) {
+    fn mob_play_ambient_sound(&self) {
         if let Some(sound) = self.audible_ambient_sound() {
             self.make_sound(sound);
         }
@@ -618,6 +617,7 @@ impl Mob for AxolotlEntity {
 #[cfg(test)]
 mod tests {
 
+    use puffkin_data::entity::EntityType;
     use puffkin_data::environment_attribute::Activity;
     use puffkin_util::math::vector3::Vector3;
 

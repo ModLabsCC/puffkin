@@ -387,7 +387,7 @@ impl Mob for PiglinEntity {
     }
 
     /// Vanilla `AbstractPiglin.playAmbientSound`: only while idle.
-    fn play_ambient_sound(&self) {
+    fn mob_play_ambient_sound(&self) {
         if PiglinAi::is_idle(self)
             && let Some(sound) = self.get_ambient_sound()
         {

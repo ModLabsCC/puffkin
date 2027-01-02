@@ -569,7 +569,7 @@ impl EntitySelectorParserSuggestions {
                 }
             }
             Self::Type => {
-                let types = || EntityType::ALL.iter().map(|entity| entity.resource_name);
+                let types = || EntityType::all().map(EntityType::name);
                 if parser.type_option.can_parse_element(true) {
                     builder = builder.filter_and_suggest_resources("!", types());
                 }

@@ -333,6 +333,13 @@ pub struct JavaClient {
 }
 
 impl JavaClient {
+    /// Whether an item can name its model. Older games look for it by the number in
+    /// `custom_model_data`.
+    #[must_use]
+    pub fn knows_item_models(&self) -> bool {
+        self.version.load() >= JavaMinecraftVersion::V_1_21_2
+    }
+
     #[must_use]
     pub fn from_pending(
         pending: PendingConnection,

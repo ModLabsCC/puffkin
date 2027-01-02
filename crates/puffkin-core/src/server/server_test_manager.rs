@@ -1904,7 +1904,7 @@ impl GameTestWorld for ServerGameTestWorld {
             .filter(|entity| {
                 let base = entity.get_entity();
                 !base.is_removed()
-                    && base.entity_type.resource_name == normalized
+                    && base.entity_type.name() == normalized
                     && base.bounding_box.load().intersects(&box_bounds)
             })
             .count();

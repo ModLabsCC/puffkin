@@ -180,6 +180,9 @@ pub mod entity_status;
 #[path = "generated/entity_type.rs"]
 mod entity_type;
 
+#[cfg(feature = "entity_type")]
+pub mod custom_mob;
+
 #[cfg(feature = "spawn_egg")]
 #[rustfmt::skip]
 #[path = "generated/spawn_egg.rs"]

@@ -493,7 +493,7 @@ impl Mob for WardenEntity {
         })
     }
 
-    fn play_ambient_sound(&self) {
+    fn mob_play_ambient_sound(&self) {
         if let Some(sound) = self.get_ambient_sound() {
             self.make_sound(sound);
             bedrock_sound(

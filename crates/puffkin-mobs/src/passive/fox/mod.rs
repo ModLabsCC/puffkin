@@ -537,7 +537,7 @@ impl Animal for FoxEntity {
         let baby = Self::new(Entity::new(
             entity.world.load_full(),
             entity.pos.load(),
-            &EntityType::FOX,
+            entity.entity_type,
         ));
         let partner_variant = partner
             .cast_any()
@@ -708,7 +708,7 @@ impl Mob for FoxEntity {
         Some(Sound::EntityFoxAmbient)
     }
 
-    fn play_ambient_sound(&self) {
+    fn mob_play_ambient_sound(&self) {
         if self.get_ambient_sound() == Some(Sound::EntityFoxScreech) {
             let living = &self.mob_entity.living_entity;
             living.make_sound(

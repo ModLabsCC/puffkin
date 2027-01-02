@@ -244,7 +244,7 @@ impl Animal for GoatEntity {
         let offspring = Self::new(Entity::new(
             world.clone(),
             entity.pos.load(),
-            &EntityType::GOAT,
+            entity.entity_type,
         ));
         offspring
             .mob_entity

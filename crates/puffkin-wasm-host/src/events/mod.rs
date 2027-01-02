@@ -2056,7 +2056,7 @@ pub(super) fn from_wasm_block_name(block_name: &str) -> &'static Block {
 }
 
 pub(super) fn to_wasm_entity_type(entity_type: &'static EntityType) -> String {
-    format!("minecraft:{}", entity_type.resource_name)
+    entity_type.full_name().into_owned()
 }
 
 pub(super) fn from_wasm_entity_type(entity_type: &str) -> &'static EntityType {

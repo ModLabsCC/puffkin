@@ -395,7 +395,7 @@ impl Animal for SnifferEntity {
     fn get_breed_offspring(&self, _partner: &dyn EntityBase) -> Arc<dyn EntityBase> {
         let entity = self.get_entity();
         from_type(
-            &EntityType::SNIFFER,
+            entity.entity_type,
             entity.pos.load(),
             &entity.world.load(),
             uuid::Uuid::new_v4(),

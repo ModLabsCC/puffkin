@@ -75,6 +75,7 @@ pub mod blob_cache;
 pub mod built_in_pack;
 pub mod custom_blocks;
 pub mod custom_items;
+pub mod custom_mobs;
 pub mod level_chunk;
 pub mod login;
 pub mod mapped_items;
@@ -910,6 +911,14 @@ impl BedrockClient {
     pub fn known_blocks(&self) -> custom_blocks::KnownBlocks {
         let pack = self.built_in_pack.load();
         (pack.as_ref()).map_or_else(Default::default, |pack| pack.known_blocks)
+    }
+
+    /// Which added mobs the client shows as themselves.
+    pub fn known_mobs(&self) -> custom_mobs::KnownMobs {
+        let pack = self.built_in_pack.load();
+        (pack.as_ref()).map_or_else(Default::default, |pack| {
+            custom_mobs::KnownMobs::new(&pack.mobs)
+        })
     }
 
     /// The language of its player, which the client only tells when it joins.

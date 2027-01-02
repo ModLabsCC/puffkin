@@ -376,6 +376,7 @@ fn load_registry_dir<S: std::hash::BuildHasher>(
 
 const EXCLUDED_REGISTRY_DIRS: &[&str] = &[
     "block",
+    "entity",
     "item",
     "recipe",
     "recipes",
@@ -564,7 +565,7 @@ mod tests {
     #[test]
     fn content_of_the_server_is_no_registry_for_clients() {
         let pack = tempfile::tempdir().unwrap();
-        for folder in ["block", "item", "placeholder", "spell"] {
+        for folder in ["block", "entity", "item", "placeholder", "spell"] {
             fs::create_dir(pack.path().join(folder)).unwrap();
             fs::write(pack.path().join(folder).join("ruby.json"), "{}").unwrap();
         }
@@ -576,7 +577,7 @@ mod tests {
             &mut Definitions::default(),
         );
         assert!(registries.contains_key("test:spell"));
-        for folder in ["block", "item", "placeholder"] {
+        for folder in ["block", "entity", "item", "placeholder"] {
             assert!(!registries.contains_key(&format!("test:{folder}")));
         }
     }

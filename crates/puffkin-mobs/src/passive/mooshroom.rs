@@ -40,7 +40,7 @@ use puffkin_core::entity::{
     lightning::LightningBoltEntity,
     mob::{
         Mob, MobEntity,
-        conversion::{ConversionParams, convert_to},
+        conversion::{ConversionParams, can_convert, convert_to},
     },
     passive::animal::Animal,
     player::Player,
@@ -231,10 +231,10 @@ impl MooshroomEntity {
 
 impl Shearable for MooshroomEntity {
     fn shear(&self, category: SoundCategory, tool: &ItemStack) -> bool {
-        if self.sheared.swap(true, Ordering::Relaxed) {
+        let entity = self.get_entity();
+        if !can_convert(entity) || self.sheared.swap(true, Ordering::Relaxed) {
             return false;
         }
-        let entity = self.get_entity();
         let world = entity.world.load_full();
         world.play_sound(Sound::EntityMooshroomShear, category, &entity.pos.load());
         convert_to(
@@ -303,7 +303,7 @@ impl Animal for MooshroomEntity {
         let baby = Self::new(Entity::new(
             entity.world.load_full(),
             entity.pos.load(),
-            &EntityType::MOOSHROOM,
+            entity.entity_type,
         ));
         if let Some(partner) = partner.cast_any().downcast_ref::<Self>() {
             baby.set_variant(self.offspring_variant(partner));

@@ -10,7 +10,7 @@ use puffkin_data::BlockState;
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::effect::StatusEffect;
-use puffkin_data::entity::{EntityStatus, EntityType};
+use puffkin_data::entity::EntityStatus;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::potion::Effect;
@@ -526,7 +526,7 @@ impl Animal for NautilusEntity {
         let baby = Self::new(Entity::new(
             entity.world.load_full(),
             entity.pos.load(),
-            &EntityType::NAUTILUS,
+            entity.entity_type,
         ));
         if self.is_tame() {
             baby.set_owner(self.get_owner());
@@ -785,6 +785,7 @@ impl Mob for NautilusEntity {
 mod tests {
     use super::*;
     use crate::test_support::world;
+    use puffkin_data::entity::EntityType;
     use puffkin_util::math::vector3::Vector3;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

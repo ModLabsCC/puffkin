@@ -1,4 +1,5 @@
 use crate::data_component_impl::{DataComponentImpl, full_id};
+use crate::entity_type::EntityType;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 
@@ -25,12 +26,14 @@ impl DataComponentImpl for BlockEntityDataImpl {
 /// Entity NBT carried by an item, e.g. a spawn egg (`TypedEntityData<EntityType<?>>`).
 #[derive(Clone, Debug)]
 pub struct EntityDataImpl {
-    pub entity_type: Option<&'static crate::entity_type::EntityType>,
+    pub entity_type: Option<&'static EntityType>,
     pub nbt: Option<NbtCompound>,
 }
 impl PartialEq for EntityDataImpl {
     fn eq(&self, other: &Self) -> bool {
-        if self.get_entity_type().map(|e| e.id) != other.get_entity_type().map(|e| e.id) {
+        if self.get_entity_type().map(EntityType::tag_id)
+            != other.get_entity_type().map(EntityType::tag_id)
+        {
             return false;
         }
         let strip_id = |opt: &Option<NbtCompound>| -> NbtCompound {
@@ -43,10 +46,10 @@ impl PartialEq for EntityDataImpl {
 }
 impl EntityDataImpl {
     #[must_use]
-    pub fn get_entity_type(&self) -> Option<&'static crate::entity_type::EntityType> {
+    pub fn get_entity_type(&self) -> Option<&'static EntityType> {
         self.entity_type.or_else(|| {
             let id = self.nbt.as_ref()?.get_string("id")?;
-            crate::entity_type::EntityType::from_name(id.strip_prefix("minecraft:").unwrap_or(id))
+            EntityType::from_name(id.strip_prefix("minecraft:").unwrap_or(id))
         })
     }
 
@@ -55,8 +58,7 @@ impl EntityDataImpl {
             return None;
         };
         let id = c.get_string("id")?;
-        let entity_type =
-            crate::entity_type::EntityType::from_name(id.strip_prefix("minecraft:").unwrap_or(id))?;
+        let entity_type = EntityType::from_name(id.strip_prefix("minecraft:").unwrap_or(id))?;
         let mut nbt = c.clone();
         nbt.child_tags.remove("id");
         Some(Self {
@@ -69,7 +71,7 @@ impl DataComponentImpl for EntityDataImpl {
     fn write_data(&self) -> NbtTag {
         let mut out = self.nbt.clone().unwrap_or_default();
         if let Some(et) = self.get_entity_type() {
-            out.put_string("id", format!("minecraft:{}", et.resource_name));
+            out.put_string("id", et.full_name().into_owned());
             NbtTag::Compound(out)
         } else if out.is_empty() {
             NbtTag::End

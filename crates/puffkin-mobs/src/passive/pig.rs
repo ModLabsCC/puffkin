@@ -165,7 +165,7 @@ impl Animal for PigEntity {
         let baby = Self::new(Entity::new(
             entity.world.load_full(),
             entity.pos.load(),
-            &EntityType::PIG,
+            entity.entity_type,
         ));
         if let Some(partner) = partner.cast_any().downcast_ref::<Self>() {
             let parent = if self.get_random().next_bool() {

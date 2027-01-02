@@ -53,6 +53,19 @@ pub enum IdentifierError {
 /// Represents a result of an attempt to create an [`Identifier`].
 pub type IdentifierCreationResult = Result<Identifier, IdentifierError>;
 
+/// What players read of a name that has no translation: `Ruby Ore` for `demo:gem/ruby_ore`.
+#[must_use]
+pub fn readable_name(name: &str) -> String {
+    let words = name.rsplit([':', '/']).next().unwrap_or(name).split('_');
+    let words: Vec<String> = words
+        .map(|word| {
+            let (first, rest) = word.split_at(word.len().min(1));
+            first.to_uppercase() + rest
+        })
+        .collect();
+    words.join(" ")
+}
+
 impl Identifier {
     /// Tries to create a new [`Identifier`] from both a specified namespace and path.
     pub fn new(

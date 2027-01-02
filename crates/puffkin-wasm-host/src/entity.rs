@@ -97,6 +97,11 @@ impl HostEntity for PluginHostState {
         to_wit_entity_type(original_name)
     }
 
+    fn get_type_name(&mut self, entity: Resource<Entity>) -> wasmtime::Result<String> {
+        let entity = self.get(&entity)?;
+        Ok(entity.get_entity().entity_type.full_name().into_owned())
+    }
+
     fn get_position(&mut self, entity: Resource<Entity>) -> wasmtime::Result<Position> {
         let entity = self.get(&entity)?;
         Ok(to_wasm_position(entity.get_entity().pos.load()))

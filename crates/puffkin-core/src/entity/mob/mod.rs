@@ -2538,7 +2538,7 @@ pub trait Mob: EntityBase + Send + Sync {
         if dropped {
             player.trigger_advancement(
                 crate::entity::player::advancement::trigger::AdvancementTrigger::PlayerShearedEquipment {
-                    entity_type: format!("minecraft:{}", entity.entity_type.resource_name),
+                    entity_type: entity.entity_type.full_name().into_owned(),
                     item_id,
                 },
             );
@@ -3130,7 +3130,16 @@ pub trait Mob: EntityBase + Send + Sync {
         }
     }
 
+    /// The ambient sound of a pack's mob, or else that of the game.
     fn play_ambient_sound(&self) {
+        let living = &self.get_mob_entity().living_entity;
+        match living.own_sounds().and_then(|own| own.ambient.as_deref()) {
+            Some(own) => living.make_own_sound(own, self.sound_source(), living.get_pitch()),
+            None => self.mob_play_ambient_sound(),
+        }
+    }
+
+    fn mob_play_ambient_sound(&self) {
         if let Some(sound) = self.get_ambient_sound() {
             self.make_sound(sound);
         }

@@ -97,6 +97,17 @@ fn write_text(entries: &mut Vec<u8>, text: EntityText, value: Option<&TextCompon
     }
 }
 
+/// Writes a name that is always visible, or that there is none.
+pub(crate) fn write_name(entries: &mut Vec<u8>, name: Option<&TextComponent>) {
+    use tracked_data::entity::DATA_CUSTOM_NAME_VISIBLE;
+
+    write_text(entries, EntityText::Name, name);
+    let is_visible = Metadata::new(DATA_CUSTOM_NAME_VISIBLE, name.is_some());
+    if let Err(error) = is_visible.write(entries, &CURRENT_MC_VERSION) {
+        tracing::error!("Failed to write a text of an entity: {error}");
+    }
+}
+
 /// The texts that one player sees instead of those that everyone sees, by the UUID of the entity.
 #[derive(Default)]
 pub(super) struct OwnEntityTexts {

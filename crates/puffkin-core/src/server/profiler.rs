@@ -444,7 +444,7 @@ pub fn world_infos(server: &Server) -> Vec<WorldInfo> {
             let entities = world.entities.load();
             let mut entity_types = BTreeMap::new();
             for entity in entities.iter() {
-                let name = entity.get_entity().entity_type.resource_name;
+                let name = entity.get_entity().entity_type.name();
                 *entity_types.entry(name.to_owned()).or_default() += 1;
             }
             WorldInfo {

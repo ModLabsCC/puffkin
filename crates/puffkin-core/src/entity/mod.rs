@@ -14,6 +14,7 @@ use crate::{
     world::{
         Explosion, World,
         entity_tracker::TrackedEntity,
+        mob_displays::display_ids,
         portal::{NetherPortal, PortalProcessor, PortalType, SourcePortalInfo},
     },
 };
@@ -58,6 +59,7 @@ use puffkin_protocol::{
         CSetPlayerTeam, CSpawnEntity, Metadata, MetadataSerializer, TeamMethod,
     },
 };
+use puffkin_util::identifier::readable_name;
 use puffkin_util::math::vector3::Axis;
 use puffkin_util::math::{
     EPSILON,
@@ -391,10 +393,8 @@ impl ShownAs {
 pub trait EntityBase: Send + Sync + std::any::Any {
     /// Vanilla's `Entity.saveAsPassenger`.
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        nbt.put_string(
-            "id",
-            format!("minecraft:{}", self.get_entity().entity_type.resource_name),
-        );
+        let entity_type = self.get_entity().entity_type;
+        nbt.put_string("id", entity_type.full_name().into_owned());
         self.write_nbt_without_id(nbt);
     }
 
@@ -961,16 +961,37 @@ pub trait EntityBase: Send + Sync + std::any::Any {
     }
 
     fn get_pick_result(&self) -> Option<ItemStack> {
+        use puffkin_data::custom_item;
+        use puffkin_data::data_component_impl::EntityDataImpl;
         use puffkin_data::entity::{entity_from_egg, spawn_egg_ids};
         use puffkin_data::item::Item;
 
         let kind = self.get_entity().entity_type;
-        spawn_egg_ids()
+        let egg = spawn_egg_ids()
             .iter()
             .copied()
             .find(|&id| entity_from_egg(id) == Some(kind))
             .and_then(Item::from_id)
-            .map(|item| ItemStack::new(1, item))
+            .map(|item| ItemStack::new(1, item));
+        if kind.custom.is_none() {
+            return egg;
+        }
+        // That of the base spawns it too, if its pack has no item for it
+        let of_packs = custom_item::all().into_iter();
+        let mut of_packs = of_packs.map(|item| ItemStack::new(1, item));
+        let own = of_packs.find(|item| {
+            let data = item.get_data_component::<EntityDataImpl>();
+            let spawned = data.and_then(EntityDataImpl::get_entity_type);
+            spawned.is_some_and(|spawned| spawned.is_exactly(kind))
+        });
+        own.or_else(|| {
+            let mut egg = egg?;
+            egg.set_data_component(EntityDataImpl {
+                entity_type: Some(kind),
+                nbt: None,
+            });
+            Some(egg)
+        })
     }
 
     fn can_hit(&self) -> bool {
@@ -1344,9 +1365,9 @@ pub trait EntityBase: Send + Sync + std::any::Any {
     ) {
         let entity = self.get_entity();
         let runtime_id = entity.entity_id as u64;
-        let identifier = self
-            .get_mob()
-            .and_then(mob::Mob::mob_bedrock_identifier)
+        let own_identifier = client.known_mobs().own_identifier(entity.entity_type);
+        let identifier = own_identifier
+            .or_else(|| self.get_mob().and_then(mob::Mob::mob_bedrock_identifier))
             .unwrap_or_else(|| entity_type_to_bedrock_identifier(entity.entity_type));
         let mut metadata = entity.bedrock_metadata();
         if let Some(extra_meta) = self.entity_bedrock_spawn_metadata(client) {
@@ -1369,7 +1390,12 @@ pub trait EntityBase: Send + Sync + std::any::Any {
             y_body_rotation: body_yaw,
             attributes_list: Vec::new(),
             actor_data: metadata,
-            synced_properties: self.entity_bedrock_properties(),
+            // Those are only known for the actors of the game
+            synced_properties: if own_identifier.is_some() {
+                PropertySyncData::default()
+            } else {
+                self.entity_bedrock_properties()
+            },
             actor_links: entity.bedrock_actor_links(),
             passenger_of_block: None,
         };
@@ -2045,14 +2071,30 @@ pub fn shown_seat_on(vehicle: &dyn EntityBase, rider: &dyn EntityBase) -> Vector
     seat_at(vehicle, rider, index).unwrap_or_default()
 }
 
+/// Where clients put something without a size that rides `vehicle` behind its passengers and
+/// `before` others.
+pub(crate) fn seat_behind_passengers(vehicle: &dyn EntityBase, before: usize) -> Vector3<f64> {
+    let passengers = vehicle.get_entity().passengers.lock();
+    let passengers = (passengers.unwrap_or_else(std::sync::PoisonError::into_inner)).len();
+    seat_of(vehicle, vehicle, passengers + before).unwrap_or_default()
+}
+
+fn seat_of(
+    vehicle: &dyn EntityBase,
+    passenger: &dyn EntityBase,
+    index: usize,
+) -> Option<Vector3<f64>> {
+    vehicle
+        .passenger_attachment_point(passenger, index)
+        .or_else(|| default_passenger_attachment_point(vehicle, index))
+}
+
 fn seat_at(
     vehicle: &dyn EntityBase,
     passenger: &dyn EntityBase,
     index: usize,
 ) -> Option<Vector3<f64>> {
-    let seat = vehicle
-        .passenger_attachment_point(passenger, index)
-        .or_else(|| default_passenger_attachment_point(vehicle, index))?;
+    let seat = seat_of(vehicle, passenger, index)?;
     let offset = passenger
         .vehicle_attachment_point(vehicle)
         .unwrap_or_else(|| {
@@ -2465,8 +2507,12 @@ impl Entity {
     /// The translated name of the entity's type.
     #[must_use]
     pub fn type_name(&self) -> TextComponent {
-        let key = format!("entity.minecraft.{}", self.entity_type.resource_name);
-        TextComponent::translate_cross(key.clone(), key, [])
+        let Some(mob) = self.entity_type.custom else {
+            let key = format!("entity.minecraft.{}", self.entity_type.resource_name);
+            return TextComponent::translate_cross(key.clone(), key, []);
+        };
+        let key = format!("entity.{}", mob.name.replace([':', '/'], "."));
+        TextComponent::translate_with_fallback(key, readable_name(mob.name))
     }
 
     #[must_use]
@@ -7173,13 +7219,10 @@ impl Entity {
         if let Some(player) = passenger.get_player() {
             let other_passenger_type = passengers
                 .first()
-                .map(|p| format!("minecraft:{}", p.get_entity().entity_type.resource_name));
+                .map(|p| p.get_entity().entity_type.full_name().into_owned());
             player.trigger_advancement(
                 crate::entity::player::advancement::trigger::AdvancementTrigger::StartedRiding {
-                    vehicle_type: Some(format!(
-                        "minecraft:{}",
-                        vehicle_entity.entity_type.resource_name
-                    )),
+                    vehicle_type: Some(vehicle_entity.entity_type.full_name().into_owned()),
                     passenger_type: other_passenger_type,
                 },
             );
@@ -7188,14 +7231,8 @@ impl Entity {
                 if let Some(player) = p.get_player() {
                     player.trigger_advancement(
                         crate::entity::player::advancement::trigger::AdvancementTrigger::StartedRiding {
-                            vehicle_type: Some(format!(
-                                "minecraft:{}",
-                                vehicle_entity.entity_type.resource_name
-                            )),
-                            passenger_type: Some(format!(
-                                "minecraft:{}",
-                                passenger_entity.entity_type.resource_name
-                            )),
+                            vehicle_type: Some(vehicle_entity.entity_type.full_name().into_owned()),
+                            passenger_type: Some(passenger_entity.entity_type.full_name().into_owned()),
                         },
                     );
                 }
@@ -7313,6 +7350,7 @@ impl Entity {
                 .iter()
                 .map(|passenger| VarInt(passenger.get_entity().entity_id)),
         );
+        ids.extend(display_ids(self).map(VarInt));
         ids
     }
 
@@ -8133,6 +8171,12 @@ pub enum Flag {
 }
 
 impl Flag {
+    /// Its bit in [`Entity::flags`].
+    #[must_use]
+    pub const fn mask(self) -> i8 {
+        1i8.wrapping_shl(self as u32)
+    }
+
     #[must_use]
     pub const fn to_bedrock(&self) -> Option<u32> {
         match self {

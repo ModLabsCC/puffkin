@@ -29,7 +29,7 @@ use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
 use puffkin_core::command::suggestion::provider::{SuggestionProvider, SuggestionProviderResult};
 use puffkin_core::command::suggestion::suggestions::SuggestionsBuilder;
 use puffkin_core::entity::EntityBase;
-use puffkin_core::world::loot::LootContextParameters;
+use puffkin_core::world::loot::{LootContextParameters, death_loot_tables};
 
 const DESCRIPTION: &str =
     "Drops the given loot table into the specified inventory or into the world.";
@@ -432,10 +432,10 @@ impl CommandExecutor for LootExecutor {
 
                 let mut last_key = None;
                 for entity in &target_entities {
-                    let resource_name = entity.get_entity().entity_type.resource_name;
-                    let key = format!("minecraft:entities/{resource_name}");
-                    if let Some(loot_table) = context.server().datapack_manager.get_loot_table(&key)
-                    {
+                    let tables = &context.server().datapack_manager;
+                    let mut keys = death_loot_tables(entity.get_entity().entity_type);
+                    let found = keys.find_map(|key| Some((tables.get_loot_table(&key)?, key)));
+                    if let Some((loot_table, key)) = found {
                         let params = LootContextParameters {
                             this_entity: Some(entity.as_ref()),
                             killer_entity: killer.as_ref().map(|player| {

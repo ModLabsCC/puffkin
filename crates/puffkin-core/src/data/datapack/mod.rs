@@ -13,6 +13,7 @@ pub mod item_loader;
 mod item_modifier_loader;
 pub mod loot_table_loader;
 mod macro_function;
+mod mob_loader;
 pub mod number_provider;
 mod placeholder_loader;
 pub mod predicate_loader;
@@ -2240,6 +2241,7 @@ fn load_enabled_packs(
     let mut packs = Vec::new();
     let mut items = item_loader::Definitions::default();
     let mut blocks = item_loader::Definitions::default();
+    let mut mobs = item_loader::Definitions::default();
     for id in before.iter().chain(plugin_ids).chain(after) {
         // Vanilla ids: `minecart_improvements` is a feature pack, `file/minecart_improvements`
         // a world pack.
@@ -2264,17 +2266,20 @@ fn load_enabled_packs(
         };
         let item_count = items.read_pack(&pack_path, "item");
         let block_count = blocks.read_pack(&pack_path, "block");
-        packs.push((id, name, pack_path, kind, [item_count, block_count]));
+        let mob_count = mobs.read_pack(&pack_path, "entity");
+        let counts = [item_count, block_count, mob_count];
+        packs.push((id, name, pack_path, kind, counts));
     }
-    // Recipes, tags and loot tables of any pack can name them.
+    // Recipes, tags and loot tables of any pack can name them, and items mobs.
+    mob_loader::add_mobs(mobs);
     items.add_items();
     block_loader::add_blocks(blocks);
 
-    for (id, name, pack_path, kind, [item_count, block_count]) in packs {
+    for (id, name, pack_path, kind, [item_count, block_count, mob_count]) in packs {
         let (description, pack_format, known_packs) = read_pack_mcmeta(&pack_path);
         let counts = load_pack_contents(&pack_path, id, acc);
         info!(
-            "Loaded {kind} '{name}': {item_count} item(s), {block_count} block(s), {} recipe(s), {} function(s), {} test instance(s), {} damage type(s), {} int provider(s), {} float provider(s), {} loot table(s), {} structure(s), {} template pool(s), {} processor list(s), {} dynamic registry entry/entries, {} trade set(s), {} trade(s), {} advancement(s), {} predicate(s), {} placeholder(s), {} tag(s)",
+            "Loaded {kind} '{name}': {item_count} item(s), {block_count} block(s), {mob_count} mob(s), {} recipe(s), {} function(s), {} test instance(s), {} damage type(s), {} int provider(s), {} float provider(s), {} loot table(s), {} structure(s), {} template pool(s), {} processor list(s), {} dynamic registry entry/entries, {} trade set(s), {} trade(s), {} advancement(s), {} predicate(s), {} placeholder(s), {} tag(s)",
             counts.recipes,
             counts.functions,
             counts.test_instances,

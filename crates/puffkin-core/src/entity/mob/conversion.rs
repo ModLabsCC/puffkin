@@ -27,6 +27,12 @@ impl ConversionParams {
     }
 }
 
+/// Whether it can turn into another mob. One that a pack added always stays what it is.
+#[must_use]
+pub const fn can_convert(entity: &Entity) -> bool {
+    entity.entity_type.custom.is_none()
+}
+
 pub fn convert_to(
     from: &dyn Mob,
     entity_type: &'static EntityType,
@@ -34,7 +40,7 @@ pub fn convert_to(
     after_conversion: impl FnOnce(&dyn Mob),
 ) -> Option<Arc<dyn EntityBase>> {
     let from_entity = from.get_entity();
-    if from_entity.is_removed() {
+    if from_entity.is_removed() || !can_convert(from_entity) {
         return None;
     }
     let world = from_entity.world.load_full();
@@ -268,7 +274,7 @@ impl ConversionTracker {
         if !entity.is_alive() || mob.get_mob_entity().is_no_ai() {
             return;
         }
-        if !afflicted {
+        if !afflicted || !can_convert(entity) {
             self.affliction_time.store(NOT_CONVERTING, Relaxed);
             self.set_converting(entity, false);
         } else if self.is_converting() {

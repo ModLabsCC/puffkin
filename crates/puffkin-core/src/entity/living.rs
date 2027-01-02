@@ -2,6 +2,7 @@ use crate::entity::common::piglin_ai;
 use crate::entity::swing::SwingState;
 use crate::plugin::api::events::entity::entity_death::EntityDeathEvent;
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
+use puffkin_data::custom_mob::Sounds;
 use puffkin_data::data_component_impl::SwingAnimationImpl;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::particle::Particle;
@@ -52,6 +53,7 @@ use crate::entity::player::statistics::{CustomStatistic, StatisticCategory};
 use crate::net::bedrock::custom_items::KnownItems;
 use crate::server::Server;
 use crate::world::loot::LootContextParameters;
+use crate::world::mob_displays::sees_displays;
 use crate::world::waypoints::LocatorBarIcon;
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::AttributeModifierSlot;
@@ -550,7 +552,35 @@ impl LivingEntity {
         }
     }
 
-    fn make_voice_sound(&self, caller: &dyn EntityBase, sound: Sound) {
+    /// The sounds that a pack gave its mob.
+    pub(crate) fn own_sounds(&self) -> Option<&'static Sounds> {
+        let mob = self.entity.entity_type.custom?;
+        Some(&mob.definition.sounds)
+    }
+
+    /// Plays a sound by its full name, which can be one of a resource pack.
+    pub(crate) fn make_own_sound(&self, name: &str, category: SoundCategory, pitch: f32) {
+        let sound = name.strip_prefix("minecraft:").and_then(Sound::from_name);
+        if let Some(sound) = sound {
+            self.make_sound(sound, category, 1.0, pitch);
+        } else if !self.entity.is_silent() {
+            let world = self.entity.world.load();
+            world.play_custom_sound(name, category, &self.entity.pos.load(), 1.0, pitch);
+        }
+    }
+
+    /// Plays `own`, the sound that a pack gave its mob, or else that of the game.
+    fn make_voice_sound(
+        &self,
+        caller: &dyn EntityBase,
+        own: Option<&str>,
+        sound: impl FnOnce() -> Sound,
+    ) {
+        if let Some(own) = own {
+            self.make_own_sound(own, caller.sound_source(), self.get_pitch());
+            return;
+        }
+        let sound = sound();
         let custom_sound = caller.get_mob().and_then(|mob| mob.as_custom_sound());
         self.make_sound(
             sound,
@@ -893,7 +923,9 @@ impl LivingEntity {
             .collect();
         let je_packet = CSetEquipment::new(self.entity_id().into(), equipment_java);
         let world = self.entity.world.load();
-        world.send_to_tracking_players(&self.entity, &je_packet);
+        world.send_to_tracking_players_filtered(&self.entity, &je_packet, |player| {
+            !sees_displays(player, &self.entity)
+        });
 
         let mut armor_changed = false;
         for (slot, stack) in equipment {
@@ -1281,7 +1313,7 @@ impl LivingEntity {
             return;
         };
         player.trigger_advancement(crate::entity::player::advancement::trigger::AdvancementTrigger::ThrownItemPickedUpByEntity {
-            entity_type: format!("minecraft:{}", self.entity.entity_type.resource_name),
+            entity_type: self.entity.entity_type.full_name().into_owned(),
             item_id: stack.item.registry_key.to_string(),
             is_baby: self.is_baby(),
             player_wearing_safe_armor: piglin_ai::is_wearing_safe_armor(&player.living_entity),
@@ -1780,12 +1812,7 @@ impl LivingEntity {
 
     /// The base value that every entity of this type starts with.
     pub(crate) fn get_default_attribute_base(&self, attribute: &Attributes) -> f64 {
-        self.entity
-            .entity_type
-            .attributes
-            .iter()
-            .find(|a| a.0.id == attribute.id)
-            .map_or(attribute.default_value, |a| a.1)
+        self.entity.entity_type.default_attribute(attribute)
     }
 
     /// Undead: healing hurts them, harming heals them.
@@ -2324,6 +2351,13 @@ impl LivingEntity {
             },
             |amplifier| duration - (1 + i32::from(amplifier)),
         )
+    }
+
+    pub fn is_swinging(&self) -> bool {
+        self.swing_state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_swinging()
     }
 
     /// Vanilla `LivingEntity.swing`. Returns whether the swing started: one that is still in its
@@ -3297,7 +3331,8 @@ impl LivingEntity {
             .is_ok()
         {
             if play_death_sound {
-                self.make_voice_sound(&*dyn_self, self.death_sound(&*dyn_self));
+                let own = self.own_sounds().and_then(|own| own.death.as_deref());
+                self.make_voice_sound(&*dyn_self, own, || self.death_sound(&*dyn_self));
             }
             if let Some(mob) = dyn_self.get_mob() {
                 mob.on_die(cause.or(source));
@@ -3642,15 +3677,13 @@ impl LivingEntity {
                         pending.push(trigger);
                     }
                 };
-                let resource_name = self.entity.entity_type.resource_name;
                 let distance = killer_player.position() - self.entity.pos.load();
                 credit(AdvancementTrigger::PlayerKilledEntity {
-                    entity_type_resource: format!("minecraft:{resource_name}"),
+                    entity_type_resource: self.entity.entity_type.full_name().into_owned(),
                     horizontal_distance: distance.horizontal_length(),
                     absolute_distance: distance.length(),
                     damage_type,
-                    direct_entity_type: source
-                        .map(|entity| entity.get_entity().entity_type.resource_name),
+                    direct_entity_type: source.map(|entity| entity.get_entity().entity_type.name()),
                 });
                 credit(AdvancementTrigger::KillMobNearSculkCatalyst);
             }
@@ -3667,21 +3700,21 @@ impl LivingEntity {
         let mob = dyn_self
             .get_mob()
             .map(crate::entity::mob::Mob::get_mob_entity);
-        let key = mob
-            .and_then(|mob| {
-                mob.death_loot_table
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .take()
-            })
-            .unwrap_or_else(|| {
-                format!(
-                    "minecraft:entities/{}",
-                    self.get_entity().entity_type.resource_name
-                )
-            });
+        let key = mob.and_then(|mob| {
+            mob.death_loot_table
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take()
+        });
         let world = self.entity.world.load();
-        if let Some(loot_table) = world.get_loot_table(&key) {
+        let loot_table = key.map_or_else(
+            || {
+                let mut keys = crate::world::loot::death_loot_tables(self.entity.entity_type);
+                keys.find_map(|key| world.get_loot_table(&key))
+            },
+            |key| world.get_loot_table(&key),
+        );
+        if let Some(loot_table) = loot_table {
             let seed = mob.map_or(0, |mob| mob.death_loot_table_seed.load(Relaxed));
             let stacks = crate::world::loot::generate_loot_from_handle(&loot_table, seed, params);
             if let Some(drops) = held_back {
@@ -4949,7 +4982,7 @@ impl LivingEntity {
                             is_mace_smash: damage_type.has_tag(&tag::DamageType::MINECRAFT_MACE_SMASH),
                             damage: f64::from(pre_block_amount),
                             direct_entity_type: source
-                                .map(|s| s.get_entity().entity_type.resource_name.to_string()),
+                                .map(|s| s.get_entity().entity_type.name().to_string()),
                         },
                     );
                 }
@@ -5074,7 +5107,8 @@ impl LivingEntity {
                 mob.reset_ambient_sound_time();
             }
             if !damage_type.has_tag(&tag::DamageType::MINECRAFT_NO_HURT_SOUND) {
-                self.make_voice_sound(caller, self.hurt_sound(caller, damage_type));
+                let own = self.own_sounds().and_then(|own| own.hurt.as_deref());
+                self.make_voice_sound(caller, own, || self.hurt_sound(caller, damage_type));
             }
             self.play_secondary_hurt_sound(caller, damage_type);
         }
@@ -5099,7 +5133,7 @@ impl LivingEntity {
                     is_mace_smash: damage_type.has_tag(&tag::DamageType::MINECRAFT_MACE_SMASH),
                     damage: f64::from(amount),
                     direct_entity_type: source
-                        .map(|s| s.get_entity().entity_type.resource_name.to_string()),
+                        .map(|s| s.get_entity().entity_type.name().to_string()),
                 },
             );
         }
